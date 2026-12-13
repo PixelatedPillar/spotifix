@@ -1,11 +1,5 @@
-// Settings: a Spotifix row at the end of Spotify's settings list opens the mod's own page: its header (the word
-// Spotifix, what the DJ and AutoMix are doing, the DJ's mirror ball: RootHeader.h), then its rows grouped by
-// purpose under six headings, below any signing or environment warnings: Spotifix's DJ and its own
-// AutoMix lead Audio & playback, and About and Backup & reset close Advanced & about. The
-// same row leads the side drawer's list (trees/test6.txt), above Your plan, so the page is a tap from
-// Home, and holding Home on the tab bar opens it too. The tweaks read the switches when they run, so a
-// change shows after Spotify restarts; the tab editor on the Tab bar page applies as soon as the bar lays
-// out again.
+// Spotifix opens from the Spotify settings list, the drawer or a hold on Home.
+// Signing and environment warnings come first, followed by DJ and AutoMix and the six settings groups.
 //
 // Tree (trees/settings.txt): SettingsListViewController.view > SettingsListCollectionView of
 //   Element_List cells 402x56: 24pt icon at x 12, 13pt white title and 11pt gray subtitle at
@@ -222,6 +216,21 @@ static UIViewController *modSettingsPage(void) {
     if (SGSigningWeekLong()) [warnings addObject:SGWithSymbol(SGSigningExpiryRow(), @"clock.badge.exclamationmark")];
     if (warnings.count) [sections addObject:SGSection(nil, warnings)];
 
+    // A dedicated first group keeps both playback tools within reach in either layout.
+    SGModRow *dj = foundBy(pageRow(SGL(@"settings.main.dj.title", @"DJ"), @"headphones", SGBrandUltraviolet(), ^UIViewController *{ return SGMixDJSettingsPage(); }),
+                           namedFor(@"dj"),
+                           SGL(@"settings.search.mixdj.keywords", @"dj mix disco voice host talk next song vibe"));
+    dj.tileGlyph = SGMixDJBadge(YES, 20);
+    dj.value = ^NSString *{ return SGMixDJSummary(); };
+    SGWithNew(dj, @"djPage");
+    SGModRow *autoMix = foundBy(pageRow(SGL(@"settings.main.automix.title", @"AutoMix"), @"arrow.triangle.merge", UIColor.systemIndigoColor, ^UIViewController *{ return SGAutoMixSettingsPage(); }),
+                                namedFor(@"automix"),
+                                SGL(@"settings.search.automix.keywords", @"automix crossfade gapless transition mix"));
+    autoMix.tileGlyph = SGAutoMixMark(14);
+    autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
+    SGWithNew(autoMix, @"autoMixPage");
+    [sections addObject:SGSection(nil, @[dj, autoMix])];
+
     SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
         @[SGL(@"settings.mod.language.system", @"System"),
           SGL(@"settings.mod.language.english", @"English"),
@@ -285,27 +294,6 @@ static UIViewController *modSettingsPage(void) {
                                      namedFor(@"audioeffects"),
                                      SGL(@"settings.search.audio_effects.keywords", @"equalizer eq bass treble crossfeed reverb compressor limiter"));
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
-    // Spotifix's own DJ picks each next song from that song's mix and talks between them (Shared/MixDJ), and AutoMix
-    // blends each song into the next with the mod's own engine (Shared/AutoMix) in place of Spotify's Automix, under
-    // either look. They work together and are the features used most, so they lead this section side by side, and
-    // theirs are the two tiles in the brand's ultraviolet (Core/SGBrand.h) where every other tile keeps a system color.
-    // The DJ's disco ball on its tile, as on the player (MixDJBadge.h); the hexagon-grid ball is the nearest symbol, for
-    // the search page's rows under it.
-    SGModRow *dj = foundBy(pageRow(SGL(@"settings.main.dj.title", @"DJ"), @"circle.hexagongrid.fill", SGBrandUltraviolet(), ^UIViewController *{ return SGMixDJSettingsPage(); }),
-                           namedFor(@"dj"),
-                           SGL(@"settings.search.mixdj.keywords", @"dj mix disco voice host talk next song vibe"));
-    dj.tileGlyph = SGMixDJBadge(YES, 18);
-    dj.value = ^NSString *{ return SGMixDJSummary(); };
-    // Spotifix's own, new in this release: marked until first opened, as are their new rows inside.
-    SGWithNew(dj, @"djPage");
-    // AutoMix's own mark on its tile, two rings and the part where both play (AutoMixMark.h), 12pt rings so the pair fits
-    // the tile's 21pt; two lines merging into one is the nearest symbol, for the search page's rows under it.
-    SGModRow *autoMix = foundBy(pageRow(SGL(@"settings.main.automix.title", @"AutoMix"), @"arrow.triangle.merge", SGBrandUltraviolet(), ^UIViewController *{ return SGAutoMixSettingsPage(); }),
-                                namedFor(@"automix"),
-                                SGL(@"settings.search.automix.keywords", @"automix crossfade gapless transition mix"));
-    autoMix.tileGlyph = SGAutoMixMark(12);
-    autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
-    SGWithNew(autoMix, @"autoMixPage");
     SGModRow *playback = foundBy(pageRow(SGL(@"settings.playback.title", @"Playback & local files"), @"play.square.stack.fill", UIColor.systemGreenColor,
         ^UIViewController *{ return SGPlaybackSettingsPage(); }), namedFor(@"playback"),
         SGL(@"settings.search.playback.keywords", @"sleep timer blocked artists songs lossless import load ahead prefetch"));
@@ -318,7 +306,7 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *stats = foundBy(pageRow(SGL(@"settings.main.listening_stats.title", @"Listening stats"), @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
         namedFor(@"listeningstats"), SGL(@"settings.search.listening_stats.keywords", @"statistics history top songs streaks charts"));
     stats.value = ^NSString *{ return SGListeningStatsSummary(); };
-    [sections addObject:SGSection(SGL(@"settings.main.audio.header", @"Audio & playback"), @[dj, autoMix, audioEffects, sing, playback, stats])];
+    [sections addObject:SGSection(SGL(@"settings.main.audio.header", @"Audio & playback"), @[audioEffects, sing, playback, stats])];
 
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
@@ -418,7 +406,7 @@ static UIViewController *modSettingsPage(void) {
     page.searchable = YES;
     // Read once, as the rows are: a switch flipped while the page is open does not move it.
     page.searchStartsHidden = SGRedesignedUIStored();
-    // The page's head, under the search field: the word, whether the DJ and AutoMix are on, the ball and its light.
+    // The logo and live playback status sit under the search field.
     // The header reads the DJ by itself; AutoMix's switch reaches it with the tick that reads the rows' values.
     SGRootHeader *header = [SGRootHeader new];
     page.banner = header;
@@ -437,7 +425,7 @@ static UIViewController *modSettingsPage(void) {
 
 // The last row of Spotify's settings list, chevron and all, or the first of the side drawer's,
 // drawn like the drawer's own rows: no chevron, icon and title 4pt further in. It is named for the mod and led by
-// the mod's mark, the DJ's disco ball as a small template glyph, in the white of Spotify's own row icons.
+// the same ribbon mark as the app icon.
 @interface SGModSettingsRow : UIControl
 @property (nonatomic) BOOL drawer;
 - (void)trackForList:(UICollectionView *)list;
@@ -455,9 +443,8 @@ static UIViewController *modSettingsPage(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _trackSlot = -1;
-    _icon = [[UIImageView alloc] initWithImage:SGMixDJBadge(YES, 20)];
-    _icon.tintColor = UIColor.whiteColor;
-    _icon.contentMode = UIViewContentModeCenter;
+    _icon = [[UIImageView alloc] initWithImage:SGBrandLogo(32)];
+    _icon.contentMode = UIViewContentModeScaleAspectFit;
     _title = [UILabel new];
     _title.text = SGL(@"settings.main.entry.title", @"Spotifix");
     _title.textColor = UIColor.whiteColor;
@@ -517,8 +504,8 @@ static UIViewController *modSettingsPage(void) {
     [super layoutSubviews];
     _title.font = SGSpotifyListFont();
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
-    _icon.frame = CGRectMake(12 + lead, (height - 24) / 2, 24, 24);
-    _title.frame = CGRectMake(48 + lead, 0, width - 96, height);
+    _icon.frame = CGRectMake(8 + lead, (height - 32) / 2, 32, 32);
+    _title.frame = CGRectMake(52 + lead, 0, MAX(0, width - 92 - lead), height);
     _chevron.frame = CGRectMake(width - 24, (height - 12) / 2, 12, 12);
     _chevron.hidden = self.drawer;
 }

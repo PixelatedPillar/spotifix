@@ -5,41 +5,18 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/MixDJ/MixDJ.h"
-#import "Shared/MixDJ/MixDJBadge.h"
 
-// The ball's image is this tall, its own string included, and hangs this far under the header's top edge: the
-// header's string covers that run. The word starts kTop down, the sentence kTextGap under it.
-static const CGFloat kBallHeight = 56, kBallTop = 14;
-static const CGFloat kTop = 12, kBottom = 8, kTextGap = 4, kBallGap = 12;
-// Where the string meets the image's top edge, as a share of the image's height from its left edge: the ball sits a
-// little left of the image's middle, to leave the sparkle its room (MixDJBadge.m draws both from one geometry). The
-// ball's own center is kBallAt of the height down that line.
-static const CGFloat kStringAt = 0.46, kBallAt = 0.55;
-
-// The string from the header's top edge down to the ball's image, as wide as that image. It is drawn the way
-// SGMixDJBall draws its own string (the same white, the same width, the same place across), so the two meet as
-// one line on whatever fraction of a point the string falls.
-static UIImage *stringImage(void) {
-    CGFloat string = MAX(1, kBallHeight * 0.05 * 0.7);
-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
-    format.opaque = NO;
-    format.scale = UIScreen.mainScreen.scale;
-    CGSize size = CGSizeMake(round(kBallHeight * 1.2), kBallTop);
-    return [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [[UIColor colorWithWhite:1 alpha:0.28] set];
-        UIRectFill(CGRectMake(kBallHeight * kStringAt - string / 2, 0, string, kBallTop));
-    }];
-}
+static const CGFloat kLogoSide = 80, kTop = 10, kBottom = 8, kGap = 10;
+static const CGFloat kMeterWidth = 19, kMeterGap = 7;
 
 typedef struct {
-    CGRect word, sentence, ball;
+    CGRect word, sentence, logo, meter;
     CGFloat height;
 } SGRootHeaderFrames;
 
 @implementation SGRootHeader {
     SGBrandLightView *_light;
-    UIImageView *_string;
-    UIImageView *_ball;
+    UIImageView *_logo;
     UILabel *_word, *_sentence;
     UILabel *_measure;          // never shown: measures the sentences the header is not showing
     BOOL _read;                 // the switches have been read once
@@ -53,9 +30,8 @@ typedef struct {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _light = [SGBrandLightView new];
-    _string = [[UIImageView alloc] initWithImage:stringImage()];
-    _ball = [UIImageView new];
-    _ball.contentMode = UIViewContentModeScaleAspectFit;
+    _logo = [[UIImageView alloc] initWithImage:SGBrandLogo(kLogoSide)];
+    _logo.contentMode = UIViewContentModeScaleAspectFit;
     _word = [UILabel new];
     _word.text = @"Spotifix";
     _word.textColor = UIColor.whiteColor;
@@ -68,8 +44,8 @@ typedef struct {
     _sentence.numberOfLines = 0;
     _measure = [UILabel new];
     _measure.numberOfLines = 0;
-    for (UIView *view in @[_light, _string, _ball, _word, _sentence]) [self addSubview:view];
-    // One element for VoiceOver, the word and the sentence together; the ball and its light are drawing.
+    for (UIView *view in @[_light, _logo, _word, _sentence]) [self addSubview:view];
+    // One element for VoiceOver, the word and the sentence together; the meter and mark are decorative.
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitStaticText | UIAccessibilityTraitHeader;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(djChanged) name:SGMixDJChangedNotification object:nil];
@@ -94,7 +70,7 @@ typedef struct {
 #pragma mark - what it says
 
 // Whole sentences, never phrases joined by a dot, and short enough for one line: "The DJ is on. AutoMix is off."
-// The vibe is not named here: it is the DJ row's value two cards down, and a sentence that grew by its name wrapped.
+// The vibe is not named here: it is the DJ row's value below, and a sentence that grew by its name wrapped.
 static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     if (djOn && autoMixOn) return SGL(@"settings.root.status.both_on", @"The DJ and AutoMix are on.");
     if (!djOn && !autoMixOn) return SGL(@"settings.root.status.both_off", @"The DJ and AutoMix are off.");
@@ -105,35 +81,16 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
 
 - (void)refresh {
     BOOL djOn = SGMixDJOn(), autoMixOn = SGFlag(SGKeyAutoMix, NO);
-    if (!_read || djOn != _djOn || autoMixOn != _autoMixOn) {
-        BOOL live = djOn || autoMixOn, wasLive = _djOn || _autoMixOn;
-        BOOL relit = !_read || live != wasLive;
-        _read = YES;
-        _djOn = djOn;
-        _autoMixOn = autoMixOn;
-        // On this page the ball is Spotifix's mark, so it is lit while either of the two is on, exactly when its
-        // light shows (-showLight): an unlit ball throws none.
-        if (relit) _ball.image = SGMixDJBall(live, kBallHeight);
-        _sentence.text = statusSentence(djOn, autoMixOn);
-        self.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", _word.text, _sentence.text];
-        [self measureAgain];
-    }
-    [self showLight];
-}
-
-// The light follows the two switches. It comes on with its sweep, once, where that can be seen and its spots have
-// somewhere to land: on screen and laid out. Before that it waits, and the layout or the window that follows comes
-// back here (the light view would hold the sweep back itself; asking it only then keeps it dark until there is
-// something to show). A header that comes back on screen as it left keeps its light as it was, with nothing moving.
-- (void)showLight {
-    BOOL live = _djOn || _autoMixOn;
-    if (live == _light.isLive) return;
-    if (!live) {
-        [_light setLive:NO animated:self.window != nil];
-        return;
-    }
-    if (!self.window || CGRectIsEmpty(_light.bounds)) return;
-    [_light setLive:YES animated:YES];
+    if (_read && djOn == _djOn && autoMixOn == _autoMixOn) return;
+    BOOL live = djOn || autoMixOn;
+    [_light setLive:live animated:_read && self.window != nil];
+    _read = YES;
+    _djOn = djOn;
+    _autoMixOn = autoMixOn;
+    _sentence.textColor = live ? SGBrandMirror() : SGQuietText();
+    _sentence.text = statusSentence(djOn, autoMixOn);
+    self.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", _word.text, _sentence.text];
+    [self setNeedsLayout];
 }
 
 - (void)didMoveToWindow {
@@ -151,7 +108,7 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     return nil;
 }
 
-// The cards' own inset, so the word starts where they do and the ball ends where they do.
+// The cards' own inset, so the word starts where they do and the mark ends where they do.
 - (CGFloat)side {
     UITableView *table = [self table];
     return table ? MAX(16, table.layoutMargins.left) : 16;
@@ -170,37 +127,32 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     return tallest;
 }
 
-// The word and the sentence in a column at the leading side, the ball at the trailing side whatever the text
-// size. At the accessibility sizes the sentence takes the whole width, under the ball, so it wraps less.
+// Keep the mark on the trailing edge. Move the status below the whole lockup for narrow or enlarged text.
 - (SGRootHeaderFrames)framesAt:(CGFloat)width side:(CGFloat)side {
     _word.font = SGBrandDisplayFont(34, UIFontTextStyleLargeTitle);
-    _sentence.font = SGStatusFont();   // the page's own face, at 15pt where its titles are 13
-    CGSize ball = _ball.image ? _ball.image.size : CGSizeMake(round(kBallHeight * 1.2), kBallHeight);
+    _sentence.font = SGStatusFont();
+    CGFloat full = MAX(1, width - 2 * side);
+    CGFloat logo = MIN(kLogoSide, floor(full * 0.26));
+    CGFloat column = MAX(1, full - logo - kGap);
+    CGFloat titleH = ceil(_word.font.lineHeight);
+    BOOL stacked = SGAccessibilityTextSize() || column < 205 || titleH > 49;
+    CGFloat lineW = MAX(1, (stacked ? full : column) - kMeterWidth - kMeterGap);
+    CGFloat lineH = [self tallestSentenceAt:lineW];
+    CGFloat gap = stacked ? 6 : 4;
+    CGFloat rowH = MAX(logo, titleH + (stacked ? 0 : gap + lineH));
+    CGFloat top = kTop + floor((rowH - (stacked ? titleH : titleH + gap + lineH)) / 2);
+    CGFloat statusY = stacked ? kTop + rowH + gap : top + titleH + gap;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGFloat full = MAX(1, width - 2 * side), column = MAX(80, full - ball.width - kBallGap);
     SGRootHeaderFrames frames;
-    frames.ball = CGRectMake(rtl ? side : width - side - ball.width, kBallTop, ball.width, ball.height);
-    frames.word = CGRectMake(rtl ? width - side - column : side, kTop, column, ceil(_word.font.lineHeight));
-    BOOL large = SGAccessibilityTextSize();
-    CGFloat sentenceWidth = large ? full : column;
-    CGFloat y = CGRectGetMaxY(frames.word) + kTextGap;
-    if (large) y = MAX(y, CGRectGetMaxY(frames.ball) + 8);
-    CGFloat sentenceHeight = ceil([_sentence sizeThatFits:CGSizeMake(sentenceWidth, CGFLOAT_MAX)].height);
-    frames.sentence = CGRectMake(large ? side : CGRectGetMinX(frames.word), y, sentenceWidth, sentenceHeight);
-    CGFloat room = MAX(sentenceHeight, [self tallestSentenceAt:sentenceWidth]);
-    frames.height = MAX(y + room, CGRectGetMaxY(frames.ball)) + kBottom;
+    frames.logo = CGRectMake(rtl ? side : width - side - logo, kTop + floor((rowH - logo) / 2), logo, logo);
+    frames.word = CGRectMake(rtl ? width - side - column : side, top, column, titleH);
+    frames.meter = CGRectMake(rtl ? width - side - kMeterWidth : side,
+        statusY + floor((MIN(lineH, ceil(_sentence.font.lineHeight)) - 16) / 2), kMeterWidth, 16);
+    CGFloat sentenceH = ceil([_sentence sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height);
+    frames.sentence = CGRectMake(rtl ? width - side - kMeterWidth - kMeterGap - lineW : side + kMeterWidth + kMeterGap,
+        statusY, lineW, sentenceH);
+    frames.height = kTop + rowH + (stacked ? gap + lineH : 0) + kBottom;
     return frames;
-}
-
-// Where a label's words are drawn, in the header's coordinates: as wide and as tall as the text, at the leading
-// edge of its frame (both labels are aligned naturally), in the middle of its height as a label draws it.
-- (CGRect)wordsOf:(UILabel *)label lines:(NSInteger)lines {
-    CGRect frame = label.frame;
-    CGSize text = [label textRectForBounds:label.bounds limitedToNumberOfLines:lines].size;
-    text = CGSizeMake(MIN(text.width, frame.size.width), MIN(text.height, frame.size.height));
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    return CGRectMake(rtl ? CGRectGetMaxX(frame) - text.width : CGRectGetMinX(frame),
-                      CGRectGetMinY(frame) + (frame.size.height - text.height) / 2, text.width, text.height);
 }
 
 // What the header says or the size of its text changed: the page measures it at its next layout.
@@ -228,17 +180,8 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     SGRootHeaderFrames frames = [self framesAt:self.bounds.size.width side:[self side]];
     _word.frame = frames.word;
     _sentence.frame = frames.sentence;
-    _ball.frame = frames.ball;
-    // The string from the header's top edge down to the image, where the image's own string takes over.
-    _string.frame = CGRectMake(CGRectGetMinX(frames.ball), 0, _string.image.size.width, kBallTop);
-    _light.frame = self.bounds;
-    // The light fans out from the ball itself, which hangs under its string in the image.
-    CGPoint source = CGPointMake(CGRectGetMinX(frames.ball) + kBallHeight * kStringAt, CGRectGetMinY(frames.ball) + kBallHeight * kBallAt);
-    if (!CGPointEqualToPoint(_light.source, source)) _light.source = source;
-    // No spot lands on the words, at any text size: the light is told where they are drawn, which is less than
-    // their frames (the sentence's is its whole column).
-    _light.quiet = @[[NSValue valueWithCGRect:[self wordsOf:_word lines:1]], [NSValue valueWithCGRect:[self wordsOf:_sentence lines:0]]];
-    [self showLight];
+    _logo.frame = frames.logo;
+    _light.frame = frames.meter;
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

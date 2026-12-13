@@ -3184,7 +3184,7 @@ static void showNote(NSDictionary *pick) {
     NSString *line = [pick[@"line"] length] ? pick[@"line"] : [pick[@"why"] length] ? pick[@"why"]
                    : [pick[@"artist"] length] ? [@"by " stringByAppendingString:pick[@"artist"]] : @"";
     NSString *title = [NSString stringWithFormat:@"DJ %@ picked %@", SGMixDJPersonaName(), pick[@"title"]];
-    // The DJ's disco ball, as on the player and in Mod Settings (MixDJBadge.h).
+    // The DJ's headphones, as on the player and in Mod Settings (MixDJBadge.h).
     [SGAlbumQueueNotice showIn:window title:title detail:line image:SGMixDJBadge(YES, 20) symbol:@"circle.hexagongrid.fill"];
 }
 

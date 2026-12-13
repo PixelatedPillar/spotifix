@@ -21,17 +21,16 @@ UIViewController *SGAutoMixSettingsPage(void) {
     __block __weak SGModPage *weakPage;
     SGPlaybackHeader *header = [[SGPlaybackHeader alloc] initWithTitle:@"AutoMix"
         detail:SGL(@"settings.automix.intro", @"Each song blends into the next, on the beat when the two tempos can be matched.")
-        mark:^UIImage *(BOOL on, CGFloat height) { return SGAutoMixMark(height); }
+        mark:^UIImage *(BOOL on, CGFloat height) { return SGAutoMixRecords(on, round(height * 0.84)); }
         enabled:^BOOL { return SGFlag(SGKeyAutoMix, NO); }];
     SGModRow *toggle = SGOptionRow(@"AutoMix", nil, SGKeyAutoMix);
     toggle.changed = ^(BOOL on) {
         SGAutoMixApply(on);
-        // The header's mark answers the switch: lilac as AutoMix goes on, gray as it goes off.
         [header refresh];
     };
-    // AutoMix's own tile: its mark on the brand's fill. The symbol stays for what reads only symbols (the search).
-    SGWithTile(toggle, @"arrow.triangle.merge", SGBrandUltraviolet());
-    toggle.tileGlyph = SGAutoMixMark(13);
+    // A single-color silhouette for small tiles and a pair of records for the header.
+    SGWithTile(toggle, @"arrow.triangle.merge", UIColor.systemIndigoColor);
+    toggle.tileGlyph = SGAutoMixMark(14);
 
     SGModRow *length = SGSliderRow(SGL(@"settings.automix.duration", @"Transition length"), SGL(@"settings.automix.duration_hint", @"How much of the next song plays under the last one, at most."),
         kSGAutoMixShortestBlend, kSGAutoMixLongestBlend, 1,
@@ -42,11 +41,12 @@ UIViewController *SGAutoMixSettingsPage(void) {
         },
         ^NSString *(double value) { return [NSString stringWithFormat:@"%ld s", lround(value)]; });
     length.waitsOn = SGKeyAutoMix;
+    SGWithTile(length, @"timer", UIColor.systemIndigoColor);
 
     SGModRow *tempo = SGSwitchRow(SGL(@"settings.automix.tempo", @"Match tempo"), SGL(@"settings.automix.tempo_hint", @"Both songs ease toward each other's tempo, up to 16%, so their beats land together."), SGKeyAutoMixMatchTempo);
     tempo.waitsOn = SGKeyAutoMix;
     tempo.changed = ^(BOOL on) { SGAutoMixEngineSettingsChanged(); };
-    SGWithTile(tempo, @"metronome.fill", SGBrandUltraviolet());
+    SGWithTile(tempo, @"metronome.fill", UIColor.systemIndigoColor);
 
     SGModRow *pairs = SGStatActionRow(SGL(@"settings.automix.pairs", @"Saved transitions"), SGL(@"settings.automix.pairs_hint", @"Set from AutoMix transition in the player's ⋯ menu."), ^NSString * { return pairCount(); }, ^{
         NSUInteger count = SGAutoMixPairCount();

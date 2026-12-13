@@ -34,11 +34,14 @@
 #import "PlayerMix.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
 
-// The Music app's transport glyphs measured at 3x: previous and next 39 pt wide, pause 29 pt wide and 40 tall, where
-// 32 and 44 drew 42 and 26 by 35.
-static const CGFloat kSkipGlyphSize = 29.5, kPlayGlyphSize = 50;
-// The platter the Music app fades in behind a pressed transport glyph (SGRPress.h), about twice the glyph.
-static const CGFloat kSkipPlatter = 59, kPlayPlatter = 86;
+// Use the controls' own width so the symbols follow rotation and split view. Short players keep a smaller
+// transport row. Only the ink and its press feedback change size, never Spotify's hit areas or button frames.
+static CGFloat playPointSize(UIView *host) {
+    if (host.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact) return 40;
+    CGFloat width = host.bounds.size.width;
+    if (width <= 0) return 46;
+    return MIN(50, MAX(42, round(width * 0.12)));
+}
 // A spinner that is still up this long after a state change is buffering, not a track starting.
 static const NSTimeInterval kSpinnerCheck = 0.6;
 
@@ -91,6 +94,22 @@ void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
     view.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(host.bounds) + dy);
 }
 
+// The shared glyph helper deliberately keeps its first configuration. Only these transport symbols change
+// size in place. Keep the actual view so playback transitions and a press in progress survive a resize.
+static SGRGlyphView *transportGlyph(UIView *owner, NSString *symbol, CGFloat points) {
+    SGRGlyphView *glyph = SGRPlayerGlyphFor(owner, &kGlyphKey, symbol, points);
+    static char sizeKey;
+    NSNumber *last = objc_getAssociatedObject(glyph, &sizeKey);
+    if (last.doubleValue != points) {
+        if (last) {
+            glyph.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:points weight:UIImageSymbolWeightRegular];
+            glyph.bounds = (CGRect){CGPointZero, glyph.intrinsicContentSize};
+        }
+        objc_setAssociatedObject(glyph, &sizeKey, @(points), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return glyph;
+}
+
 #pragma mark - previous and next
 
 static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, NSString *symbol, SGRPressOptions nudge) {
@@ -102,13 +121,15 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
     }
     static Class icon;
     if (!icon) icon = NSClassFromString(@"SPTEncoreIconView");
-    SGRGlyphView *glyph = SGRPlayerGlyphFor(button, &kGlyphKey, symbol, kSkipGlyphSize);
+    // SF's double triangles run wide. Leave a stronger hierarchy between them and Play.
+    CGFloat points = round(playPointSize(host) * 0.56);
+    SGRGlyphView *glyph = transportGlyph(button, symbol, points);
     SGForEachView(content, ^(UIView *view) {
         if (view != glyph && [view isKindOfClass:icon]) SGRVanish(view);
     });
     SGRPlayerPlaceGlyph(glyph, content, 0);
     // The touches are the button's; the platter goes in with the glyph, under it.
-    SGRPressGlyph(button, glyph, content, kSkipPlatter, SGRPressScale | nudge);
+    SGRPressGlyph(button, glyph, content, 2 * points, SGRPressScale | nudge);
 }
 
 #pragma mark - shuffle and repeat
@@ -206,8 +227,7 @@ static BOOL shuffleAndRepeatGone(UIView *host, UIStackView *row) {
 // The emptied ends stay where the stack put them, and next's moves under repeat's (the last of the row is on top):
 // an empty view that takes touches swallows them, so the ends take none while the two are spread (quietEnds).
 static const CGFloat kSpreadReachMax = 140;
-// The Music app's previous and next stand 107 pt either side of play's middle on a 402 pt screen: this share of the room.
-static const CGFloat kSpreadShare = 0.31;
+static const CGFloat kSpreadShare = 1.0 / 3.0;
 static char kSpreadSlotsKey, kSpreadShiftKey, kQuietEndsKey;
 
 // The row's own slot that holds `view`, or nil.
@@ -377,9 +397,10 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     }
 
     // Inside the button, over the disc it replaces, so it follows the button's own press.
-    SGRGlyphView *glyph = SGRPlayerGlyphFor(play, &kGlyphKey, symbolFor(SGKeepPausedHolding() || state.isPaused), kPlayGlyphSize);
+    CGFloat points = playPointSize(host);
+    SGRGlyphView *glyph = transportGlyph(play, symbolFor(SGKeepPausedHolding() || state.isPaused), points);
     SGRPlayerPlaceGlyph(glyph, button, 0);
-    SGRPressGlyph(play, glyph, button, kPlayPlatter, SGRPressScale);
+    SGRPressGlyph(play, glyph, button, round(1.6 * points), SGRPressScale);
     sg_playView = play;
     sg_playButton = button;
     sg_playGlyph = glyph;

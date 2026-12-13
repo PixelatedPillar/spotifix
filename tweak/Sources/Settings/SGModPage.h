@@ -32,8 +32,7 @@
 @property (nonatomic, strong) UIColor *color;   // title, subtitle and symbol, for a warning row
 @property (nonatomic, copy) NSString *symbol;
 @property (nonatomic, strong) UIColor *tint;   // the square under the symbol, gray when nil (SGWithTile)
-// Drawn on the tile in place of the symbol, for a mark no SF Symbol has (the DJ's disco ball). The symbol stays for
-// what reads only symbols (the search page's rows under this one).
+// Optional artwork for this tile and its search results. Keep a symbol as the fallback.
 @property (nonatomic, strong) UIImage *tileGlyph;
 // A switch row that changes the whole app draws SGGlowSwitch instead of a UISwitch. No row sets it now (SGGlowSwitch.h).
 @property (nonatomic) BOOL glows;

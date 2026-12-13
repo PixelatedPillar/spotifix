@@ -54,7 +54,7 @@ static void refreshFooterInk(void) {
         markActive(lyrics, SGRPlayerFooterGlyph(lyrics, lyricsEncore(open)), open, NO, YES);
     }
     markQueueGlyphInk(NO, YES);
-    // The DJ's ball at rest takes the new reading too.
+    // The DJ's headset at rest takes the new reading too.
     markDJ();
     for (SGRGlyphView *glyph in sg_standIns.allObjects) {
         UIColor *ink = footerRest(glyph);

@@ -3,18 +3,17 @@
 // coloring switches, sliders and Spotify's screens; they are what makes a Spotifix surface read as Spotifix
 // whatever accent is chosen.
 //
-// The rules they go with (the design is in the repo's history: "Mirrorball"):
-// - The mirror ball is the only ornament. Around it: true black, the plain settings cards, no gradient washes, no
-//   glows, no rims.
-// - Light comes from the ball. Its flecks (Core/SGBrandLight.h) show only round a lit ball, on the root page's
-//   header while the DJ or AutoMix is on. Off, there are none, so the decoration says something.
-// - Names are set wide (SGBrandDisplayFont: Spotifix, DJ, AutoMix). Every other word is the page's ordinary face in
-//   sentence case: no capitals for labels, no dots joining phrases, no arrows on buttons.
+// The ribbon S identifies the app, the headphones identify the DJ, and two records identify AutoMix.
+// Only the large logo is a bitmap. Small controls use native tintable silhouettes.
+// Use the wide face for names and the regular page face for rows and explanatory text.
 //
 // Contrast (WCAG) on black / the settings card #1C1C1E / dark glass: ultraviolet is a FILL only (3.7 on black, so
 // never text; white ink on it is 5.7); lilac is the text and mark color (8.7 / 7.0 / 5.8); spot 10.0 / 8.1 / 6.7;
 // mirror 16.6 / 13.5 / 11.0.
 #import <UIKit/UIKit.h>
+
+// Full-color artwork, cached and sized in points for the caller. Main thread.
+UIImage *SGBrandLogo(CGFloat side);
 
 // The colors are constants and safe on any thread.
 UIColor *SGBrandUltraviolet(void); // #7C3AED: filled buttons and tiles. White ink on it. Never text.

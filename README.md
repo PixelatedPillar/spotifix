@@ -16,7 +16,7 @@
 
 Spotifix is a personal fork of [Retrine](https://github.com/oneulddu/Retrine) for Spotify on iOS.
 You can keep Spotify’s familiar player or switch to Liquid Glass on iOS 26. **DJ** and **AutoMix**
-work independently in either layout. The mirror ball in settings lights up when either is on.
+work independently in either layout. The small waveform beside the status in settings rises when either is on.
 
 You’ll need your own decrypted Spotify IPA and a way to sign it. You can build without a Mac or a
 jailbreak. No Spotify IPA is included.

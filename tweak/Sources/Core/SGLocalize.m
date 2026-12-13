@@ -3,7 +3,7 @@
 
 static NSString *const kBundleName = @"Retrine.bundle";
 
-static NSBundle *resourceBundle(void) {
+NSBundle *SGResourceBundle(void) {
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
     NSString *inApp = [NSBundle.mainBundle pathForResource:kBundleName ofType:nil];
     if (inApp) [paths addObject:inApp];
@@ -104,7 +104,7 @@ static void load(void) {
         NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"fr", @"ru"];
         NSString *wanted = choice > 0 && choice <= (NSInteger)languages.count ? languages[choice - 1] : appLanguage();
         if ([wanted isEqualToString:@"en"]) return;
-        NSBundle *bundle = resourceBundle();
+        NSBundle *bundle = SGResourceBundle();
         if (!bundle) return;
         NSString *language = matchLanguage(wanted, bundle.localizations);
         if ([language isEqualToString:@"en"]) return;

@@ -10,6 +10,8 @@ pids=()
 for png in "$ROOT"/icons/*.png; do
   name="$(basename "$png" .png)"
   [[ "$name" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "icon names are letters, digits, _ and - only: $png" >&2; exit 1; }
+  # Do not repeat the primary Spotifix icon as an alternate. Overrides still get the new design in the gallery.
+  if [[ "$name" == Spotifix && -n "${2:-}" && "$png" -ef "${2:-}" ]]; then continue; fi
   names+=("$name")
   (
     sips -s format png -z 120 120 "$png" --out "$APP/$name@2x.png" >/dev/null

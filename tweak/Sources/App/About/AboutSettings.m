@@ -15,7 +15,6 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
-#import "Shared/MixDJ/MixDJBadge.h"
 #import "Shared/WireGuard/SGWGCredentials.h"
 #if SG_WIREGUARD
 #import "Shared/WireGuard/SGWGCore.h"
@@ -199,8 +198,8 @@ SGModPage *SGStoragePage(void) {
 
 #pragma mark - About's header
 
-// The top of About: the ball, the name set wide and the version in plain words, straight on the page with no card
-// behind them (Core/SGBrand.h has the rules), at the sizes the other headers use: the name at 22, the line at the
+// The top of About: the logo, the name set wide and the version in plain words, straight on the page with no card
+// behind them (Core/SGBrand.h has the rules), at the sizes the other headers use: the name at 25, the line at the
 // status size. One stop for VoiceOver, which reads the name and then the version.
 @interface SGAboutHeader : UIView
 - (instancetype)initWithBuild:(NSString *)build;
@@ -210,7 +209,7 @@ SGModPage *SGStoragePage(void) {
 @end
 
 @implementation SGAboutHeader {
-    UIImageView *_ball;
+    UIImageView *_logo;
     UILabel *_name, *_build;
     // The height last laid out, and what it was laid out for.
     CGFloat _fitHeight, _fitWidth, _fitInset;
@@ -219,9 +218,9 @@ SGModPage *SGStoragePage(void) {
 
 - (instancetype)initWithBuild:(NSString *)build {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
-    _ball = [[UIImageView alloc] initWithImage:SGMixDJBall(YES, 44)];
-    _ball.accessibilityLabel = @"Spotifix";
-    [self addSubview:_ball];
+    _logo = [[UIImageView alloc] initWithImage:SGBrandLogo(64)];
+    _logo.accessibilityLabel = @"Spotifix";
+    [self addSubview:_logo];
     _name = [UILabel new];
     _name.text = @"Spotifix";
     _name.textColor = UIColor.whiteColor;
@@ -245,22 +244,21 @@ SGModPage *SGStoragePage(void) {
     // the inset, everything the layout depends on. A table lays out at every frame of a scroll.
     UIFont *title = SGTitleFont();
     if (_fitHeight > 0 && _fitWidth == width && _fitInset == inset && _fitFont == title) return _fitHeight;
-    _name.font = SGBrandDisplayFont(22, UIFontTextStyleTitle2);
+    _name.font = SGBrandDisplayFont(25, UIFontTextStyleTitle2);
     _build.font = SGStatusFont();
-    // The ball's image is a fifth wider than the ball, for its sparkle: 9 after the image is 14 to the eye.
-    const CGFloat top = 12, bottom = 4, gap = 9, textGap = 4;
-    CGSize ball = _ball.image.size;
-    CGFloat lead = ball.width > 0 ? ball.width + gap : 0;
+    const CGFloat top = 12, bottom = 10, gap = 12, textGap = 3;
+    CGSize logo = _logo.image.size;
+    CGFloat lead = logo.width > 0 ? logo.width + gap : 0;
     CGFloat textWidth = MAX(0, width - 2 * inset - lead);
     CGFloat nameHeight = ceil(_name.font.lineHeight);
     CGFloat buildHeight = ceil([_build sizeThatFits:CGSizeMake(textWidth, CGFLOAT_MAX)].height);
     CGFloat textHeight = nameHeight + textGap + buildHeight;
-    CGFloat height = MAX(ball.height, textHeight);
-    // The words centered beside the ball; once larger text makes them the taller, the ball keeps to the name's line.
+    CGFloat height = MAX(logo.height, textHeight);
+    // The words centered beside the logo; once larger text makes them the taller, the logo keeps to the name's line.
     CGFloat textY = top + (height - textHeight) / 2;
-    CGFloat ballY = textHeight > ball.height ? top + MAX(0, (nameHeight - ball.height) / 2) : top;
+    CGFloat logoY = textHeight > logo.height ? top + MAX(0, (nameHeight - logo.height) / 2) : top;
     BOOL rightToLeft = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _ball.frame = CGRectMake(rightToLeft ? width - inset - ball.width : inset, ballY, ball.width, ball.height);
+    _logo.frame = CGRectMake(rightToLeft ? width - inset - logo.width : inset, logoY, logo.width, logo.height);
     CGFloat textX = rightToLeft ? inset : inset + lead;
     _name.frame = CGRectMake(textX, textY, textWidth, nameHeight);
     _build.frame = CGRectMake(textX, textY + nameHeight + textGap, textWidth, buildHeight);

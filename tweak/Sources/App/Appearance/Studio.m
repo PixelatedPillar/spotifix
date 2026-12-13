@@ -267,7 +267,7 @@ static UILabel *captionNote(void) {
 
 #pragma mark - the preview
 
-// A small player in the accent: a cover tinted by it, a progress bar, the play button and a tab bar, so a pick is seen
+// A small player in the accent: the Spotifix cover, a progress bar, the play button and a tab bar, so a pick is seen
 // on what it changes before any screen of Spotify's draws again. The accent shows on those parts only; the card
 // behind them is the plain card of the settings pages.
 @interface SGStudioPreview : UIView
@@ -275,9 +275,7 @@ static UILabel *captionNote(void) {
 @end
 
 @implementation SGStudioPreview {
-    UIView *_cover;
-    CAGradientLayer *_coverFill;
-    UIImageView *_note;
+    UIImageView *_cover;
     UILabel *_title, *_subtitle;
     UIView *_track, *_fill;
     UIImageView *_back, *_forward, *_heart;
@@ -296,16 +294,8 @@ static UILabel *captionNote(void) {
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = SGL(@"settings.appearance.accent_preview", @"Preview of the accent color");
 
-    _cover = [UIView new];
-    _cover.layer.cornerRadius = 12;
-    _cover.layer.cornerCurve = kCACornerCurveContinuous;
-    _cover.clipsToBounds = YES;
-    _coverFill = [CAGradientLayer layer];
-    _coverFill.startPoint = CGPointMake(0, 0);
-    _coverFill.endPoint = CGPointMake(1, 1);
-    [_cover.layer addSublayer:_coverFill];
-    _note = [[UIImageView alloc] initWithImage:symbol(@"music.note", 28, UIImageSymbolWeightSemibold)];
-    [_cover addSubview:_note];
+    _cover = [[UIImageView alloc] initWithImage:SGBrandLogo(76)];
+    _cover.contentMode = UIViewContentModeScaleAspectFit;
     [self addSubview:_cover];
 
     _title = [UILabel new];
@@ -349,7 +339,7 @@ static UILabel *captionNote(void) {
     [self addSubview:_tabs];
     NSMutableArray<UIImageView *> *icons = [NSMutableArray array];
     for (NSString *name in @[@"house.fill", @"magnifyingglass", @"books.vertical.fill", @"plus"]) {
-        UIImageView *icon = [[UIImageView alloc] initWithImage:symbol(name, 17, UIImageSymbolWeightSemibold)];
+        UIImageView *icon = [[UIImageView alloc] initWithImage:symbol(name, 19, UIImageSymbolWeightSemibold)];
         icon.contentMode = UIViewContentModeCenter;
         [_tabs.contentView addSubview:icon];
         [icons addObject:icon];
@@ -360,15 +350,7 @@ static UILabel *captionNote(void) {
 
 - (void)showAccent:(UIColor *)accent {
     UIColor *ink = inkOn(accent);
-    [CATransaction begin];
-    [CATransaction setAnimationDuration:0.35];
-    CGFloat h = 0, s = 0, b = 0, a = 1;
-    [accent getHue:&h saturation:&s brightness:&b alpha:&a];
-    UIColor *deep = [UIColor colorWithHue:h saturation:MIN(1, s * 1.1) brightness:b * 0.45 alpha:1];
-    _coverFill.colors = @[(id)accent.CGColor, (id)deep.CGColor];
-    [CATransaction commit];
-    [UIView animateWithDuration:0.25 animations:^{
-        self->_note.tintColor = ink;
+    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.22 animations:^{
         self->_fill.backgroundColor = accent;
         self->_play.backgroundColor = accent;
         self->_playGlyph.tintColor = ink;
@@ -380,9 +362,8 @@ static UILabel *captionNote(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width, pad = 18;
-    _cover.frame = CGRectMake(pad, pad, 76, 76);
-    _coverFill.frame = _cover.bounds;
-    _note.center = CGPointMake(38, 38);
+    CGFloat art = w < 330 ? 60 : 76;
+    _cover.frame = CGRectMake(pad, pad + (76 - art) / 2, art, art);
     CGFloat textX = CGRectGetMaxX(_cover.frame) + 14;
     _heart.frame = CGRectMake(w - pad - 24, pad + 26, 24, 24);
     // The name over its line, the pair centered beside the cover whatever the text size makes the name.

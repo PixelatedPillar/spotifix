@@ -11,7 +11,7 @@
 # it and the Watch app's ids to the signing App ID, and sign the Watch app with a profile of its own that covers
 # the Watch.
 #
-# Every icons/NAME.png becomes an alternate icon (icons/README.md).
+# The icon gallery excludes the primary Spotifix mark (icons/README.md).
 #
 # --install signs the folder in place; only an explicit -o *.ipa also builds an archive.
 #
@@ -158,7 +158,7 @@ elif xcrun --sdk iphoneos --find swiftc >/dev/null 2>&1; then
   EXT_STAMP="$( { cat "$ROOT/scripts/build-extension.sh" "$ROOT"/extension/LiveActivity/* \
     "$ROOT"/extension/OpenInRetrine/*.{m,plist} "$ROOT"/extension/OpenInRetrine/*.lproj/*.strings \
     "$ROOT"/tweak/Sources/Shared/Navigation/LinkURL.{h,m} \
-    "$ROOT"/tweak/Sources/Shared/LiveActivity/*.swift "$HOST_INFO_PLIST" "$ROOT/icons/Disco_Violet.png"
+    "$ROOT"/tweak/Sources/Shared/LiveActivity/*.swift "$HOST_INFO_PLIST" "$ROOT/icons/Spotifix.png"
     (cd "$ROOT" && find extension/OpenInRetrineSafari -type f | LC_ALL=C sort | while IFS= read -r file; do shasum "$file"; done)
     xcodebuild -version; } | shasum | cut -d' ' -f1)"
   if [ "$(cat "$EXT_DIR/.stamp" 2>/dev/null)" = "$EXT_STAMP" ] && [ -d "$EXT_DIR/SpotifyGlassLiveActivity.appex" ] \
@@ -249,7 +249,7 @@ echo "==> Korean permission prompts (ko InfoPlist.strings)"
 python3 -B "$ROOT/scripts/patch-infoplist-ko.py" "$APP" "$APP_DIR" "$IN"
 
 if compgen -G "$ROOT/icons/*.png" >/dev/null; then
-  "$ROOT/scripts/add-icons.sh" "$APP"
+  "$ROOT/scripts/add-icons.sh" "$APP" "$ICON"
 fi
 
 if [ -n "${EXT_DIR:-}" ]; then

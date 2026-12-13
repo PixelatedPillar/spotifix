@@ -20,7 +20,7 @@
 #import "AutoMixMark.h"
 #import "SGAutoMixEngine.h"
 
-static const CGFloat kHeight = 40, kCover = 28, kWidth = 168;
+static const CGFloat kHeight = 46, kCover = 32, kWidth = 176;
 
 @interface SGAutoMixBadge : NSObject
 @property (nonatomic, strong) UIWindow *window;
@@ -134,19 +134,20 @@ static UIWindowScene *activeScene(void) {
     [content addSubview:self.oldCover];
     [content addSubview:self.freshCover];
 
-    // AutoMix's mark, about the size of the infinity symbol it replaces; the name beside it says what it is.
-    UIImageView *symbol = [[UIImageView alloc] initWithImage:SGAutoMixMark(12)];
-    symbol.tintColor = UIColor.whiteColor;
+    // Align the rings and the word above the progress line.
+    UIImageView *symbol = [[UIImageView alloc] initWithImage:SGAutoMixMark(14)];
+    symbol.tintColor = SGBrandMirror();
     [symbol sizeToFit];
-    symbol.center = CGPointMake(inset + kCover + 26, kHeight / 2);
+    symbol.center = CGPointMake(inset + kCover + 28, (kHeight - 4) / 2);
     [content addSubview:symbol];
 
     UILabel *name = [UILabel new];
     name.text = @"AutoMix";
     name.textColor = UIColor.whiteColor;
-    name.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    name.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
+        scaledFontForFont:[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold] maximumPointSize:18];
     [name sizeToFit];
-    name.frame = CGRectMake(CGRectGetMaxX(symbol.frame) + 6, (kHeight - 2 - name.bounds.size.height) / 2,
+    name.frame = CGRectMake(CGRectGetMaxX(symbol.frame) + 6, (kHeight - 4 - name.bounds.size.height) / 2,
                             name.bounds.size.width, name.bounds.size.height);
     name.isAccessibilityElement = YES;
     name.accessibilityLabel = @"AutoMix";
@@ -154,8 +155,6 @@ static UIWindowScene *activeScene(void) {
     // As wide as what it holds.
     CGFloat width = MAX(kWidth - 24, CGRectGetMaxX(name.frame) + 18);
     pill.frame = CGRectMake(0, 0, width, kHeight);
-    symbol.center = CGPointMake(symbol.center.x, (kHeight - 2) / 2);
-    self.oldCover.center = self.freshCover.center = CGPointMake(self.oldCover.center.x, kHeight / 2);
 
     CGFloat trackX = CGRectGetMinX(symbol.frame);
     self.track = [[UIView alloc] initWithFrame:CGRectMake(trackX, kHeight - 8, width - trackX - 18, 2)];

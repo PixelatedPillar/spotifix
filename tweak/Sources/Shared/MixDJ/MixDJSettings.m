@@ -56,11 +56,8 @@ UIViewController *SGMixDJSettingsPage(void) {
     __weak SGPlaybackHeader *weakHeader = header;
     SGModRow *toggle = SGOptionRow(SGL(@"menu.dj", @"DJ"), nil, SGKeyMixDJ);
     toggle.changed = ^(BOOL on) { SGMixDJSetOn(on); [header refresh]; };
-    // The DJ's disco ball, as on its row in Mod Settings (App/ModSettings.x) and on the player (MixDJBadge.h); the
-    // hexagon-grid ball is the nearest symbol, for wherever the row shows without its tile. The DJ's own rows sit on
-    // Spotifix's ultraviolet (Core/SGBrand.h), whatever accent is chosen; the rest keep the colors that say what they are.
-    SGWithTile(toggle, @"circle.hexagongrid.fill", SGBrandUltraviolet());
-    toggle.tileGlyph = SGMixDJBadge(YES, 18);
+    SGWithTile(toggle, @"headphones", SGBrandUltraviolet());
+    toggle.tileGlyph = SGMixDJBadge(YES, 20);
 
     SGModRow *suggestions = SGOptionRow(SGL(@"settings.mixdj.suggestions_only", @"Suggestions only"),
         SGL(@"settings.mixdj.suggestions_hint", @"Keep your playlist playing. Tap Play next on a DJ suggestion to queue just that song."), SGKeyMixDJSuggestions);

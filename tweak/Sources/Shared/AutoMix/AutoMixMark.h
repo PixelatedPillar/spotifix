@@ -5,3 +5,6 @@
 
 // `height` in points: the rings' diameter. The image is as wide as the two rings together.
 UIImage *SGAutoMixMark(CGFloat height);
+
+// Two vinyl records in original color for the settings header. Small buttons use the template above.
+UIImage *SGAutoMixRecords(BOOL on, CGFloat height);

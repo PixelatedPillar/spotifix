@@ -1,6 +1,6 @@
-// The look of every page of the mod's, in the dark appearance: cards of #1C1C1E on black, 13pt titles over 11pt
-// gray subtitles in Spotify's typeface, 13pt semibold section headers in sentence case, 11pt notes, a white symbol
-// on a colored rounded square leading a row, white chevrons, switches in the look's accent color. The text follows
+// The look of every page of the mod's, in the dark appearance: cards of #1C1C1E on black, 15pt titles over 13pt
+// gray subtitles in Spotify's typeface, 14pt semibold section headers in sentence case, 13pt notes, a white symbol
+// on a colored rounded square leading a row, quiet chevrons, switches in the look's accent color. The text follows
 // Dynamic Type through the accessibility sizes, and the app font of Shared/Fonts.
 #import <UIKit/UIKit.h>
 
@@ -18,11 +18,11 @@ UIColor *SGQuietText(void);
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
-UIFont *SGTitleFont(void);      // a row's title and value, 13pt
-UIFont *SGSubtitleFont(void);   // subtitles, footers and notes, 11pt
-// A section header's: the title's face and size, semibold (Spotify's own typeface has no semibold, so its Bold).
+UIFont *SGTitleFont(void);      // values and row detail, 13pt
+UIFont *SGSubtitleFont(void);   // compact captions, 11pt
+// The section header uses the title face in semibold at 14pt.
 UIFont *SGSectionHeaderFont(void);
-// Status text in the settings, AutoMix and About headers uses the row's face at 15pt when the title is 13pt.
+// Row titles and header status text, 15pt at default size.
 UIFont *SGStatusFont(void);
 // A control beside a row's title, or text inside a
 // drawing of fixed size, caps its copy so the title keeps its room.
@@ -36,6 +36,7 @@ BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's va
 // sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
 // layout returns the y under the text; the height is the same text measured at the same width.
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width);
+CGFloat SGSliderTextHeightWithFonts(NSString *title, NSString *subtitle, CGFloat width, UIFont *titleFont, UIFont *detailFont);
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width);
 // Takes the 13pt title font off Spotify's own settings list, once, for the Mod Settings row the mod adds to it
 // (App/ModSettings.x), which reads as one of Spotify's rows; SGSpotifyListFont hands it out.
@@ -46,12 +47,14 @@ UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weig
 // A white symbol on a rounded square of `color`, the leading icon of a row; SGTileImage's square is gray.
 UIImage *SGTileImageTinted(NSString *symbol, UIColor *color);
 UIImage *SGTileImage(NSString *symbol);
-// The same square around a drawn glyph rather than a symbol (the DJ's disco ball, MixDJBadge.h), drawn white.
+// The same tile with a custom glyph, for example the DJ headphones or AutoMix rings.
 UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *color);
+// Use the same icon slot in setting rows and their search results.
+void SGApplyTile(UIListContentConfiguration *content, NSString *symbol, UIImage *glyph, UIColor *tint);
 // The chevron of a row that opens a page, in the tertiary label's gray.
 UIImageView *SGChevronView(void);
 // The separator inset of a row led by a tile, so the hairline starts under the title as in Settings.
-extern const CGFloat SGTileRowInset;
+extern const CGFloat SGTileSide, SGTileRowInset;
 // A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.
 UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);

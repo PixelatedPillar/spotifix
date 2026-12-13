@@ -486,7 +486,7 @@ static void pageStyleChecks(void) {
     HARNESS_CHECK(tile && tile == SGTileImageTinted(@"star", UIColor.redColor));
     HARNESS_CHECK(tile != SGTileImageTinted(@"heart", dynamic));
     HARNESS_CHECK(tile != SGTileImageTinted(@"star", UIColor.blueColor));
-    HARNESS_CHECK(tile.renderingMode == UIImageRenderingModeAlwaysOriginal && CGSizeEqualToSize(tile.size, CGSizeMake(29, 29)));
+    HARNESS_CHECK(tile.renderingMode == UIImageRenderingModeAlwaysOriginal && CGSizeEqualToSize(tile.size, CGSizeMake(32, 32)));
     HARNESS_CHECK(!SGTileImageTinted(nil, dynamic) && !SGTileImageTinted(@"star", nil));
     SGInformationPresenter *presenter = [SGInformationPresenter new];
     SGPresentInformation(presenter, @"Information", @"Details");

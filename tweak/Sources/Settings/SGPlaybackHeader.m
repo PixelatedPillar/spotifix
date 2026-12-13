@@ -12,7 +12,7 @@
 - (CGFloat)heightForWidth:(CGFloat)width;
 @end
 
-static const CGFloat kHeroMark = 44, kHeroTop = 12, kHeroGap = 14, kHeroUnder = 12, kHeroBottom = 10;
+static const CGFloat kHeroMark = 52, kHeroTop = 14, kHeroGap = 14, kHeroUnder = 10, kHeroBottom = 12;
 
 @implementation SGPlaybackHeader {
     // The height last measured, and what it was measured for (heightForWidth:).
@@ -31,7 +31,6 @@ static const CGFloat kHeroMark = 44, kHeroTop = 12, kHeroGap = 14, kHeroUnder = 
     _enabled = [enabled copy];
     _on = enabled();
     _mark = [[UIImageView alloc] initWithImage:mark(_on, kHeroMark)];
-    _mark.tintColor = _on ? SGBrandLilac() : [UIColor colorWithWhite:1 alpha:0.45];
     [self addSubview:_mark];
 
     _name = [UILabel new];
@@ -58,7 +57,7 @@ static const CGFloat kHeroMark = 44, kHeroTop = 12, kHeroGap = 14, kHeroUnder = 
 // The name in the wide face, the sentence in the page's own (Spotify's, or the app font picked) at the status size.
 // Both grow with the text size, so they are read again at each layout and set only when they changed.
 - (void)readFonts {
-    UIFont *name = SGBrandDisplayFont(22, UIFontTextStyleTitle2), *line = SGStatusFont();
+    UIFont *name = SGBrandDisplayFont(26, UIFontTextStyleTitle2), *line = SGStatusFont();
     if (![self.name.font isEqual:name]) self.name.font = name;
     if (![self.line.font isEqual:line]) self.line.font = line;
 }
@@ -74,7 +73,6 @@ static const CGFloat kHeroMark = 44, kHeroTop = 12, kHeroGap = 14, kHeroUnder = 
     self.on = on;
     void (^update)(void) = ^{
         self.mark.image = self.image(on, kHeroMark);
-        self.mark.tintColor = on ? SGBrandLilac() : [UIColor colorWithWhite:1 alpha:0.45];
     };
     if (!self.window || UIAccessibilityIsReduceMotionEnabled()) update();
     else [UIView transitionWithView:self.mark duration:0.2

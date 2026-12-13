@@ -1,5 +1,6 @@
 // AutoMixMark.h: two records overlapping, the part they share filled, drawn as one template shape and kept per size.
 #import "AutoMixMark.h"
+#import "Core/SGBrand.h"
 
 UIImage *SGAutoMixMark(CGFloat height) {
     static NSMutableDictionary<NSString *, UIImage *> *made;
@@ -49,4 +50,41 @@ UIImage *SGAutoMixMark(CGFloat height) {
     if (!made) made = [NSMutableDictionary dictionary];
     made[key] = image;
     return image;
+}
+
+// An overlap in the same proportions as the small glyph. The two labels remain visible as the discs meet.
+UIImage *SGAutoMixRecords(BOOL on, CGFloat height) {
+    if (height < 1) return [UIImage new];
+    CGSize size = CGSizeMake(round(height * 5 / 3), height);
+    UIColor *ink = [UIColor colorWithWhite:0.075 alpha:1];
+    UIColor *silver = [UIColor colorWithWhite:0.63 alpha:1];
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        for (int i = 0; i < 2; i++) {
+            UIColor *edge = on ? (i ? SGBrandLilac() : SGBrandSpot()) : silver;
+            CGRect disc = CGRectMake(i ? size.width - height : 0, 0, height, height);
+            CGPoint center = CGPointMake(CGRectGetMidX(disc), CGRectGetMidY(disc));
+            [edge setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:disc] fill];
+            [ink setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, height * 0.065, height * 0.065)] fill];
+            for (int side = 0; side < 2; side++) {
+                CGFloat start = side * M_PI + 0.32;
+                for (int band = 0; band < 2; band++) {
+                    CGFloat r = height * (0.30 + 0.07 * band);
+                    UIBezierPath *groove = [UIBezierPath bezierPathWithArcCenter:center radius:r
+                        startAngle:start endAngle:start + 0.88 clockwise:YES];
+                    groove.lineWidth = height * 0.038;
+                    groove.lineCapStyle = kCGLineCapRound;
+                    [[edge colorWithAlphaComponent:band ? 0.75 : 0.5] setStroke];
+                    [groove stroke];
+                }
+            }
+            [edge setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, height * 0.30, height * 0.30)] fill];
+            [ink setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, height * 0.44, height * 0.44)] fill];
+        }
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }

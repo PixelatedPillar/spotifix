@@ -20,8 +20,7 @@
 #import <objc/message.h>
 
 static const CGFloat kSide = 20, kGap = 14;
-// The header's ball (MixDJBadge.h), and the room between the header and what is under it: space alone sets them apart.
-static const CGFloat kBall = 40, kUnderHeader = 22;
+static const CGFloat kHeadset = 56, kUnderHeader = 18;
 
 // The listener's own accent for the switch and the blend mark.
 static UIColor *accent(void) {
@@ -57,7 +56,10 @@ static NSCache<NSString *, UIImage *> *sg_images;
 static void loadImage(NSString *address, UIImageView *into) {
     into.image = nil;
     if (!address.length) return;
-    if (!sg_images) sg_images = [NSCache new];
+    if (!sg_images) {
+        sg_images = [NSCache new];
+        sg_images.countLimit = 36;
+    }
     UIImage *kept = [sg_images objectForKey:address];
     if (kept) {
         into.image = kept;
@@ -97,6 +99,49 @@ static void bounceSymbol(UIImageView *view) {
     }
 }
 
+// A pressed record on a matching sleeve for mixes with no supplied artwork. Draw one per tint,
+// including the run-out groove and two narrow reflection bands. The label's glyph scales separately.
+static UIImage *sleeve(UIColor *tint) {
+    static NSCache<UIColor *, UIImage *> *cache;
+    if (!cache) cache = [NSCache new];
+    UIImage *kept = [cache objectForKey:tint];
+    if (kept) return kept;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    format.opaque = YES;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(480, 480) format:format];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef g = context.CGContext;
+        CGContextTranslateCTM(g, 240, 240);
+        [tint setFill];
+        UIRectFill(CGRectMake(-240, -240, 480, 480));
+        [[UIColor.whiteColor colorWithAlphaComponent:0.15] setFill];
+        UIRectFillUsingBlendMode(CGRectMake(-240, -240, 480, 480), kCGBlendModeNormal);
+        [[UIColor.blackColor colorWithAlphaComponent:0.78] setFill];
+        CGContextFillEllipseInRect(g, CGRectMake(-214, -214, 428, 428));
+        for (int pass = 0; pass < 2; pass++) {
+            CGFloat angle = M_PI * (pass - 0.8);
+            for (int band = 0; band < 3; band++) {
+                CGFloat start = angle + (band == 2 ? 0.6 : band * 0.36);
+                UIBezierPath *reflection = [UIBezierPath bezierPathWithArcCenter:CGPointZero radius:155
+                    startAngle:start endAngle:start + (band == 0 ? 0.34 : band == 1 ? 0.12 : 0.05) clockwise:YES];
+                reflection.lineWidth = 98;
+                [[UIColor.whiteColor colorWithAlphaComponent:band == 1 ? 0.16 : 0.09] setStroke];
+                [reflection stroke];
+            }
+        }
+        for (int r = 118; r <= 206; r += 8) {
+            CGContextSetLineWidth(g, r == 206 ? 3 : 1.5);
+            [[UIColor.whiteColor colorWithAlphaComponent:r % 24 == 22 ? 0.24 : 0.13] setStroke];
+            CGContextStrokeEllipseInRect(g, CGRectMake(-r, -r, r * 2, r * 2));
+        }
+        [tint setFill];
+        CGContextFillEllipseInRect(g, CGRectMake(-100, -100, 200, 200));
+    }];
+    [cache setObject:image forKey:tint];
+    return image;
+}
+
 @interface SGMixDJTile : UIControl
 @property (nonatomic, copy) NSString *uri, *name;
 @property (nonatomic, strong) UIImageView *cover;
@@ -115,24 +160,26 @@ static void bounceSymbol(UIImageView *view) {
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = 12;
+    _cover.layer.cornerRadius = 16;
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     _cover.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
     _cover.userInteractionEnabled = NO;
     [self addSubview:_cover];
-    if (symbol) {
-        // A tile with no cover: a white symbol on one flat color, the DJ's own ultraviolet unless the vibe has a color.
-        _cover.backgroundColor = [mix[@"tint"] isKindOfClass:UIColor.class] ? mix[@"tint"] : SGBrandUltraviolet();
-        _glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol
-            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightBold]]];
+    if (symbol || ![mix[@"image"] isKindOfClass:NSString.class] || ![mix[@"image"] length]) {
+        symbol = symbol ?: @"music.note";
+        _cover.image = sleeve([mix[@"tint"] isKindOfClass:UIColor.class] ? mix[@"tint"] : SGBrandUltraviolet());
+        UIImage *labelArt = _uri ? [UIImage systemImageNamed:symbol
+            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:32 weight:UIImageSymbolWeightBold]]
+            : SGMixDJBadge(YES, 36);
+        _glyph = [[UIImageView alloc] initWithImage:labelArt];
         _glyph.tintColor = UIColor.whiteColor;
-        _glyph.contentMode = UIViewContentModeCenter;
+        _glyph.contentMode = UIViewContentModeScaleAspectFit;
         [_cover addSubview:_glyph];
     } else {
         _cover.accessibilityIdentifier = mix[@"image"];
         loadImage(mix[@"image"], _cover);
     }
-    // A white disc keeps the tick legible over both artwork and the solid violet tile.
+    // A white disc keeps the tick legible over both artwork and the vinyl sleeve.
     _check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightHeavy]]];
     _check.tintColor = SGBrandUltraviolet();
@@ -143,15 +190,18 @@ static void bounceSymbol(UIImageView *view) {
     _check.transform = CGAffineTransformMakeScale(0.6, 0.6);
     [self addSubview:_check];
     _title = label(14, UIFontWeightSemibold, 1);
+    followTextSize(_title, UIFontTextStyleSubheadline);
     _title.text = mix[@"name"];
     _title.numberOfLines = 2;
     [self addSubview:_title];
     _detail = quietLabel(12, UIFontWeightRegular);
+    followTextSize(_detail, UIFontTextStyleCaption1);
     _detail.text = mix[@"detail"];
     _detail.numberOfLines = 1;
     [self addSubview:_detail];
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = mix[@"name"];
+    self.accessibilityValue = _detail.text;
     self.accessibilityHint = SGL(@"settings.mixdj.vibe_action", @"Sets the DJ's vibe.");
     return self;
 }
@@ -163,6 +213,8 @@ static void bounceSymbol(UIImageView *view) {
     BOOL changed = chosen != _chosen;
     _chosen = chosen;
     self.accessibilityTraits = UIAccessibilityTraitButton | (chosen ? UIAccessibilityTraitSelected : 0);
+    if (!changed && self.stated) return;
+    self.title.textColor = chosen ? SGBrandAccentText() : UIColor.whiteColor;
     self.cover.layer.borderColor = UIColor.whiteColor.CGColor;
     CGFloat width = chosen ? 3 : 0;
     BOOL animated = changed && self.stated && self.window;
@@ -212,20 +264,21 @@ static void bounceSymbol(UIImageView *view) {
     } completion:nil];
 }
 
-+ (CGFloat)heightForWidth:(CGFloat)width {
-    return width + 8 + 36 + 16;
+- (CGFloat)heightForWidth:(CGFloat)width {
+    return width + 8 + ceil(2 * self.title.font.lineHeight) + 3 + ceil(self.detail.font.lineHeight);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width;
     self.cover.frame = CGRectMake(0, 0, w, w);
-    self.glyph.frame = self.cover.bounds;
+    CGFloat side = MIN(56, ceil(w * 0.25));
+    self.glyph.frame = CGRectMake((w - side) / 2, (w - side) / 2, side, side);
     self.check.bounds = CGRectMake(0, 0, 26, 26);
     self.check.center = CGPointMake(w - 21, 21);
-    CGFloat titleHeight = MIN([self.title sizeThatFits:CGSizeMake(w, CGFLOAT_MAX)].height, 36);
+    CGFloat titleHeight = ceil([self.title sizeThatFits:CGSizeMake(w - 4, CGFLOAT_MAX)].height);
     self.title.frame = CGRectMake(2, w + 8, w - 4, titleHeight);
-    self.detail.frame = CGRectMake(2, w + 8 + titleHeight + 1, w - 4, 15);
+    self.detail.frame = CGRectMake(2, w + 8 + titleHeight + 3, w - 4, ceil(self.detail.font.lineHeight));
 }
 
 @end
@@ -297,10 +350,9 @@ static void bounceSymbol(UIImageView *view) {
 @property (nonatomic, strong) UIButton *close;
 @property (nonatomic, strong) UILabel *heading;
 @property (nonatomic, strong) UIView *hero, *card, *bars;
-// The header's ball, lit while the DJ is on (`ballLit`: 0 before it is drawn, 1 unlit, 2 lit). It throws no light
-// here: the words are beside and under it, and On air says when the DJ talks.
-@property (nonatomic, strong) UIImageView *ball;
-@property (nonatomic) NSInteger ballLit;
+// Headphones with a vinyl center. State is 0 before drawing, 1 for silver, 2 for the live colors.
+@property (nonatomic, strong) UIImageView *headset;
+@property (nonatomic) NSInteger headsetState;
 @property (nonatomic, strong) UIButton *mixUp;
 @property (nonatomic, strong) UILabel *heroTitle, *heroLine;
 // The name and the line under it, as VoiceOver reads them: one stop (describeHeader).
@@ -374,7 +426,7 @@ BOOL SGMixDJSheetShowing(void) {
     self.heading.accessibilityTraits = UIAccessibilityTraitHeader;
     [self.view addSubview:self.heading];
     // The DJ's switch, on the heading's line, which names it: it stays in reach however far the sheet is scrolled, and
-    // leaves the header under it to the ball, the name and On air.
+    // leaves the header under it to the headset and the name.
     self.toggle = [UISwitch new];
     self.toggle.onTintColor = accent();
     self.toggle.accessibilityLabel = SGL(@"menu.dj", @"DJ");
@@ -387,26 +439,24 @@ BOOL SGMixDJSheetShowing(void) {
     self.scroll.showsVerticalScrollIndicator = NO;
     [self.view addSubview:self.scroll];
 
-    // The DJ's header: its ball (lit while the DJ is on), its name set wide, On air while it talks, the line under the
-    // name, then Mix it up and Talk. No card, wash or glow behind it: the ball and type on the sheet's own background
-    // (Core/SGBrand.h), set apart from what follows by space alone.
+    // Keep the headset and name together. The fixed bar can show the live meter even after scrolling.
     self.hero = [UIView new];
     [self.scroll addSubview:self.hero];
     // Seen only: the name beside it says who it is, so VoiceOver does not stop on it.
-    self.ball = [UIImageView new];
-    self.ball.contentMode = UIViewContentModeCenter;
-    self.ball.isAccessibilityElement = NO;
-    [self.hero addSubview:self.ball];
-    // On air, at the header's trailing edge while the DJ talks: the meter, the words, and the red dot beside them. Seen
-    // only; VoiceOver hears the DJ itself.
+    self.headset = [UIImageView new];
+    self.headset.contentMode = UIViewContentModeCenter;
+    self.headset.isAccessibilityElement = NO;
+    [self.hero addSubview:self.headset];
+    // On air replaces the fixed heading only while speaking. VoiceOver hears the DJ directly.
     self.onAir = [UIView new];
     self.onAir.alpha = 0;
+    self.onAir.userInteractionEnabled = NO;
     self.onAir.accessibilityElementsHidden = YES;
     // Three bars, a level meter that moves only while the DJ talks.
     self.bars = [UIView new];
     for (int i = 0; i < 3; i++) {
         UIView *bar = [UIView new];
-        bar.backgroundColor = UIColor.whiteColor;
+        bar.backgroundColor = SGBrandLilac();
         bar.layer.cornerRadius = 1.5;
         bar.layer.anchorPoint = CGPointMake(0.5, 1);
         [self.bars addSubview:bar];
@@ -414,15 +464,17 @@ BOOL SGMixDJSheetShowing(void) {
     [self.onAir addSubview:self.bars];
     self.onAirWord = label(13, UIFontWeightSemibold, 0.92);
     followTextSize(self.onAirWord, UIFontTextStyleFootnote);
+    self.onAirWord.adjustsFontSizeToFitWidth = YES;
+    self.onAirWord.minimumScaleFactor = 0.68;
     self.onAirWord.text = SGL(@"settings.mixdj.on_air", @"On air");
     [self.onAir addSubview:self.onAirWord];
     self.onAirDot = [UIView new];
     self.onAirDot.backgroundColor = SGBrandOnAir();
     self.onAirDot.layer.cornerRadius = 3.5;
     [self.onAir addSubview:self.onAirDot];
-    [self.hero addSubview:self.onAir];
+    [self.view addSubview:self.onAir];
     self.heroTitle = [UILabel new];
-    self.heroTitle.font = SGBrandDisplayFont(22, UIFontTextStyleTitle2);
+    self.heroTitle.font = SGBrandDisplayFont(24, UIFontTextStyleTitle2);
     self.heroTitle.adjustsFontForContentSizeCategory = YES;
     self.heroTitle.textColor = UIColor.whiteColor;
     self.heroTitle.adjustsFontSizeToFitWidth = YES;
@@ -438,11 +490,13 @@ BOOL SGMixDJSheetShowing(void) {
     mix.image = [UIImage systemImageNamed:@"shuffle" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]];
     mix.imagePadding = 7;
     mix.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    mix.baseBackgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
-    mix.baseForegroundColor = UIColor.whiteColor;
+    mix.baseBackgroundColor = SGBrandMirror();
+    mix.baseForegroundColor = UIColor.blackColor;
+    mix.contentInsets = NSDirectionalEdgeInsetsMake(11, 12, 11, 12);
+    mix.titleLineBreakMode = NSLineBreakByWordWrapping;
     mix.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attributes) {
         NSMutableDictionary *styled = [attributes mutableCopy];
-        styled[NSFontAttributeName] = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        styled[NSFontAttributeName] = scaled([UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], UIFontTextStyleSubheadline);
         return styled;
     };
     self.mixUp = [UIButton buttonWithConfiguration:mix primaryAction:nil];
@@ -453,26 +507,31 @@ BOOL SGMixDJSheetShowing(void) {
     UIButtonConfiguration *talk = [UIButtonConfiguration filledButtonConfiguration];
     talk.imagePadding = 6;
     talk.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    talk.baseBackgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+    talk.baseBackgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    talk.contentInsets = mix.contentInsets;
     talk.baseForegroundColor = UIColor.whiteColor;
-    talk.titleLineBreakMode = NSLineBreakByTruncatingTail;
+    talk.titleLineBreakMode = NSLineBreakByWordWrapping;
     talk.titleTextAttributesTransformer = mix.titleTextAttributesTransformer;
     self.talk = [UIButton buttonWithConfiguration:talk primaryAction:nil];
     self.talk.showsMenuAsPrimaryAction = YES;
     self.talk.accessibilityHint = SGL(@"settings.mixdj.talk_action", @"Chooses how often the DJ talks over the music.");
     [self.hero addSubview:self.talk];
-    // VoiceOver's stops in the header: the name with its line, then the two buttons. The ball and On air are seen only.
+    // VoiceOver's stops in the header: the name with its line, then the two buttons. The headset and On air are seen only.
     self.heroWords = [[UIAccessibilityElement alloc] initWithAccessibilityContainer:self.hero];
-    self.heroWords.accessibilityTraits = UIAccessibilityTraitStaticText;
+    self.heroWords.accessibilityTraits = UIAccessibilityTraitHeader;
     self.hero.accessibilityElements = @[self.heroWords, self.mixUp, self.talk];
 
     // What it picked for the song playing.
     self.card = [self cardView];
     self.cardCaption = quietLabel(13, UIFontWeightSemibold);
     self.cardTitle = [UILabel new];
-    self.cardTitle.font = [UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    self.cardTitle.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    self.cardTitle.numberOfLines = 2;
+    self.cardCaption.textColor = SGBrandAccentText();
+    self.cardCaption.numberOfLines = 0;
     self.cardTitle.textColor = UIColor.whiteColor;
     self.cardArtist = label(15, UIFontWeightRegular, 0.7);
+    self.cardArtist.numberOfLines = 2;
     self.cardLine = label(14, UIFontWeightRegular, 0.9);
     self.cardLine.numberOfLines = 0;
     self.cardBy = quietLabel(13, UIFontWeightRegular);
@@ -488,6 +547,7 @@ BOOL SGMixDJSheetShowing(void) {
     [self.card addSubview:self.cardAhead];
     // When AutoMix brings the pick in, and what the DJ has ready to say over it.
     self.cardBlend = label(13, UIFontWeightMedium, 0.8);
+    self.cardBlend.numberOfLines = 0;
     [self.card addSubview:self.cardBlend];
     self.cardSay = label(13, UIFontWeightRegular, 0.85);
     self.cardSay.numberOfLines = 0;
@@ -497,18 +557,21 @@ BOOL SGMixDJSheetShowing(void) {
     for (UIView *view in @[self.cardCaption, self.cardTitle, self.cardArtist, self.cardLine, self.cardBy, self.spinner]) [self.card addSubview:view];
     UIButtonConfiguration *playNext = [UIButtonConfiguration filledButtonConfiguration];
     playNext.title = SGL(@"settings.mixdj.play_next", @"Play next");
-    playNext.image = [UIImage systemImageNamed:@"play.fill"];
+    playNext.image = [UIImage systemImageNamed:@"text.insert"
+        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]
+        ?: [UIImage systemImageNamed:@"play.fill"];
     playNext.imagePadding = 8;
     playNext.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     playNext.baseBackgroundColor = SGBrandUltraviolet();
     playNext.baseForegroundColor = UIColor.whiteColor;
+    playNext.titleLineBreakMode = NSLineBreakByWordWrapping;
     self.playNext = [UIButton buttonWithConfiguration:playNext primaryAction:nil];
     self.playNext.hidden = YES;
     [self.playNext addTarget:self action:@selector(acceptSuggestion) forControlEvents:UIControlEventTouchUpInside];
     [self.card addSubview:self.playNext];
 
     // Steering the next songs (MixDJ.h), in the tag of each button.
-    self.steerNote = quietLabel(13, UIFontWeightRegular);
+    self.steerNote = quietLabel(14, UIFontWeightSemibold);
     followTextSize(self.steerNote, UIFontTextStyleFootnote);
     self.steerNote.numberOfLines = 0;
     [self.scroll addSubview:self.steerNote];
@@ -561,6 +624,8 @@ BOOL SGMixDJSheetShowing(void) {
     self.vibeHeading = [UILabel new];
     self.vibeHeading.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
     self.vibeHeading.textColor = UIColor.whiteColor;
+    self.vibeHeading.numberOfLines = 0;
+    followTextSize(self.vibeHeading, UIFontTextStyleHeadline);
     self.vibeHeading.text = SGL(@"settings.mixdj.pick", @"Pick a vibe");
     self.vibeHeading.accessibilityTraits = UIAccessibilityTraitHeader;
     [self.scroll addSubview:self.vibeHeading];
@@ -577,27 +642,32 @@ BOOL SGMixDJSheetShowing(void) {
     [self.scroll addSubview:self.refreshing];
     self.vibeNote = quietLabel(13, UIFontWeightRegular);
     self.vibeNote.numberOfLines = 0;
+    followTextSize(self.vibeNote, UIFontTextStyleFootnote);
     [self.scroll addSubview:self.vibeNote];
 
     // The vibes Claude makes from the listener's listening.
     self.madeHeading = [UILabel new];
     self.madeHeading.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
     self.madeHeading.textColor = UIColor.whiteColor;
+    self.madeHeading.numberOfLines = 0;
+    followTextSize(self.madeHeading, UIFontTextStyleHeadline);
     self.madeHeading.text = SGL(@"settings.mixdj.listening", @"From your listening");
     self.madeHeading.accessibilityTraits = UIAccessibilityTraitHeader;
     [self.scroll addSubview:self.madeHeading];
     self.madeNote = quietLabel(13, UIFontWeightRegular);
     self.madeNote.numberOfLines = 0;
+    followTextSize(self.madeNote, UIFontTextStyleFootnote);
     [self.scroll addSubview:self.madeNote];
     UIButtonConfiguration *make = [UIButtonConfiguration filledButtonConfiguration];
     make.image = [UIImage systemImageNamed:@"wand.and.stars" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightBold]];
     make.imagePadding = 7;
+    make.titleLineBreakMode = NSLineBreakByWordWrapping;
     make.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     make.baseBackgroundColor = SGBrandUltraviolet();
     make.baseForegroundColor = UIColor.whiteColor;
     make.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attributes) {
         NSMutableDictionary *styled = [attributes mutableCopy];
-        styled[NSFontAttributeName] = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        styled[NSFontAttributeName] = scaled([UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], UIFontTextStyleSubheadline);
         return styled;
     };
     self.make = [UIButton buttonWithConfiguration:make primaryAction:nil];
@@ -609,7 +679,7 @@ BOOL SGMixDJSheetShowing(void) {
     // there is none, is asked for once, by the button above.
     self.settingsRow = [UIButton buttonWithType:UIButtonTypeCustom];
     self.settingsRow.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
-    self.settingsRow.layer.cornerRadius = 16;
+    self.settingsRow.layer.cornerRadius = 20;
     self.settingsRow.layer.cornerCurve = kCACornerCurveContinuous;
     [self.settingsRow addTarget:self action:@selector(openSettings) forControlEvents:UIControlEventTouchUpInside];
     [self.settingsRow addTarget:self action:@selector(settingsPressed:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
@@ -618,6 +688,10 @@ BOOL SGMixDJSheetShowing(void) {
     self.settingsTitle = label(16, UIFontWeightSemibold, 1);
     self.settingsTitle.text = SGL(@"settings.mixdj.settings", @"DJ settings");
     self.settingsDetail = quietLabel(13, UIFontWeightRegular);
+    self.settingsTitle.numberOfLines = 0;
+    self.settingsDetail.numberOfLines = 0;
+    followTextSize(self.settingsTitle, UIFontTextStyleBody);
+    followTextSize(self.settingsDetail, UIFontTextStyleFootnote);
     UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.forward"
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]]];
     chevron.tintColor = [UIColor colorWithWhite:1 alpha:0.35];
@@ -768,6 +842,9 @@ BOOL SGMixDJSheetShowing(void) {
     if (previous && [previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) return;
     if (!self.isViewLoaded) return;
     for (UIButton *button in self.steerButtons) [button setNeedsUpdateConfiguration];
+    [self.mixUp setNeedsUpdateConfiguration];
+    [self.talk setNeedsUpdateConfiguration];
+    [self.make setNeedsUpdateConfiguration];
     [self.undo setNeedsUpdateConfiguration];
     // The card's lines with fonts of their own (the blend, what the DJ will say, the set ahead) are made again at the new size.
     self.cardBlend.attributedText = nil;
@@ -879,7 +956,10 @@ BOOL SGMixDJSheetShowing(void) {
 // On air shows while the DJ talks, and only then.
 - (void)showOnAir:(BOOL)animated {
     BOOL talking = SGMixDJSpeaking();
-    void (^show)(void) = ^{ self.onAir.alpha = talking ? 1 : 0; };
+    void (^show)(void) = ^{
+        self.onAir.alpha = talking ? 1 : 0;
+        self.heading.alpha = talking ? 0 : 1;
+    };
     if (animated) [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:show completion:nil];
     else show();
 }
@@ -1242,23 +1322,23 @@ static NSAttributedString *sayLine(NSString *line) {
     if (self.tiles && ![[self tilesSignature] isEqualToString:self.signature]) [self buildTiles];
     BOOL on = SGMixDJOn();
     BOOL key = SGMixDJHasKey();
-    BOOL visible = self.ballLit && self.view.window;
-    BOOL switchChanged = visible && (self.ballLit == 2) != on;
+    BOOL visible = self.headsetState && self.view.window;
+    BOOL switchChanged = visible && (self.headsetState == 2) != on;
     BOOL motion = visible && !UIAccessibilityIsReduceMotionEnabled();
     if (self.toggle.on != on) [self.toggle setOn:on animated:motion];
     // The vibe's own DJ, by name.
     NSString *dj = SGMixDJPersonaName();
     self.heroTitle.text = [@"DJ " stringByAppendingString:dj];
     [self describeHeader];
-    // The ball is lit while the DJ is on; drawn again only when that changes.
+    // The headset is lit while the DJ is on; drawn again only when that changes.
     NSInteger lit = on ? 2 : 1;
-    if (self.ballLit != lit) {
-        self.ballLit = lit;
-        UIImage *ball = SGMixDJBall(on, kBall);
+    if (self.headsetState != lit) {
+        self.headsetState = lit;
+        UIImage *headset = SGMixDJBall(on, kHeadset);
         if (switchChanged) {
-            [UIView transitionWithView:self.ball duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionBeginFromCurrentState
-                             animations:^{ self.ball.image = ball; } completion:nil];
-        } else self.ball.image = ball;
+            [UIView transitionWithView:self.headset duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionBeginFromCurrentState
+                             animations:^{ self.headset.image = headset; } completion:nil];
+        } else self.headset.image = headset;
     }
     [self showHeroLine:switchChanged];
     [self animateBars];
@@ -1430,13 +1510,11 @@ static NSAttributedString *sayLine(NSString *line) {
     self.scroll.frame = CGRectMake(0, scrollTop, w, bounds.size.height - scrollTop);
     CGFloat inner = w - 2 * kSide, y = 6;
 
-    // The DJ's header. First line: the ball, the name beside it, On air at the trailing edge.
-    CGSize ballSize = self.ball.image.size.height > 0 ? self.ball.image.size : CGSizeMake(round(kBall * 1.2), kBall);
-    CGFloat nameH = ceil(self.heroTitle.font.lineHeight), rowH = MAX(ballSize.height, nameH);
-    self.ball.frame = CGRectMake(0, (rowH - ballSize.height) / 2, ballSize.width, ballSize.height);
+    // The live meter occupies the heading's slot. A translated title stays between Close and the switch.
     CGSize wordSize = [self.onAirWord sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
-    CGFloat wordW = ceil(wordSize.width), airH = MAX(ceil(wordSize.height), 14), airW = 13 + 7 + wordW + 6 + 7;
-    self.onAir.frame = CGRectMake(inner - airW, (rowH - airH) / 2, airW, airH);
+    CGFloat wordW = MIN(ceil(wordSize.width), MAX(0, self.heading.bounds.size.width - 33));
+    CGFloat airH = MAX(ceil(wordSize.height), 14), airW = 13 + 7 + wordW + 6 + 7;
+    self.onAir.frame = CGRectMake((w - airW) / 2, self.heading.center.y - airH / 2, airW, airH);
     self.bars.frame = CGRectMake(0, (airH - 14) / 2, 13, 14);
     for (NSUInteger i = 0; i < self.bars.subviews.count; i++) {
         UIView *bar = self.bars.subviews[i];
@@ -1447,46 +1525,49 @@ static NSAttributedString *sayLine(NSString *line) {
     self.onAirWord.frame = CGRectMake(13 + 7, 0, wordW, airH);
     self.onAirDot.frame = CGRectMake(airW - 7, (airH - 7) / 2, 7, 7);
     [self animateBars];
-    // On air keeps its room whether it shows or not, so the name does not move as the DJ starts to talk.
-    CGFloat textX = ballSize.width + 10, textW = inner - textX;
-    self.heroTitle.frame = CGRectMake(textX, (rowH - nameH) / 2, MAX(0, textW - airW - 10), nameH);
-    // Under the name, its line: two lines' room whatever it says, so nothing below moves as the DJ talks.
+    // Two lines reserved under the name, so speaking never shifts the controls. At accessibility sizes
+    // the status moves below the headset and can use the full width of the sheet.
+    BOOL accessible = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
+    CGSize mark = self.headset.image.size;
+    CGFloat nameH = ceil(self.heroTitle.font.lineHeight), textX = mark.width + 12, textW = MAX(0, inner - textX);
+    CGFloat lineW = accessible ? inner : textW;
     CGFloat lineSlot = ceil(2 * self.heroLine.font.lineHeight) + 1;
-    self.heroLine.frame = CGRectMake(textX, rowH + 4, textW, MIN(ceil([self.heroLine sizeThatFits:CGSizeMake(textW, CGFLOAT_MAX)].height), lineSlot));
-    // Then Mix it up and Talk, from the ball's edge.
-    CGFloat buttonsY = rowH + 4 + lineSlot + 14;
-    // VoiceOver's stop for the name and its line: the two together, in the header's own coordinates.
+    CGFloat heroLineH = MIN(lineSlot, ceil([self.heroLine sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height));
+    CGFloat rowH = MAX(mark.height, nameH + (accessible ? 0 : 4 + lineSlot));
+    CGFloat titleY = accessible ? (rowH - nameH) / 2 : (rowH - nameH - 4 - lineSlot) / 2;
+    self.headset.frame = CGRectMake(rtl ? inner - mark.width : 0, (rowH - mark.height) / 2, mark.width, mark.height);
+    self.heroTitle.frame = CGRectMake(rtl ? 0 : textX, titleY, textW, nameH);
+    self.heroLine.frame = CGRectMake(rtl || accessible ? 0 : textX, (accessible ? rowH : titleY + nameH) + 4, lineW, heroLineH);
+    CGFloat buttonsY = rowH + (accessible ? 4 + lineSlot : 0) + 16;
     self.heroWords.accessibilityFrameInContainerSpace = CGRectUnion(self.heroTitle.frame, self.heroLine.frame);
-    CGSize mixSize = [self.mixUp sizeThatFits:CGSizeMake(inner, 44)];
-    CGFloat mixW = MIN(inner, MAX(mixSize.width, 130));
-    // Talk takes what is left of the row, its "Talk:" dropped when the full title would not fit (a narrow phone).
-    CGFloat talkX = mixW + 10, talkRoom = inner - talkX;
-    CGFloat talkW = [self.talk sizeThatFits:CGSizeMake(CGFLOAT_MAX, 44)].width;
-    if (talkW > talkRoom && ![self.talk.configuration.title isEqualToString:talkShort(SGMixDJTalkMode())]) {
-        UIButtonConfiguration *talk = self.talk.configuration;
-        talk.title = talkShort(SGMixDJTalkMode());
-        self.talk.configuration = talk;
-        talkW = [self.talk sizeThatFits:CGSizeMake(CGFLOAT_MAX, 44)].width;
-    }
-    BOOL stack = talkW > talkRoom;
-    CGFloat buttonH = MAX(44, ceil(mixSize.height));
-    self.mixUp.frame = CGRectMake(0, buttonsY, stack ? inner : mixW, buttonH);
-    self.talk.frame = stack ? CGRectMake(0, buttonsY + buttonH + 8, inner, 44) : CGRectMake(talkX, buttonsY, talkW, buttonH);
+
+    // Balance the two controls, lending space to a longer translation before switching to two rows.
+    CGFloat available = inner - 10;
+    CGSize mixSize = [self.mixUp sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
+    CGSize talkSize = [self.talk sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
+    BOOL stack = accessible || ceil(mixSize.width) + ceil(talkSize.width) > available;
+    CGFloat mixW = stack ? inner : MAX(ceil(mixSize.width), MIN(floor(available / 2), available - ceil(talkSize.width)));
+    CGFloat talkW = stack ? inner : available - mixW;
+    CGFloat buttonH = MAX(46, ceil(MAX([self.mixUp sizeThatFits:CGSizeMake(mixW, CGFLOAT_MAX)].height,
+                                       [self.talk sizeThatFits:CGSizeMake(talkW, CGFLOAT_MAX)].height)));
+    self.mixUp.frame = CGRectMake(rtl ? inner - mixW : 0, buttonsY, mixW, buttonH);
+    self.talk.frame = CGRectMake(rtl || stack ? 0 : mixW + 10, buttonsY + (stack ? buttonH + 8 : 0), talkW, buttonH);
     CGFloat heroHeight = CGRectGetMaxY(self.talk.frame);
     self.hero.frame = CGRectMake(kSide, y, inner, heroHeight);
     y += heroHeight + kUnderHeader;
 
     // What comes next.
     CGFloat cardInner = inner - 32, cy = 16;
-    CGFloat captionH = MAX(16, ceil(self.cardCaption.font.lineHeight));
-    self.cardCaption.frame = CGRectMake(16, cy, cardInner - 30, captionH);
+    CGFloat captionW = cardInner - (self.spinner.isAnimating ? 30 : 0);
+    CGFloat captionH = MAX(16, ceil([self.cardCaption sizeThatFits:CGSizeMake(captionW, CGFLOAT_MAX)].height));
+    self.cardCaption.frame = CGRectMake(16, cy, captionW, captionH);
     self.spinner.center = CGPointMake(inner - 26, cy + captionH / 2);
     cy += captionH + 6;
     CGFloat titleHeight = [self.cardTitle sizeThatFits:CGSizeMake(cardInner, CGFLOAT_MAX)].height;
     self.cardTitle.frame = CGRectMake(16, cy, cardInner, titleHeight);
     cy += titleHeight;
     if (self.cardArtist.text.length) {
-        CGFloat artistH = MAX(20, ceil(self.cardArtist.font.lineHeight));
+        CGFloat artistH = MAX(20, ceil([self.cardArtist sizeThatFits:CGSizeMake(cardInner, CGFLOAT_MAX)].height));
         self.cardArtist.frame = CGRectMake(16, cy + 2, cardInner, artistH);
         cy += artistH + 2;
     } else self.cardArtist.frame = CGRectMake(16, cy + 2, cardInner, 0);
@@ -1545,15 +1626,16 @@ static NSAttributedString *sayLine(NSString *line) {
     if (self.card.hidden) y = coversY;
 
     // The vibe.
-    self.vibeHeading.frame = CGRectMake(kSide, y, inner - 44, 28);
-    self.refresh.frame = CGRectMake(w - kSide - 44, y - 8, 44, 44);
+    CGFloat vibeH = MAX(28, ceil([self.vibeHeading sizeThatFits:CGSizeMake(inner - 44, CGFLOAT_MAX)].height));
+    self.vibeHeading.frame = CGRectMake(kSide, y, inner - 44, vibeH);
+    self.refresh.frame = CGRectMake(w - kSide - 44, y + (vibeH - 44) / 2, 44, 44);
     self.refreshing.center = self.refresh.center;
-    y += 28 + 4;
+    y += vibeH + 4;
     CGFloat noteH = [self.vibeNote sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height;
     self.vibeNote.frame = CGRectMake(kSide, y, inner, noteH);
     y += noteH + 14;
-    NSInteger columns = w > 600 ? 4 : w > 420 ? 3 : 2;
-    CGFloat tileW = floor((inner - (columns - 1) * kGap) / columns), tileH = [SGMixDJTile heightForWidth:tileW];
+    NSInteger columns = MAX(accessible ? 1 : 2, (NSInteger)floor((inner + kGap) / (accessible ? 250 : 166)));
+    CGFloat tileW = floor((inner - (columns - 1) * kGap) / columns), tileH = [self.tiles.firstObject heightForWidth:tileW];
     for (NSUInteger i = 0; i < self.tiles.count; i++) {
         NSInteger column = i % columns, row = i / columns;
         // A finger may still be pressing a cover as the DJ switches on. Keep its scale out of the layout.
@@ -1565,14 +1647,15 @@ static NSAttributedString *sayLine(NSString *line) {
 
     // From the listener's listening, when it shows (update).
     if (!self.madeHeading.hidden) {
-        self.madeHeading.frame = CGRectMake(kSide, y, inner, 28);
-        y += 28 + 4;
+        CGFloat madeH = MAX(28, ceil([self.madeHeading sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
+        self.madeHeading.frame = CGRectMake(kSide, y, inner, madeH);
+        y += madeH + 4;
         CGFloat madeNoteH = [self.madeNote sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height;
         self.madeNote.frame = CGRectMake(kSide, y, inner, madeNoteH);
         y += madeNoteH + 12;
-        CGSize makeSize = [self.make sizeThatFits:CGSizeMake(inner, 44)];
-        self.make.frame = CGRectMake(kSide, y, MIN(MAX(makeSize.width, 160), inner), 44);
-        y += 44 + 16;
+        CGSize makeSize = [self.make sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)];
+        self.make.frame = CGRectMake(kSide, y, MIN(MAX(makeSize.width, 160), inner), MAX(44, ceil(makeSize.height)));
+        y = CGRectGetMaxY(self.make.frame) + 16;
     }
     for (NSUInteger i = 0; i < self.madeTiles.count; i++) {
         NSInteger column = i % columns, row = i / columns;
@@ -1583,11 +1666,15 @@ static NSAttributedString *sayLine(NSString *line) {
     y += madeRows ? madeRows * tileH + (madeRows - 1) * kGap + 24 : 8;
 
     // The DJ's settings.
-    self.settingsRow.frame = CGRectMake(kSide, y, inner, 62);
-    self.settingsTitle.frame = CGRectMake(16, 12, inner - 16 - 40, 20);
-    self.settingsDetail.frame = CGRectMake(16, 33, inner - 16 - 40, 17);
-    [self.settingsRow viewWithTag:1].frame = CGRectMake(inner - 16 - 14, 0, 14, 62);
-    y += 62 + 24;
+    CGFloat settingsW = inner - 56;
+    CGFloat settingsTitleH = ceil([self.settingsTitle sizeThatFits:CGSizeMake(settingsW, CGFLOAT_MAX)].height);
+    CGFloat settingsDetailH = ceil([self.settingsDetail sizeThatFits:CGSizeMake(settingsW, CGFLOAT_MAX)].height);
+    CGFloat settingsH = 30 + settingsTitleH + settingsDetailH;
+    self.settingsRow.frame = CGRectMake(kSide, y, inner, settingsH);
+    self.settingsTitle.frame = CGRectMake(16, 14, settingsW, settingsTitleH);
+    self.settingsDetail.frame = CGRectMake(16, 16 + settingsTitleH, settingsW, settingsDetailH);
+    [self.settingsRow viewWithTag:1].frame = CGRectMake(inner - 30, 0, 14, settingsH);
+    y += settingsH + 24;
     self.scroll.contentSize = CGSizeMake(w, y + self.view.safeAreaInsets.bottom);
 }
 

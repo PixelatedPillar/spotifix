@@ -34,7 +34,7 @@ DEV_ICON ?= docs/icon.png
 
 # A release's home screen icon is Spotifix's, whatever icon the IPA came with (a decrypter may put its own on).
 # RELEASE_ICON= keeps the IPA's.
-RELEASE_ICON ?= icons/Disco_Violet.png
+RELEASE_ICON ?= icons/Spotifix.png
 RELEASE_ICON_ARG := $(if $(RELEASE_ICON),--icon "$(RELEASE_ICON)",)
 
 .PHONY: build release install quick trees session log flags

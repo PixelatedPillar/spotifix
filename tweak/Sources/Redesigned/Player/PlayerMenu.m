@@ -311,14 +311,14 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
     if (lyricsTrack) [items addObject:lyricsSourceItem(lyricsTrack, button)];
     // Identified, as every item here is, for the menu's layout (MenuLayout.m): a custom layout places items by it.
     if (SGAutoMixEditorAvailable()) {
-        UIAction *transition = [UIAction actionWithTitle:SGL(@"menu.automix_transition", @"AutoMix transition") image:SGAutoMixMark(15) identifier:@"autoMixTransition"
+        UIAction *transition = [UIAction actionWithTitle:SGL(@"menu.automix_transition", @"AutoMix transition") image:SGAutoMixMark(14) identifier:@"autoMixTransition"
                                                  handler:^(UIAction *action) { SGAutoMixShowEditor(); }];
         transition.subtitle = SGAutoMixEditorSubtitle();
         [items addObject:transition];
     }
     // Spotifix's DJ, for any song: its switch, what it picked and the vibe, in its sheet (Shared/MixDJ).
     if ([sheetKind() isEqualToString:@"track"]) {
-        UIAction *dj = [UIAction actionWithTitle:SGL(@"menu.dj", @"DJ") image:SGMixDJBadge(SGMixDJOn(), 19) identifier:@"dj"
+        UIAction *dj = [UIAction actionWithTitle:SGL(@"menu.dj", @"DJ") image:SGMixDJBadge(SGMixDJOn(), 20) identifier:@"dj"
                                          handler:^(UIAction *action) { SGMixDJShowSheet(); }];
         dj.subtitle = SGMixDJMenuSubtitle();
         [items addObject:dj];
@@ -396,14 +396,37 @@ void SGRPlayerMenuWatch(UIView *button) {
     if (host) SGRSystemMenuButtonIn(host, button, sg_leadItems, sg_playerItems, sg_kind);
 }
 
-// The Music app's ⋯ glyph beside the title, in the title's color.
-static const CGFloat kMoreGlyphSize = 20;
+// Keep the three dots legible without competing with the track title or the footer icons.
+static const CGFloat kMoreGlyphSize = 18;
+static char kMoreSurfaceKey;
 // The slot the ⋯ takes in the row's end, where the row has no add button or keeps it for the star: Spotify's add
 // button's own size.
 static const CGFloat kMoreSlot = 48;
 // The Music app's ⋯ stands this much nearer the title than the slot's middle puts it: measured over two animated covers
 // (402 by 874 pt), its dots end 39.3 pt in from the screen's trailing edge, where the slot's ended 37.3.
 static const CGFloat kMoreTowardTitle = 2;
+
+// Match the round header actions with a quieter 34 pt surface. Its button keeps the larger slot, and the
+// surface never handles touches or draws over the glyph. The plain header preference keeps just the dots.
+static void placeMoreSurface(UIButton *button, CGFloat offset) {
+    UIView *surface = objc_getAssociatedObject(button, &kMoreSurfaceKey);
+    if (!SGEnabled(SGRKeyPlayerHeaderGlass)) {
+        if (surface) surface.hidden = YES;
+        return;
+    }
+    if (!surface) {
+        surface = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 34, 34)];
+        surface.layer.cornerRadius = 17;
+        surface.userInteractionEnabled = NO;
+        surface.accessibilityElementsHidden = YES;
+        [button insertSubview:surface atIndex:0];
+        objc_setAssociatedObject(button, &kMoreSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    surface.hidden = NO;
+    surface.center = CGPointMake(CGRectGetMidX(button.bounds) + offset, CGRectGetMidY(button.bounds));
+    BOOL solid = UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled();
+    surface.backgroundColor = solid ? [UIColor colorWithWhite:0.2 alpha:1] : [UIColor colorWithWhite:1 alpha:0.13];
+}
 
 // `button`'s slot in `row`: the arranged view holding it (Spotify's ElementView).
 static UIView *slotIn(UIView *button, UIView *row) {
@@ -451,9 +474,14 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
         frame = CGRectMake(rtl ? CGRectGetMinX(bounds) : CGRectGetMaxX(bounds) - kMoreSlot, CGRectGetMidY(bounds) - kMoreSlot / 2, kMoreSlot, kMoreSlot);
     }
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    more.imageView.transform = CGAffineTransformMakeTranslation(rtl ? kMoreTowardTitle : -kMoreTowardTitle, 0);
+    // Compact add-button slots can be as small as their icon. Grow around their center, with title layout
+    // using the resulting frame to reserve room for the hit target.
+    frame = CGRectInset(frame, MIN(0, (frame.size.width - 44) / 2), MIN(0, (frame.size.height - 44) / 2));
+    CGFloat offset = rtl ? kMoreTowardTitle : -kMoreTowardTitle;
+    more.imageView.transform = CGAffineTransformMakeTranslation(offset, 0);
     BOOL moved = !CGRectEqualToRect(more.frame, frame);
     if (moved) more.frame = frame;
+    placeMoreSurface(more, offset);
     if (created || moved) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerTitleMenuDidUpdateNotification object:row];
     }

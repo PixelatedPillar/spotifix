@@ -88,6 +88,11 @@ after-stage::
 	@cp ../WireGuard/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
 endif
 
+# Keep the in-app logo independent of the user's selected Home Screen icon.
+after-stage::
+	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle"
+	@sips -z 256 256 ../icons/Spotifix.png --out "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/SpotifixMark.png" >/dev/null
+
 include $(THEOS_MAKE_PATH)/tweak.mk
 
 # Theos caches objects by flags and does not relink when switching back to

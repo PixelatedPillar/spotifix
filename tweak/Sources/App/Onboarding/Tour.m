@@ -193,24 +193,18 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 
 @end
 
-#pragma mark - the ball
+#pragma mark - Spotifix
 
-// Spotifix's mark: the mirror ball in its own colors (Shared/MixDJ/MixDJBadge.h), lit, with nothing behind it or
-// around it (Core/SGBrand.h has the rules). The tour opens on it alone: the ball springs up to its size as it comes
-// in, before the name comes in beside it and the page under it.
+// The ribbon settles into place beside the name before the settings appear.
 @interface SGTourLogo : UIView
-// The state before the landing: nothing to see, the ball a little small.
 - (void)prepare;
-// Plays the landing, then runs `landed` as the ball starts to settle; under Reduce Motion the ball fades in where it
-// is.
 - (void)landThen:(void (^)(void))landed;
 @end
 
-// The ball's height, string included; its image is a fifth wider, for the sparkle.
-static const CGFloat kBallHeight = 56;
+static const CGFloat kLogoSide = 68;
 
 @implementation SGTourLogo {
-    UIImageView *_ball;
+    UIImageView *_mark;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -219,34 +213,33 @@ static const CGFloat kBallHeight = 56;
     self.accessibilityLabel = @"Spotifix";
     self.accessibilityTraits = UIAccessibilityTraitImage;
 
-    _ball = [[UIImageView alloc] initWithImage:SGMixDJBall(YES, kBallHeight)];
-    [_ball sizeToFit];
-    [self addSubview:_ball];
+    _mark = [[UIImageView alloc] initWithImage:SGBrandLogo(kLogoSide)];
+    [_mark sizeToFit];
+    [self addSubview:_mark];
     return self;
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    // The center, not a frame, so the landing's scale stays on the ball.
-    _ball.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+    // The center, not a frame, so the landing's scale stays on the mark.
+    _mark.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
 }
 
 - (void)prepare {
-    _ball.alpha = 0;
-    if (!UIAccessibilityIsReduceMotionEnabled()) _ball.transform = CGAffineTransformMakeScale(0.6, 0.6);
+    _mark.alpha = 0;
+    if (!UIAccessibilityIsReduceMotionEnabled()) _mark.transform = CGAffineTransformMakeScale(0.86, 0.86);
 }
 
 - (void)landThen:(void (^)(void))landed {
     if (UIAccessibilityIsReduceMotionEnabled()) {
-        [UIView animateWithDuration:0.3 animations:^{ self->_ball.alpha = 1; }];
+        [UIView animateWithDuration:0.3 animations:^{ self->_mark.alpha = 1; }];
         if (landed) landed();
         return;
     }
-    // A landing has a little give: damping 0.75.
     const NSTimeInterval delay = 0.1, flight = 0.6;
-    UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:flight dampingRatio:0.75 animations:^{
-        self->_ball.transform = CGAffineTransformIdentity;
-        self->_ball.alpha = 1;
+    UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:flight dampingRatio:0.88 animations:^{
+        self->_mark.transform = CGAffineTransformIdentity;
+        self->_mark.alpha = 1;
     }];
     [animator startAnimationAfterDelay:delay];
     if (landed) {
@@ -258,7 +251,7 @@ static const CGFloat kBallHeight = 56;
 
 #pragma mark - the tour
 
-// One page, the two choices worth making now under Spotifix's ball and name: the redesign or Spotify's own look, and
+// One page, the two choices worth making now under Spotifix's mark and name: the redesign or Spotify's own look, and
 // Spotify without its ads. Everything else waits in Mod Settings; a card of pointers names what people miss there.
 @interface SGOnboardingController : UIViewController
 @end
@@ -299,7 +292,7 @@ static BOOL adFree(void) {
     UIButton *_report;
     UIButton *_primary;
     UILabel *_footer;
-    NSArray<UIView *> *_page;   // what comes in after the ball, in order
+    NSArray<UIView *> *_page;   // what comes in after the mark, in order
     BOOL _landed;
 }
 
@@ -383,8 +376,8 @@ static BOOL adFree(void) {
         SGL(@"settings.onboarding.tips.blend", @"Turn on AutoMix to blend songs. Open the player’s ⋯ menu to set the transition for a pair of songs."), nil);
     for (UIStackView *row in @[dj, mix]) {
         UIImageView *icon = (UIImageView *)row.arrangedSubviews.firstObject;
-        icon.image = row == dj ? SGMixDJBadge(YES, 20) : SGAutoMixMark(13);
-        icon.backgroundColor = SGBrandUltraviolet();
+        icon.image = row == dj ? SGMixDJBadge(YES, 20) : SGAutoMixMark(14);
+        icon.backgroundColor = row == dj ? SGBrandUltraviolet() : UIColor.systemIndigoColor;
     }
     return tipsCard(@[dj, mix, split, lyrics, airPods]);
 }
@@ -394,7 +387,7 @@ static BOOL adFree(void) {
     self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.85];
 
     _logo = [SGTourLogo new];
-    // The name, set wide, beside the ball. The ball says the same word to VoiceOver, so the name stays out of its way.
+    // The name, set wide, beside the mark. The ball says the same word to VoiceOver, so the name stays out of its way.
     UILabel *wordmark = [UILabel new];
     wordmark.text = @"Spotifix";
     wordmark.font = SGBrandDisplayFont(34, UIFontTextStyleLargeTitle);
@@ -405,10 +398,10 @@ static BOOL adFree(void) {
     wordmark.isAccessibilityElement = NO;
     [wordmark setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
     [wordmark setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    // The column stretches its children to its width; the ball keeps its size at the strip's leading end.
+    // The column stretches its children to its width; the mark keeps its size at the strip's leading end.
     UIStackView *strip = [[UIStackView alloc] initWithArrangedSubviews:@[_logo, wordmark]];
     strip.alignment = UIStackViewAlignmentCenter;
-    strip.spacing = 14;
+    strip.spacing = 10;
 
     BOOL glass = SGRedesignAvailable();
     UILabel *heading = [UILabel new];
@@ -523,8 +516,8 @@ static BOOL adFree(void) {
         [column.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:kMargin],
         [column.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-kMargin],
         [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * kMargin],
-        [_logo.widthAnchor constraintEqualToConstant:ceil(kBallHeight * 1.2)],
-        [_logo.heightAnchor constraintEqualToConstant:kBallHeight],
+        [_logo.widthAnchor constraintEqualToConstant:kLogoSide],
+        [_logo.heightAnchor constraintEqualToConstant:kLogoSide],
         [_primary.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:kMargin],
         [_primary.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-kMargin],
         [_primary.bottomAnchor constraintEqualToAnchor:footer.topAnchor constant:-12],
@@ -534,7 +527,7 @@ static BOOL adFree(void) {
     ]];
     [self refresh];
 
-    // The tour opens on the ball alone; the name and the page wait until it lands.
+    // The tour opens on the mark alone; the name and the page wait until it lands.
     _page = @[wordmark, heading, _redesigned, _native, _note, _adsCard, adsNote, _sponsorCard, sponsorNote, tipsHeading, tips, _primary, footer];
     [_logo prepare];
     BOOL reduce = UIAccessibilityIsReduceMotionEnabled();

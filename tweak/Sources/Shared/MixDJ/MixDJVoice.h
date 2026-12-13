@@ -65,7 +65,7 @@ NSString *SGMixDJPhrasebook(void);
 void SGMixDJHush(void);
 // Whether the DJ is talking now (a sentence sounding or the next one lined up after it), and the sentence it is saying,
 // tags taken out (nil while quiet). SGMixDJSpeakingNotification is posted on main whenever either changes and as each
-// sentence starts, so the sheet's meter and the player's disco ball move only while the DJ is on air.
+// sentence starts, so the sheet's meter and the player's headphones move only while the DJ is on air.
 extern NSNotificationName const SGMixDJSpeakingNotification;
 BOOL SGMixDJSpeaking(void);
 NSString *SGMixDJSpokenLine(void);

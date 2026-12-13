@@ -9,9 +9,10 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Spotifix has a new ribbon icon. Disco Violet is still available under Appearance.
 * Try Suggestions only in DJ. Tap Play next to add a pick or let your playlist continue.
 * Choose Spanish, French or Russian from Language in the main menu.
-* Find DJ and AutoMix in the welcome tour and see which is on from the mirror ball and rings.
+* Open DJ and AutoMix directly from the top of settings. Look for the headphones and the two overlapping records.
 
 ### Fixes
 

@@ -4,36 +4,38 @@
 // It needs the row's ink (footerRest, PlayerFooter.x) and press (footerPress, PlayerFooterDisc.inc), so PlayerFooter.x
 // imports it after PlayerFooterLyrics.inc; refreshFooterInk (PlayerFooterGlyphs.inc) calls markDJ. Spotify's own AI DJ
 // player (DJPlayer.x) has a row of its own and does not show it.
-static char kDJGlyphKey;
-static const CGFloat kDJBadgeHeight = 22;   // the string and the ball, the ball about the lyrics glyph's height
+static char kDJGlyphKey, kDJSignalKey;
 static __weak SGRGlyphButton *sg_djGlyph;
 
 static void markDJ(void) {
     SGRGlyphButton *glyph = sg_djGlyph;
     if (!glyph) return;
     BOOL on = SGMixDJOn();
-    // The DJ's disco ball, not a symbol: headphones read as the audio output button beside it (MixDJBadge.h).
-    UIImage *badge = SGMixDJBadge(on, kDJBadgeHeight);
+    // The DJ's custom headset is measured by its actual height. The Encore row is smaller than the symbol row.
+    UIImage *badge = SGMixDJBadge(on, SGEnabled(SGRKeyPlayerMusicIcons) ? 22 : 18);
     if (glyph.glyph.image != badge) {
         glyph.glyph.image = badge;
         glyph.largeContentImage = badge;
         [glyph setNeedsLayout];
     }
     // Off, in the row's ink over the backdrop (footerRest), as Lyrics and the queue are at rest.
-    glyph.glyph.tintColor = on ? SGRAccent() : footerRest(glyph);
-    BOOL talking = SGMixDJSpeaking();
-    glyph.accessibilityValue = !on ? @"Off" : talking ? @"On, talking" : @"On";
-    // While the DJ talks the ball breathes, 1 to 0.6 and back over 0.8 s. Additive, so the press's own dimming of the
-    // glyph still shows; a Core Animation loop asking for 30 fps at most, so nothing ticks on main and the player's
-    // 120 Hz moves are left alone. Still under Reduce Motion.
-    CALayer *layer = glyph.glyph.layer;
+    UIColor *ink = on ? SGRAccent() : footerRest(glyph);
+    if (![glyph.glyph.tintColor isEqual:ink]) glyph.glyph.tintColor = ink;
+    BOOL talking = on && SGMixDJSpeaking();
+    glyph.accessibilityValue = !on ? SGL(@"common.off", @"Off") : talking ? SGL(@"settings.mixdj.on_air", @"On air") : SGL(@"common.on", @"On");
+    // The dot distinguishes a live DJ from the output control even without colour. Only it pulses during
+    // speech, keeping the headset at full contrast, including during a long press or a route change.
+    UIView *signal = objc_getAssociatedObject(glyph, &kDJSignalKey);
+    signal.hidden = !on;
+    if (on && ![signal.backgroundColor isEqual:ink]) signal.backgroundColor = ink;
+    CALayer *layer = signal.layer;
     BOOL pulse = talking && !SGRReduceMotion();
     if (pulse && ![layer animationForKey:@"onAir"]) {
         CABasicAnimation *breathe = [CABasicAnimation animationWithKeyPath:@"opacity"];
         breathe.additive = YES;
         breathe.fromValue = @0;
         breathe.toValue = @-0.4;
-        breathe.duration = 0.8;
+        breathe.duration = 0.65;
         breathe.autoreverses = YES;
         breathe.repeatCount = HUGE_VALF;
         breathe.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
@@ -95,9 +97,9 @@ static UIMenu *djMenu(void) {
     if (!on) return [UIMenu menuWithTitle:title children:@[top, vibeMenu, bottom]];
     // Steering the next songs (MixDJ.h), while the DJ is on; dimmed with no song to steer from.
     NSString *artist = SGMixDJPlayingArtist();
-    NSArray<NSArray *> *steers = @[@[@"More energy", @"bolt.fill", @(SGMixDJSteerMoreEnergy)], @[@"Calmer", @"leaf.fill", @(SGMixDJSteerCalmer)],
-                                   @[@"More like this", @"sparkles", @(SGMixDJSteerMoreLikeThis)],
-                                   @[artist ? [@"Not " stringByAppendingString:artist] : @"Not this artist", @"hand.thumbsdown.fill", @(SGMixDJSteerNotThisArtist)]];
+    NSArray<NSArray *> *steers = @[@[SGL(@"settings.mixdj.energy", @"More energy"), @"bolt.fill", @(SGMixDJSteerMoreEnergy)], @[SGL(@"settings.mixdj.calmer", @"Calmer"), @"leaf.fill", @(SGMixDJSteerCalmer)],
+                                   @[SGL(@"settings.mixdj.similar", @"More like this"), @"sparkles", @(SGMixDJSteerMoreLikeThis)],
+                                   @[artist ? [NSString stringWithFormat:SGL(@"settings.mixdj.exclude_named", @"Not %@"), artist] : SGL(@"settings.mixdj.exclude", @"Not this artist"), @"hand.thumbsdown.fill", @(SGMixDJSteerNotThisArtist)]];
     BOOL canSteer = SGMixDJCanSteer();
     // The nudges in force (MixDJ.h): named in the header, and how long each lasts under its own item.
     NSArray<NSDictionary *> *inForce = SGMixDJSteeringList();
@@ -134,12 +136,22 @@ static UIMenu *djMenu(void) {
 static SGRGlyphButton *djGlyphIn(UIView *host, BOOL shown) {
     SGRGlyphButton *glyph = objc_getAssociatedObject(host, &kDJGlyphKey);
     if (!shown) {
+        if (sg_djGlyph == glyph) sg_djGlyph = nil;
+        UIView *signal = objc_getAssociatedObject(glyph, &kDJSignalKey);
+        [signal.layer removeAnimationForKey:@"onAir"];
         [glyph removeFromSuperview];
         return nil;
     }
     if (!glyph) {
-        // No symbol: markDJ, just below, gives it the DJ's disco ball.
-        glyph = [SGRGlyphButton buttonWithSymbol:nil pointSize:kLyricsGlyphSize title:@"DJ"];
+        glyph = [SGRGlyphButton buttonWithSymbol:nil pointSize:kLyricsGlyphSize title:SGL(@"menu.dj", @"DJ")];
+        glyph.accessibilityIdentifier = @"spotifix.footer.dj";
+        UIView *signal = [[UIView alloc] initWithFrame:CGRectMake((kFooterPlatter - 4) / 2, kFooterPlatter - 7, 4, 4)];
+        signal.layer.cornerRadius = 2;
+        signal.userInteractionEnabled = NO;
+        signal.accessibilityElementsHidden = YES;
+        signal.hidden = YES;
+        [glyph addSubview:signal];
+        objc_setAssociatedObject(glyph, &kDJSignalKey, signal, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         glyph.accessibilityHint = SGL(@"settings.mixdj.open_hint", @"Opens the DJ. Touch and hold for quick controls.");
         glyph.onTap = ^{ SGMixDJShowSheet(); };
         glyph.menuProvider = ^UIMenu *{ return djMenu(); };
@@ -152,7 +164,7 @@ static SGRGlyphButton *djGlyphIn(UIView *host, BOOL shown) {
             [NSNotificationCenter.defaultCenter addObserverForName:SGMixDJChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{ markDJ(); });
             }];
-            // The DJ starting and stopping talking (MixDJVoice.h), for the ball's breathing.
+            // The DJ starting and stopping talking (MixDJVoice.h), for the speaking indicator.
             [NSNotificationCenter.defaultCenter addObserverForName:SGMixDJSpeakingNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{ markDJ(); });
             }];
