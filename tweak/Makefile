@@ -91,7 +91,7 @@ endif
 # Keep the in-app logo independent of the user's selected Home Screen icon.
 after-stage::
 	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle"
-	@sips -z 256 256 ../icons/Spotifix.png --out "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/SpotifixMark.png" >/dev/null
+	@sips -z 256 256 ../icons/Disco_Violet.png --out "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/SpotifixMark.png" >/dev/null
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

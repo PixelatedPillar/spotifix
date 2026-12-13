@@ -9,7 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* Spotifix has a new ribbon icon. Disco Violet is still available under Appearance.
+* The Disco Violet globe is back on the Home Screen and in settings. You can choose Ribbon under Appearance.
 * Try Suggestions only in DJ. Tap Play next to add a pick or let your playlist continue.
 * Choose Spanish, French or Russian from Language in the main menu.
 * Open DJ and AutoMix directly from the top of settings. Look for the headphones and the two overlapping records.

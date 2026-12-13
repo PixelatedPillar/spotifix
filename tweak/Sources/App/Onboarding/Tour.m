@@ -195,7 +195,7 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 
 #pragma mark - Spotifix
 
-// The ribbon settles into place beside the name before the settings appear.
+// The globe settles into place beside the name before the settings appear.
 @interface SGTourLogo : UIView
 - (void)prepare;
 - (void)landThen:(void (^)(void))landed;

@@ -425,7 +425,7 @@ static UIViewController *modSettingsPage(void) {
 
 // The last row of Spotify's settings list, chevron and all, or the first of the side drawer's,
 // drawn like the drawer's own rows: no chevron, icon and title 4pt further in. It is named for the mod and led by
-// the same ribbon mark as the app icon.
+// the same violet globe as the app icon.
 @interface SGModSettingsRow : UIControl
 @property (nonatomic) BOOL drawer;
 - (void)trackForList:(UICollectionView *)list;

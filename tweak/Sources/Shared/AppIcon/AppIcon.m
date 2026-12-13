@@ -16,9 +16,9 @@ static NSDictionary *alternateIcons(void) {
 // Spotifix's own icon leads the list, as in Appearance's gallery (App/Appearance/Studio.m).
 NSArray<NSString *> *SGAppIconNames(void) {
     NSMutableArray<NSString *> *names = [([alternateIcons().allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)] ?: @[]) mutableCopy];
-    if ([names containsObject:@"Spotifix"]) {
-        [names removeObject:@"Spotifix"];
-        [names insertObject:@"Spotifix" atIndex:0];
+    if ([names containsObject:@"Disco_Violet"]) {
+        [names removeObject:@"Disco_Violet"];
+        [names insertObject:@"Disco_Violet" atIndex:0];
     }
     return names;
 }

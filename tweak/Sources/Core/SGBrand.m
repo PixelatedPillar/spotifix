@@ -31,7 +31,7 @@ UIImage *SGBrandLogo(CGFloat side) {
     dispatch_once(&once, ^{
         NSString *path = [SGResourceBundle() pathForResource:@"SpotifixMark" ofType:@"png"];
         if (path) master = [UIImage imageWithContentsOfFile:path];
-        if (!master) master = [UIImage imageNamed:@"Spotifix"];
+        if (!master) master = [UIImage imageNamed:@"Disco_Violet"];
     });
     CGRect box = CGRectMake(0, 0, side, side);
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:box.size];
@@ -41,10 +41,20 @@ UIImage *SGBrandLogo(CGFloat side) {
             [master drawInRect:box];
         } else {
             // Simulator harnesses and standalone installs without resources.
-            UIFont *font = [UIFont systemFontOfSize:side * 0.84 weight:UIFontWeightBlack width:UIFontWidthExpanded];
-            NSDictionary *style = @{NSFontAttributeName:font, NSForegroundColorAttributeName:SGBrandLilac()};
-            CGSize text = [@"S" sizeWithAttributes:style];
-            [@"S" drawAtPoint:CGPointMake((side - text.width) / 2, (side - text.height) / 2) withAttributes:style];
+            [SGBrandLilac() setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(box, side * 0.07, side * 0.07)] fill];
+            [UIColor.blackColor setStroke];
+            // The three arcs use the same proportions as the globe on the Home Screen.
+            for (int i = 0; i < 3; i++) {
+                CGFloat y = side * (0.36 + i * 0.135);
+                UIBezierPath *arc = [UIBezierPath bezierPath];
+                [arc moveToPoint:CGPointMake(side * (0.25 + i * 0.016), y)];
+                [arc addQuadCurveToPoint:CGPointMake(side * (0.78 - i * 0.052), y + side * 0.07)
+                            controlPoint:CGPointMake(side * (0.52 - i * 0.016), y - side * 0.06)];
+                arc.lineCapStyle = kCGLineCapRound;
+                arc.lineWidth = side * (0.08 - i * 0.014);
+                [arc stroke];
+            }
         }
     }];
     image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];

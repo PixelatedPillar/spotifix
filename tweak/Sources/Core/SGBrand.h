@@ -3,7 +3,7 @@
 // coloring switches, sliders and Spotify's screens; they are what makes a Spotifix surface read as Spotifix
 // whatever accent is chosen.
 //
-// The ribbon S identifies the app, the headphones identify the DJ, and two records identify AutoMix.
+// The violet mirror globe identifies the app, the headphones identify the DJ, and two records identify AutoMix.
 // Only the large logo is a bitmap. Small controls use native tintable silhouettes.
 // Use the wide face for names and the regular page face for rows and explanatory text.
 //
