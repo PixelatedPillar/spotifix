@@ -135,6 +135,12 @@ BOOL SGRHomeLook(void) {
     return state == 1;
 }
 
+BOOL SGRHomeShowcase(void) {
+    static int state = -1;
+    if (state < 0) state = SGRHomeLook() && SGInt(SGRKeyHomeLayout, 0) == 1;
+    return state == 1;
+}
+
 BOOL SGRHomeShortcutGlassStored(void) {
     return SGFlag(SGRKeyHomeShortcutGlass, SGEnabled(SGRKeyHomeLook));
 }

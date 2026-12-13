@@ -231,6 +231,16 @@ static UIViewController *modSettingsPage(void) {
     SGWithNew(autoMix, @"autoMixPage");
     [sections addObject:SGSection(nil, @[dj, autoMix])];
 
+    NSArray<NSString *> *layouts = @[SGL(@"settings.home.layout.classic", @"Classic"), SGL(@"settings.home.layout.showcase", @"Showcase")];
+    SGModRow *layout = SGChoiceRow(SGL(@"settings.home.layout.title", @"Home layout"), nil, SGRKeyHomeLayout, layouts, 0);
+    layout.choiceNotes = @[
+        SGL(@"settings.home.layout.classic_note", @"Square Top picks and two columns of shortcuts."),
+        SGL(@"settings.home.layout.showcase_note", @"Wide record sleeves and four shortcuts per row.")
+    ];
+    layout.choiceFooter = SGL(@"settings.home.layout.footer", @"Requires Home look. Turn on Top picks for record sleeves. Restart Spotify to apply.");
+    layout.visible = ^BOOL { return SGRedesignedUIStored(); };
+    SGWithTile(layout, @"rectangle.grid.2x2.fill", UIColor.systemIndigoColor);
+
     SGModRow *language = SGChoiceRow(SGL(@"settings.mod.language.title", @"Language"), nil, SGKeyLanguage,
         @[SGL(@"settings.mod.language.system", @"System"),
           SGL(@"settings.mod.language.english", @"English"),
@@ -244,6 +254,7 @@ static UIViewController *modSettingsPage(void) {
     // None is a violet (hue 230 to 300) but the DJ's and AutoMix's, which are the brand's ultraviolet: one violet on the page.
     [sections addObject:SGNotedSection(SGL(@"settings.main.look.header", @"Look & navigation"), @[
         SGRedesignedUIRow(),
+        foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),

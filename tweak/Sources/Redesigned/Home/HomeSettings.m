@@ -50,7 +50,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         [body addSubview:bar];
         [large addObject:@[body, cover, bar]];
     }
-    __block BOOL headingShown = NO;
+    __block BOOL headingShown = NO, showcase = NO;
     __block NSUInteger topFirstCover = 0;
     UIView *topPicks = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
         heading.font = SGRPreviewFont(kHeadingFont, UIFontWeightBold, unit);
@@ -58,6 +58,19 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         heading.frame = CGRectMake(SGRPagePreviewMargin, 0, width - 2 * SGRPagePreviewMargin, ceil(heading.font.lineHeight));
         heading.alpha = headingShown;
         CGFloat side = kLargeCard * unit, footer = kLargeFooter * unit;
+        if (showcase) {
+            CGFloat span = (width - 2 * SGRPagePreviewMargin) * 0.93;
+            CGFloat height = span * 0.62, art = span * 0.42;
+            [large enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
+                views[0].frame = CGRectMake(SGRPagePreviewMargin + i * (span + kLargeGap * unit), headingHeight, span, height);
+                views[0].layer.cornerRadius = kLargeRadius * unit;
+                views[1].frame = CGRectMake(span * 0.465, (height - art) / 2, art, art);
+                views[1].clipsToBounds = YES;
+                views[1].layer.cornerRadius = 5 * unit;
+                views[2].frame = CGRectMake(span * 0.055, (height - kFooterBar * unit) / 2, span * 0.34, kFooterBar * unit);
+            }];
+            return headingHeight + height;
+        }
         [large enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
             views[0].frame = CGRectMake(SGRPagePreviewMargin + i * (side + kLargeGap * unit), headingHeight, side, side + footer);
             views[0].layer.cornerRadius = kLargeRadius * unit;
@@ -93,6 +106,19 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         [tiles enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
             NSUInteger row = i / kShortcutColumns, column = i % kShortcutColumns;
             UIColor *color = SGRFieldColorFor(SGRPreviewColor(i + kCoversPerShelf));
+            if (showcase) {
+                CGFloat cell = (width - 2 * SGRPagePreviewMargin - 3 * gap) / 4;
+                CGFloat art = cell - 4 * unit;
+                views[0].frame = CGRectMake(SGRPagePreviewMargin + i * (cell + gap), 0, cell, cell + 12 * unit);
+                views[0].layer.cornerRadius = kPillRadius * unit;
+                views[0].backgroundColor = glass ? SGRElevated(color) : SGRElevated(UIColor.blackColor);
+                views[1].frame = CGRectMake(2 * unit, 2 * unit, art, art);
+                views[1].clipsToBounds = YES;
+                views[1].layer.cornerRadius = 5 * unit;
+                views[2].frame = CGRectMake(cell * 0.2, cell + 2 * unit, cell * 0.6, 5 * unit);
+                views[3].frame = CGRectZero;
+                return;
+            }
             views[0].frame = CGRectMake(SGRPagePreviewMargin + column * (tileWidth + gap), row * (height + gap), tileWidth, height);
             views[0].layer.cornerRadius = (glass ? kPillRadius : kTileRadius) * unit;
             views[0].backgroundColor = glass ? SGRElevated(color) : SGRElevated(UIColor.blackColor);
@@ -106,6 +132,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
             views[3].frame = CGRectMake(tileWidth - pad - glyph, (height - glyph) / 2, glyph, glyph);
             views[3].tintColor = SGRAccent();
         }];
+        if (showcase) return (width - 2 * SGRPagePreviewMargin - 3 * gap) / 4 + 12 * unit;
         return kShortcutRows * height + (kShortcutRows - 1) * gap;
     }];
     for (NSArray<UIView *> *views in tiles) [shortcuts addSubview:views[0]];
@@ -149,6 +176,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
     card.state = ^id<NSObject> {
         NSMutableDictionary *state = [NSMutableDictionary dictionary];
         state[SGRKeyHomeLook] = @(SGEnabled(SGRKeyHomeLook));
+        state[SGRKeyHomeLayout] = @(SGInt(SGRKeyHomeLayout, 0) == 1);
         state[SGRKeyHomeShortcutGlass] = @(SGRHomeShortcutGlassStored());
         state[SGRKeyHomeTopPicks] = @(SGEnabled(SGRKeyHomeTopPicks));
         state[SGRKeyHomeTopPicksColour] = @(SGEnabled(SGRKeyHomeTopPicksColour));
@@ -174,6 +202,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
             source = [identities indexOfObjectPassingTest:^BOOL(id identity, NSUInteger i, BOOL *stop) { return !shelfHidden(identity); }];
         }
         BOOL look = on(SGRKeyHomeLook);
+        showcase = look && on(SGRKeyHomeLayout);
         if (glass != on(SGRKeyHomeShortcutGlass)) [preview revealPart:shortcuts];
         glass = on(SGRKeyHomeShortcutGlass);
         BOOL topShown = look && on(SGRKeyHomeTopPicks) && source != NSNotFound;

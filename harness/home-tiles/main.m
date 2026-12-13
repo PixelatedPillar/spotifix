@@ -134,6 +134,29 @@ static void checkReuse(BOOL measured) {
     SGRHomeStyleTile(tile);
     HARNESS_CHECK(!CGAffineTransformIsIdentity(square.transform));
     NSLog(@"[harness] PASS reused card can become a shortcut again");
+
+    tile.bounds = CGRectMake(0, 0, 84, 104);
+    fill.frame = tile.bounds;
+    SGRHomeStyleTile(tile);
+    UIView *surface = tile.subviews[1];
+    UIImageView *art = (UIImageView *)surface.subviews.firstObject;
+    UILabel *caption = (UILabel *)tile.subviews.lastObject;
+    HARNESS_CHECK([art isKindOfClass:UIImageView.class] && art.image == cover.image);
+    HARNESS_CHECK(square.alpha == 0 && !art.userInteractionEnabled && !surface.userInteractionEnabled);
+    HARNESS_CHECK(CGRectEqualToRect(art.frame, CGRectMake(4, 4, 76, 76)));
+    HARNESS_CHECK(CGRectGetMaxY(art.frame) <= CGRectGetMinY(caption.frame));
+    HARNESS_CHECK(caption.numberOfLines == 1 && [caption.text isEqual:title.text]);
+    HARNESS_CHECK(CGRectContainsRect(tile.bounds, [playing convertRect:playing.bounds toView:tile]));
+    SGRHomeStyleTile(tile);
+    HARNESS_CHECK(surface.subviews.count == 1);
+    tile.bounds = CGRectMake(0, 0, 181, 48);
+    fill.frame = tile.bounds;
+    SGRHomeStyleTile(tile);
+    HARNESS_CHECK(square.alpha == 1 && surface.superview == nil);
+    HARNESS_CHECK(((UILabel *)tile.subviews.lastObject).numberOfLines == 2);
+    SGRHomeUnstyleTile(tile);
+    HARNESS_CHECK(title.alpha == 1 && tile.subviews.count == 2);
+    NSLog(@"[harness] PASS Showcase poster reverts to a standard shortcut");
 }
 
 @interface HomeTilesController : UIViewController
@@ -142,6 +165,10 @@ static void checkReuse(BOOL measured) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     checkShortcutGlassPreference();
+    setPreference(SGRKeyHomeLayout, @1);
+    HARNESS_CHECK(SGRHomeShowcase());
+    setPreference(SGRKeyHomeLayout, nil);
+    HARNESS_CHECK(SGRHomeShowcase());  // layout changes wait for the next launch
     checkTintStrengths();
     checkReuse(YES);
     checkReuse(NO);

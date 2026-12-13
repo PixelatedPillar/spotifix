@@ -1026,6 +1026,12 @@
 "settings.home.hide.shortcuts.title" = "Grille de raccourcis";
 "settings.home.keep_title.subtitle" = "Le titre, l'avatar et la pilule restent en haut comme Home défilent sous eux";
 "settings.home.keep_title.title" = "Le titre reste sur le rouleau";
+"settings.home.layout.classic" = "Classique";
+"settings.home.layout.classic_note" = "Sélections carrées et deux colonnes de raccourcis.";
+"settings.home.layout.footer" = "Activez le style de l’accueil et les sélections pour voir les pochettes. Redémarrez Spotify pour appliquer les changements.";
+"settings.home.layout.showcase" = "Vitrine";
+"settings.home.layout.showcase_note" = "Pochettes panoramiques et quatre raccourcis par ligne.";
+"settings.home.layout.title" = "Disposition de l’accueil";
 "settings.home.library.denser_rows.title" = "Lignes de Denser";
 "settings.home.library.header" = "Bibliothèque";
 "settings.home.library.library_pro.title" = "Bibliothèque Pro";

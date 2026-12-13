@@ -1026,6 +1026,12 @@
 "settings.home.hide.shortcuts.title" = "Сетка ярлыков";
 "settings.home.keep_title.subtitle" = "Название, аватар и таблетка остаются на вершине, когда Дом прокручивается под ними";
 "settings.home.keep_title.title" = "Заголовок остается на свитке";
+"settings.home.layout.classic" = "Классика";
+"settings.home.layout.classic_note" = "Квадратные рекомендации и два столбца ярлыков.";
+"settings.home.layout.footer" = "Включите оформление главной страницы. Для обложек включите рекомендации. Перезапустите Spotify, чтобы применить изменения.";
+"settings.home.layout.showcase" = "Витрина";
+"settings.home.layout.showcase_note" = "Широкие обложки пластинок и четыре ярлыка в ряд.";
+"settings.home.layout.title" = "Вид главной страницы";
 "settings.home.library.denser_rows.title" = "Денсерные ряды";
 "settings.home.library.header" = "Медиатека";
 "settings.home.library.library_pro.title" = "Библиотека Pro Pro";

@@ -29,6 +29,8 @@
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 #define SGRKeyHomePlayingColour @"spotifyglass.redesign.home.playingColor"
 BOOL SGRHomeLook(void);
+#define SGRKeyHomeLayout @"spotifyglass.redesign.home.layout"
+BOOL SGRHomeShowcase(void);
 // HomeHeader publishes the enclosing Home as object and its active Following list (if any) in userInfo.
 #define SGRHomeFilterResolved @"SGRHomeFilterResolved"
 #define SGRHomeFollowingListKey @"followingList"

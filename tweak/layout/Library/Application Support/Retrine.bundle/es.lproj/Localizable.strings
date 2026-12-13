@@ -1026,6 +1026,12 @@
 "settings.home.hide.shortcuts.title" = "Cuadrícula de atajos";
 "settings.home.keep_title.subtitle" = "El título, el avatar y la píldora permanecen en la parte superior como desplazamientos caseros debajo de ellos";
 "settings.home.keep_title.title" = "Título se queda en el pergamino";
+"settings.home.layout.classic" = "Clásico";
+"settings.home.layout.classic_note" = "Destacados cuadrados y dos columnas de accesos directos.";
+"settings.home.layout.footer" = "Requiere el diseño de Inicio. Activa los destacados para ver las carátulas. Reinicia Spotify para aplicar los cambios.";
+"settings.home.layout.showcase" = "Escaparate";
+"settings.home.layout.showcase_note" = "Carátulas panorámicas y cuatro accesos directos por fila.";
+"settings.home.layout.title" = "Diseño de Inicio";
 "settings.home.library.denser_rows.title" = "Remos de Denser";
 "settings.home.library.header" = "Biblioteca";
 "settings.home.library.library_pro.title" = "Biblioteca Pro";

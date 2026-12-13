@@ -13,7 +13,7 @@
 // The cover's rounded corners follow the inside of the 14pt tile with a constant 5pt gap.
 const CGFloat SGRHomeTileRadius = 14;
 static const CGFloat kInset = 5, kCoverRadiusBefore = 4, kTrailing = 10;
-static char kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kOwnershipKey;
+static char kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kOwnershipKey, kPosterKey;
 
 // Tints already worked out, by the image object while it lives, one table per strength (main thread only).
 static NSMapTable<UIImage *, UIColor *> *tints(BOOL strong) {
@@ -185,6 +185,10 @@ void SGRHomeUnstyleTile(UIView *button) {
     UIView *surface = objc_getAssociatedObject(button, &kSurfaceKey);
     UILabel *mine = objc_getAssociatedObject(button, &kMineKey);
     if (!surface && !mine) return;
+    if (objc_getAssociatedObject(button, &kPosterKey)) {
+        partsOf(button).square.alpha = 1;
+        objc_setAssociatedObject(button, &kPosterKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     [surface removeFromSuperview];
     [mine removeFromSuperview];
     objc_setAssociatedObject(button, &kSurfaceKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -210,14 +214,70 @@ static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
     SGRAnimate(SGRMotionFade, ^{ surface.backgroundColor = color; }, nil);
 }
 
+// The original stack still owns the title, playing indicator and asynchronously loaded cover.
+// Put a square copy above a one-line caption only in the taller four-column cells.
+static void poster(UIView *tile, SGRTileParts *parts, UIView *surface) {
+    CGFloat width = tile.bounds.size.width, height = tile.bounds.size.height;
+    CGFloat side = floor(MIN(width - 8, height - 28));
+    CGRect art = CGRectMake(floor((width - side) / 2), floor((height - 20 - side) / 2), side, side);
+    UIImageView *image = objc_getAssociatedObject(tile, &kPosterKey);
+    if (!image) {
+        image = [UIImageView new];
+        image.userInteractionEnabled = NO;
+        image.accessibilityElementsHidden = YES;
+        image.contentMode = UIViewContentModeScaleAspectFill;
+        image.clipsToBounds = YES;
+        image.layer.cornerCurve = kCACornerCurveContinuous;
+        image.layer.cornerRadius = 10;
+        objc_setAssociatedObject(tile, &kPosterKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (image.superview != surface) [surface addSubview:image];
+    if (image.image != parts.cover.image) image.image = parts.cover.image;
+    if (!CGRectEqualToRect(image.frame, art)) image.frame = art;
+    if (parts.square.alpha != 0) parts.square.alpha = 0;
+    UILabel *source = (UILabel *)SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
+    if (![source isKindOfClass:UILabel.class]) return;
+    UILabel *label = objc_getAssociatedObject(tile, &kMineKey);
+    if (!label) {
+        label = [UILabel new];
+        label.textColor = SGRPrimary();
+        label.userInteractionEnabled = NO;
+        label.accessibilityElementsHidden = YES;
+        objc_setAssociatedObject(tile, &kMineKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (label.superview != tile) [tile addSubview:label];
+    if (source.alpha != 0) source.alpha = 0;
+    if (![label.text isEqualToString:source.text]) label.text = source.text;
+    label.numberOfLines = 1;
+    label.textAlignment = NSTextAlignmentCenter;
+    label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    CGRect caption = CGRectMake(5, height - 24, width - 10, 20);
+    UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
+    if (playing && !playing.hidden && playing.bounds.size.width > 0) {
+        CGFloat reserved = playing.bounds.size.width + 3;
+        BOOL rtl = tile.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        CGPoint base = [playing.superview convertPoint:playing.center toView:tile];
+        CGFloat target = rtl ? 6 + reserved / 2 : width - 6 - reserved / 2;
+        playing.transform = CGAffineTransformMakeTranslation(target - base.x, CGRectGetMidY(caption) - base.y);
+        caption.size.width = MAX(0, caption.size.width - reserved);
+        if (rtl) caption.origin.x += reserved;
+    }
+    if (!CGRectEqualToRect(label.frame, caption)) label.frame = caption;
+}
+
 static void refresh(UIView *tile) {
     SGRTileParts *parts = partsOf(tile);
     UIImageView *cover = parts.cover;
     UIView *square = parts.square;
-    if (!cover || !square || square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width) return;
+    BOOL tall = SGRHomeShowcase() && tile.bounds.size.height >= 90 && tile.bounds.size.width >= 60;
+    if (!cover || !square || (!tall && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width))) return;
     UIView *surface = surfaceIn(tile, parts.fill);
-    inset(square);
-    if (SGRHomeShortcutGlass()) retitle(tile, square, surface);
+    if (tall) {
+        poster(tile, parts, surface);
+    } else {
+        inset(square);
+        if (SGRHomeShortcutGlass()) retitle(tile, square, surface);
+    }
 
     UIImage *image = cover.image;
     if (!image) {
@@ -253,7 +313,14 @@ void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor
 void SGRHomeStyleTile(UIView *tile) {
     CFTimeInterval began = SGRHomeProbeBegin();
     UIImageView *cover = partsOf(tile).cover;
-    if (!cover) return;
+    // Clear a reused poster before installing the next image observer.
+    if (objc_getAssociatedObject(tile, &kPosterKey) && (tile.bounds.size.height < 90 || tile.bounds.size.width < 60)) {
+        SGRHomeUnstyleTile(tile);
+    }
+    if (!cover) {
+        SGRHomeProbeEnd(SGRHomeProbeTiles, began);
+        return;
+    }
     NSObject *ownership = objc_getAssociatedObject(tile, &kOwnershipKey);
     if (!ownership) {
         ownership = [NSObject new];

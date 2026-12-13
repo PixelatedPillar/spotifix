@@ -14,6 +14,7 @@
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]; }
 BOOL SGRHomeLook(void) { return YES; }
+BOOL SGRHomeShowcase(void) { return NO; }
 BOOL harnessFridaySection;
 NSArray<NSURL *> *harnessItemURIs;
 NSURL *harnessCampaignTarget;

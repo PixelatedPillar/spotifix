@@ -27,6 +27,11 @@ Open Spotify’s **Settings → Spotifix** and play a playlist with at least two
 
 ### Make it yours
 
+- With **Redesigned UI** on, open **Home layout** just below it. Pick **Showcase** for wide
+  record sleeves and two rows of four shortcuts, or **Classic** for the original two columns.
+  Keep **Home look** and **Top picks** enabled in **Home** and restart Spotify. Other shortcut
+  counts keep their usual layout.
+
 - Open **Your Library** and tap the pencil on a folder cover to choose, replace or remove its photo.
   Spotifix saves a square thumbnail on this device. It stays out of Spotify sync and device backups.
   If Spotify doesn’t supply a folder ID, Spotifix matches the folder and parent names. Matching names

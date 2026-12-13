@@ -9,6 +9,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Choose Showcase under Home layout for wide record sleeves and four shortcuts per row. Classic remains the default.
 * Home has smaller Top Picks, softer shortcuts and a clearer mini-player. A record sleeve marks Home and Spotifix settings.
 * Tap the pencil on a Library folder to choose a photo. Photos stay on this device.
 * Choose Burgundy in Appearance for berry highlights and deep wine colors in Redesigned UI.
