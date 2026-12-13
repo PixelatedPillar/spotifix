@@ -1,0 +1,66 @@
+name: Set up Theos
+description: >
+  Xcode, Theos and the build tools for the tweak, with Theos's Swift support tools and the compiler's
+  output (ccache) kept between runs so an unchanged file is not compiled again.
+inputs:
+  brew:
+    description: Extra Homebrew formulae to install
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+      with:
+        xcode-version: latest-stable
+
+    - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      with:
+        repository: theos/theos
+        ref: 8167f59de02fd32cf45b16bfcb1330dfa5c9974c
+        persist-credentials: false
+        path: theos
+        submodules: recursive
+
+    - id: keys
+      shell: bash
+      run: |
+        echo "theos=$(git -C theos rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        echo "xcode=$(xcodebuild -version | sed -n 's/^Build version //p')" >> "$GITHUB_OUTPUT"
+
+    # swift-bootstrapper.pl's marker tracks the hash and Swift version, not the host architecture.
+    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: theos/vendor/swift-support/.theos_build
+        key: swift-support-${{ runner.arch }}-${{ steps.keys.outputs.theos }}-${{ steps.keys.outputs.xcode }}
+
+    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ runner.arch }}-${{ steps.keys.outputs.xcode }}-${{ github.sha }}
+        restore-keys: ccache-${{ runner.arch }}-${{ steps.keys.outputs.xcode }}-
+
+    - shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      run: brew install make dpkg ldid ccache ${{ inputs.brew }}
+
+    # Theos takes its compiler from TARGET_CC/TARGET_CXX when they are set. Its modules flags need
+    # ccache's depend mode. The dSYM Theos makes after linking is never shipped, so it is skipped.
+    # Logos's output follows Perl's hash order, which is random per run, so without a fixed seed a
+    # third of the .x files come out different each time and never hit the cache.
+    - shell: bash
+      run: |
+        {
+          echo "PERL_HASH_SEED=0"
+          echo "PERL_PERTURB_KEYS=0"
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+          echo "CCACHE_DEPEND=1"
+          echo "CCACHE_SLOPPINESS=modules,include_file_mtime,include_file_ctime,time_macros"
+          echo "CCACHE_MAXSIZE=1G"
+          echo "TARGET_CC=ccache $(xcrun -sdk iphoneos -f clang)"
+          echo "TARGET_CXX=ccache $(xcrun -sdk iphoneos -f clang++)"
+          echo "MAKEFLAGS=-- TARGET_DSYMUTIL="
+        } >> "$GITHUB_ENV"
+        CCACHE_DIR="$RUNNER_TEMP/ccache" ccache --zero-stats

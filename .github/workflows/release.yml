@@ -1,0 +1,51 @@
+# Spotifix: compiles the tweak with the Xcode build-ipa.yml uses, so a change that does not compile can be caught
+# before an IPA is built from it. Run by hand only: on every push it spent macOS minutes (10x on a private repo) that
+# the IPA build needs, and that build compiles the same code anyway. Nothing is attached and no release is made:
+# Release Please is gone, as a personal fork cuts no releases.
+name: Build check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  THEOS: ${{ github.workspace }}/theos
+
+jobs:
+  build:
+    # The same runner and toolchain (Xcode 26.6, iOS 26.5 SDK) as build-ipa.yml.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-theos
+
+      # The flag table is read out of Spotify's binary (make flags), so it comes from a secret
+      # instead of an IPA: gzip -9c tweak/Sources/Shared/Flags/SGFlagList.m | base64 | gh secret set SG_FLAG_LIST
+      - name: Flag table
+        env:
+          SG_FLAG_LIST: ${{ secrets.SG_FLAG_LIST }}
+        run: |
+          if [ -n "$SG_FLAG_LIST" ]; then
+            echo "$SG_FLAG_LIST" | base64 -d | gunzip > tweak/Sources/Shared/Flags/SGFlagList.m
+          else
+            # A compile check needs the table's shape, not Spotify's flags: an empty one stands in.
+            echo "::notice::no SG_FLAG_LIST secret, compiling with an empty flag table"
+            {
+              echo '#import "Flags.h"'
+              echo 'const SGFlagDef SGFlagTable[] = {{0}};'
+              echo 'const NSUInteger SGFlagCount = 0;'
+            } > tweak/Sources/Shared/Flags/SGFlagList.m
+          fi
+
+      # WireGuard and Pixie stay out: no Go and no IPA here. The IPA build compiles Shared/WireGuard as well when
+      # its WireGuard box is ticked (the default), so this check does not cover those sources.
+      - name: Build
+        env:
+          WIREGUARD: "0"
+          PIXIE: "0"
+        run: env -u MAKELEVEL gmake -C tweak clean package

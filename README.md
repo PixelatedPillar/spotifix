@@ -1,0 +1,143 @@
+<h1 align="center">
+  <img src="docs/spotifix.svg" width="100%" alt="Spotifix">
+</h1>
+
+<p align="center">
+  A DJ for your Spotify queue and a transition editor for the space between songs.<br>
+  <strong>iPhone · <a href="spotifix-changelog.md">0.1.0-beta.1</a></strong>
+</p>
+
+<p align="center">
+  <a href="#first-listen">First listen</a> &nbsp;·&nbsp;
+  <a href="#compatibility">Compatibility</a> &nbsp;·&nbsp;
+  <a href="#build-it">Build it</a> &nbsp;·&nbsp;
+  <a href="#privacy">Privacy</a>
+</p>
+
+Spotifix is a personal fork of [Retrine](https://github.com/oneulddu/Retrine) for Spotify on iOS.
+You can keep Spotify’s familiar player or switch to Liquid Glass on iOS 26. **DJ** and **AutoMix**
+work independently in either layout. The mirror ball in settings lights up when either is on.
+
+You’ll need your own decrypted Spotify IPA and a way to sign it. You can build without a Mac or a
+jailbreak. No Spotify IPA is included.
+
+## First listen
+
+Open Spotify’s **Settings → Spotifix** and play a playlist with at least two songs.
+
+### Keep your playlist, borrow a pick
+
+Turn on **Suggestions only** in **DJ**, then switch on the DJ. Open **View suggestion** to see
+what fits the song playing now. Tap **Play next** to queue that pick, or leave it alone and your
+playlist keeps going. Switching modes leaves songs already in the queue in place.
+
+For a full set, turn **Suggestions only** off. Choose a mix under **Vibe**, or use **Follow the song**
+to let each track guide the next. The DJ learns from skips and replays. Under **Talk**, choose how
+often you want to hear introductions.
+
+### Mix two tracks by ear
+
+1. Turn on **AutoMix**. Set the maximum overlap from 4 to 20 seconds and choose whether to **Match tempo**.
+2. In the player, open **⋯ → AutoMix transition**. Adjust where the first song leaves and the second comes in.
+3. Tap **Play transition** to hear the blend, then **Hold to save**. Spotifix remembers the pair in that
+   order, even if it comes up in another playlist.
+
+Use **1×** playback speed. AutoMix can fall back to a crossfade when the beats don’t line up, or
+skip the blend if the next song hasn’t buffered. It pauses Spotify’s own Automix and Crossfade
+while active and restores your settings when you turn it off.
+
+**Menu language** lives under **Spotifix → Language**. Choose System, English, Korean, Spanish,
+French or Russian and restart Spotify. Some screens still contain English text.
+
+## Compatibility
+
+| Component | What to expect |
+| --- | --- |
+| Spotify **9.2.2** | The reference version. Start here if you’re troubleshooting. |
+| Spotify **9.1.90**, **9.2.0**, **9.2.4** | Also supported by the upstream base. |
+| Spotify **9.2.6** | Experimental. Pixie has a profile for it. Spotifix’s DJ and AutoMix still need device testing on this version. |
+| iOS **16.1+** | Spotify’s familiar layout. Live Activity requires iOS 17+ and app extensions. |
+| iOS **26+** | Liquid Glass redesign. |
+
+A successful build alone can’t confirm that playback works on a new Spotify version.
+[Spotifix’s version](spotifix-version.txt) tracks this beta. [Retrine’s version](version.txt)
+identifies the upstream code it builds on.
+
+## Build it
+
+### GitHub Actions
+
+1. Fork this repository and enable **Actions** in your fork.
+2. Choose **Build IPA from your own Spotify IPA** and click **Run workflow**.
+3. Enter a direct download URL for your original decrypted IPA. Dropbox share links work too.
+   Keep **macos-latest** and **artifacts** selected. Set **Bundle ID** to match your signing App ID.
+4. Run the workflow. When it finishes, download **spotifix.ipa** from **Artifacts**, extract the
+   archive and sign the IPA inside with your preferred signer, such as SideStore or Feather.
+
+The default bundle ID is `com.spotify.client`. Reusing it can replace an existing installation.
+A mismatch with your signing App ID can stop the Lock Screen player from opening the app.
+
+<details>
+<summary>Build options and troubleshooting</summary>
+
+- **Pixie** and **WireGuard** are included by default. Uncheck either if you don’t use it or if its
+  compatibility check fails for your IPA. See [Pixie](docs/pixie.md) and [WireGuard](docs/wireguard.md)
+  for details.
+- Leave **Remove every app extension** unchecked to keep Live Activity and Open in Spotifix.
+- If validation reports an HTML page, check that the URL downloads the IPA without asking you to sign in.
+- For playback problems, open **Spotifix → AutoMix** and copy the AutoMix or playback log.
+  For song choices, use **Spotifix → DJ → Copy DJ log**. Review logs for personal information before sharing.
+
+</details>
+
+<details>
+<summary>Build locally on a Mac</summary>
+
+Install Theos in `~/theos`, select Xcode with the iOS 26 SDK or newer, and install Homebrew and uv.
+The Actions workflow uses an iOS 26.5 SDK or newer. Put your IPA in `ipa/` and run these commands
+from the repository root for a build without the optional modules.
+
+```sh
+brew install make ldid dpkg
+uv tool install --with pillow "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
+make release PIXIE=0 WIREGUARD=0
+```
+
+Sign the resulting `out/spotifix-<version>.ipa`. To include both optional modules, install the exact
+Go version in [WireGuard/go.mod](WireGuard/go.mod) and run `make release`.
+
+For a development install, install `zsign` and `libimobiledevice` with Homebrew, copy
+[.signing.env.example](.signing.env.example) to `.signing.env`, fill in your local signing details
+and run `make install PIXIE=0 WIREGUARD=0`. Keep signing files private.
+See [the contributor notes](AGENTS.md) for source checks and test selection.
+
+</details>
+
+## Privacy
+
+**Listening.** Basic picks, spoken introductions and AutoMix work without a third-party AI key.
+Use **DJ → What the DJ has learned → Forget** to clear learned preferences.
+Artist exclusions have their own list under **Not for now**.
+
+**Optional services.** With a Claude key, requests to Anthropic can include track names, artists,
+listening preferences and musical details such as tempo and key. With an ElevenLabs key, the
+service receives the lines to speak, including song and artist names. The DJ stores these keys
+in the iOS Keychain. Provider charges may apply.
+
+**Builds.** GitHub Actions fetches your IPA on a hosted runner. Treat the download link as sensitive
+and check who can access your fork’s artifacts. Selecting **filebin** or **both** also uploads the
+result to a third-party file host. Build locally to keep the IPA on your Mac.
+
+## Credits and license
+
+Spotifix builds on [Retrine](https://github.com/oneulddu/Retrine) by oneulddu,
+[Vitrine](https://github.com/My-Name-Is-Jeff/vitrine) 1.0.0-beta.18 and
+[spoti.pw](https://github.com/skopevoj/spoti.pw) by Vojtěch Škopek, from its GPL-3.0
+release 0.21.1 (`c790445`). This fork includes further modifications.
+
+[Theos](https://theos.dev) builds the tweak and [cyan](https://github.com/asdfzxcvbn/pyzule-rw)
+packages it. Development builds can use hopeless’s AutoFLEX build of
+[FLEX](https://github.com/FLEXTool/FLEX). The ad blocking, Premium state and SponsorBlock
+code comes from [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated).
+
+[GPL-3.0](LICENSE) · Independent project, unaffiliated with Spotify.

@@ -1,0 +1,52 @@
+// AutoMixMark.h: two records overlapping, the part they share filled, drawn as one template shape and kept per size.
+#import "AutoMixMark.h"
+
+UIImage *SGAutoMixMark(CGFloat height) {
+    static NSMutableDictionary<NSString *, UIImage *> *made;
+    if (!(height >= 1)) return [UIImage new];
+    CGFloat scale = UIScreen.mainScreen.scale;
+    NSString *key = [NSString stringWithFormat:@"%.1f-%.1f", height, scale];
+    UIImage *image = made[key];
+    if (image) return image;
+    // Each ring is `h` across to its outer edge; their centers are two thirds of that apart, so they share a third.
+    CGFloat h = height, stroke = MAX(1.5, h / 9), outer = h / 2, inner = outer - stroke, apart = h * 2 / 3;
+    // On whole pixels, the mark in the middle of them.
+    CGSize size = CGSizeMake(ceil(h * 5 / 3 * scale - 0.001) / scale, ceil(h * scale - 0.001) / scale);
+    CGPoint a = CGPointMake((size.width - (h + apart)) / 2 + outer, size.height / 2), b = CGPointMake(a.x + apart, a.y);
+    // One path, filled once by the even-odd rule, so no edge is drawn twice: the outline of the two records together,
+    // then the hole of each, which is its inside less the other record. What is left between the holes is the lens.
+    // Angles run clockwise from the right, y down, as UIBezierPath has them.
+    UIBezierPath *mark = [UIBezierPath bezierPath];
+    mark.usesEvenOddFillRule = YES;
+    CGFloat meet = acos(apart / 2 / outer);
+    [mark addArcWithCenter:a radius:outer startAngle:meet endAngle:2 * M_PI - meet clockwise:YES];
+    [mark addArcWithCenter:b radius:outer startAngle:M_PI + meet endAngle:M_PI - meet clockwise:YES];
+    [mark closePath];
+    // At a size too small for its stroke a record has no hole left; then the mark is the two discs.
+    if (inner > 0 && apart < outer + inner) {
+        // Where a record's inner edge crosses the other's outer edge, seen from its own center and from the other's.
+        CGFloat x = (apart * apart + inner * inner - outer * outer) / (2 * apart), y = sqrt(inner * inner - x * x);
+        CGFloat mine = atan2(y, x), theirs = atan2(y, apart - x);
+        UIBezierPath *left = [UIBezierPath bezierPath];
+        [left addArcWithCenter:a radius:inner startAngle:mine endAngle:2 * M_PI - mine clockwise:YES];
+        [left addArcWithCenter:b radius:outer startAngle:M_PI + theirs endAngle:M_PI - theirs clockwise:NO];
+        [left closePath];
+        [mark appendPath:left];
+        UIBezierPath *right = [UIBezierPath bezierPath];
+        [right addArcWithCenter:b radius:inner startAngle:M_PI + mine endAngle:M_PI - mine clockwise:YES];
+        [right addArcWithCenter:a radius:outer startAngle:theirs endAngle:-theirs clockwise:NO];
+        [right closePath];
+        [mark appendPath:right];
+    }
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.opaque = NO;
+    format.scale = scale;
+    image = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.blackColor set];
+        [mark fill];
+    }];
+    image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    if (!made) made = [NSMutableDictionary dictionary];
+    made[key] = image;
+    return image;
+}

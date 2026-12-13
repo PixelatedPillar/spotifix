@@ -1,0 +1,109 @@
+import UIKit
+
+private enum Heading {
+    case withText(text: String)
+}
+private struct Shelf {
+    let heading: Heading?
+    var sectionID: String?
+}
+private enum Props {
+    case shelf(Shelf)
+    case musicPreview(Shelf)
+    case fullBleedBanner(FullBleedBannerData)
+    case animationBanner(AnimationBannerData)
+}
+private struct FullBleedBannerData { let sectionID: String }
+private enum BannerType { case newMusicFriday }
+private struct AnimationBannerData { let sectionID: String; let type: BannerType }
+private struct Configuration {
+    let props: Props
+}
+private struct Item {
+    let configuration: Configuration
+}
+private struct Entry {
+    let item: Item
+}
+private struct Section {
+    let items: [Int]
+}
+private struct ContentSnapshot {
+    let sections: [Section]
+    let items: [Int: Entry]
+    let dataSourceSnapshot: NSDiffableDataSourceSnapshot<Int, Int>
+}
+private final class ContentDataSource: NSObject {
+    var contentSnapshot = ContentSnapshot(sections: [], items: [:], dataSourceSnapshot: .init())
+    var previousContentSnapshot: ContentSnapshot?
+}
+private final class Renderer: NSObject {
+    let contentDataSource = ContentDataSource()
+}
+
+@objc(ShelfFeedGeneration)
+final class ShelfFeedGeneration: NSObject {
+    fileprivate let model: ContentSnapshot
+    @objc var snapshot: NSDiffableDataSourceSnapshotReference {
+        model.dataSourceSnapshot as NSDiffableDataSourceSnapshotReference
+    }
+    fileprivate init(_ model: ContentSnapshot) { self.model = model }
+}
+
+// Only Spotify's model is a fixture. HomeFeed's ivar traversal, Swift reflection, enum and heading
+// extraction are compiled unchanged into the executable, alongside UIKit's real diffable source.
+@objc(ShelfFeedFixture)
+final class ShelfFeedFixture: NSObject {
+    @objc static func renderer() -> NSObject { Renderer() }
+
+    @objc static func rejectsScalarRenderer() -> Bool {
+        final class ChangedPage: NSObject {
+            let collectionViewRenderer: UInt
+            init(_ renderer: Renderer) {
+                collectionViewRenderer = UInt(bitPattern: Unmanaged.passUnretained(renderer).toOpaque())
+            }
+        }
+        // Use bits of a live renderer so an unchecked read returns a snapshot, not a crash.
+        let renderer = Renderer()
+        return withExtendedLifetime(renderer) {
+            SGRHomeFeed.sections(of: ChangedPage(renderer)) == nil
+        }
+    }
+
+    @objc(generation:)
+    static func generation(_ phase: Int) -> ShelfFeedGeneration {
+        let ids = Array(0..<12)
+        let props: Props = phase == 1 || phase == 4 ? .musicPreview(Shelf(heading: nil)) : .shelf(Shelf(
+            heading: .withText(text: phase == 0 ? "Hidden shelf" : "Visible shelf")))
+        var snapshot = NSDiffableDataSourceSnapshot<Int, Int>()
+        var order = phase == 2 ? Array(ids.reversed()) : ids
+        if phase == 5 { order.swapAt(0, 1) }
+        for id in order {
+            snapshot.appendSections([id])
+            snapshot.appendItems(phase == 4 ? [id, id + ids.count] : [id], toSection: id)
+        }
+        return ShelfFeedGeneration(ContentSnapshot(
+            sections: ids.map { Section(items: snapshot.itemIdentifiers(inSection: $0)) },
+            items: Dictionary(uniqueKeysWithValues: snapshot.itemIdentifiers.map {
+                var itemProps = phase == 2 && $0 % 2 == 0
+                    ? Props.shelf(Shelf(heading: .withText(text: "Hidden shelf"))) : props
+                if phase == 3 || phase == 5 {
+                    switch $0 {
+                    case 0: itemProps = .fullBleedBanner(.init(sectionID: phase == 5 ? "campaign-b" : "campaign-a"))
+                    case 1: itemProps = phase == 5 ? .shelf(.init(heading: .withText(text: "Hidden shelf"))) : .fullBleedBanner(.init(sectionID: "campaign-b"))
+                    case 2: itemProps = .animationBanner(.init(sectionID: "campaign-b", type: .newMusicFriday))
+                    case 3: itemProps = .shelf(.init(heading: .withText(text: "Visible shelf"), sectionID: "campaign-b"))
+                    default: break
+                    }
+                }
+                return ($0, Entry(item: Item(configuration: Configuration(props: itemProps))))
+            }), dataSourceSnapshot: snapshot))
+    }
+
+    @objc(publish:renderer:)
+    static func publish(_ generation: ShelfFeedGeneration, renderer: NSObject) {
+        let source = (renderer as! Renderer).contentDataSource
+        source.previousContentSnapshot = source.contentSnapshot
+        source.contentSnapshot = generation.model
+    }
+}

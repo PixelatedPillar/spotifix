@@ -1,0 +1,95 @@
+name: Watch the macOS queue
+on:
+  workflow_call:
+    inputs:
+      shards:
+        description: Harness shard labels, comma-separated. Empty for WireGuard.
+        type: string
+        default: ''
+
+permissions:
+  actions: write
+
+jobs:
+  watch:
+    name: Watch queue
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - name: Cancel only confirmed macOS queue starvation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARDS: ${{ inputs.shards }}
+        shell: bash
+        run: |
+          python3 -B - <<'PY'
+          import json
+          import os
+          import subprocess
+          import time
+          from datetime import datetime, timezone
+
+          def past_grace(timestamp, now):
+              if not isinstance(timestamp, str):
+                  return False
+              try:
+                  instant = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+              except ValueError:
+                  return False
+              return instant.tzinfo is not None and (now - instant).total_seconds() >= 90
+
+          def state(jobs, linux, mac, now):
+              required = linux | mac
+              batch = [j for j in jobs if j["name"] in required]
+              if any(j["status"] == "completed" and j["conclusion"] != "success" for j in batch):
+                  return "done", []
+              if {j["name"] for j in batch} != required or len(batch) != len(required):
+                  return "wait", []
+              if any(j["status"] != "completed" for j in batch if j["name"] in linux):
+                  return "wait", []
+              protected = [j for j in batch if j["name"] in mac]
+              pending = [j for j in protected if j["status"] != "completed"]
+              if not pending:
+                  return "done", []
+              if any(j["status"] != "queued" or j.get("runner_id") or j.get("steps")
+                     or not past_grace(j.get("created_at"), now) for j in pending):
+                  return "wait", []
+              if any(not past_grace(j.get("completed_at"), now) for j in protected if j["status"] == "completed"):
+                  return "wait", []
+              return "starved", sorted(j["id"] for j in pending)
+
+          def main():
+              endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+              attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+              shards = os.environ["SHARDS"]
+              mac = {"Harnesses " + s for s in shards.split(",")} if shards else {"apple"}
+              linux = {"Plan harnesses", "Repository rules"} if shards else {"engine"}
+
+              def inspect():
+                  pages = json.loads(subprocess.check_output([
+                      "gh", "api", "--paginate", "--slurp", endpoint + f"/attempts/{attempt}/jobs?per_page=100"]))
+                  return state([j for p in pages for j in p["jobs"]], linux, mac, datetime.now(timezone.utc))
+
+              # Allow late matrix expansion without occupying Ubuntu indefinitely if a shard never appears.
+              until = time.monotonic() + 20 * 60
+              while time.monotonic() < until:
+                  status, ids = inspect()
+                  if status == "starved":
+                      confirmed = inspect()
+                      if confirmed == (status, ids):
+                          # Flush the Actions annotation before cancellation can interrupt this step.
+                          print("::warning::Retrine runner starvation: cancelled queued jobs " +
+                                ",".join(map(str, ids)), flush=True)
+                          subprocess.run(["gh", "api", "--silent", "-X", "POST", endpoint + "/cancel"], check=True)
+                          return
+                      status, _ = confirmed
+                  if status == "done":
+                      return
+                  time.sleep(10)
+
+          if __name__ == "__main__":
+              main()
+          PY

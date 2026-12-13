@@ -1,0 +1,8 @@
+Package: com.spotifix.tweak
+Name: Spotifix
+Conflicts: com.vitrine.tweak, com.retrine.tweak
+Architecture: iphoneos-arm
+Description: Liquid Glass for the Spotify iOS app
+Maintainer: Spotifix
+Author: Spotifix
+Section: Tweaks

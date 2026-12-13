@@ -1,0 +1,19 @@
+{
+  "_TtC19AdsPlatform_AdsImpl14AdsServiceImpl": "ads",
+  "_TtC29AdsNowPlaying_InStreamAdsImpl18InStreamAdsService": "ads",
+  "_TtC29AdsNowPlaying_EmbeddedNPVImpl22EmbeddedNPVServiceImpl": "ads",
+  "_TtC35AdsEmbedded_AdsSponsoredContextImpl30AdsSponsoredContextServiceImpl": "ads",
+  "_TtC48AdsEmbedded_AdsSponsoredContextNPBAttachmentImpl43AdsSponsoredContextNPBAttachmentServiceImpl": "ads",
+  "_TtC32AdsEmbedded_EmbeddedCTACardsImpl23EmbeddedCTACardsService": "ads",
+  "_TtC28AdsPlatform_AdsBaseSwiftImpl23AdsBaseSwiftServiceImpl": "ads",
+  "_TtC23AdsPlatform_AdsBaseImpl18AdsBaseServiceImpl": "ads",
+  "_TtC46Betamax_AudioAdPictureInPictureCoordinatorImpl41AudioAdPictureInPictureCoordinatorService": "ads",
+  "_TtC28AdsStandalone_RewardedAdImpl32RewardedAdFetchControllerService": "ads",
+  "_TtC29AdsStandalone_AdOnAppOpenImpl22AdOnAppOpenServiceImpl": "ads",
+  "_TtC32AdsEmbedded_EmbeddedPlaylistImpl27EmbeddedPlaylistServiceImpl": "ads",
+  "_TtC28AdsStandalone_RewardedAdImpl28OnDemandAdEventLoggerService": "ads",
+  "_TtC45ReinventFree_ContextualUpsellPremiumPromoImpl39ContextualUpsellPremiumPromoServiceImpl": "upsells",
+  "_TtC28Jam_FreeHostedJamsUpsellImpl31FreeHostedJamsUpsellServiceImpl": "upsells",
+  "_TtC30Jam_FreeUserSkipUpsellPageImpl29FreeUserSkipUpsellPageService": "upsells",
+  "_TtC38Jam_FreeUserShuffleUpsellSheetPageImpl37FreeUserShuffleUpsellSheetPageService": "upsells"
+}

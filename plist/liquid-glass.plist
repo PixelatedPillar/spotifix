@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIDesignRequiresCompatibility</key>
+	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<key>MusicHapticsSupported</key>
+	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_spotify-ln-check._tcp</string>
+		<string>_spotify-connect._tcp</string>
+		<string>_googlecast._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Find nearby speakers and devices for Spotify Connect and Cast.</string>
+	<!-- Spotify's own ATS policy (NSAllowsArbitraryLoads off, NSAllowsLocalNetworking on) is kept by
+	     scripts/merge-overlay.py, which merges this dictionary into it. Since iOS 17 ATS refuses HTTP
+	     to a bare IP address even with local networking on, and an IP or CIDR range belongs in
+	     NSExceptionDomains, so a Tailscale host the translation service accepts over HTTP
+	     (Shared/LyricsTranslation/OpenAITranslate.m: 100.64.0.0/10) is reachable inside the app.
+	     lyrics.alsong.co.kr is the other: ALSong's lyrics catalog (Shared/LyricsSources/Alsong.m) is
+	     served over plain HTTP only, and SGLyricsProviderURLAllowed lets that one host through on port 80.
+	     Nothing else becomes plain HTTP. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>100.64.0.0/10</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+			<key>lyrics.alsong.co.kr</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSMotionUsageDescription</key>
+	<string>AirPods gestures and Spatial voice read how your head moves, so a double nod can like a song, a shake can skip it, and Karaoke's voice can stay in front of you as you turn.</string>
+</dict>
+</plist>

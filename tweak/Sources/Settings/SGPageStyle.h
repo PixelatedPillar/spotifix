@@ -1,0 +1,82 @@
+// The look of every page of the mod's, in the dark appearance: cards of #1C1C1E on black, 13pt titles over 11pt
+// gray subtitles in Spotify's typeface, 13pt semibold section headers in sentence case, 11pt notes, a white symbol
+// on a colored rounded square leading a row, white chevrons, switches in the look's accent color. The text follows
+// Dynamic Type through the accessibility sizes, and the app font of Shared/Fonts.
+#import <UIKit/UIKit.h>
+
+UIColor *SGGrey(void);   // the secondary label's gray
+UIColor *SGGreen(void);
+UIColor *SGOnAccent(void); // black or white text on the accent
+UIColor *SGAccentMark(void); // a visible accent mark on a dark card
+// Text in the accent on a dark card (a button-like row, a link, a value): the look's accent where it reads at 4.5:1
+// on the card, else Spotifix's lilac (Core/SGBrand.h), which steps to white under Increase Contrast. Marks, switches
+// and sliders keep SGGreen and SGAccentMark.
+UIColor *SGAccentText(void);
+// Quiet words on black or on a card: a header's sentence, a section header, a caption. White at 72% (10.5:1 on
+// black, 9.3 on the card).
+UIColor *SGQuietText(void);
+UIColor *SGRed(void);
+UIColor *SGPageBackground(void);
+UIColor *SGCardBackground(void);
+UIFont *SGTitleFont(void);      // a row's title and value, 13pt
+UIFont *SGSubtitleFont(void);   // subtitles, footers and notes, 11pt
+// A section header's: the title's face and size, semibold (Spotify's own typeface has no semibold, so its Bold).
+UIFont *SGSectionHeaderFont(void);
+// Status text in the settings, AutoMix and About headers uses the row's face at 15pt when the title is 13pt.
+UIFont *SGStatusFont(void);
+// A control beside a row's title, or text inside a
+// drawing of fixed size, caps its copy so the title keeps its room.
+UIFont *SGCappedFont(UIFont *font, CGFloat largest);
+// System type at the current Dynamic Type category, capped by category rather than point size.
+UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest);
+// Preserve the chosen face and size, replacing its feature settings with tabular digits; nil stays nil.
+UIFont *SGMonospacedDigitsFont(UIFont *font);
+BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's value goes under its title
+// A slider row's text, laid out by hand: the title with its value at the trailing edge, or at the accessibility
+// sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
+// layout returns the y under the text; the height is the same text measured at the same width.
+CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width);
+CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width);
+// Takes the 13pt title font off Spotify's own settings list, once, for the Mod Settings row the mod adds to it
+// (App/ModSettings.x), which reads as one of Spotify's rows; SGSpotifyListFont hands it out.
+void SGAdoptFonts(UIView *list, UIView *exclude);
+UIFont *SGSpotifyListFont(void);
+
+UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weight, CGFloat box);
+// A white symbol on a rounded square of `color`, the leading icon of a row; SGTileImage's square is gray.
+UIImage *SGTileImageTinted(NSString *symbol, UIColor *color);
+UIImage *SGTileImage(NSString *symbol);
+// The same square around a drawn glyph rather than a symbol (the DJ's disco ball, MixDJBadge.h), drawn white.
+UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *color);
+// The chevron of a row that opens a page, in the tertiary label's gray.
+UIImageView *SGChevronView(void);
+// The separator inset of a row led by a tile, so the hairline starts under the title as in Settings.
+extern const CGFloat SGTileRowInset;
+// A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.
+UIView *SGNote(NSString *text);
+void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
+// The now playing bar and the tab bar float over the content, so a page insets itself under them.
+void SGInsetForBars(UITableView *table);
+// Keep a preview above the scrolling rows, preserving an offset already at the top.
+void SGPositionPinnedPreview(UITableView *table, UIView *header, CGFloat height);
+
+// A header's words as written, in sentence case, on one line 7pt over the card: SGSectionHeaderFont in white at
+// 72%. The height grows with that font, and is the same for every header.
+CGFloat SGSectionHeaderHeight(void);
+extern const CGFloat SGSectionGap;   // above a section with no header, so its card does not touch the one before
+void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
+UIView *SGSectionHeader(UITableView *table, NSString *title);
+UIView *SGSectionFooter(UITableView *table, NSString *text);
+CGFloat SGSectionFooterHeight(UITableView *table, NSString *text);
+UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier);
+
+void SGOpenURL(NSString *url);
+void SGOfferRestart(NSString *message);
+// Informational alert on the supplied presenter, with one localized cancel-style OK action.
+void SGPresentInformation(UIViewController *presenter, NSString *title, NSString *message);
+extern NSString *const SGRepoURL;
+// The controller on top of the key window, through whatever is presented over it.
+UIViewController *SGTopController(void);
+// `panel` as a dark popover from `from`, at its preferredContentSize, a popover on iPhone too. Picked from a
+// system menu, which is still going away, it waits for the menu.
+void SGPresentPopover(UIViewController *panel, UIView *from);

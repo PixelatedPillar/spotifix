@@ -1,0 +1,123 @@
+name: Mac harnesses
+
+on:
+  # Spotifix: run by hand only, so pushes never spend Actions minutes.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The freshness check and rerun POST aren't atomic. A retry must never evict a newer
+  # pending or running first attempt, even if a push lands between those two requests.
+  group: harness-${{ github.workflow }}-${{ github.ref }}-${{ github.run_attempt == '1' && 'latest' || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: Repository rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: scripts/check-layers.sh
+      - run: python3 scripts/check-strings.py
+      - run: python3 scripts/check-repo-rules.py
+      - run: python3 -m unittest scripts/test_repo_rules.py
+
+  plan:
+    name: Plan harnesses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      any: ${{ steps.plan.outputs.any }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check harness selection
+        run: python3 -B -m unittest discover -s scripts -p test_harness_plan.py
+      - name: Check runner starvation recovery
+        run: |
+          python3 -m venv "$RUNNER_TEMP/runner-starvation"
+          "$RUNNER_TEMP/runner-starvation/bin/python" -m pip install --only-binary=:all: PyYAML==6.0.3
+          "$RUNNER_TEMP/runner-starvation/bin/python" -B .github/tests/test_runner_starvation.py
+      - name: Check Safari link mapping
+        run: node --test harness/open-in-retrine-safari.test.js
+      - name: Check bilingual release notes
+        run: python3 -B -m unittest discover -s scripts -p test_release_notes_en.py
+      - name: Check local worktree path fallback
+        run: python3 -B -m unittest discover -s scripts -p test_local_paths.py
+      - name: Check issue translation
+        run: python3 -B -m unittest discover -s scripts -p test_translate_issue.py
+      - name: Select harnesses
+        if: github.event_name == 'pull_request'
+        id: plan
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          changed=$(mktemp)
+          if HARNESS_PLAN_BASE=$(git merge-base "origin/$BASE_REF" "$SHA") &&
+             git diff --no-renames --name-only "$HARNESS_PLAN_BASE" "$SHA" > "$changed"; then
+            export HARNESS_PLAN_BASE
+            python3 scripts/harness-plan.py plan --changed-from "$changed" --github-output "$GITHUB_OUTPUT"
+          else
+            echo "pull request diff failed; running everything" >&2
+            python3 scripts/harness-plan.py plan --all --github-output "$GITHUB_OUTPUT"
+          fi
+
+  runner-watchdog:
+    name: Runner watchdog
+    needs: plan
+    if: >-
+      needs.plan.result == 'success' &&
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' &&
+      fromJSON(github.run_attempt) < 3 && needs.plan.outputs.any == 'true'
+    permissions:
+      actions: write
+    uses: ./.github/workflows/runner-queue-watchdog.yml
+    with:
+      shards: ${{ join(fromJSON(needs.plan.outputs.matrix).include.*.shard, ',') }}
+
+  harness:
+    name: Harnesses ${{ matrix.shard }}
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.any == 'true'
+    runs-on: >-
+      ${{ (endsWith(github.run_attempt, '0') || endsWith(github.run_attempt, '2') || endsWith(github.run_attempt, '4') ||
+           endsWith(github.run_attempt, '6') || endsWith(github.run_attempt, '8')) && 'macos-26-intel' || 'macos-latest' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Theos for Logos hooks only
+        if: matrix.theos
+        uses: ./.github/actions/setup-theos
+      - name: Install ffmpeg for cover media checks
+        if: contains(matrix.harnesses, 'Album cover choices') || contains(matrix.harnesses, 'Header decoder suspension') || contains(matrix.harnesses, 'Local cover election')
+        run: command -v ffmpeg >/dev/null || brew install ffmpeg
+      - name: Install Pillow for pixel checks
+        if: contains(matrix.harnesses, 'Header decoder suspension') || contains(matrix.harnesses, 'Local cover election')
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/header-pixels"
+          "$RUNNER_TEMP/header-pixels/bin/python" -m pip install --only-binary=:all: Pillow==11.3.0
+          echo "MOTION_PIXELS_PYTHON=$RUNNER_TEMP/header-pixels/bin/python" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/header-pixels/bin" >> "$GITHUB_PATH"
+      - name: Build and assert
+        shell: bash
+        env:
+          THEOS: ${{ github.workspace }}/theos
+          SHARD: ${{ matrix.shard }}
+          NAMES: ${{ matrix.harnesses }}
+        run: python3 scripts/harness-plan.py run --shard "$SHARD" --names "$NAMES"
