@@ -313,26 +313,46 @@ jobs:
 
       - run: ccache --show-stats
 
+      - name: Set IPA download filename
+        id: ipa
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(out/*.ipa)
+          if [[ ${#files[@]} -ne 1 ]]; then
+            echo "::error::Expected one IPA in out/, found ${#files[@]}"
+            exit 1
+          fi
+          version="$(cat spotifix-version.txt)"
+          [[ "$version" =~ ^[0-9][0-9A-Za-z.+-]*$ ]] || { echo "::error::Invalid Spotifix version"; exit 1; }
+          filename="spotifixx-$version.ipa"
+          if [[ "${files[0]}" != "out/$filename" ]]; then
+            mv "${files[0]}" "out/$filename"
+          fi
+          echo "filename=$filename" >> "$GITHUB_OUTPUT"
+
       # The artifact service is sometimes out of reach for a moment (run 35: "Failed to CreateArtifact: Unable to
       # make request: ENOTFOUND" after a good build), so a failed upload is tried once more instead of losing the IPA.
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         if: inputs.upload_method != 'filebin'
         continue-on-error: true
         with:
-          name: spotifix.ipa
-          path: out/*.ipa
+          name: ${{ steps.ipa.outputs.filename }}
+          path: out/${{ steps.ipa.outputs.filename }}
+          archive: false
           if-no-files-found: error
 
       - name: Wait before uploading again
         if: steps.upload.outcome == 'failure'
         run: sleep 30
 
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.upload.outcome == 'failure'
         with:
-          name: spotifix.ipa
-          path: out/*.ipa
+          name: ${{ steps.ipa.outputs.filename }}
+          path: out/${{ steps.ipa.outputs.filename }}
+          archive: false
           if-no-files-found: error
           overwrite: true
 

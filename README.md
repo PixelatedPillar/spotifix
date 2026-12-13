@@ -71,8 +71,9 @@ identifies the upstream code it builds on.
 2. Choose **Build IPA from your own Spotify IPA** and click **Run workflow**.
 3. Enter a direct download URL for your original decrypted IPA. Dropbox share links work too.
    Keep **macos-latest** and **artifacts** selected. Set **Bundle ID** to match your signing App ID.
-4. Run the workflow. When it finishes, download **spotifix.ipa** from **Artifacts**, extract the
-   archive and sign the IPA inside with your preferred signer, such as SideStore or Feather.
+4. Run the workflow. When it finishes, download the versioned `spotifixx-<version>.ipa` directly
+   from **Artifacts**. Sign the file with your preferred signer, such as SideStore or Feather.
+   There’s no outer ZIP to extract.
 
 The default bundle ID is `com.spotify.client`. Reusing it can replace an existing installation.
 A mismatch with your signing App ID can stop the Lock Screen player from opening the app.
