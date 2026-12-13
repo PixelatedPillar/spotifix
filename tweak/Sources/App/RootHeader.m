@@ -30,7 +30,7 @@ typedef struct {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _light = [SGBrandLightView new];
-    _logo = [[UIImageView alloc] initWithImage:SGBrandLogo(kLogoSide)];
+    _logo = [[UIImageView alloc] initWithImage:SGBrandSleeve() ?: SGBrandLogo(kLogoSide)];
     _logo.contentMode = UIViewContentModeScaleAspectFit;
     _word = [UILabel new];
     _word.text = @"Spotifix";
@@ -132,19 +132,20 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     _word.font = SGBrandDisplayFont(34, UIFontTextStyleLargeTitle);
     _sentence.font = SGStatusFont();
     CGFloat full = MAX(1, width - 2 * side);
-    CGFloat logo = MIN(kLogoSide, floor(full * 0.26));
-    CGFloat column = MAX(1, full - logo - kGap);
+    CGFloat logoW = MIN(kLogoSide * 1.2, floor(full * 0.28));
+    CGFloat logoH = ceil(logoW / 1.2);
+    CGFloat column = MAX(1, full - logoW - kGap);
     CGFloat titleH = ceil(_word.font.lineHeight);
     BOOL stacked = SGAccessibilityTextSize() || column < 205 || titleH > 49;
     CGFloat lineW = MAX(1, (stacked ? full : column) - kMeterWidth - kMeterGap);
     CGFloat lineH = [self tallestSentenceAt:lineW];
     CGFloat gap = stacked ? 6 : 4;
-    CGFloat rowH = MAX(logo, titleH + (stacked ? 0 : gap + lineH));
+    CGFloat rowH = MAX(logoH, titleH + (stacked ? 0 : gap + lineH));
     CGFloat top = kTop + floor((rowH - (stacked ? titleH : titleH + gap + lineH)) / 2);
     CGFloat statusY = stacked ? kTop + rowH + gap : top + titleH + gap;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     SGRootHeaderFrames frames;
-    frames.logo = CGRectMake(rtl ? side : width - side - logo, kTop + floor((rowH - logo) / 2), logo, logo);
+    frames.logo = CGRectMake(rtl ? side : width - side - logoW, kTop + floor((rowH - logoH) / 2), logoW, logoH);
     frames.word = CGRectMake(rtl ? width - side - column : side, top, column, titleH);
     frames.meter = CGRectMake(rtl ? width - side - kMeterWidth : side,
         statusY + floor((MIN(lineH, ceil(_sentence.font.lineHeight)) - 16) / 2), kMeterWidth, 16);

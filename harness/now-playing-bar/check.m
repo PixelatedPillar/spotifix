@@ -478,7 +478,9 @@ static void checkInlineArtist(void) {
         SGSetEnabled(SGRKeyBarInlineArtist, on.boolValue);
         for (NSNumber *height in @[@56, @(fits - 1)]) {
             SGRBarText *full = placeAt(plainPage(), height.doubleValue, NO);
-            expectTwoLines(@"full card", full, height.doubleValue, -2);
+            // The 56pt card separates the baselines. The shorter fixture has only five points
+            // beyond the two line heights, so it needs the compact two-point overlap.
+            expectTwoLines(@"full card", full, height.doubleValue, height.doubleValue == 56 ? 1 : -2);
         }
     }
     SGSetEnabled(SGRKeyBarInlineArtist, NO);

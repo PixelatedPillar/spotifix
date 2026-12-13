@@ -20,6 +20,16 @@ UIFont *SGBrandDisplayFont(CGFloat size, UIFontTextStyle style) {
     return [[UIFontMetrics metricsForTextStyle:style ?: UIFontTextStyleTitle1] scaledFontForFont:font maximumPointSize:size * 1.6];
 }
 
+UIImage *SGBrandSleeve(void) {
+    static UIImage *sleeve;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSBundle *bundle = SGResourceBundle();
+        if (bundle) sleeve = [UIImage imageNamed:@"SpotifixSleeve" inBundle:bundle compatibleWithTraitCollection:nil];
+    });
+    return sleeve;
+}
+
 // The icon gallery can change while the app is running. Always use the same mark inside Spotifix.
 UIImage *SGBrandLogo(CGFloat side) {
     static NSCache<NSNumber *, UIImage *> *cache;

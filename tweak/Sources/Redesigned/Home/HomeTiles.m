@@ -1,12 +1,6 @@
-// Home redesign: a shortcut tile the way an Apple list row holds artwork. The cover sits inset from the tile's
-// edges with its own corners, the title follows it in, and the tile is a dark surface tinted faintly toward the
-// cover's dominant color (Kit/SGRPalette.h, +tintForImage:), so the grid is not one gray and white text always
-// reads. Until the cover has loaded, the tile is the untinted surface.
-//
-// The surface sits behind Spotify's stack, over the tile's own fill, so the title, the playing indicator and
-// the button's touches stay Spotify's. The inset and the title's move are transforms, which Spotify's layout
-// never reads, so its constraints are left as they are. The tint is worked out off the main thread once per
-// picture and follows the cover as Spotify sets it (SGRObserveImage), since a cover lands after layout.
+// Home shortcuts keep Spotify's button, constraints, artwork and playback indicator. A single translucent
+// layer softens the cover tint behind the words. Its base color follows the image as it arrives, using
+// the same off-main palette cache as Top picks.
 //
 // Tree (trees/home 3 more scrolled.txt:36-50, 2026-09-17): InteractableLayoutBackingButton id=Shortcut.Card.Home
 // 181x48 clips > UIView 181x48 bg=#FFFFFF@0.10 (the fill), then Encore.StackView > AutoLayoutStackView >
@@ -16,18 +10,10 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
-// How far the cover sits in from the tile's top, bottom and leading edges, and its corners there (the reference's
-// 37pt covers at 5pt in, with corners of about 6).
-static const CGFloat kInset = 5, kCoverRadius = 6, kCoverRadiusBefore = 4;   // Before: with the shortcuts' glass off.
+// The cover's rounded corners follow the inside of the 14pt tile with a constant 5pt gap.
 const CGFloat SGRHomeTileRadius = 14;
-// The glass rim: a hairline of white around the tile, lit at the top and bottom edges and faint along the sides,
-// as the reference's pills are (brightness 178 over a fill of 65 in the first pixel row, none at the sides).
-static const CGFloat kRimAlpha = 0.5, kRimSideShare = 0.3;
-
-static char kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kRimKey, kOwnershipKey;
-static void rim(UIView *surface);
-// The tile's trailing padding, after the title or the playing indicator.
-static const CGFloat kTrailing = 12;
+static const CGFloat kInset = 5, kCoverRadiusBefore = 4, kTrailing = 10;
+static char kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kOwnershipKey;
 
 // Tints already worked out, by the image object while it lives, one table per strength (main thread only).
 static NSMapTable<UIImage *, UIColor *> *tints(BOOL strong) {
@@ -72,10 +58,33 @@ static SGRTileParts *partsOf(UIView *tile) {
     return parts;
 }
 
+// Keep the light over the artwork and taper to a neutral dark surface under the text. The gradient
+// is the view's own layer, so changing the palette only updates its background, with no blur or masks.
+@interface SGRShortcutSurface : UIView
+@end
+
+@implementation SGRShortcutSurface
++ (Class)layerClass { return CAGradientLayer.class; }
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    CAGradientLayer *light = (CAGradientLayer *)self.layer;
+    light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.10].CGColor,
+                     (id)[UIColor colorWithWhite:1 alpha:0.015].CGColor,
+                     (id)[UIColor colorWithWhite:0.09 alpha:0.52].CGColor];
+    light.locations = @[@0, @0.35, @1];
+    light.borderWidth = 0.5;
+    light.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+    light.cornerRadius = SGRHomeTileRadius;
+    light.cornerCurve = kCACornerCurveContinuous;
+    return self;
+}
+@end
+
 static UIView *surfaceIn(UIView *tile, UIView *fill) {
     UIView *surface = objc_getAssociatedObject(tile, &kSurfaceKey);
     if (!surface) {
-        surface = [UIView new];
+        surface = SGRHomeShortcutGlass() ? [SGRShortcutSurface new] : [UIView new];
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
         surface.backgroundColor = surfaceColor(nil);
@@ -86,33 +95,7 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         else [tile insertSubview:surface atIndex:0];
     }
     if (!CGRectEqualToRect(surface.frame, tile.bounds)) surface.frame = tile.bounds;
-    if (SGRHomeShortcutGlass()) rim(surface);
     return surface;
-}
-
-// The rim is a 1pt white border on a layer over the surface, its mask a vertical gradient opaque at the top and
-// bottom edges and kRimSideShare in between, so the sides carry a faint line and the edges the lit one.
-static void rim(UIView *surface) {
-    CALayer *border = objc_getAssociatedObject(surface, &kRimKey);
-    if (!border) {
-        border = [CALayer layer];
-        // Half of it lies outside the tile's own corner mask.
-        border.borderWidth = 1.5;
-        border.borderColor = [UIColor colorWithWhite:1 alpha:kRimAlpha].CGColor;
-        border.cornerCurve = kCACornerCurveContinuous;
-        CAGradientLayer *mask = [CAGradientLayer layer];
-        UIColor *edge = UIColor.whiteColor, *side = [UIColor colorWithWhite:1 alpha:kRimSideShare];
-        mask.colors = @[(id)edge.CGColor, (id)side.CGColor, (id)side.CGColor, (id)edge.CGColor];
-        mask.locations = @[@0, @0.2, @0.8, @1];
-        border.mask = mask;
-        [surface.layer addSublayer:border];
-        objc_setAssociatedObject(surface, &kRimKey, border, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    if (!CGRectEqualToRect(border.frame, surface.bounds)) border.frame = border.mask.frame = surface.bounds;
-    if (border.cornerRadius != SGRHomeTileRadius) border.cornerRadius = SGRHomeTileRadius;
-    [CATransaction commit];
 }
 
 // The square scaled about its center so it clears the tile's edges by kInset, and everything after it in the
@@ -125,11 +108,13 @@ static void inset(UIView *square) {
     if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
     CALayer *layer = square.layer;
     // The radius is drawn scaled with the square.
-    CGFloat radius = (SGRHomeShortcutGlass() ? kCoverRadius : kCoverRadiusBefore) / scale;
+    CGFloat radius = (SGRHomeShortcutGlass() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 
+    // Glass shortcuts position their own title. Plain shortcuts keep the Spotify stack and its spacing.
+    if (SGRHomeShortcutGlass()) return;
     CGAffineTransform follow = CGAffineTransformMakeTranslation(-square.bounds.size.width * (1 - scale) / 2, 0);
     BOOL after = NO;
     for (UIView *sibling in square.superview.subviews) {
@@ -141,12 +126,18 @@ static void inset(UIView *square) {
     }
 }
 
-// The title in semibold on up to two lines, a label of the Kit's own over Spotify's one, which goes transparent
-// (it keeps the tile's layout and the button's accessibility label). The playing indicator, which Spotify sets
-// right after its own title, moves to the tile's trailing edge once Spotify has laid it out (HomeCards.x asks
-// for this pass again when it does; moved before that, the move and Spotify's own placing added up and put it
-// past the tile's edge), and the title ends before it.
-static void retitle(UIView *tile) {
+// Measure from the actual artwork edge, including when Spotify lays out the cover on the right.
+// Spotify's label stays in the stack for sizing and accessibility.
+static void retitle(UIView *tile, UIView *square, UIView *surface) {
+    CGRect art = [square convertRect:square.bounds toView:tile];
+    BOOL right = CGRectGetMidX(art) > CGRectGetMidX(tile.bounds);
+    CAGradientLayer *light = (CAGradientLayer *)surface.layer;
+    CGPoint start = CGPointMake(right ? 1 : 0, 0.1);
+    if (!CGPointEqualToPoint(light.startPoint, start)) {
+        light.startPoint = start;
+        light.endPoint = CGPointMake(1 - start.x, 0.9);
+    }
+
     UIView *theirs = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
     if (![theirs isKindOfClass:UILabel.class]) return;
     UILabel *mine = objc_getAssociatedObject(tile, &kMineKey);
@@ -159,28 +150,30 @@ static void retitle(UIView *tile) {
         mine.accessibilityElementsHidden = YES;
         objc_setAssociatedObject(tile, &kMineKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // 13pt: the reference's "DRIP" is 27px of cap height at 3px/pt.
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+    UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
+        scaledFontForFont:[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold] maximumPointSize:15];
     if (![mine.font isEqual:font]) mine.font = font;
     NSString *text = ((UILabel *)theirs).text;
     if (text ? ![mine.text isEqualToString:text] : mine.text != nil) mine.text = text;
     if (theirs.alpha != 0) theirs.alpha = 0;
     if (mine.superview != tile) [tile addSubview:mine];
 
-    CGFloat x = CGRectGetMinX([theirs convertRect:theirs.bounds toView:tile]);
-    CGFloat end = tile.bounds.size.width - kTrailing;
+    NSTextAlignment alignment = right ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    if (mine.textAlignment != alignment) mine.textAlignment = alignment;
+    CGFloat x = right ? kTrailing : CGRectGetMaxX(art) + SGRGrid;
+    CGFloat end = right ? CGRectGetMinX(art) - SGRGrid : CGRectGetWidth(tile.bounds) - kTrailing;
     UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
     if (playing && !playing.hidden) {
-        CGAffineTransform was = playing.transform;
-        playing.transform = CGAffineTransformIdentity;
-        CGRect base = [playing.superview convertRect:playing.frame toView:tile];
-        // Laid out by Spotify: after the title, with a size. Before that it sits at the row's origin.
-        if (base.size.width > 0 && CGRectGetMinX(base) > x) {
-            CGAffineTransform moved = CGAffineTransformMakeTranslation(end - CGRectGetMaxX(base), 0);
-            playing.transform = CGAffineTransformEqualToTransform(was, moved) ? was : moved;
-            end = CGRectGetMinX(base) + moved.tx - SGRGrid;
-        } else {
-            playing.transform = was;
+        // UIView.center is independent of its transform. A second pass uses the same source geometry
+        // without resetting Spotify's view, avoiding two transform writes per tile on each layout.
+        CGPoint base = [playing.superview convertPoint:playing.center toView:tile];
+        CGFloat width = CGRectGetWidth(playing.bounds);
+        if (width > 0 && (right ? base.x < end : base.x > x)) {
+            CGFloat target = right ? x + width / 2 : end - width / 2;
+            CGAffineTransform moved = CGAffineTransformMakeTranslation(target - base.x, CGRectGetMidY(tile.bounds) - base.y);
+            if (!CGAffineTransformEqualToTransform(playing.transform, moved)) playing.transform = moved;
+            if (right) x += width + SGRGrid;
+            else end -= width + SGRGrid;
         }
     }
     CGRect frame = CGRectMake(x, 0, MAX(0, end - x), tile.bounds.size.height);
@@ -199,6 +192,8 @@ void SGRHomeUnstyleTile(UIView *button) {
     objc_setAssociatedObject(button, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *theirs = SGRFindByIdentifier(button, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
     if (theirs.alpha == 0) theirs.alpha = 1;
+    UIView *playing = SGRFindByIdentifier(button, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
+    if (playing && !CGAffineTransformIsIdentity(playing.transform)) playing.transform = CGAffineTransformIdentity;
     UIView *square = partsOf(button).square;
     for (UIView *sibling in square.superview.subviews) {
         if (!CGAffineTransformIsIdentity(sibling.transform)) sibling.transform = CGAffineTransformIdentity;
@@ -222,7 +217,7 @@ static void refresh(UIView *tile) {
     if (!cover || !square || square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width) return;
     UIView *surface = surfaceIn(tile, parts.fill);
     inset(square);
-    if (SGRHomeShortcutGlass()) retitle(tile);
+    if (SGRHomeShortcutGlass()) retitle(tile, square, surface);
 
     UIImage *image = cover.image;
     if (!image) {

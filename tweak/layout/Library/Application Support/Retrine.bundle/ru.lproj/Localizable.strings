@@ -48,6 +48,24 @@
 
 "dj.unavailable" = "DJ Set недоступен";
 
+"folderphoto.cancel" = "Отмена";
+
+"folderphoto.choose" = "Выбрать фото";
+
+"folderphoto.error" = "Не удалось обновить фото папки. Попробуйте ещё раз.";
+
+"folderphoto.local" = "Только на этом устройстве. Фото папок не синхронизируются со Spotify.";
+
+"folderphoto.named" = "Фото хранится только на этом устройстве и не синхронизируется со Spotify. Папка определяется по её имени и имени родительской папки. Если переименовать папку, фото может исчезнуть. При совпадении имён фото может быть общим.";
+
+"folderphoto.ok" = "ОК";
+
+"folderphoto.remove" = "Удалить фото";
+
+"folderphoto.replace" = "Заменить фото";
+
+"folderphoto.title" = "Фото папки";
+
 "menu.automix_transition" = "Переход AutoMix";
 
 "menu.chapters" = "Главы";

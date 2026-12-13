@@ -48,6 +48,24 @@
 
 "dj.unavailable" = "Next DJ Set unavailable";
 
+"folderphoto.cancel" = "Cancel";
+
+"folderphoto.choose" = "Choose photo";
+
+"folderphoto.error" = "Couldn’t update the folder photo. Please try again.";
+
+"folderphoto.local" = "Only on this device. Folder photos don’t sync with Spotify.";
+
+"folderphoto.named" = "Photos stay on this device and don’t sync with Spotify. This folder is matched by name and parent. Renaming it can hide the photo, and matching folders can share it.";
+
+"folderphoto.ok" = "OK";
+
+"folderphoto.remove" = "Remove photo";
+
+"folderphoto.replace" = "Replace photo";
+
+"folderphoto.title" = "Folder photo";
+
 "menu.automix_transition" = "AutoMix transition";
 
 "menu.chapters" = "Chapters";

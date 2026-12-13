@@ -1,5 +1,16 @@
 #import "LibraryRows.gen.m"
 #import "../harness-fail.h"
+#import "Shared/FolderPhoto/FolderPhoto.h"
+
+NSNotificationName const SGFolderPhotoChanged = @"SGFolderPhotoChanged";
+static UIImage *savedPhoto;
+static NSString *savedKey;
+NSString *SGL(NSString *key, NSString *english) { return english; }
+UIImage *SGFolderPhoto(NSString *key) {
+    if (!savedKey) savedKey = [key copy];
+    return [savedKey isEqual:key] ? savedPhoto : nil;
+}
+void SGEditFolderPhoto(UIView *anchor, NSString *key, NSString *title) {}
 
 static __weak UIView *extraArt, *extraCell;
 @interface FixtureCovers : NSObject
@@ -78,6 +89,39 @@ int main(void) {
         [cell layoutSubviews];
         HARNESS_CHECK(thumb.subviews.count == 1 && extraArt == thumb);
         puts("PASS four Add thumbnails, Kit transparency, reuse and reconfiguration, RTL hairline and ExtraCovers");
+
+        row.accessibilityIdentifier = @"Folder.Row.Library";
+        thumb.bounds = CGRectMake(0,0,64,64);
+        UILabel *title = [UILabel new];
+        title.text = @"Focus";
+        [row addSubview:title];
+        [cell layoutSubviews];
+        UIView *button = cell.contentView.subviews.lastObject;
+        HARNESS_CHECK([button.accessibilityIdentifier isEqual:@"Spotifix.FolderPhoto"] && savedKey.length);
+        HARNESS_CHECK(thumb.subviews.count == 1 && CGRectContainsRect(thumb.frame, button.frame));
+        savedPhoto = [UIImage systemImageNamed:@"photo"];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGFolderPhotoChanged object:savedKey];
+        [cell layoutSubviews];
+        UIImageView *overlay = (id)thumb.subviews.lastObject;
+        HARNESS_CHECK(overlay.image == savedPhoto && !overlay.userInteractionEnabled);
+        [cell layoutSubviews];
+        HARNESS_CHECK(thumb.subviews.count == 2 && overlay == thumb.subviews.lastObject);
+        title.text = @"Travel";
+        [cell layoutSubviews];
+        HARNESS_CHECK(!overlay.superview && button.superview);
+        title.text = @"Focus";
+        row.accessibilityIdentifier = @"Components.UI.CardLibrary";
+        thumb.accessibilityIdentifier = @"FolderArtwork.Container";
+        [cell layoutSubviews];
+        HARNESS_CHECK(overlay.superview == thumb && overlay.image == savedPhoto);
+        savedPhoto = nil;
+        [cell layoutSubviews];
+        HARNESS_CHECK(!overlay.superview && button.superview);
+        row.accessibilityIdentifier = @"Playlist.Row.Library";
+        thumb.accessibilityIdentifier = @"Artwork.Row.Library";
+        [cell layoutSubviews];
+        HARNESS_CHECK(!button.superview && !overlay.superview && fill.superview == thumb);
+        puts("PASS local folder photo, async refresh, reuse, grid, removal and original artwork");
     }
     return 0;
 }

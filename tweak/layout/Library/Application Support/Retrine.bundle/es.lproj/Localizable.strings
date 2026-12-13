@@ -48,6 +48,24 @@
 
 "dj.unavailable" = "Next DJ Set no disponible";
 
+"folderphoto.cancel" = "Cancelar";
+
+"folderphoto.choose" = "Elegir foto";
+
+"folderphoto.error" = "No se pudo actualizar la foto de la carpeta. Vuelve a intentarlo.";
+
+"folderphoto.local" = "Solo en este dispositivo. Las fotos de las carpetas no se sincronizan con Spotify.";
+
+"folderphoto.named" = "Las fotos se guardan en este dispositivo y no se sincronizan con Spotify. La carpeta se identifica por su nombre y su carpeta superior. Si cambias el nombre, la foto puede dejar de verse. Las carpetas que coincidan pueden compartirla.";
+
+"folderphoto.ok" = "Aceptar";
+
+"folderphoto.remove" = "Quitar foto";
+
+"folderphoto.replace" = "Cambiar foto";
+
+"folderphoto.title" = "Foto de la carpeta";
+
 "menu.automix_transition" = "Transición de AutoMix";
 
 "menu.chapters" = "Capítulos";

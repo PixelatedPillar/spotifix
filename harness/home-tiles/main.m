@@ -86,8 +86,38 @@ static void checkReuse(BOOL measured) {
     title.text = @"Shortcut";
     [row addSubview:title];
 
+    // Spotify places the indicator after its own label, possibly nested in its stack.
+    UIView *group = [[UIView alloc] initWithFrame:CGRectMake(56, 0, 117, 48)];
+    [row addSubview:group];
+    UIView *playing = [[UIView alloc] initWithFrame:CGRectMake(70, 12, 12, 12)];
+    playing.accessibilityIdentifier = @"Shortcut.Card.Home.Content.playback";
+    [group addSubview:playing];
+
     SGRHomeStyleTile(tile);
-    if (measured) HARNESS_CHECK(!CGAffineTransformIsIdentity(square.transform));
+    if (measured) {
+        HARNESS_CHECK(!CGAffineTransformIsIdentity(square.transform));
+        UIView *surface = tile.subviews[1];
+        HARNESS_CHECK([surface.layer isKindOfClass:CAGradientLayer.class]);
+        HARNESS_CHECK(surface.layer.borderWidth <= 0.5 && !surface.userInteractionEnabled);
+        HARNESS_CHECK(fabs(square.layer.cornerRadius * square.transform.a - (SGRHomeTileRadius - 5)) < 0.01);
+        UILabel *label = (UILabel *)tile.subviews.lastObject;
+        HARNESS_CHECK([label isKindOfClass:UILabel.class] && !label.userInteractionEnabled);
+        HARNESS_CHECK(CGRectEqualToRect(label.frame, CGRectMake(51, 0, 100, 48)));
+        CGRect indicator = [playing convertRect:playing.bounds toView:tile];
+        HARNESS_CHECK(CGRectEqualToRect(indicator, CGRectMake(159, 18, 12, 12)));
+        SGRHomeStyleTile(tile);
+        HARNESS_CHECK(CGRectEqualToRect([playing convertRect:playing.bounds toView:tile], indicator));
+        playing.hidden = YES;
+        SGRHomeStyleTile(tile);
+        HARNESS_CHECK(CGRectGetMaxX(label.frame) == 171);
+        playing.hidden = NO;
+        square.center = CGPointMake(157, 24);
+        group.center = CGPointMake(58.5, 24);
+        SGRHomeStyleTile(tile);
+        HARNESS_CHECK(CGRectEqualToRect(label.frame, CGRectMake(30, 0, 100, 48)));
+        HARNESS_CHECK(CGRectEqualToRect([playing convertRect:playing.bounds toView:tile], CGRectMake(10, 18, 12, 12)));
+        HARNESS_CHECK(label.textAlignment == NSTextAlignmentRight);
+    }
     tile.accessibilityIdentifier = @"Components.UI.HomeCard";
     SGRHomeUnstyleTile(tile);
     tile.bounds = CGRectMake(0, 0, 181, 48);
@@ -96,6 +126,7 @@ static void checkReuse(BOOL measured) {
     HARNESS_CHECK(tile.subviews.count == 2);
     HARNESS_CHECK(CGAffineTransformIsIdentity(square.transform));
     HARNESS_CHECK(CGAffineTransformIsIdentity(title.transform));
+    HARNESS_CHECK(CGAffineTransformIsIdentity(playing.transform));
     HARNESS_CHECK(title.alpha == 1);
     NSLog(@"[harness] PASS image update leaves %@ reused card unstyled", measured ? @"measured" : @"not-yet-measured");
 

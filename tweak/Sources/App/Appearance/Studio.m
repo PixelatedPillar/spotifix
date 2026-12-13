@@ -21,6 +21,7 @@ typedef struct {
 static const SGStudioAccent kAccents[] = {
     {"Spotifix", "Spotifix violet", SGRDefaultAccent},
     {"Spotify", "Spotify green", -1},
+    {"Burgundy", "Burgundy", SGRBurgundyAccent},
     {"Lime", "Lime green", 0x37F200},
     {"Apple Music", "Apple Music red", SGAppleMusicRed},
     {"Ocean", "Ocean blue", 0x3AA0FF},
@@ -61,6 +62,8 @@ static NSInteger customRGB(void) {
 // A custom colour is put aside before a preset takes its place, so Custom brings it back, as the old menu did.
 static void storeAccent(NSInteger rgb, BOOL custom) {
     if (presetIndex() < 0 && storedAccent() >= 0) SGSetInt(customKey(), storedAccent());
+    // A deliberate choice of the Burgundy palette should not be hidden by a temporary cover accent.
+    if (redesign() && rgb == SGRBurgundyAccent && SGFlag(SGRKeyAccentAuto, NO)) SGSetEnabled(SGRKeyAccentAuto, NO);
     SGSetInt(accentKey(), rgb);
     if (custom) SGSetInt(customKey(), rgb);
 }
@@ -105,6 +108,7 @@ static UILabel *captionNote(void) {
 @property (nonatomic) NSInteger index;   // into kAccents, or -1 for Custom
 @property (nonatomic, strong) UIColor *color;
 @property (nonatomic) BOOL chosen;
+- (void)makeBurgundy;
 - (void)makeCustom;   // a colour wheel with a plus, for a colour of one's own
 @end
 
@@ -130,6 +134,15 @@ static UILabel *captionNote(void) {
     return self;
 }
 
+- (void)makeBurgundy {
+    _wheel = [CAGradientLayer layer];
+    _wheel.startPoint = CGPointMake(0.15, 0);
+    _wheel.endPoint = CGPointMake(0.85, 1);
+    _wheel.colors = @[(id)SGColorRGB(SGRBurgundyAccent).CGColor, (id)SGColorRGB(0xB3244C).CGColor,
+                      (id)SGColorRGB(SGRBurgundySurface).CGColor];
+    [_dot.layer addSublayer:_wheel];
+}
+
 - (void)makeCustom {
     _wheel = [CAGradientLayer layer];
     _wheel.type = kCAGradientLayerConic;
@@ -151,7 +164,7 @@ static UILabel *captionNote(void) {
 - (void)setColor:(UIColor *)color {
     _color = color;
     _dot.backgroundColor = color;
-    _wheel.hidden = color != nil;
+    if (_plus) _wheel.hidden = color != nil;
     _plus.tintColor = color ? inkOn(color) : UIColor.whiteColor;
     [self setNeedsLayout];
 }
@@ -268,8 +281,7 @@ static UILabel *captionNote(void) {
 #pragma mark - the preview
 
 // A small player in the accent: the Spotifix cover, a progress bar, the play button and a tab bar, so a pick is seen
-// on what it changes before any screen of Spotify's draws again. The accent shows on those parts only; the card
-// behind them is the plain card of the settings pages.
+// on what it changes before any screen of Spotify's draws again. Burgundy also previews its wine field.
 @interface SGStudioPreview : UIView
 - (void)showAccent:(UIColor *)accent;
 @end
@@ -351,6 +363,7 @@ static UILabel *captionNote(void) {
 - (void)showAccent:(UIColor *)accent {
     UIColor *ink = inkOn(accent);
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.22 animations:^{
+        self.backgroundColor = redesign() && shownRGB() == SGRBurgundyAccent ? SGColorRGB(SGRBurgundySurface) : SGCardBackground();
         self->_fill.backgroundColor = accent;
         self->_play.backgroundColor = accent;
         self->_playGlyph.tintColor = ink;
@@ -433,6 +446,7 @@ static const CGFloat kPreviewHeight = 262;
             swatch.accessibilityLabel = SGL(@"settings.appearance.custom_color", @"Custom color");
         } else {
             swatch.color = SGColorRGB(kAccents[i].rgb < 0 ? SGSpotifyGreen : kAccents[i].rgb);
+            if (kAccents[i].rgb == SGRBurgundyAccent) [swatch makeBurgundy];
             swatch.accessibilityLabel = @(kAccents[i].spoken);
         }
         [swatch addTarget:self action:@selector(swatchTapped:) forControlEvents:UIControlEventTouchUpInside];

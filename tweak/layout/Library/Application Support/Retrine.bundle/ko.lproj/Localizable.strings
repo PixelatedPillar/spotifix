@@ -1,5 +1,23 @@
 /* Retrine's Korean. Historical license and Pixie lookup keys remain stable. Follow existing terminology and tone. */
 
+"folderphoto.cancel" = "취소";
+
+"folderphoto.choose" = "사진 선택";
+
+"folderphoto.error" = "폴더 사진을 변경하지 못했습니다. 다시 시도해 주세요.";
+
+"folderphoto.local" = "이 기기에만 저장됩니다. 폴더 사진은 Spotify와 동기화되지 않습니다.";
+
+"folderphoto.named" = "사진은 이 기기에만 저장되며 Spotify와 동기화되지 않아요. 폴더 이름과 상위 폴더 이름으로 사진을 연결해요. 이름을 바꾸면 사진이 사라질 수 있고 두 이름이 모두 같으면 같은 사진이 표시될 수 있어요.";
+
+"folderphoto.ok" = "확인";
+
+"folderphoto.remove" = "사진 삭제";
+
+"folderphoto.replace" = "사진 변경";
+
+"folderphoto.title" = "폴더 사진";
+
 "menu.chapters" = "챕터";
 "menu.default" = "기본값";
 "menu.dropdown.back" = "뒤로";

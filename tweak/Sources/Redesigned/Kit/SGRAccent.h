@@ -38,6 +38,10 @@ static inline UIImage *SGRExplicitBadgeImage(SGRExplicitBadgeStyle style, CGFloa
 // Spotifix's violet until another is picked; Spotify's green is a pick of its own, stored as -1.
 #define SGRDefaultAccent 0x8B5CF6
 
+// Burgundy pairs a readable berry highlight with a separately shaded wine surface.
+#define SGRBurgundyAccent 0xF57994
+#define SGRBurgundySurface 0x4A1025
+
 // Follow the cover (Player/PlayerCoverAccent.x), read at launch. It paints only what carries provenance, so a launch
 // with it on installs the provenance hooks even under Spotify's green.
 #define SGRKeyPlayerFollowsCover @"spotifyglass.redesign.player.followsCover"

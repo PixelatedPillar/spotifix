@@ -370,6 +370,12 @@ static void restyleCardContent(UIView *card) {
         if (shown) shownArtwork = outer;
         return NO;
     });
+    // A single fine keyline separates a dark sleeve from the glass. Keep Spotify's own borders and
+    // video masks intact, and edge only the outer wrapper when the cover has nested image views.
+    if (shownArtwork && objc_getAssociatedObject(shownArtwork, &kRoundedKey) && !shownArtwork.layer.borderWidth) {
+        shownArtwork.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+        shownArtwork.layer.borderWidth = 1 / MAX(1, shownArtwork.traitCollection.displayScale);
+    }
     SGRAnimatedCovers *arbiter = SGRExtraCovers();
     UIView *video = squareCover ? nil : videoCoverIn(card);
     __weak UIView *weakCard = card;
@@ -402,6 +408,8 @@ static void placeUnnamedProgress(UIView *card, BOOL legacy) {
     CGRect target = sg_capsule ? CGRectMake(cardSize.height, cardSize.height - 6, MAX(0, cardSize.width - 2 * cardSize.height), 2)
                                : CGRectMake(52, cardSize.height - 6, MAX(0, cardSize.width - 160), 2);
     if (legacy && progress.superview) target = [progress.superview convertRect:target fromView:card];
+    // Let the native progress view keep its own timing, fill color and seek handling.
+    if (progress && !progress.layer.cornerRadius) progress.layer.cornerRadius = target.size.height / 2;
     if (progress && !CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
         [progress setNeedsLayout];
@@ -1175,7 +1183,10 @@ static void ensureBarActivityObserver(void) {
     _title = [SGMarqueeLabel new];
     _title.textColor = SGRPrimary();
     _artists = [SGMarqueeLabel new];
-    _artists.textColor = SGRSecondary();
+    // The artist sits over live artwork, where a normal secondary label can disappear.
+    _artists.textColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return [UIColor colorWithWhite:1 alpha:traits.accessibilityContrast == UIAccessibilityContrastHigh ? 0.96 : 0.80];
+    }];
     [self addSubview:_title];
     [self addSubview:_artists];
     __weak SGRBarText *weakSelf = self;
@@ -1229,12 +1240,11 @@ static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *fam
     BOOL has = _artists.text.length > 0;
     // In the row the artists come under the title only when both lines fit the bar's height with room to spare.
     BOOL two = _inRow ? has && _artistInRow && titleHeight + artistsHeight + kRowLinesMargin <= size.height : has;
-    // The full card's lines share 2pt of their leading, set as close as the Music app sets its card's; the row's
-    // are parted by a point.
-    CGFloat overlap = _inRow ? -kRowLinesGap : 2;
-    CGFloat top = round((size.height - titleHeight - (two ? artistsHeight - overlap : 0)) / 2);
+    // Let the two baselines breathe, retaining the compact leading for unusually tall custom fonts.
+    CGFloat gap = _inRow ? kRowLinesGap : MIN(1, MAX(-2, size.height - titleHeight - artistsHeight - 8));
+    CGFloat top = round((size.height - titleHeight - (two ? artistsHeight + gap : 0)) / 2);
     _title.frame = CGRectMake(0, top, size.width, titleHeight);
-    _artists.frame = CGRectMake(0, top + titleHeight - overlap, size.width, artistsHeight);
+    _artists.frame = CGRectMake(0, top + titleHeight + gap, size.width, artistsHeight);
     _artists.alpha = two ? 1 : 0;
     [self updateScrolling];
 }
@@ -1543,6 +1553,40 @@ BOOL SGRBarInSheet(UIView *view) {
     return NO;
 }
 
+// The default glass sits over passing shelf titles and bright cover art. Put a smoke wash inside the
+// pane, densest under the two text lines. The rim, material, press animation and controls remain native.
+@interface SGRBarShade : UIView
+@end
+@implementation SGRBarShade
++ (Class)layerClass { return CAGradientLayer.class; }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat half = self.bounds.size.height / 2;
+    self.layer.cornerRadius = sg_capsule ? half : MIN(kCardRadius, half);
+}
+@end
+
+static void addBarShade(UIVisualEffectView *pane) {
+    // Explicit material or tint choices already set the contrast. Legacy glass has its own treatment.
+    if (SGInt(SGRKeyGlassMaterial, SGRGlassMaterialRegular) == SGRGlassMaterialClear ||
+        SGInt(SGRKeyGlassTint, SGRGlassTintNone) != SGRGlassTintNone) return;
+    UIView *content = pane.contentView;
+    SGRBarShade *shade = [[SGRBarShade alloc] initWithFrame:content.bounds];
+    shade.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    shade.layer.cornerCurve = kCACornerCurveContinuous;
+    shade.clipsToBounds = YES;
+    shade.userInteractionEnabled = NO;
+    shade.accessibilityElementsHidden = YES;
+    CAGradientLayer *ink = (CAGradientLayer *)shade.layer;
+    ink.startPoint = CGPointMake(0, 0.5);
+    ink.endPoint = CGPointMake(1, 0.5);
+    ink.colors = @[(id)[UIColor colorWithWhite:0.035 alpha:0.30].CGColor,
+                   (id)[UIColor colorWithWhite:0.035 alpha:0.48].CGColor,
+                   (id)[UIColor colorWithWhite:0.035 alpha:0.32].CGColor];
+    ink.locations = @[@0, @0.38, @1];
+    [content insertSubview:shade atIndex:0];
+}
+
 static void styleNowPlayingBar(UIViewController *container) {
     if (container.isViewLoaded && SGRBarInSheet(container.view)) {
         UIView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
@@ -1630,15 +1674,17 @@ static void styleNowPlayingBar(UIViewController *container) {
         else placeUnnamedProgress(card, legacy);
     }
 
-    BOOL made = objc_getAssociatedObject(container.view, &kGlassKey) != nil;
+    UIView *previousGlass = objc_getAssociatedObject(container.view, &kGlassKey);
     UIView *glass = SGGlassFor(container.view, &kGlassKey);
-    if (!made && [glass isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26()) ((UIVisualEffectView *)glass).effect = SGRGlassEffect();
+    BOOL fresh = glass != previousGlass && [glass isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26();
+    if (fresh) ((UIVisualEffectView *)glass).effect = SGRGlassEffect();
     // Dark whatever the system is set to: the bar is outside the navigation stacks Spotify makes dark, and
     // took the system's light glass on a phone in light mode (TabBar.x).
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     sg_cardGlass = glass;
     glass.frame = frame;
     SGShapeGlass(glass, radius, roundCard);
+    if (fresh) addBarShade((UIVisualEffectView *)glass);
     if (duration && !sg_durationFollower) sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:duration glass:glass];
     SGRDarkenLegacyBarGlass(glass);

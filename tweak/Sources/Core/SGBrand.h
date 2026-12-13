@@ -14,6 +14,8 @@
 
 // Full-color artwork, cached and sized in points for the caller. Main thread.
 UIImage *SGBrandLogo(CGFloat side);
+// The record sleeve is decorative. A bare dylib without the resource bundle returns nil.
+UIImage *SGBrandSleeve(void);
 
 // The colors are constants and safe on any thread.
 UIColor *SGBrandUltraviolet(void); // #7C3AED: filled buttons and tiles. White ink on it. Never text.

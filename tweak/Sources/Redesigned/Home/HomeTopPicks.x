@@ -1,6 +1,5 @@
-// Home redesign: Top picks, the first shelf of cards drawn large the way the Music app draws its top shelf:
-// each card the cover edge to edge over a footer in the cover's color, 60% of the page wide so the next one
-// shows at the trailing edge.
+// Top picks gives the first shelf a row of square covers on shaded, artwork-tinted cards.
+// Leave enough of the next cover in view to suggest horizontal scrolling.
 //
 // A shelf is a Home_CarouselKit.TouchCancellingCollectionView in a cell of the page's list (HomeSections.x), a
 // compositional layout of its own with cards under a 40pt heading (9.1.78: cards 149 by 195, a square picture
@@ -8,7 +7,7 @@
 // Spotify's, made by the layout's section provider each time the layout is asked for one. So every
 // compositional layout's provider is wrapped, and while the large shelf's provider runs, a size kSmallest or
 // more wide is made as many times wider as the card needs to reach kCardShare of the page, and taller by what
-// the card grows: the card to its new width plus kFooter, the row that holds the cards by the same amount.
+// the card grows: the card to its new width plus the net caption height, the row that holds the cards by the same amount.
 // The page's cell is made taller by the same amount.
 //
 // The shelf drawn large is the one nearest the top of the page: the lowest index any shelf has been measured at. One
@@ -16,28 +15,19 @@
 // cell is built only once it nears the screen; the heading on screen still decides when the model can't be read.
 // Cells are reused across shelves, so each measuring sets or clears the mark on the layout it holds.
 //
-// A large card (SGRHomeStyleLargeCard, from HomeCards.x on every layout of the card) keeps Spotify's button, cover
-// and touch. A surface in the cover's color (SGRHomeTintForCover) goes behind everything, the cover's top corners
-// take the card's radius, and two labels of the Kit's own stand in the footer over Spotify's, which go
-// transparent: the leading one bold with what Spotify says under the title ("Album • Artist", or the makers of a
-// mix), the other the title in the secondary color, which is how the reference lays its footer out. A card with
-// no second line leads with its title.
+// SGRHomeStyleLargeCard keeps Spotify's button, its touches and accessibility. A copy of the art sits
+// inside a narrow mat. The caption follows Spotify's text order, with room for two lines of artists
+// when a mix only has one label.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
-static const CGFloat kCardShare = 0.6, kFooter = 76, kSmallest = 80, kHeading = 40;
-// A card this wide or wider is one drawn large: Spotify's widest is 153.
-static const CGFloat kLargeCard = 200;
-static const CGFloat kFooterTop = 12, kFooterGap = 2;
-// How far under the page's title the large shelf's cards sit, once its heading has gone.
-// The reference's cards start 2pt above the feed's top (110pt on a 393pt phone against the feed's 112).
-static const CGFloat kBandAbove = -2;
-// The footer's text, in from the card's edges (the reference's first glyph sits 13.7pt in; a glyph's side bearing
-// is about 1.5).
-static const CGFloat kFooterInset = 12;
+static const CGFloat kCardShare = 0.54, kSmallest = 80, kHeading = 40, kHeadroom = 12;
+// Spotify's widest ordinary shelf card is 153pt. Keep even a compact Top Picks card distinguishable.
+static const CGFloat kLargeCard = 200, kMaxCard = 284;
+static const CGFloat kMat = 6, kCaption = 58, kFooterInset = 14, kFooterGap = 2;
 static char kLargeKey, kNaturalKey, kWrappedKey, kGrowKey, kAskedKey, kListKey, kOffsetKey, kHeldKey, kShowAllKey, kHeadingKey, kServedKey;
 static __weak UICollectionView *sg_largeShelf;
 static _Thread_local BOOL sg_enlarging;
@@ -59,15 +49,15 @@ static BOOL sg_showHeading;
 @end
 
 static CGFloat targetWidth(void) {
-    return round(sg_containerWidth * kCardShare);
+    return MIN(kMaxCard, MAX(kLargeCard, round(sg_containerWidth * kCardShare)));
 }
 
 // The large shelf's heading goes, and the band it took with it, unless Show Top picks heading keeps both. Its
 // section's header is a boundary item (kind UICollectionElementKindSectionHeader, 39pt tall over the cards on
 // 9.1.90, extending the section); it is made again not extending the section, so it takes no room and lies over the
 // cards' top instead, where it stays in the shelf's visible rect, and so alive with the Show all the header's menu
-// offers, transparent and without touches (the shelf's layout pass). The section's top inset goes the same way. What
-// they took together is the band the shelf's cell loses (kOffsetKey, read as the cell is measured).
+// offers, transparent and without touches (the shelf's layout pass). Keep a short top inset below Home. What
+// the shelf gives back is read from kOffsetKey when the page measures its cell.
 static void headingAside(NSCollectionLayoutSection *made, UICollectionViewLayout *layout) {
     NSMutableArray<NSCollectionLayoutBoundarySupplementaryItem *> *items = [NSMutableArray array];
     CGFloat band = made.contentInsets.top;
@@ -87,7 +77,10 @@ static void headingAside(NSCollectionLayoutSection *made, UICollectionViewLayout
     }
     made.boundarySupplementaryItems = items;
     NSDirectionalEdgeInsets insets = made.contentInsets;
-    insets.top = 0;
+    // Keep the space below Home inside the measured shelf, so the grid and the next section
+    // stay within their original layout band.
+    insets.top = MIN(kHeadroom, MAX(0, band));
+    band -= insets.top;
     made.contentInsets = insets;
     if (layout) objc_setAssociatedObject(layout, &kOffsetKey, band > 0 ? @(band) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -184,14 +177,12 @@ static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, 
     return YES;
 }
 
-// The shelf's block takes the grid's place, kBandAbove higher (the reference's cards start 2pt above the feed's
-// top); the grid and everything between it and the shelf move down by the shelf's block, the gap above the shelf
-// (its section inset) kept between the two.
+// Swap the two blocks while preserving their original gap and combined outer bounds.
 static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRect shelf, CGFloat before) {
     NSInteger section = attributes.indexPath.section, gridSection = sg_blocksGridSection, shelfSection = sg_blocksShelfSection;
     CGRect frame = attributes.frame;
-    if (section >= gridSection && section < shelfSection) frame.origin.y += CGRectGetMaxY(shelf) - before + kBandAbove;
-    else if (section == shelfSection) frame.origin.y += CGRectGetMinY(grid) - CGRectGetMinY(shelf) + kBandAbove;
+    if (section >= gridSection && section < shelfSection) frame.origin.y += CGRectGetMaxY(shelf) - before;
+    else if (section == shelfSection) frame.origin.y += CGRectGetMinY(grid) - CGRectGetMinY(shelf);
     else return attributes;
     attributes = [attributes copy];
     attributes.frame = frame;
@@ -225,11 +216,8 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
         SGRHomeProbeEnd(SGRHomeProbeListAttrs, began);
         return %orig;
     }
-    // Everything between the two blocks moves within their band, so the band is asked for whole. The moved blocks reach
-    // kBandAbove past the layout's own: a rect that touches only that strip (the prefetch rect above the feed's top,
-    // as Home is pulled to refresh) gets the shelf too, or the list takes its cell for gone and keeps it hidden.
-    CGRect own = CGRectUnion(grid, shelf);
-    CGRect band = CGRectUnion(own, CGRectOffset(own, 0, kBandAbove));
+    // Query both complete blocks when either is visible, including the original gap.
+    CGRect band = CGRectUnion(grid, shelf);
     if (!CGRectIntersectsRect(rect, band)) {
         SGRHomeProbeEnd(SGRHomeProbeListAttrs, began);
         return %orig;
@@ -267,7 +255,8 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
     // wide, so it widens as much, but grows in height only as much as a card does.
     if (sg_cardWidth == 0 || width.dimension < sg_cardWidth) {
         sg_cardWidth = width.dimension;
-        if (sized) sg_cardGrow = MAX(0, targetWidth() + kFooter - height.dimension);
+        // A square inset by kMat starts at kMat and ends at width - kMat.
+        if (sized) sg_cardGrow = MAX(0, targetWidth() - kMat + kCaption - height.dimension);
     }
     if (!sg_enlarging || !sized || sg_cardGrow <= 0) return %orig;
     CGFloat scale = targetWidth() / sg_cardWidth;
@@ -465,7 +454,7 @@ static void dropLarge(UICollectionView *shelf) {
         objc_setAssociatedObject(layout, &kNaturalKey, natural, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSNumber *grow = objc_getAssociatedObject(layout, &kGrowKey);
-    // The band the heading and the section's top inset took, which the large shelf no longer has (headingAside): its
+    // The net space recovered by hiding the heading, after retaining the top inset (headingAside): its
     // cell is that much shorter.
     CGFloat offset = large ? [objc_getAssociatedObject(layout, &kOffsetKey) doubleValue] : 0;
     // Never shorter than what the shelf lays out: Spotify's height can be taken before its tallest card sized
@@ -557,7 +546,8 @@ static char kPartsKey, kCoverKey, kShownKey;
 
 @interface SGRLargeCardParts : NSObject
 @property (nonatomic, strong) UIView *surface;
-@property (nonatomic, strong) UIImageView *cover;   // the Kit's, edge to edge at the card's top
+@property (nonatomic, strong) UIImageView *cover;
+@property (nonatomic, strong) CAGradientLayer *shade;
 @property (nonatomic, strong) UILabel *lead, *second;
 @property (nonatomic, copy) NSArray<UILabel *> *theirs;   // Spotify's labels made transparent, to bring back
 @end
@@ -673,17 +663,21 @@ static BOOL styleLargeCard(UIView *card) {
         parts.surface = [UIView new];
         parts.surface.userInteractionEnabled = NO;
         parts.surface.backgroundColor = SGRElevated(UIColor.blackColor);
-        parts.lead = footerLabel(SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRPrimary());
+        // A slight catchlight on the upper edge and a darker caption area over the sampled color.
+        // The tint can still crossfade behind this layer as artwork arrives.
+        parts.shade = [CAGradientLayer layer];
+        parts.shade.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.14].CGColor,
+                               (id)[UIColor colorWithWhite:1 alpha:0].CGColor,
+                               (id)[UIColor colorWithWhite:0 alpha:0.34].CGColor];
+        parts.shade.locations = @[@0, @0.68, @1];
+        [parts.surface.layer addSublayer:parts.shade];
+        parts.lead = footerLabel(SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRPrimary());
         parts.second = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRSecondary());
-        // The cover drawn by the Kit, edge to edge at the card's top: Spotify keeps its own 2pt in on every side (9.1.90),
-        // and a transform scaling its holder out to the edges was reset by the stack's later pass. Spotify's image view
-        // goes transparent and keeps everything else (the button's touches, its accessibility label, the image the tint
-        // and this view read).
+        // Keep the entire source square, including mix numbers and titles printed near the edge.
         parts.cover = [UIImageView new];
-        parts.cover.contentMode = UIViewContentModeScaleAspectFill;
-        // Spotify's card covers come with rounded corners in the bitmap (about 3pt of 237, transparent); the outer
-        // 1.5% of each side is left out so the cover's bottom meets the footer square.
-        parts.cover.layer.contentsRect = CGRectInset(CGRectMake(0, 0, 1, 1), 0.015, 0.015);
+        parts.cover.contentMode = UIViewContentModeScaleAspectFit;
+        parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
+        parts.cover.layer.cornerRadius = SGRRadiusCard - kMat;
         parts.cover.clipsToBounds = YES;
         parts.cover.userInteractionEnabled = NO;
         parts.cover.accessibilityElementsHidden = YES;
@@ -705,9 +699,7 @@ static BOOL styleLargeCard(UIView *card) {
     if (layer.cornerRadius != SGRRadiusCard) layer.cornerRadius = SGRRadiusCard;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
-    // The card's own corners round the cover's top; its bottom meets the footer square. Spotify's holder goes
-    // transparent as a whole: its image view's alpha is Spotify's to fade in as the image loads.
-    if (parts.cover.layer.cornerRadius != 0) parts.cover.layer.cornerRadius = 0;
+    // Spotify still handles input and loading through its own view.
     if (holder.alpha != 0) holder.alpha = 0;
     if (parts.cover.image != cover.image) parts.cover.image = cover.image;
 
@@ -715,7 +707,14 @@ static BOOL styleLargeCard(UIView *card) {
     if (!CGRectEqualToRect(parts.surface.frame, card.bounds)) parts.surface.frame = card.bounds;
     // Above the surface and under Spotify's views, which draw nothing over it but keep their place for touches.
     if (parts.cover.superview != card) [card insertSubview:parts.cover aboveSubview:parts.surface];
-    CGRect square = CGRectMake(0, 0, card.bounds.size.width, card.bounds.size.width);
+    if (!CGRectEqualToRect(parts.shade.frame, parts.surface.bounds)) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        parts.shade.frame = parts.surface.bounds;
+        [CATransaction commit];
+    }
+    CGFloat side = card.bounds.size.width - 2 * kMat;
+    CGRect square = CGRectMake(kMat, kMat, side, side);
     if (!CGRectEqualToRect(parts.cover.frame, square)) parts.cover.frame = square;
 
     NSArray<UILabel *> *theirs = spotifyLabels(card, parts);
@@ -736,23 +735,23 @@ static BOOL styleLargeCard(UIView *card) {
     }
     NSString *lead = lines.firstObject;
     NSString *second = lines.count > 1 ? [[lines subarrayWithRange:NSMakeRange(1, lines.count - 1)] componentsJoinedByString:@" – "] : nil;
-    // An album's "Album • Kendrick Lamar" under "DAMN." leads with the kind, "DAMN. – Kendrick Lamar" under it.
-    NSRange dot = lines.count > 1 ? [lines[1] rangeOfString:@" • "] : NSMakeRange(NSNotFound, 0);
-    if (dot.location != NSNotFound && dot.location > 0) {
-        lead = [lines[1] substringToIndex:dot.location];
-        second = [NSString stringWithFormat:@"%@ – %@", lines[0], [lines[1] substringFromIndex:NSMaxRange(dot)]];
-    }
+    // Keep the name prominent and the type and artist together on the supporting line.
+    NSInteger lineCount = second.length ? 1 : 2;
+    if (parts.lead.numberOfLines != lineCount) parts.lead.numberOfLines = lineCount;
     if (![parts.lead.text isEqualToString:lead]) parts.lead.text = lead;
     if (second ? ![parts.second.text isEqualToString:second] : parts.second.text != nil) parts.second.text = second;
     if (parts.lead.superview != card) [card addSubview:parts.lead];
     if (parts.second.superview != card) [card addSubview:parts.second];
 
-    // The footer is the card's bottom kFooter: the card is that much taller than its cover is wide. Spotify's stack
-    // lays the cover out after this pass, so its frame is not the one to go by.
-    CGFloat footerTop = card.bounds.size.height - kFooter;
+    // Center the lines in the actual space below the art. The native card can be taller than our estimate.
+    // A two-line UILabel centers a short line by itself.
+    CGFloat top = CGRectGetMaxY(square), available = MAX(0, card.bounds.size.height - top);
     CGFloat x = kFooterInset, width = MAX(0, card.bounds.size.width - x * 2);
-    CGFloat leadHeight = ceil(parts.lead.font.lineHeight), secondHeight = ceil(parts.second.font.lineHeight);
-    CGRect leadFrame = CGRectMake(x, footerTop + kFooterTop, width, leadHeight);
+    CGFloat secondHeight = second.length ? ceil(parts.second.font.lineHeight) : 0;
+    CGFloat detail = second.length ? secondHeight + kFooterGap : 0;
+    CGFloat leadHeight = MIN(MAX(0, available - detail), ceil(parts.lead.font.lineHeight * lineCount));
+    CGFloat y = top + floor(MAX(0, available - leadHeight - detail) / 2);
+    CGRect leadFrame = CGRectMake(x, y, width, leadHeight);
     CGRect secondFrame = CGRectMake(x, CGRectGetMaxY(leadFrame) + kFooterGap, width, secondHeight);
     if (!CGRectEqualToRect(parts.lead.frame, leadFrame)) parts.lead.frame = leadFrame;
     if (!CGRectEqualToRect(parts.second.frame, secondFrame)) parts.second.frame = secondFrame;

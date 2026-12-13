@@ -25,6 +25,17 @@ jailbreak. No Spotify IPA is included.
 
 Open Spotify’s **Settings → Spotifix** and play a playlist with at least two songs.
 
+### Make it yours
+
+- Open **Your Library** and tap the pencil on a folder cover to choose, replace or remove its photo.
+  Spotifix saves a square thumbnail on this device. It stays out of Spotify sync and device backups.
+  If Spotify doesn’t supply a folder ID, Spotifix matches the folder and parent names. Matching names
+  can share a picture, including across accounts, and a rename can require picking it again.
+- Go to **Spotifix → Appearance → Accent → Burgundy** for berry highlights. Redesigned UI also
+  blends the cover colors into deep wine tones. Picking Burgundy turns off automatic accent selection.
+- In **Appearance**, choose **Default** for the Disco Violet globe on a standard release build.
+  The record sleeve inside Spotifix stays the same whichever Home Screen icon you pick.
+
 ### Keep your playlist, borrow a pick
 
 Turn on **Suggestions only** in **DJ**, then switch on the DJ. Open **View suggestion** to see

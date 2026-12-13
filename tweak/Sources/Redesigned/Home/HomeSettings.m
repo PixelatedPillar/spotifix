@@ -13,7 +13,7 @@
 // Top picks: large cards, each its cover over a footer in the cover's color (or the plain surface), under the
 // shelf's heading while that is kept.
 static const NSUInteger kLargeCards = 4;
-static const CGFloat kLargeCard = 96, kLargeFooter = 30, kLargeRadius = 10, kLargeGap = 8, kFooterBar = 7, kFooterBarShare = 0.7;
+static const CGFloat kLargeCard = 96, kLargeFooter = 23, kLargeRadius = 10, kLargeGap = 8, kFooterBar = 7, kFooterBarShare = 0.7;
 static const CGFloat kHeadingFont = 13, kHeadingGap = 8;
 // The shortcuts: two rows of two tiles, the first playing, so the DJ under them ends clear of the tab bar. With Glass
 // shortcuts a tile is a pill of its cover's color with its name bold; without it, Spotify's tile with its cover at
@@ -61,7 +61,11 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         [large enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
             views[0].frame = CGRectMake(SGRPagePreviewMargin + i * (side + kLargeGap * unit), headingHeight, side, side + footer);
             views[0].layer.cornerRadius = kLargeRadius * unit;
-            views[1].frame = CGRectMake(0, 0, side, side);
+            CGFloat mat = 3 * unit;
+            views[1].frame = CGRectMake(mat, mat, side - mat * 2, side - mat * 2);
+            views[1].clipsToBounds = YES;
+            views[1].layer.cornerCurve = kCACornerCurveContinuous;
+            views[1].layer.cornerRadius = kLargeRadius * unit - mat;
             views[2].frame = CGRectMake(kShortcutPad * unit, side + (footer - kFooterBar * unit) / 2, side * kFooterBarShare, kFooterBar * unit);
         }];
         return headingHeight + side + footer;
@@ -92,9 +96,11 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
             views[0].frame = CGRectMake(SGRPagePreviewMargin + column * (tileWidth + gap), row * (height + gap), tileWidth, height);
             views[0].layer.cornerRadius = (glass ? kPillRadius : kTileRadius) * unit;
             views[0].backgroundColor = glass ? SGRElevated(color) : SGRElevated(UIColor.blackColor);
-            views[1].frame = CGRectMake(0, 0, height, height);
-            views[1].alpha = !glass;
-            CGFloat barHeight = (glass ? kBoldBar : kShortcutBar) * unit, x = glass ? pad : height + pad;
+            CGFloat inset = glass ? 3 * unit : 0;
+            views[1].frame = CGRectInset(CGRectMake(0, 0, height, height), inset, inset);
+            views[1].clipsToBounds = YES;
+            views[1].layer.cornerRadius = glass ? kPillRadius * unit - inset : 0;
+            CGFloat barHeight = (glass ? kBoldBar : kShortcutBar) * unit, x = height - inset + pad;
             views[2].frame = CGRectMake(x, (height - barHeight) / 2, (tileWidth - x) * kShortcutBarShare, barHeight);
             CGFloat glyph = kPlaying * unit;
             views[3].frame = CGRectMake(tileWidth - pad - glyph, (height - glyph) / 2, glyph, glyph);

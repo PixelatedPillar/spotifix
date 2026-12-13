@@ -9,7 +9,10 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* The Disco Violet globe is back on the Home Screen and in settings. You can choose Ribbon under Appearance.
+* Home has smaller Top Picks, softer shortcuts and a clearer mini-player. A record sleeve marks Home and Spotifix settings.
+* Tap the pencil on a Library folder to choose a photo. Photos stay on this device.
+* Choose Burgundy in Appearance for berry highlights and deep wine colors in Redesigned UI.
+* The Disco Violet globe is the Home Screen default. You can choose Ribbon under Appearance.
 * Try Suggestions only in DJ. Tap Play next to add a pick or let your playlist continue.
 * Choose Spanish, French or Russian from Language in the main menu.
 * Open DJ and AutoMix directly from the top of settings. Look for the headphones and the two overlapping records.

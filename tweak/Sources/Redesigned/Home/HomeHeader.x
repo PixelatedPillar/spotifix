@@ -20,6 +20,7 @@
 // The title is Spotify's own name for the tab, read off its tab bar item (id=TabBar.Item.Home, 10.txt:3100),
 // so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Core/SGBrand.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
@@ -30,13 +31,13 @@
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
 static const NSUInteger kTitleTries = 8;
 
-static char kTitleKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
+static char kTitleKey, kSleeveKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
 // The title row's pill: a glass capsule around the filter button and the avatar, 44pt tall, as the reference has
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
 static const CGFloat kPillHeight = 44, kPillButton = 44, kPillPad = 6;
 // The page's color behind the title (SGRHomeSetPageTint), fading to black over this height.
-static const CGFloat kTintHeight = 480;
+static const CGFloat kTintHeight = 418;
 
 // The Filter button, whose menu takes the pill's glass and the avatar beside it away while it is up, as an iOS 26
 // bar's group goes as one of its buttons' menus comes out of it (SGRGlassGroupMenuOpened).
@@ -290,7 +291,7 @@ static SGRHomePillButtons *buttonsIn(UIView *header) {
     SGRHomePillButtons *buttons = objc_getAssociatedObject(header, &kButtonsKey);
     if (!buttons) {
         buttons = [SGRHomePillButtons new];
-        buttons.filter = pillButton(@"line.3.horizontal.decrease", SGL(@"settings.home.filter", @"Filter Home"));
+        buttons.filter = pillButton(@"slider.horizontal.3", SGL(@"settings.home.filter", @"Filter Home"));
         buttons.filter.accessibilityIdentifier = SGRHomeFilterAnchorID;
         buttons.filter.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
             completion(menuElements());
@@ -1104,7 +1105,9 @@ static void paintTint(SGRHomeTintView *tint, BOOL animated) {
             top = SGRFieldColorFor(accent ?: art.banner.color);
         else top = art.banner.color ?: (music ? art.music.color ?: UIColor.blackColor : top);
     }
-    NSArray *colors = @[(id)top.CGColor, (id)[top colorWithAlphaComponent:0].CGColor];
+    // Hold the cover color behind the title and taper it to black across the first shelf.
+    NSArray *colors = @[(id)top.CGColor, (id)[top colorWithAlphaComponent:0.73].CGColor,
+                        (id)[top colorWithAlphaComponent:0.2].CGColor, (id)[top colorWithAlphaComponent:0].CGColor];
     if ([layer.colors isEqualToArray:colors]) return;
     if (animated && tint.window) {
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
@@ -1129,6 +1132,11 @@ static void layoutTint(UIView *page) {
     if (!tint) {
         tint = [SGRHomeTintView new];
         tint.userInteractionEnabled = NO;
+        CAGradientLayer *wash = (CAGradientLayer *)tint.layer;
+        wash.type = kCAGradientLayerRadial;
+        wash.startPoint = CGPointMake(0.12, 0.08);
+        wash.endPoint = CGPointMake(1.31, 1.04);
+        wash.locations = @[@0, @0.38, @0.78, @1];
         objc_setAssociatedObject(page, &kTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (tint.superview != page) [page insertSubview:tint atIndex:0];
@@ -1291,6 +1299,7 @@ static void followScroll(UIScrollView *scroll) {
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, faded));
     BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds || (alpha > 0.5) != sg_glassShown;
     rise(title, up, alpha);
+    rise(objc_getAssociatedObject(sg_header, &kSleeveKey), up, alpha);
     UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
     riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
     fadeRing(glass, alpha);
@@ -1426,7 +1435,29 @@ static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *
     if (SGRHomeLook()) pillLeading = layoutPill(header, stack, face);
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(title.font.lineHeight);
-    place(title, CGRectMake(SGRSideMargin, round(CGRectGetMidY(untransformed(stack)) - height / 2), MAX(0, trailing - SGRSideMargin), height));
+    CGFloat y = CGRectGetMidY(untransformed(stack));
+    CGFloat leading = SGRSideMargin;
+    // Let a long localized title or a wide listening group take the whole line before shrinking text.
+    UIImageView *sleeve = objc_getAssociatedObject(header, &kSleeveKey);
+    CGFloat sleeveWidth = 42, gap = 8;
+    BOOL fits = SGRHomeLook() && title.intrinsicContentSize.width + sleeveWidth + gap <= trailing - leading;
+    if (fits && !sleeve && SGBrandSleeve()) {
+        sleeve = [[UIImageView alloc] initWithImage:SGBrandSleeve()];
+        sleeve.contentMode = UIViewContentModeScaleAspectFit;
+        sleeve.accessibilityElementsHidden = YES;
+        sleeve.transform = title.transform;
+        sleeve.alpha = title.alpha;
+        [header addSubview:sleeve];
+        objc_setAssociatedObject(header, &kSleeveKey, sleeve, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (sleeve) {
+        sleeve.hidden = !fits;
+        if (fits) {
+            place(sleeve, CGRectMake(leading, round(y - 17.5), sleeveWidth, 35));
+            leading += sleeveWidth + gap;
+        }
+    }
+    place(title, CGRectMake(leading, round(y - height / 2), MAX(0, trailing - leading), height));
 }
 
 static UIView *faceIn(UIStackView *stack) {
@@ -1521,7 +1552,7 @@ static void layoutHeader(UIViewController *page) {
         title.text = text;
         title.accessibilityLabel = text;
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
+    UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, SGRHomeLook() ? UIFontWeightHeavy : UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
     placeRow(header, stack, face, title);
     reconcileHome(view);

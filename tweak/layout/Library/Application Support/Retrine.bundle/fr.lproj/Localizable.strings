@@ -48,6 +48,24 @@
 
 "dj.unavailable" = "Jeu DJ suivant non disponible";
 
+"folderphoto.cancel" = "Annuler";
+
+"folderphoto.choose" = "Choisir une photo";
+
+"folderphoto.error" = "Impossible de modifier la photo du dossier. Réessayez.";
+
+"folderphoto.local" = "Sur cet appareil uniquement. Les photos des dossiers ne sont pas synchronisées avec Spotify.";
+
+"folderphoto.named" = "Les photos restent sur cet appareil et ne sont pas synchronisées avec Spotify. Le nom du dossier et celui du dossier parent servent à l’identifier. Renommer le dossier peut masquer la photo. Les dossiers de mêmes noms peuvent partager la photo.";
+
+"folderphoto.ok" = "OK";
+
+"folderphoto.remove" = "Supprimer la photo";
+
+"folderphoto.replace" = "Remplacer la photo";
+
+"folderphoto.title" = "Photo du dossier";
+
 "menu.automix_transition" = "Transition AutoMix";
 
 "menu.chapters" = "Chapitres";
