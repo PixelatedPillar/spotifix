@@ -352,6 +352,9 @@ static NSString *rowError(HarnessHomePage *page) {
     CGRect filter = inPage(buttons.filter, page), avatar = inPage(page.avatar, page), pill = inPage(glass, page), text = inPage(title, page);
     CGFloat gap = CGRectGetMinX(avatar) - CGRectGetMaxX(filter);
     CGFloat inset = CGRectGetWidth(page.view.bounds) - CGRectGetMaxX(pill);
+    if (fabs(CGRectGetMinX(untransformed(title)) - SGRSideMargin) > 0.5) {
+        return [NSString stringWithFormat:@"Home title should start at the page margin, got %@", NSStringFromCGRect(text)];
+    }
     CGFloat titleGap = CGRectGetMinX(pill) - CGRectGetMaxX(text);
     if (fabs(gap - kExpectedGap) > 0.5 || fabs(inset - kExpectedTrailingInset) > 0.5 || fabs(CGRectGetMidY(pill) - CGRectGetMidY(avatar)) > 0.5 ||
         fabs(titleGap - kExpectedTitleGap) > 0.5) {

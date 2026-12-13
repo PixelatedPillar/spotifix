@@ -20,7 +20,6 @@
 // The title is Spotify's own name for the tab, read off its tab bar item (id=TabBar.Item.Home, 10.txt:3100),
 // so it follows the app's language.
 #import "Core/SGCore.h"
-#import "Core/SGBrand.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
@@ -31,7 +30,7 @@
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
 static const NSUInteger kTitleTries = 8;
 
-static char kTitleKey, kSleeveKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
+static char kTitleKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
 // The title row's pill: a glass capsule around the filter button and the avatar, 44pt tall, as the reference has
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
@@ -1299,7 +1298,6 @@ static void followScroll(UIScrollView *scroll) {
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, faded));
     BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds || (alpha > 0.5) != sg_glassShown;
     rise(title, up, alpha);
-    rise(objc_getAssociatedObject(sg_header, &kSleeveKey), up, alpha);
     UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
     riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
     fadeRing(glass, alpha);
@@ -1436,28 +1434,7 @@ static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(title.font.lineHeight);
     CGFloat y = CGRectGetMidY(untransformed(stack));
-    CGFloat leading = SGRSideMargin;
-    // Let a long localized title or a wide listening group take the whole line before shrinking text.
-    UIImageView *sleeve = objc_getAssociatedObject(header, &kSleeveKey);
-    CGFloat sleeveWidth = 42, gap = 8;
-    BOOL fits = SGRHomeLook() && title.intrinsicContentSize.width + sleeveWidth + gap <= trailing - leading;
-    if (fits && !sleeve && SGBrandSleeve()) {
-        sleeve = [[UIImageView alloc] initWithImage:SGBrandSleeve()];
-        sleeve.contentMode = UIViewContentModeScaleAspectFit;
-        sleeve.accessibilityElementsHidden = YES;
-        sleeve.transform = title.transform;
-        sleeve.alpha = title.alpha;
-        [header addSubview:sleeve];
-        objc_setAssociatedObject(header, &kSleeveKey, sleeve, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (sleeve) {
-        sleeve.hidden = !fits;
-        if (fits) {
-            place(sleeve, CGRectMake(leading, round(y - 17.5), sleeveWidth, 35));
-            leading += sleeveWidth + gap;
-        }
-    }
-    place(title, CGRectMake(leading, round(y - height / 2), MAX(0, trailing - leading), height));
+    place(title, CGRectMake(SGRSideMargin, round(y - height / 2), MAX(0, trailing - SGRSideMargin), height));
 }
 
 static UIView *faceIn(UIStackView *stack) {
