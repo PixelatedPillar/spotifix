@@ -67,6 +67,11 @@ static UIColor *highlight(void) {
 }
 @end
 
+static UIFont *secondaryButtonFont(void) {
+    UIFont *font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    return [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:font];
+}
+
 static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     UIButtonConfiguration *c = nil;
     if (@available(iOS 26.0, *)) {
@@ -84,8 +89,7 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     c.titleLineBreakMode = NSLineBreakByWordWrapping;
     c.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attrs) {
         NSMutableDictionary *adjusted = attrs.mutableCopy;
-        adjusted[NSFontAttributeName] = filled ? [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline] :
-            [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:[UIFont systemFontOfSize:15 weight:UIFontWeightMedium]];
+        adjusted[NSFontAttributeName] = filled ? [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline] : secondaryButtonFont();
         return adjusted;
     };
     UIButton *b = [UIButton buttonWithConfiguration:c primaryAction:nil];
@@ -93,6 +97,28 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     minimum.priority = 999;  // A hidden stack item collapses to zero.
     minimum.active = YES;
     return b;
+}
+
+// Keep each glass suggestion as wide as its own single line, even at larger text sizes.
+// The rail scrolls for overflow. Full-width actions still use the wrapping button title.
+static UIButton *suggestionButton(NSString *title) {
+    UIButton *chip = button(nil, nil, NO);
+    chip.accessibilityLabel = title;
+    UILabel *caption = label(title, UIFontTextStyleSubheadline, UIColor.whiteColor);
+    caption.font = secondaryButtonFont();
+    caption.numberOfLines = 1;
+    caption.isAccessibilityElement = NO;
+    caption.translatesAutoresizingMaskIntoConstraints = NO;
+    [caption setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [caption setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [chip addSubview:caption];
+    [NSLayoutConstraint activateConstraints:@[
+        [caption.leadingAnchor constraintEqualToAnchor:chip.leadingAnchor constant:12],
+        [caption.trailingAnchor constraintEqualToAnchor:chip.trailingAnchor constant:-12],
+        [caption.centerYAnchor constraintEqualToAnchor:chip.centerYAnchor],
+        [chip.heightAnchor constraintGreaterThanOrEqualToAnchor:caption.heightAnchor constant:16],
+    ]];
+    return chip;
 }
 
 static UIView *messageBubble(NSString *text) {
@@ -243,7 +269,7 @@ static UIView *replyLine(NSString *text) {
         @[SGL(@"settings.echo.soul_chip", @"Sunday soul"), SGL(@"settings.echo.soul", @"Slow Sunday soul with lots of Sade")],
     ];
     for (NSArray *entry in examples) {
-        UIButton *chip = button(entry.firstObject, nil, NO);
+        UIButton *chip = suggestionButton(entry.firstObject);
         chip.accessibilityHint = entry.lastObject;
         __weak typeof(self) weakSelf = self;
         [chip addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {

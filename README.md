@@ -4,7 +4,7 @@
 
 <p align="center">
   A DJ for your Spotify queue and a transition editor for the space between songs.<br>
-  <strong>iPhone · <a href="spotifix-changelog.md">0.1.0-beta.1</a></strong>
+  <strong>iPhone · <a href="spotifix-changelog.md">1.0.0</a></strong>
 </p>
 
 <p align="center">
@@ -93,7 +93,8 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 Open **Spotifix → DJ → Ask Echo** or **Ask Echo for a playlist** on the DJ sheet. You can leave
 the DJ off. Try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
 first three, make the rest faster”. Echo aims for 15 tracks by default and accepts 3–20.
-The share button exports the draft as text. Closing the chat clears the conversation.
+Tap a suggestion to fill the message field, then edit it or send it as written. The share button
+exports the draft as text. Echo asks before discarding an unsaved draft.
 
 - Echo uses **DJ → Brain**. Drafting requires Apple Intelligence or your own Claude API key.
   **On iPhone** keeps generation on the device. With a key, Automatic can fall back to Claude
@@ -146,7 +147,7 @@ French or Russian and restart Spotify. Some screens still contain English text.
 | iOS **26+** | Liquid Glass redesign. |
 
 A successful build alone can’t confirm that playback works on a new Spotify version.
-[Spotifix’s version](spotifix-version.txt) tracks this beta. [Retrine’s version](version.txt)
+[Spotifix’s version](spotifix-version.txt) identifies the app release. [Retrine’s version](version.txt)
 identifies the upstream code it builds on.
 
 ## Build it

@@ -5,6 +5,22 @@ shows in the app (`scripts/whats-new.sh`, run by `tweak/Makefile`): a `## <versi
 `### Fixes` or `### Performance` over one `* ` line for each change. A version with no section here has no What's new
 row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
+## 1.0.0 (2026-12-14)
+
+### Features
+
+* Open DJ → Ask Echo to draft a playlist from an artist, mood or activity. Tap a suggestion to edit the prompt before sending it. Echo uses your accent colour.
+* Ask for changes, match songs on Spotify and choose which tracks to save in a private playlist.
+* Preview Classic, Showcase and Focus the first time you open the redesigned Home. In Focus, use the sliders to choose your first shelf or bring a hidden one back.
+* Find DJ and AutoMix at the top of Spotifix settings. Related settings are grouped together, including Pixie’s download controls when installed.
+* Edit the app icon list in Appearance to hide designs or bring them back.
+
+### Fixes
+
+* Ask Echo suggestions fit their labels, so short prompts like “Late-night R&B” take up less space.
+* Album download arrows and progress indicators stay clear of track titles.
+* Ask Echo resumes matching after you sign in to Spotify.
+
 ## 0.1.0-beta.1 (2026-12-13)
 
 ### Features
