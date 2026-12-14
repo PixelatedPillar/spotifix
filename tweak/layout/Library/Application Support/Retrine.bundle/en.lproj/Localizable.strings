@@ -389,6 +389,12 @@
 "settings.artist.artist_facts.title" = "Artist facts";
 "settings.artist.cut_out_play.footer" = "The triangle is cut out of the button.";
 "settings.artist.cut_out_play.title" = "Cut-out Play";
+"settings.artist.fanart.error" = "Couldn’t update the key in Keychain. Try again.";
+"settings.artist.fanart.get" = "Get a personal key";
+"settings.artist.fanart.message" = "Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.";
+"settings.artist.fanart.placeholder" = "Personal API key";
+"settings.artist.fanart.subtitle" = "Find a logo when there’s no custom or Apple Music logo.";
+"settings.artist.fanart.title" = "Fanart.tv logos";
 "settings.artist.header.header" = "Header";
 "settings.artist.hidden_releases.empty" = "No hidden releases";
 "settings.artist.hidden_releases.footer" = "Touch and hold a release on an artist’s page or its Show all list to hide it there. Swipe one here to show it again.";
@@ -2139,7 +2145,7 @@
 "settings.mod.include_betas.subtitle" = "Offer test builds ahead of each release";
 "settings.mod.include_betas.title" = "Include betas";
 "settings.mod.keychain.action.clear" = "Clear Keychain";
-"settings.mod.keychain.alert.message" = "This removes what Spotifix saved in the Keychain: lyrics and translation keys, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared with them, and Spotify restarts if either connection is active. Your other settings stay. This cannot be undone.";
+"settings.mod.keychain.alert.message" = "This removes what Spotifix saved in the Keychain: lyrics and translation keys, the fanart.tv key, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared with them, and Spotify restarts if either connection is active. Your other settings stay. This cannot be undone.";
 "settings.mod.keychain.alert.title" = "Clear Keychain?";
 "settings.mod.keychain.failed.message" = "The Keychain could not remove every key, so some are still saved on this iPhone. Use Clear Keychain again.";
 "settings.mod.keychain.failed.title" = "Keychain not cleared";

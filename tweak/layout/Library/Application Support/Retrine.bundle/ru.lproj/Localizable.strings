@@ -385,6 +385,12 @@
 "settings.artist.artist_facts.title" = "Артистские факты";
 "settings.artist.cut_out_play.footer" = "Треугольник вырезается из кнопки.";
 "settings.artist.cut_out_play.title" = "Играть в Cut-out";
+"settings.artist.fanart.error" = "Не удалось обновить ключ в Связке ключей. Попробуйте ещё раз.";
+"settings.artist.fanart.get" = "Получить личный ключ";
+"settings.artist.fanart.message" = "Добавьте личный ключ, чтобы найти ссылку исполнителя в Spotify через MusicBrainz и его логотип на fanart.tv. Чтобы отключить поиск, удалите ключ.";
+"settings.artist.fanart.placeholder" = "Личный ключ API";
+"settings.artist.fanart.subtitle" = "Искать логотип, если нет своего или логотипа Apple Music.";
+"settings.artist.fanart.title" = "Логотипы fanart.tv";
 "settings.artist.header.header" = "Заголовок";
 "settings.artist.hidden_releases.empty" = "Никаких скрытых релизов";
 "settings.artist.hidden_releases.footer" = "Прикоснитесь и держите релиз на странице исполнителя или его шоу, чтобы скрыть его там. Прокрутите один здесь, чтобы показать его снова.";
@@ -2133,7 +2139,7 @@
 "settings.mod.include_betas.subtitle" = "Тест на предложение строится перед каждым выпуском";
 "settings.mod.include_betas.title" = "Включая бета-версии";
 "settings.mod.keychain.action.clear" = "Очистить связку ключей";
-"settings.mod.keychain.alert.message" = "Это удаляет то, что Spotifix сохранил в Keychain: тексты и ключи перевода, Deezer ARL и профиль WireGuard и прокси-учетные данные. Настройки WireGuard и прокси очищаются вместе с ними, и Spotify перезагружается, если любое соединение является активным. Остальные настройки остаются. Это нельзя отменить.";
+"settings.mod.keychain.alert.message" = "Это удаляет то, что Spotifix сохранил в Keychain: тексты и ключи перевода, ключ fanart.tv, Deezer ARL и профиль WireGuard и прокси-учетные данные. Настройки WireGuard и прокси очищаются вместе с ними, и Spotify перезагружается, если любое соединение является активным. Остальные настройки остаются. Это нельзя отменить.";
 "settings.mod.keychain.alert.title" = "Очистить связку ключей?";
 "settings.mod.keychain.failed.message" = "Keychain не может удалить каждый ключ, поэтому некоторые из них все еще сохраняются на этом iPhone. Используйте Clear Keychain снова.";
 "settings.mod.keychain.failed.title" = "Keychain не расчищен";

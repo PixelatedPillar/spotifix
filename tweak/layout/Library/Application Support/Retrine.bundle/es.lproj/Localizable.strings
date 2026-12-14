@@ -385,6 +385,12 @@
 "settings.artist.artist_facts.title" = "Hechos de los artistas";
 "settings.artist.cut_out_play.footer" = "El triángulo se corta del botón.";
 "settings.artist.cut_out_play.title" = "Juego de corte";
+"settings.artist.fanart.error" = "No se pudo actualizar la clave en el llavero. Inténtalo de nuevo.";
+"settings.artist.fanart.get" = "Obtener una clave personal";
+"settings.artist.fanart.message" = "Añade tu clave personal para consultar el enlace de Spotify del artista en MusicBrainz y buscar su logotipo en fanart.tv. Elimina la clave para desactivar esta opción.";
+"settings.artist.fanart.placeholder" = "Clave de API personal";
+"settings.artist.fanart.subtitle" = "Busca un logotipo si no hay uno personalizado o de Apple Music.";
+"settings.artist.fanart.title" = "Logotipos de fanart.tv";
 "settings.artist.header.header" = "Encabezado";
 "settings.artist.hidden_releases.empty" = "No hay versiones ocultas";
 "settings.artist.hidden_releases.footer" = "Toque y mantenga una versión en la página de un artista o en su Mostrar toda la lista para ocultarla allí. Muévete a uno aquí para mostrarlo de nuevo.";
@@ -2133,7 +2139,7 @@
 "settings.mod.include_betas.subtitle" = "La prueba de la oferta se acumula por delante de cada liberación";
 "settings.mod.include_betas.title" = "Incluir las betas";
 "settings.mod.keychain.action.clear" = "Vaciar el llavero";
-"settings.mod.keychain.alert.message" = "Esto elimina lo que Spotifix se guarda en el Keychain: letras y claves de traducción, el Deezer ARL, y el perfil de WireGuard y las credenciales proxy. Los ajustes WireGuard y proxy se limpian con ellos, y Spotify reinicia si la conexión es activa. Tus otros ajustes se quedan. Esto no puede ser deshecho.";
+"settings.mod.keychain.alert.message" = "Esto elimina lo que Spotifix se guarda en el Keychain: letras y claves de traducción, la clave de fanart.tv, el Deezer ARL, y el perfil de WireGuard y las credenciales proxy. Los ajustes WireGuard y proxy se limpian con ellos, y Spotify reinicia si la conexión es activa. Tus otros ajustes se quedan. Esto no puede ser deshecho.";
 "settings.mod.keychain.alert.title" = "¿Vaciar el llavero?";
 "settings.mod.keychain.failed.message" = "El Keychain no podía quitar cada llave, por lo que algunos todavía se guardan en este iPhone. Usa el Keychain claro otra vez.";
 "settings.mod.keychain.failed.title" = "Cadena de llaves no se ha aclarado";

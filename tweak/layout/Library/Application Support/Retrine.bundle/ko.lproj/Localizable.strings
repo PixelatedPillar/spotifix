@@ -521,6 +521,12 @@
 "settings.artist.artist_facts.title" = "아티스트 관련 정보";
 "settings.artist.cut_out_play.footer" = "재생 기호 모양으로 버튼을 뚫어 뒤 배경이 비칩니다.";
 "settings.artist.cut_out_play.title" = "뚫린 재생 버튼";
+"settings.artist.fanart.error" = "키체인에서 키를 업데이트할 수 없습니다. 다시 시도하세요.";
+"settings.artist.fanart.get" = "개인 키 받기";
+"settings.artist.fanart.message" = "개인 키를 추가하면 MusicBrainz에서 아티스트의 Spotify 링크를 확인하고 fanart.tv에서 로고를 찾습니다. 끄려면 키를 삭제하세요.";
+"settings.artist.fanart.placeholder" = "개인 API 키";
+"settings.artist.fanart.subtitle" = "직접 지정한 로고나 Apple Music 로고가 없으면 로고를 찾습니다.";
+"settings.artist.fanart.title" = "fanart.tv 로고";
 "settings.artist.header.header" = "헤더";
 "settings.artist.hidden_releases.empty" = "숨긴 릴리스 없음";
 "settings.artist.hidden_releases.footer" = "아티스트 페이지나 모두 보기 목록에서 릴리스를 길게 누르면 그곳에서 숨길 수 있습니다. 여기서 쓸어넘기면 다시 표시됩니다.";
@@ -2086,7 +2092,7 @@
 "settings.mod.storage.open" = "Spotify 저장 공간 설정 열기";
 "settings.mod.storage.footer" = "Spotify가 설정한 크기에 맞춰 캐시를 정리하고 다운로드한 곡은 그대로 둡니다. 캐시가 작으면 Pixie가 스트리밍으로 들은 곡을 내보내기 전에 다시 다운로드해야 할 수 있습니다.";
 "settings.mod.keychain.action.clear" = "키체인 비우기";
-"settings.mod.keychain.alert.message" = "가사 및 번역 키, Deezer ARL, WireGuard 프로필과 프록시 자격 증명을 삭제합니다. WireGuard와 프록시 설정도 지워지며, 둘 중 하나가 사용 중이면 Spotify를 재시작합니다.";
+"settings.mod.keychain.alert.message" = "가사 및 번역 키, fanart.tv 키, Deezer ARL, WireGuard 프로필과 프록시 자격 증명을 삭제합니다. WireGuard와 프록시 설정도 지워지며, 둘 중 하나가 사용 중이면 Spotify를 재시작합니다.";
 "settings.mod.keychain.alert.title" = "키체인을 비울까요?";
 "settings.mod.keychain.title" = "키체인 비우기";
 "settings.mod.licenses.autoeq.subtitle" = "헤드폰 보정 (MIT License)";

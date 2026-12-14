@@ -5,6 +5,7 @@
 #import "App/Onboarding/Onboarding.h"
 #import "App/Pages.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AnimatedArtwork/SGFanart.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "Shared/ListeningStats/ListeningStats.h"
@@ -52,7 +53,7 @@ static void confirmReset(void) {
 // by each service's own name, and keeps the settings.
 static void confirmClearKeychain(void) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mod.keychain.alert.title", @"Clear Keychain?")
-                                                                  message:SGL(@"settings.mod.keychain.alert.message", @"This removes what Spotifix saved in the Keychain: lyrics and translation keys, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared with them, and Spotify restarts if either connection is active. Your other settings stay. This cannot be undone.")
+                                                                  message:SGL(@"settings.mod.keychain.alert.message", @"This removes what Spotifix saved in the Keychain: lyrics and translation keys, the fanart.tv key, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared with them, and Spotify restarts if either connection is active. Your other settings stay. This cannot be undone.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mod.keychain.action.clear", @"Clear Keychain") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         // Every service is asked even after one refuses, so a locked Keychain leaves as little as possible behind.
@@ -63,6 +64,7 @@ static void confirmClearKeychain(void) {
         cleared &= SGDeepLForgetKey();
         cleared &= SGSpicyLyricsForgetKey();
         cleared &= SGDeezerForgetKey();
+        cleared &= SGFanartSaveKey(nil);
         BOOL networkCleared = SGWGForgetAllCredentials();
         cleared &= networkCleared;
         BOOL restart = NO;
@@ -76,11 +78,11 @@ static void confirmClearKeychain(void) {
         NSString *playing = SGKaraokePlayingTrack();
         if (playing.length) [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDidReloadNotification object:playing];
         if (cleared) {
-            SGLog(@"reset: keychain cleared");
+            SGLog(@"%@", @"reset: keychain cleared");
             if (restart) SGRestartSpotify();
             return;
         }
-        SGLog(@"reset: keychain not cleared, the Keychain refused a delete");
+        SGLog(@"%@", @"reset: keychain not cleared, the Keychain refused a delete");
         UIAlertController *failed = [UIAlertController alertControllerWithTitle:SGL(@"settings.mod.keychain.failed.title", @"Keychain not cleared")
                                                                         message:SGL(@"settings.mod.keychain.failed.message", @"The Keychain could not remove every key, so some are still saved on this iPhone. Use Clear Keychain again.")
                                                                  preferredStyle:UIAlertControllerStyleAlert];

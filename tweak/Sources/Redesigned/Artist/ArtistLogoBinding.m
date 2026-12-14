@@ -2,6 +2,7 @@
 #import "Artist.h"
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AnimatedArtwork/SGFanart.h"
 
 #import <objc/runtime.h>
 
@@ -14,7 +15,7 @@ static void SGRFetchLogoSnapshot(NSString *uri, void (^done)(SGArtistLogoEdit *)
 }
 
 typedef NS_ENUM(NSUInteger, LogoState) { LogoDirty, LogoLoading, LogoSettled };
-typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoCustom };
+typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoCustom };
 
 @implementation SGRArtistLogoBinding {
     __weak SGRHeaderInfo *_info;
@@ -38,6 +39,7 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoCustom };
     objc_setAssociatedObject(info, &ownerKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [UIView performWithoutAnimation:^{ [info showTitleImage:nil]; }];
     __weak typeof(self) weak = self;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(fanartChanged:) name:SGFanartKeyDidChange object:nil];
     _observer = [NSNotificationCenter.defaultCenter addObserverForName:SGArtistLogosDidChangeNotification object:nil queue:nil
         usingBlock:^(NSNotification *note) {
             dispatch_block_t changed = ^{
@@ -68,6 +70,7 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoCustom };
     [self detach];
     if ([self ownsInfo:_info]) objc_setAssociatedObject(_info, &ownerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [NSNotificationCenter.defaultCenter removeObserver:_observer];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 - (BOOL)currentTicket:(NSUInteger)ticket uri:(NSString *)uri name:(NSString *)name {
     return ticket == _ticket && _confirmed && [self ownsInfo:_info] && [_uri isEqual:uri] &&
@@ -109,6 +112,12 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoCustom };
     [self loadIfNeeded];
 }
 
+- (void)fanartChanged:(NSNotification *)note {
+    if (_source == LogoCustom || _source == LogoApple) return;
+    if (_source == LogoFanart) [self showName];
+    [self changed];
+}
+
 - (void)changed {
     _choice++;
     if (_source == LogoCustom) [self showName];
@@ -141,26 +150,34 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoCustom };
         if (!accept(edit)) return;
         SGRArtistLogoBinding *me = weak;
         if (!edit) { [me storeUnavailable]; return; }
-        void (^apply)(UIImage *, BOOL) = ^(UIImage *logo, BOOL definitive) {
+        void (^apply)(UIImage *, BOOL, LogoSource) = ^(UIImage *logo, BOOL definitive, LogoSource source) {
             if (!accept(edit)) return;
             SGRArtistLogoBinding *bound = weak;
             bound->_state = LogoSettled;
             if (!logo) {
-                if (definitive || bound->_source != LogoApple) [bound showName];
-            }
-            else if (edit.revisionID) {
+                if (definitive || (bound->_source != LogoApple && bound->_source != LogoFanart)) [bound showName];
+            } else if (edit.revisionID) {
                 bound->_source = LogoCustom;
                 [bound->_info showTitleImage:logo trimRect:edit.trimRect adjustments:edit.adjustments];
             } else {
-                bound->_source = LogoApple;
+                bound->_source = source;
                 [bound->_info showTitleImage:logo];
             }
         };
-        if (edit.revisionID) SGArtistLogoRead(edit, ^(UIImage *image, NSError *why) { apply(image, YES); });
-        else if (SGEnabled(SGRKeyArtistLogo)) {
-            if (me->_source == LogoCustom) [me showName];
-            SGMotionArtistLogoLookup(name, UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale, apply);
-        } else apply(nil, YES);
+        if (edit.revisionID) {
+            SGArtistLogoRead(edit, ^(UIImage *image, NSError *why) { apply(image, YES, LogoCustom); });
+            return;
+        }
+        if (me->_source == LogoCustom) [me showName];
+        void (^fallback)(void) = ^{
+            SGFanartLogo(uri, ^(UIImage *image, BOOL definitive) { apply(image, definitive, LogoFanart); });
+        };
+        if (!SGEnabled(SGRKeyArtistLogo)) { fallback(); return; }
+        SGMotionArtistLogoLookup(name, UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale,
+            ^(UIImage *logo, BOOL definitive) {
+                if (logo || !definitive) apply(logo, definitive, LogoApple);
+                else if (accept(edit)) fallback();
+            });
     });
 }
 @end

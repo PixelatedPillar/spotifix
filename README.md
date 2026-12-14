@@ -89,6 +89,18 @@ Saved cover, player, queue and menu choices take priority over the defaults.
   [Build with your own folder or ZIP of PNGs](icons/README.md)
   to add icons, remove built-ins or replace the whole selection.
 
+### Find missing artist logos
+
+With **Redesigned UI** on, open **Spotifix → Screens → Artists → Header → Fanart.tv logos**.
+Tap **Get a personal key**, then paste your [fanart.tv personal API key](https://fanart.tv/get-an-api-key/)
+and save. Remove the key from the same row to turn off lookups.
+
+Your custom logo comes first, followed by Apple Music if enabled. When a logo is missing,
+Spotifix sends the artist’s public Spotify link to [MusicBrainz](https://musicbrainz.org/) and uses
+a unique match to request a ClearLogo from [fanart.tv](https://fanart.tv/music-fanart/).
+If there’s no match, the artist’s name stays visible. Touch and hold it to choose your own logo.
+The key stays in the device Keychain and only goes to fanart.tv.
+
 ### Ask Echo for a playlist
 
 Open **Spotifix → DJ → Ask Echo** or **Ask Echo for a playlist** on the DJ sheet. You can leave
