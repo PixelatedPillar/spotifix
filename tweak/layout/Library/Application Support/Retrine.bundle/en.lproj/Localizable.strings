@@ -1947,12 +1947,14 @@
 
 "settings.main.about.title" = "About";
 "settings.main.advanced.header" = "Advanced & about";
+"settings.main.advanced.summary" = "Labs, flags, backups and version";
 "settings.main.airpods_gestures.title" = "AirPods gestures";
 "settings.main.albums.title" = "Albums";
 "settings.main.all_flags.title" = "All flags";
 "settings.main.appearance.title" = "Appearance";
 "settings.main.artists.title" = "Artists";
 "settings.main.audio.header" = "Audio & playback";
+"settings.main.audio.summary" = "Effects, karaoke, local files and stats";
 "settings.main.audio_effects.title" = "Audio effects";
 "settings.main.automix.title" = "AutoMix";
 "settings.main.backup.title" = "Backup & reset";
@@ -1965,8 +1967,10 @@
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Lock screen";
 "settings.main.look.header" = "Look & navigation";
+"settings.main.look.summary" = "Appearance, layout, tabs and language";
 "settings.main.lyrics.title" = "Lyrics";
 "settings.main.outside.header" = "Outside Spotify & devices";
+"settings.main.outside.summary" = "Lock screen, AirPods and vibrations";
 "settings.main.pip.title" = "Picture in Picture";
 "settings.main.player.title" = "Player";
 "settings.main.premium_ads_privacy.title" = "Premium, ads & privacy";
@@ -1976,6 +1980,7 @@
 "settings.main.proxy.paused" = "Paused (offline)";
 "settings.main.proxy.waiting" = "Waiting for unlock";
 "settings.main.screens.header" = "Screens";
+"settings.main.screens.summary" = "Home, Player, Lyrics and Library";
 "settings.main.search_library.title" = "Search & Library";
 "settings.main.sing.title" = "Karaoke";
 "settings.main.tabbar.title" = "Tab bar";
@@ -2604,16 +2609,17 @@
 "settings.pixie.export.wait_selected" = "Waiting for selected files…";
 "settings.pixie.export.zip" = "ZIP archive";
 "settings.pixie.footer.diagnostics" = "Enable Diagnostics for detailed passive events.";
-"settings.pixie.footer.download_export" = "Downloads stay in Spotify. Audio export creates files you can save to Files or share.";
-"settings.pixie.footer.export" = "Export downloaded Spotify audio to external apps or Files from Pixie or Spotify’s Share as file option. Choose a destination in the share sheet. The selected format applies to future exports.";
+"settings.pixie.footer.download_export" = "Downloads stay in Spotify. Open Downloaded tracks to share or save a file.";
+"settings.pixie.footer.export" = "New exports use M4A unless you turn on Ogg.";
 "settings.pixie.footer.init_failed" = "Pixie could not initialize downloads (%@). Supported Spotify: %@. Detected: %@. Menu and logs remain available.";
 "settings.pixie.footer.troubleshooting" = "%@\n\nOnly change settings in this menu if downloads are not working.";
 "settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.4.";
 "settings.pixie.header.compatibility" = "Download compatibility";
 "settings.pixie.header.diagnostics" = "Diagnostics";
 "settings.pixie.header.download" = "Download";
-"settings.pixie.header.me" = "Me";
+"settings.pixie.header.me" = "About Pixie";
 "settings.pixie.header.status" = "Status";
+"settings.pixie.header.tools" = "Devices & support";
 "settings.pixie.journal.add_errors_format" = "AddDownload errors: %@\n";
 "settings.pixie.journal.allowed" = "allowed";
 "settings.pixie.journal.blocked" = "BLOCKED";
@@ -2949,6 +2955,8 @@
 "settings.pixie.temporary.restore_unconfirmed" = "Spotify did not confirm restoration of the saved-library flags. No removal was sent again; cleanup is uncertain.";
 "settings.pixie.temporary.state_missing" = "Spotify did not return the exact download state. Temporary preparation was refused.";
 "settings.pixie.temporary.too_many_identities" = "Temporary sharing supports at most 64 distinct library identities. Choose a smaller selection.";
+"settings.pixie.tools.detail" = "Compatibility, diagnostics and logs";
+"settings.pixie.tools.title" = "Troubleshooting";
 "settings.pixie.track.accepted_not_started" = "The API accepted the command, but the track did not start downloading within 30 seconds. The reason is unknown; a complete track is not confirmed.";
 "settings.pixie.track.add_download_code_format" = "Offline.AddDownload returned %@ (%@). This is the actual downloader code; the track has not been marked as downloaded.";
 "settings.pixie.track.add_download_invalid" = "Invalid Offline.AddDownload response. Downloading is not confirmed.";

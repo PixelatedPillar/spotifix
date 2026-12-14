@@ -1,6 +1,8 @@
 // A page of sections of rows, the shape of every feature's settings page.
 #import "SGPage.h"
 
+@class SGModSection;
+
 // A row is a switch when it has a key (or a readSwitch), a link to another page when it has a page and a slider when it has
 // a number. A flag row
 // switches one of Spotify's remote-config flags: on forces it (off for a forceOff row, which is how
@@ -20,6 +22,8 @@
 // ("spotifyglass.redesign.accent") while a setting both looks share does not ("page.vibrations"). A row with
 // neither a key nor this is not remembered.
 @property (nonatomic, copy) NSString *searchIdentifier;
+// The rows behind a category can be indexed without instantiating a view controller.
+@property (nonatomic, strong) SGModSection *categoryContents;
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic) BOOL defaultOn;
 @property (nonatomic) BOOL flag;
@@ -75,6 +79,8 @@
 @end
 
 @interface SGModSection : NSObject
+// An optional directory entry. The page wraps the final rows after other modules have added theirs.
+@property (nonatomic, strong) SGModRow *category;
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSArray<SGModRow *> *rows;
 @property (nonatomic, copy) NSString *footer;

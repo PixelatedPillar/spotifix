@@ -382,7 +382,70 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)index {[table deselectRowAtIndexPath:index animated:YES];if(index.section==1)[self enableCurrent];}
 @end
 
+typedef NS_ENUM(NSInteger, SAPManagerSection) {
+    SAPManagerLibrary, SAPManagerDownload, SAPManagerExport, SAPManagerTools, SAPManagerAbout,
+    SAPManagerCompatibility, SAPManagerDiagnostics
+};
+
+// A small stack of sleeves, drawn once per manager without requesting the user's artwork.
+static UIImage *SAPLibraryCover(UIColor *accent) {
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(48, 56)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        for (NSInteger i = 2; i >= 0; i--) {
+            CGRect rect = CGRectMake(4 * i, 8 - 4 * i, 48 - 8 * i, 48);
+            UIBezierPath *sleeve = [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:10 - i];
+            [[accent colorWithAlphaComponent:1.0 - 0.30 * i] setFill];
+            [sleeve fill];
+        }
+        CGContextRef ctx = context.CGContext;
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 8, 48, 48) cornerRadius:10] addClip];
+        NSArray *shine = @[(id)[UIColor.whiteColor colorWithAlphaComponent:0.25].CGColor,
+                           (id)[UIColor.blackColor colorWithAlphaComponent:0.38].CGColor];
+        CGGradientRef gradient = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)shine, NULL);
+        CGContextDrawLinearGradient(ctx, gradient, CGPointMake(8, 8), CGPointMake(40, 56),
+                                    kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+        CGGradientRelease(gradient);
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:23 weight:UIImageSymbolWeightSemibold];
+        UIImage *note = [[UIImage systemImageNamed:@"music.note" withConfiguration:config]
+                         imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+        [note drawAtPoint:CGPointMake(24 - note.size.width / 2, 32 - note.size.height / 2)];
+    }];
+}
+
+// The library is the main destination. Give it a full-width, lightly tinted
+// cover while retaining the table's native disclosure, focus and tap behavior.
+static UITableViewCell *SAPLibraryShortcut(UITableView *table, UIColor *accent, UIImage *cover) {
+    UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"SAPLibraryShortcut"];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"SAPLibraryShortcut"];
+    UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
+    content.text = SAPL(@"settings.pixie.library.title",@"Downloaded tracks");
+    content.textProperties.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleTitle2]
+        scaledFontForFont:[UIFont systemFontOfSize:21 weight:UIFontWeightBold]];
+    content.textProperties.numberOfLines = 0;
+    content.secondaryText = SAPL(@"settings.pixie.library.browse",@"Browse Spotify offline music");
+    content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+    content.secondaryTextProperties.numberOfLines = 0;
+    content.textToSecondaryTextVerticalPadding = 4;
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(22, 18, 22, 10);
+    if (!UIContentSizeCategoryIsAccessibilityCategory(table.traitCollection.preferredContentSizeCategory)) content.image = cover;
+    content.imageToTextPadding = 16;
+    cell.contentConfiguration = content;
+    UIBackgroundConfiguration *background = [UIBackgroundConfiguration listGroupedCellConfiguration];
+    background.backgroundColor = [accent colorWithAlphaComponent:0.15];
+    background.strokeColor = [accent colorWithAlphaComponent:0.24];
+    background.strokeWidth = 1.0 / MAX(1, table.traitCollection.displayScale);
+    background.cornerRadius = 22;
+    cell.backgroundConfiguration = background;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.accessibilityIdentifier = @"PixieLibraryShortcut";
+    return cell;
+}
+
 @interface SAPDownloadsSettings : SAPSettingsTable
+@property(nonatomic) BOOL troubleshooting;
+@property(nonatomic,strong) UIColor *accent;
+@property(nonatomic,strong) UIImage *libraryCover;
 @property(nonatomic) BOOL checkingCompatibility;
 @property(nonatomic) BOOL qualityOffer;
 @property(nonatomic,strong) UIView *qualityHeader;
@@ -390,7 +453,16 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
 @end
 @implementation SAPDownloadsSettings
 - (void)viewDidLoad {
-    [super viewDidLoad];self.title=SAPL(@"settings.pixie.manager.title",@"Pixie Download Manager");
+    [super viewDidLoad];
+    UIColor *(*hostAccent)(void) = dlsym(RTLD_DEFAULT, "SGGreen");
+    self.accent = (hostAccent ? hostAccent() : nil) ?: UIColor.systemIndigoColor;
+    if (self.troubleshooting) {
+        self.title = SAPL(@"settings.pixie.tools.title",@"Troubleshooting");
+        return;
+    }
+    self.title = SAPL(@"settings.pixie.manager.title",@"Pixie Download Manager");
+    self.navigationItem.backButtonTitle = @"Pixie";
+    self.libraryCover = SAPLibraryCover(self.accent);
     [self updateQualityOffer];
     __weak typeof(self) weak=self;
     self.qualityObserver=[NSNotificationCenter.defaultCenter addObserverForName:SAPNativeDownloadQualityOfferDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note){[weak updateQualityOffer];}];
@@ -415,7 +487,9 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
         UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
         UIButtonConfiguration *configuration=[UIButtonConfiguration plainButtonConfiguration];
         configuration.title=SAPL(@"settings.pixie.quality.offer",@"Downloads are set to Normal; switch to High in Spotify settings.");
-        configuration.baseForegroundColor=UIColor.systemGreenColor;
+        configuration.baseForegroundColor=UIColor.secondaryLabelColor;
+        configuration.image=[UIImage systemImageNamed:@"slider.horizontal.3"];
+        configuration.imagePadding=10;
         configuration.contentInsets=NSDirectionalEdgeInsetsMake(12,0,12,0);
         configuration.titleTextAttributesTransformer=^NSDictionary *(NSDictionary *attributes){NSMutableDictionary *result=attributes.mutableCopy;result[NSFontAttributeName]=[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];return result;};
         button.configuration=configuration;button.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeading;
@@ -433,48 +507,75 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
     if(resized)self.qualityHeader.frame=frame;
     if(self.tableView.tableHeaderView!=self.qualityHeader || resized)self.tableView.tableHeaderView=self.qualityHeader;
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)table {return 5;}
+// Use the same section identities for rendering and taps on both screens.
+- (SAPManagerSection)panelAtSection:(NSInteger)section {
+    if (self.troubleshooting) return section == 0 ? SAPManagerCompatibility : SAPManagerDiagnostics;
+    return (SAPManagerSection)section;
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
+    return self.troubleshooting ? 2 : SAPManagerAbout + 1;
+}
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    if(section==0)return [self.snapshot[@"download_active"]boolValue]?4:3;
-    if(section==1)return 3;
-    if(section==3)return 4;
-    if(section==2)return 2;
-    return 2;
+    switch ([self panelAtSection:section]) {
+        case SAPManagerLibrary:
+        case SAPManagerExport: return 1;
+        case SAPManagerDownload: return [self.snapshot[@"download_active"] boolValue] ? 4 : 3;
+        case SAPManagerTools:
+        case SAPManagerAbout:
+        case SAPManagerCompatibility: return 2;
+        case SAPManagerDiagnostics: return 4;
+    }
 }
 - (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
-    return @[SAPL(@"settings.pixie.header.download",@"Download"),SAPL(@"settings.pixie.header.compatibility",@"Download compatibility"),SAPL(@"settings.pixie.ui.export",@"Export"),SAPL(@"settings.pixie.diagnostics.title",@"Diagnostics"),SAPL(@"settings.pixie.header.me",@"Me")][section];
+    switch ([self panelAtSection:section]) {
+        case SAPManagerLibrary: return nil;
+        case SAPManagerDownload: return SAPL(@"settings.pixie.header.download",@"Download");
+        case SAPManagerExport: return SAPL(@"settings.pixie.ui.export",@"Export");
+        case SAPManagerTools: return SAPL(@"settings.pixie.header.tools",@"Devices & support");
+        case SAPManagerAbout: return SAPL(@"settings.pixie.header.me",@"About Pixie");
+        case SAPManagerCompatibility: return SAPL(@"settings.pixie.header.compatibility",@"Download compatibility");
+        case SAPManagerDiagnostics: return SAPL(@"settings.pixie.diagnostics.title",@"Diagnostics");
+    }
 }
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    if(section==0) {
+    SAPManagerSection panel = [self panelAtSection:section];
+    if (panel == SAPManagerDownload) {
         NSDictionary *startup=self.snapshot[@"jailbreak_bootstrap"];
         if(startup&&![startup[@"native_patches_ready"]boolValue])return [NSString stringWithFormat:SAPL(@"settings.pixie.footer.init_failed",@"Pixie could not initialize downloads (%@). Supported Spotify: %@. Detected: %@. Menu and logs remain available."),startup[@"reason"],@SAP_SPOTIFY_VERSION,startup[@"detected_spotify_version"]];
-        return SAPL(@"settings.pixie.footer.download_export",@"Downloads stay in Spotify. Audio export creates files you can save to Files or share.");
+        return SAPL(@"settings.pixie.footer.download_export",@"Downloads stay in Spotify. Open Downloaded tracks to share or save a file.");
     }
-    if(section==1) {
+    if(panel == SAPManagerCompatibility) {
         NSDictionary *mode=self.snapshot[@"key_request_mode"];
         return [NSString stringWithFormat:SAPL(@"settings.pixie.footer.troubleshooting",@"%@\n\nOnly change settings in this menu if downloads are not working."),mode[@"detail"]?:@""];
     }
-    if(section==4)return [NSString stringWithFormat:SAPL(@"settings.pixie.footer.version",@"Spotify %@ · Vitrine-Pixie v1.4."),[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—"];
-    if(section==2)return SAPL(@"settings.pixie.footer.export",@"Export downloaded Spotify audio to external apps or Files from Pixie or Spotify’s Share as file option. Choose a destination in the share sheet. The selected format applies to future exports.");
-    if(section==3)return SAPL(@"settings.pixie.footer.diagnostics",@"Enable Diagnostics for detailed passive events.");
+    if(panel == SAPManagerAbout)return [NSString stringWithFormat:SAPL(@"settings.pixie.footer.version",@"Spotify %@ · Vitrine-Pixie v1.4."),[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—"];
+    if(panel == SAPManagerExport)return SAPL(@"settings.pixie.footer.export",@"New exports use M4A unless you turn on Ogg.");
+    if(panel == SAPManagerDiagnostics)return SAPL(@"settings.pixie.footer.diagnostics",@"Enable Diagnostics for detailed passive events.");
     return nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)index {
+    SAPManagerSection panel = [self panelAtSection:index.section];
+    if (panel == SAPManagerLibrary) return SAPLibraryShortcut(table, self.accent, self.libraryCover);
+    if (panel == SAPManagerTools) {
+        if(index.row==0)return SAPSettingsCell(table,SAPL(@"settings.pixie.devices.title",@"Offline devices"),SAPL(@"settings.pixie.devices.review",@"Review registrations and offline access"),@"externaldrive.badge.person.crop",UIColor.systemOrangeColor,YES);
+        return SAPSettingsCell(table, SAPL(@"settings.pixie.tools.title",@"Troubleshooting"),
+            SAPL(@"settings.pixie.tools.detail",@"Compatibility, diagnostics and logs"), @"wrench.and.screwdriver.fill", UIColor.systemGrayColor, YES);
+    }
     NSString *title,*subtitle=nil,*symbol;UIColor *color;BOOL chevron=NO;
-    if(index.section==0) {
+    if(panel == SAPManagerDownload) {
         NSInteger likeRow=[self.snapshot[@"download_active"]boolValue]?3:2;
         if(index.row==likeRow) {
-            UITableViewCell *cell=SAPSettingsCell(table,SAPL(@"settings.pixie.auto_like.title",@"Add single-track downloads to Liked Songs"),nil,@"heart.fill",UIColor.systemGreenColor,NO);
-            UISwitch *toggle=[UISwitch new];toggle.on=SAPAutoLikeDownloadsEnabled();
+            UITableViewCell *cell=SAPSettingsCell(table,SAPL(@"settings.pixie.auto_like.title",@"Add single-track downloads to Liked Songs"),nil,@"heart.fill",UIColor.systemPinkColor,NO);
+            UISwitch *toggle=[UISwitch new];toggle.onTintColor=self.accent;toggle.on=SAPAutoLikeDownloadsEnabled();
+            toggle.accessibilityLabel=cell.accessibilityLabel;
             [toggle addTarget:self action:@selector(autoLikeChanged:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView=toggle;cell.selectionStyle=UITableViewCellSelectionStyleNone;return cell;
         }
         NSArray *titles=@[[self.snapshot[@"download_active"]boolValue]?SAPL(@"settings.pixie.action.track_status",@"Track download status"):SAPL(@"settings.pixie.action.download_current_track",@"Download current track"),SAPL(@"settings.pixie.action.download_current_album",@"Download current track's album"),SAPL(@"settings.pixie.action.cancel_download",@"Cancel download")];
-        title=titles[index.row];symbol=@[@"arrow.down.circle.fill",@"square.stack.fill",@"xmark.circle.fill"][index.row];
-        color=index.row==2?UIColor.systemOrangeColor:UIColor.systemGreenColor;
-    }else if(index.section==1) {
+        title=titles[index.row];symbol=@[@"arrow.down.circle.fill",@"rectangle.stack.fill",@"xmark.circle.fill"][index.row];
+        color=index.row==2?UIColor.systemRedColor:self.accent;
+    }else if(panel == SAPManagerCompatibility) {
         NSDictionary *mode=self.snapshot[@"key_request_mode"];
-        if(index.row==2)return SAPSettingsCell(table,SAPL(@"settings.pixie.devices.title",@"Offline devices"),SAPL(@"settings.pixie.devices.review",@"Review registrations and offline access"),@"externaldrive.badge.person.crop",UIColor.systemOrangeColor,YES);
         if(index.row==1) {
             return SAPSettingsCell(table,SAPL(@"settings.pixie.row.refresh_quotas.title",@"Refresh quotas and licenses"),self.checkingCompatibility?SAPL(@"settings.pixie.row.refresh_quotas.checking",@"Checking Spotify's reported state…"):SAPL(@"settings.pixie.row.refresh_quotas.idle",@"Read only · no licenses or downloads are reset"),@"arrow.clockwise",UIColor.systemBlueColor,NO);
         }
@@ -493,13 +594,12 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
         cell.selectionStyle=restore?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;
         cell.userInteractionEnabled=restore;
         return cell;
-    }else if(index.section==2) {
-        if(index.row==1)return SAPSettingsCell(table,SAPL(@"settings.pixie.library.title",@"Downloaded tracks"),SAPL(@"settings.pixie.library.browse",@"Browse Spotify offline music"),@"music.note.list",UIColor.systemGreenColor,YES);
+    }else if(panel == SAPManagerExport) {
         UITableViewCell *cell=SAPSettingsCell(table,SAPL(@"settings.pixie.export.ogg",@"Use Ogg format"),nil,@"waveform",UIColor.systemBlueColor,NO);
-        UISwitch *toggle=[UISwitch new];toggle.on=[SAPAudioExportFormat()isEqual:@"ogg"];toggle.accessibilityLabel=SAPL(@"settings.pixie.export.ogg",@"Use Ogg format");
+        UISwitch *toggle=[UISwitch new];toggle.onTintColor=self.accent;toggle.on=[SAPAudioExportFormat()isEqual:@"ogg"];toggle.accessibilityLabel=SAPL(@"settings.pixie.export.ogg",@"Use Ogg format");
         [toggle addTarget:self action:@selector(oggFormatChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;
         cell.selectionStyle=UITableViewCellSelectionStyleNone;return cell;
-    }else if(index.section==4) {
+    }else if(panel == SAPManagerAbout) {
         title=index.row==0?@"GitHub":SAPL(@"settings.pixie.row.telegram.title",@"Telegram channel");
         subtitle=index.row==0?@"Glongq/Vitrine-Pixie":@"@glongqforks";
         symbol=index.row==0?@"pixie.github":@"paperplane.fill";
@@ -510,8 +610,8 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
         if(index.row==3)subtitle=SAPL(@"settings.pixie.log.reset_detail",@"Clear previous logs and start a fresh history");
     }
     UITableViewCell *cell=SAPSettingsCell(table,title,subtitle,symbol,color,chevron);
-    if(index.section==3 && index.row==0) {
-        UISwitch *toggle=[UISwitch new];toggle.on=SAPDiagnosticsEnabled();
+    if(panel == SAPManagerDiagnostics && index.row==0) {
+        UISwitch *toggle=[UISwitch new];toggle.onTintColor=self.accent;toggle.on=SAPDiagnosticsEnabled();
         toggle.accessibilityLabel=SAPL(@"settings.pixie.header.diagnostics",@"Diagnostics");toggle.accessibilityIdentifier=@"SpotifyDiagnosticsSwitch";
         [toggle addTarget:self action:@selector(diagnosticsChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;
     }
@@ -544,20 +644,28 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)index {
     [table deselectRowAtIndexPath:index animated:YES];
     SAP_TRACE("ui","pixie_menu_selection",0,@{@"title":self.title?:@"",@"section":@(index.section),@"row":@(index.row)});
-    if(index.section==4) {
+    SAPManagerSection panel = [self panelAtSection:index.section];
+    if(panel == SAPManagerAbout) {
         NSURL *url=[NSURL URLWithString:index.row==0?@"https://github.com/Glongq/Vitrine-Pixie":@"https://t.me/glongqforks"];
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];return;
     }
-    if(index.section==2) {
-        if(index.row==1){SAPShowOfflineLibrary(self);return;}
+    if (panel == SAPManagerLibrary) { SAPShowOfflineLibrary(self); return; }
+    if (panel == SAPManagerTools) {
+        if (index.row == 0) {
+            SAPShowPixiePage(self, [SAPOfflineDevicesSettings new]);
+        } else {
+            SAPDownloadsSettings *tools = [SAPDownloadsSettings new];
+            tools.troubleshooting = YES;
+            SAPShowPixiePage(self, tools);
+        }
         return;
     }
-    if(index.section==3 && index.row==0){[self requestDiagnostics:!SAPDiagnosticsEnabled()];return;}
-    if(index.section==3 && index.row==2){[SAPSettingsActions perform:SAPSettingsSendLog];return;}
-    if(index.section==3 && index.row==3){[SAPSettingsActions perform:SAPSettingsResetJournal];return;}
-    if(index.section==1) {
+    if (panel == SAPManagerExport) return;
+    if(panel == SAPManagerDiagnostics && index.row==0){[self requestDiagnostics:!SAPDiagnosticsEnabled()];return;}
+    if(panel == SAPManagerDiagnostics && index.row==2){[SAPSettingsActions perform:SAPSettingsSendLog];return;}
+    if(panel == SAPManagerDiagnostics && index.row==3){[SAPSettingsActions perform:SAPSettingsResetJournal];return;}
+    if(panel == SAPManagerCompatibility) {
         if(self.checkingCompatibility)return;
-        if(index.row==2){SAPShowPixiePage(self,[SAPOfflineDevicesSettings new]);return;}
         if(index.row==1) {
             self.checkingCompatibility=YES;[self.tableView reloadData];
             [SAPSettingsActions refreshDownloadCompatibility:^(NSDictionary *result){
@@ -580,12 +688,12 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
         [choice addAction:[UIAlertAction actionWithTitle:SAPL(@"common.cancel",@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:choice animated:YES completion:nil];return;
     }
-    if(index.section==3 && index.row==1) {
+    if(panel == SAPManagerDiagnostics && index.row==1) {
         SAPDetailsSettings *page=[SAPDetailsSettings new];
         SAPShowPixiePage(self,page);return;
     }
     SAPSettingsAction action;
-    if(index.section==0) {
+    if(panel == SAPManagerDownload) {
         if(index.row==([self.snapshot[@"download_active"]boolValue]?3:2))return;
         const SAPSettingsAction actions[]={SAPSettingsDownload,SAPSettingsDownloadAlbum,SAPSettingsCancelDownload};
         if(index.row<0||index.row>=3)return;action=actions[index.row];

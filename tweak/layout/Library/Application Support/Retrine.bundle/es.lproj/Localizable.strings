@@ -1941,12 +1941,14 @@
 
 "settings.main.about.title" = "Acerca de";
 "settings.main.advanced.header" = "Opciones avanzadas e información";
+"settings.main.advanced.summary" = "Laboratorio, funciones, copias de seguridad y versión";
 "settings.main.airpods_gestures.title" = "Gestos con los AirPods";
 "settings.main.albums.title" = "Álbumes";
 "settings.main.all_flags.title" = "Todas las funciones experimentales";
 "settings.main.appearance.title" = "Apariencia";
 "settings.main.artists.title" = "Artistas";
 "settings.main.audio.header" = "Audio y reproducción";
+"settings.main.audio.summary" = "Efectos, karaoke, archivos locales y estadísticas";
 "settings.main.audio_effects.title" = "Efectos de audio";
 "settings.main.automix.title" = "AutoMix";
 "settings.main.backup.title" = "Copia de seguridad y restablecimiento";
@@ -1959,8 +1961,10 @@
 "settings.main.live_activity.title" = "Actividad en directo";
 "settings.main.lock_screen.title" = "Pantalla de bloqueo";
 "settings.main.look.header" = "Apariencia y navegación";
+"settings.main.look.summary" = "Apariencia, diseño, pestañas e idioma";
 "settings.main.lyrics.title" = "Letras";
 "settings.main.outside.header" = "Fuera de Spotify y dispositivos";
+"settings.main.outside.summary" = "Pantalla de bloqueo, AirPods y vibración";
 "settings.main.pip.title" = "Imagen dentro de imagen";
 "settings.main.player.title" = "Reproductor";
 "settings.main.premium_ads_privacy.title" = "Premium, anuncios y privacidad";
@@ -1970,6 +1974,7 @@
 "settings.main.proxy.paused" = "En pausa (sin conexión)";
 "settings.main.proxy.waiting" = "Esperando al desbloqueo";
 "settings.main.screens.header" = "Pantallas";
+"settings.main.screens.summary" = "Inicio, reproductor, letras y biblioteca";
 "settings.main.search_library.title" = "Buscar y Tu biblioteca";
 "settings.main.sing.title" = "Karaoke";
 "settings.main.tabbar.title" = "Barra de pestañas";
@@ -2598,16 +2603,17 @@
 "settings.pixie.export.wait_selected" = "Esperando archivos seleccionados…";
 "settings.pixie.export.zip" = "Archivo ZIP";
 "settings.pixie.footer.diagnostics" = "Permitir diagnósticos para eventos pasivos detallados.";
-"settings.pixie.footer.download_export" = "Downloads stay in Spotify. Exportación de audio crea archivos que puede guardar a Archivos o compartir.";
-"settings.pixie.footer.export" = "Exportar descargado Spotify audio a aplicaciones externas o Archivos de Pixie o Spotify's Share como opción de archivo. Elija un destino en la hoja de acciones. El formato seleccionado se aplica a las futuras exportaciones.";
+"settings.pixie.footer.download_export" = "Las descargas se guardan en Spotify. Abre las canciones descargadas para compartir o guardar un archivo.";
+"settings.pixie.footer.export" = "Las nuevas exportaciones usan M4A si no activas Ogg.";
 "settings.pixie.footer.init_failed" = "Pixie no pudo inicializar las descargas (%@). Supported Spotify: %@. Detectado: %@. El menú y los registros siguen disponibles.";
 "settings.pixie.footer.troubleshooting" = "%@\n\nSólo cambia la configuración en este menú si las descargas no funcionan.";
 "settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.4.";
 "settings.pixie.header.compatibility" = "Descargar compatibilidad";
 "settings.pixie.header.diagnostics" = "Diagnósticos";
 "settings.pixie.header.download" = "Descargar";
-"settings.pixie.header.me" = "Me";
+"settings.pixie.header.me" = "Acerca de Pixie";
 "settings.pixie.header.status" = "Situación";
+"settings.pixie.header.tools" = "Dispositivos y ayuda";
 "settings.pixie.journal.add_errors_format" = "AgregarDescargar errores: %@\n";
 "settings.pixie.journal.allowed" = "permitido";
 "settings.pixie.journal.blocked" = "BLOQUEADO";
@@ -2943,6 +2949,8 @@
 "settings.pixie.temporary.restore_unconfirmed" = "Spotify no confirmó la restauración de las banderas de la biblioteca. No se envió otra vez la remoción; la limpieza es incierta.";
 "settings.pixie.temporary.state_missing" = "Spotify no devolvió el estado de descarga exacta. Se denegó la preparación temporal.";
 "settings.pixie.temporary.too_many_identities" = "El intercambio temporal admite en la mayoría de 64 identidades de biblioteca distintas. Elige una selección más pequeña.";
+"settings.pixie.tools.detail" = "Compatibilidad, diagnóstico y registros";
+"settings.pixie.tools.title" = "Solución de problemas";
 "settings.pixie.track.accepted_not_started" = "La API aceptó el comando, pero la pista no comenzó a descargar dentro de 30 segundos. La razón es desconocida; una pista completa no se confirma.";
 "settings.pixie.track.add_download_code_format" = "Sin conexión.AñadirDescargar devuelto %@ (%@). Este es el código del descargador real; la pista no ha sido marcada como descargada.";
 "settings.pixie.track.add_download_invalid" = "Invalid Sin conexión.AñadirRespuesta de descarga. La descarga no está confirmada.";

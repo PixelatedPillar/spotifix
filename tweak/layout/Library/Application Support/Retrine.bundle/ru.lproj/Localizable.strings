@@ -1941,12 +1941,14 @@
 
 "settings.main.about.title" = "О приложении";
 "settings.main.advanced.header" = "Дополнительно и о приложении";
+"settings.main.advanced.summary" = "Лаборатория, флаги, резервные копии и версия";
 "settings.main.airpods_gestures.title" = "Жесты с AirPods";
 "settings.main.albums.title" = "Альбомы";
 "settings.main.all_flags.title" = "Все флаги";
 "settings.main.appearance.title" = "Оформление";
 "settings.main.artists.title" = "Исполнители";
 "settings.main.audio.header" = "Звук и воспроизведение";
+"settings.main.audio.summary" = "Эффекты, караоке, локальные файлы и статистика";
 "settings.main.audio_effects.title" = "Звуковые эффекты";
 "settings.main.automix.title" = "AutoMix";
 "settings.main.backup.title" = "Резервная копия и сброс";
@@ -1959,8 +1961,10 @@
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Экран блокировки";
 "settings.main.look.header" = "Оформление и навигация";
+"settings.main.look.summary" = "Оформление, макет, вкладки и язык";
 "settings.main.lyrics.title" = "Тексты песен";
 "settings.main.outside.header" = "Вне Spotify и устройства";
+"settings.main.outside.summary" = "Экран блокировки, AirPods и вибрация";
 "settings.main.pip.title" = "Картинка в картинке";
 "settings.main.player.title" = "Плеер";
 "settings.main.premium_ads_privacy.title" = "Premium, реклама и конфиденциальность";
@@ -1970,6 +1974,7 @@
 "settings.main.proxy.paused" = "Приостановлено (нет сети)";
 "settings.main.proxy.waiting" = "Ожидание разблокировки";
 "settings.main.screens.header" = "Экраны";
+"settings.main.screens.summary" = "Главная, плеер, тексты и медиатека";
 "settings.main.search_library.title" = "Поиск и медиатека";
 "settings.main.sing.title" = "Караоке";
 "settings.main.tabbar.title" = "Панель вкладок";
@@ -2598,16 +2603,17 @@
 "settings.pixie.export.wait_selected" = "В ожидании избранных файлов…";
 "settings.pixie.export.zip" = "ZIP архив";
 "settings.pixie.footer.diagnostics" = "Диагностика для подробных пассивных событий.";
-"settings.pixie.footer.download_export" = "Загрузки остаются в Spotify. Аудиоэкспорт создает файлы, которые вы можете сохранить в файлах или поделиться ими.";
-"settings.pixie.footer.export" = "Экспорт загруженного аудио Spotify во внешние приложения или файлы из Pixie или Spotify Share в качестве опции файла. Выберите пункт назначения в листе акций. Выбранный формат распространяется на будущий экспорт.";
+"settings.pixie.footer.download_export" = "Загрузки остаются в Spotify. Откройте скачанные треки, чтобы поделиться файлом или сохранить его.";
+"settings.pixie.footer.export" = "Пока Ogg отключён, новые файлы экспортируются в M4A.";
 "settings.pixie.footer.init_failed" = "Pixie не смогла инициализировать загрузку (%@). Поддерживаемый Spotify: %@. Обнаружено: %@. Меню и журналы остаются доступными.";
 "settings.pixie.footer.troubleshooting" = "%@\n\nМеняйте настройки в этом меню только в том случае, если загрузка не работает.";
 "settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.4.";
 "settings.pixie.header.compatibility" = "Скачать Совместимость";
 "settings.pixie.header.diagnostics" = "Диагностика";
 "settings.pixie.header.download" = "Скачать";
-"settings.pixie.header.me" = "Я";
+"settings.pixie.header.me" = "О Pixie";
 "settings.pixie.header.status" = "Статус";
+"settings.pixie.header.tools" = "Устройства и поддержка";
 "settings.pixie.journal.add_errors_format" = "Ошибки загрузки: %@\n";
 "settings.pixie.journal.allowed" = "разрешенный";
 "settings.pixie.journal.blocked" = "BLOCKED";
@@ -2943,6 +2949,8 @@
 "settings.pixie.temporary.restore_unconfirmed" = "Spotify не подтвердил восстановление флагов сохраненной библиотеки. Удаление не было отправлено снова; уборка неопределенна.";
 "settings.pixie.temporary.state_missing" = "Spotify не вернул точное состояние загрузки. Временная подготовка была отклонена.";
 "settings.pixie.temporary.too_many_identities" = "Временный обмен поддерживает не более 64 отдельных идентификаторов библиотеки. Выберите меньший выбор.";
+"settings.pixie.tools.detail" = "Совместимость, диагностика и журналы";
+"settings.pixie.tools.title" = "Устранение неполадок";
 "settings.pixie.track.accepted_not_started" = "API принял команду, но трек не начал скачиваться в течение 30 секунд. Причина неизвестна; полный трек не подтвержден.";
 "settings.pixie.track.add_download_code_format" = "Offline.AddDownload вернул %@ (%@). Это фактический код загрузчика; трек не был отмечен как загруженный.";
 "settings.pixie.track.add_download_invalid" = "Недействительный ответ Offline.AddDownload Загрузка не подтверждена.";

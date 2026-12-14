@@ -1941,12 +1941,14 @@
 
 "settings.main.about.title" = "À propos";
 "settings.main.advanced.header" = "Options avancées et informations";
+"settings.main.advanced.summary" = "Labo, options, sauvegardes et version";
 "settings.main.airpods_gestures.title" = "Gestes avec les AirPods";
 "settings.main.albums.title" = "Albums";
 "settings.main.all_flags.title" = "Tous les paramètres expérimentaux";
 "settings.main.appearance.title" = "Apparence";
 "settings.main.artists.title" = "Artistes";
 "settings.main.audio.header" = "Audio et lecture";
+"settings.main.audio.summary" = "Effets, karaoké, fichiers locaux et statistiques";
 "settings.main.audio_effects.title" = "Effets audio";
 "settings.main.automix.title" = "AutoMix";
 "settings.main.backup.title" = "Sauvegarde et réinitialisation";
@@ -1959,8 +1961,10 @@
 "settings.main.live_activity.title" = "Activité en direct";
 "settings.main.lock_screen.title" = "Écran verrouillé";
 "settings.main.look.header" = "Apparence et navigation";
+"settings.main.look.summary" = "Apparence, disposition, onglets et langue";
 "settings.main.lyrics.title" = "Paroles";
 "settings.main.outside.header" = "Hors de Spotify et appareils";
+"settings.main.outside.summary" = "Écran verrouillé, AirPods et vibrations";
 "settings.main.pip.title" = "Image dans l’image";
 "settings.main.player.title" = "Lecteur";
 "settings.main.premium_ads_privacy.title" = "Premium, publicité et confidentialité";
@@ -1970,6 +1974,7 @@
 "settings.main.proxy.paused" = "En pause (hors ligne)";
 "settings.main.proxy.waiting" = "En attente du déverrouillage";
 "settings.main.screens.header" = "Écrans";
+"settings.main.screens.summary" = "Accueil, lecteur, paroles et bibliothèque";
 "settings.main.search_library.title" = "Recherche et bibliothèque";
 "settings.main.sing.title" = "Karaoké";
 "settings.main.tabbar.title" = "Barre d’onglets";
@@ -2598,16 +2603,17 @@
 "settings.pixie.export.wait_selected" = "En attente des fichiers sélectionnés…";
 "settings.pixie.export.zip" = "Archive ZIP";
 "settings.pixie.footer.diagnostics" = "Activer les diagnostics pour les événements passifs détaillés.";
-"settings.pixie.footer.download_export" = "Téléchargements séjour dans Spotify. L'exportation audio crée des fichiers que vous pouvez enregistrer dans des fichiers ou partager.";
-"settings.pixie.footer.export" = "Exporter les fichiers téléchargés Spotify audio vers des applications ou des fichiers externes depuis Pixie ou SpotifYS Partager en tant qu'option de fichier. Choisissez une destination dans la feuille de partage. Le format choisi s'applique aux exportations futures.";
+"settings.pixie.footer.download_export" = "Les téléchargements restent dans Spotify. Ouvrez les titres téléchargés pour partager ou enregistrer un fichier.";
+"settings.pixie.footer.export" = "Les prochains exports utiliseront le format M4A si Ogg est désactivé.";
 "settings.pixie.footer.init_failed" = "Pixie n'a pas pu initialiser les téléchargements (%@). Spotify supporté: %@. Détecté : %@. Le menu et les journaux restent disponibles.";
 "settings.pixie.footer.troubleshooting" = "%@\n\nNe changez les paramètres de ce menu que si les téléchargements ne fonctionnent pas.";
 "settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.4.";
 "settings.pixie.header.compatibility" = "Télécharger la compatibilité";
 "settings.pixie.header.diagnostics" = "Diagnostic";
 "settings.pixie.header.download" = "Télécharger";
-"settings.pixie.header.me" = "Moi";
+"settings.pixie.header.me" = "À propos de Pixie";
 "settings.pixie.header.status" = "État";
+"settings.pixie.header.tools" = "Appareils et assistance";
 "settings.pixie.journal.add_errors_format" = "Ajouter des erreurs de téléchargement: %@\n";
 "settings.pixie.journal.allowed" = "admis";
 "settings.pixie.journal.blocked" = "BLOCKED";
@@ -2943,6 +2949,8 @@
 "settings.pixie.temporary.restore_unconfirmed" = "Spotify n'a pas confirmé la restauration des drapeaux de la bibliothèque sauvegardée. Aucun retrait n'a été envoyé à nouveau; le nettoyage est incertain.";
 "settings.pixie.temporary.state_missing" = "Spotify n'a pas retourné l'état exact du téléchargement. La préparation temporaire a été refusée.";
 "settings.pixie.temporary.too_many_identities" = "Le partage temporaire prend en charge au plus 64 identités de bibliothèques distinctes. Choisissez une sélection plus petite.";
+"settings.pixie.tools.detail" = "Compatibilité, diagnostic et journaux";
+"settings.pixie.tools.title" = "Dépannage";
 "settings.pixie.track.accepted_not_started" = "L'API a accepté la commande, mais la piste n'a pas commencé à télécharger en 30 secondes. La raison est inconnue; une piste complète n'est pas confirmée.";
 "settings.pixie.track.add_download_code_format" = "Hors ligne.AjouterTélécharger retourné %@ (%@). Il s'agit du code du téléchargeur réel; la piste n'a pas été marquée comme téléchargée.";
 "settings.pixie.track.add_download_invalid" = "Non valide Offline.AjouterTéléchargement réponse. Le téléchargement n'est pas confirmé.";

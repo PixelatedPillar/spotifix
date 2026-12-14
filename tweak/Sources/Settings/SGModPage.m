@@ -738,17 +738,48 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
     return _sections;
 }
 
+static NSArray<SGModSection *> *groupedSections(NSArray<SGModSection *> *sections) {
+    // Keep ungrouped sections (including warnings) in place. Consecutive categories
+    // share a card. Build their pages on demand, after Pixie has attached its row.
+    NSMutableArray<SGModSection *> *directory = nil;
+    NSMutableArray<SGModRow *> *links = nil;
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        SGModSection *section = sections[i];
+        SGModRow *link = section.category;
+        if (!link) {
+            if (links) [directory addObject:SGSection(nil, links)];
+            links = nil;
+            [directory addObject:section];
+            continue;
+        }
+        if (!directory) directory = [[sections subarrayWithRange:NSMakeRange(0, i)] mutableCopy];
+        if (!links) links = [NSMutableArray array];
+        if (!link.subtitle.length) link.subtitle = [[section.rows valueForKey:@"title"] componentsJoinedByString:@" · "];
+        NSString *name = section.title;
+        SGModSection *contents = SGNotedSection(nil, section.rows, section.footer);
+        link.categoryContents = contents;
+        link.page = ^UIViewController *{
+            SGModPage *child = [[SGModPage alloc] initWithTitle:name intro:nil sections:@[contents] footer:nil];
+            child.tiles = YES;
+            return child;
+        };
+        [links addObject:link];
+    }
+    if (links) [directory addObject:SGSection(nil, links)];
+    return directory ?: sections;
+}
+
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = title;
-    _sections = sections;
+    _sections = groupedSections(sections);
     _shown = [self rowsToShow];
     _intro = intro ? SGNote(intro) : nil;
     _footer = footer ? SGNote(footer) : nil;
     // Any row with a value, a test of when it shows, a number or a menu keeps a ticker running: a page row's
     // value can move while the page shows (a download's percentage beside the chevron), a row can come or go
     // by itself (a download that finished brings its Remove row), and a Reset row can move a slider.
-    for (SGModSection *s in sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number;
+    for (SGModSection *s in _sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number;
     return self;
 }
 
@@ -1173,6 +1204,7 @@ static BOOL sameText(NSString *a, NSString *b) {
     UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : @"row");
     SGFillCell(cell, row.title, row.subtitle, row.color, row.color ? row.symbol : nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+    if (row.categoryContents) content.secondaryTextProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     if (SGAccessibilityTextSize() && row.value) content.secondaryText = stackedValue(row);
     if (row.color) content.secondaryTextProperties.color = row.color;
     BOOL tile = row.symbol && !row.color && self.tiles;

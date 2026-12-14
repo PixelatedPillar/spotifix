@@ -128,18 +128,14 @@ class ChromeHost:UIViewController {
      self.capture("downloads-top")
      guard let page=nav.topViewController as? UITableViewController else{return}
      check(page.tableView.numberOfSections==5)
-     check(page.tableView.numberOfRows(inSection:1)==3,"quota/license/device rows missing")
-     let modeCell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:0,section:1))
-     check((modeCell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Configured request mode"),"selected mode must not be presented as verified execution")
-     check(!modeCell.isUserInteractionEnabled,"mode 0 must be read-only")
-     let modeFooter=page.tableView.dataSource!.tableView?(page.tableView,titleForFooterInSection:1) ?? ""
-     check(modeFooter.contains(expectedText("Only restoring a confirmed mode 1 to mode 0 is allowed. A saved preference alone is not confirmation.")))
      let korean=Locale.preferredLanguages.first?.hasPrefix("ko") == true
-     check(!modeFooter.lowercased().contains("recovery"))
-     let refreshCell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:1,section:1))
-     check((refreshCell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Refresh quotas and licenses"))
-     for (row,title) in [(2,"Offline devices")] {
-      let cell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:row,section:1))
+     let library=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:0,section:0))
+     check(library.accessibilityIdentifier=="PixieLibraryShortcut" && library.accessoryType == .disclosureIndicator,"library must lead the manager")
+     check((library.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Downloaded tracks"))
+     let export=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:0,section:2))
+     check(export.accessoryView is UISwitch,"export format must stay on the main screen")
+     for (row,title) in [(0,"Offline devices"),(1,"Troubleshooting")] {
+      let cell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:row,section:3))
       check((cell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText(title))
      }
      check(page.title==(korean ? "Pixie 다운로드 관리자" : "Pixie Download Manager"),"Pixie must follow the app language")
@@ -148,13 +144,13 @@ class ChromeHost:UIViewController {
       if let content=cell.contentConfiguration as? UIListContentConfiguration {
        check(!(content.text ?? "").contains("WAV"),"WAV row still present")
        check(!(content.text ?? "").contains("Заглушить") && !(content.text ?? "").contains("Mute audio"),"mute row still present")
-       if content.text==expectedText("Send log"){check(section==3 && row==2,"duplicate Send log row")}
+       check(content.text != expectedText("Send log"),"technical actions belong under Troubleshooting")
       }
      }}
      // Cancel is inserted before the auto-like switch while a download is active.
      let autoLikeTitle=expectedText("Add single-track downloads to Liked Songs")
-     func autoLikeCell()->UITableViewCell{page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:page.tableView.numberOfRows(inSection:0)-1,section:0))}
-     check(page.tableView.numberOfRows(inSection:0)==3,"idle download section must have three rows")
+     func autoLikeCell()->UITableViewCell{page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:page.tableView.numberOfRows(inSection:1)-1,section:1))}
+     check(page.tableView.numberOfRows(inSection:1)==3,"idle download section must have three rows")
      let idleAutoLike=autoLikeCell()
      let autoLikeContent=idleAutoLike.contentConfiguration as? UIListContentConfiguration
      check(autoLikeContent?.text==autoLikeTitle,"auto-like title must be localized")
@@ -168,54 +164,69 @@ class ChromeHost:UIViewController {
      check(SAPFixtureAutoLikeEnabled(),"toggling must persist the preference")
      check((autoLikeCell().accessoryView as? UISwitch)?.isOn==true,"switch must render the stored preference")
      check(SAPFixtureActionCount()==beforeToggle,"toggling must not start a download")
-     page.tableView.delegate?.tableView?(page.tableView,didSelectRowAt:IndexPath(row:2,section:0))
+     page.tableView.delegate?.tableView?(page.tableView,didSelectRowAt:IndexPath(row:2,section:1))
      check(SAPFixtureActionCount()==beforeToggle,"selecting the switch row must not run an action")
      if let toggle=autoLikeCell().accessoryView as? UISwitch {toggle.isOn=false;toggle.sendActions(for:.valueChanged)}
      check(!SAPFixtureAutoLikeEnabled(),"toggle must turn the preference back off")
      SAPFixtureSetDownloadActive(true)
      NotificationCenter.default.post(name:NSNotification.Name("SAPDownloadSettingsChanged"),object:nil)
      RunLoop.current.run(until:Date().addingTimeInterval(0.3))
-     check(page.tableView.numberOfRows(inSection:0)==4,"active download must add the cancel row")
+     check(page.tableView.numberOfRows(inSection:1)==4,"active download must add the cancel row")
      check((autoLikeCell().contentConfiguration as? UIListContentConfiguration)?.text==autoLikeTitle,"switch follows Cancel")
-     let cancelCell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:2,section:0))
+     let cancelCell=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:IndexPath(row:2,section:1))
      check((cancelCell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Cancel download"),"cancel row missing")
      SAPFixtureSetDownloadActive(false)
      NotificationCenter.default.post(name:NSNotification.Name("SAPDownloadSettingsChanged"),object:nil)
      RunLoop.current.run(until:Date().addingTimeInterval(0.3))
-     check(page.tableView.numberOfRows(inSection:0)==3,"cancel row must disappear when idle")
+     check(page.tableView.numberOfRows(inSection:1)==3,"cancel row must disappear when idle")
      self.write("PASS: auto-like switch defaults OFF, persists, starts no download, and Cancel is available only while active")
 
-     page.tableView.scrollToRow(at:IndexPath(row:0,section:3),at:.middle,animated:false)
+     let lastRow=IndexPath(row:1,section:4)
+     page.tableView.scrollToRow(at:lastRow,at:.bottom,animated:false)
+     page.tableView.layoutIfNeeded()
+     self.capture("downloads-bottom")
+     let last=page.tableView.convert(page.tableView.rectForRow(at:lastRow),to:window)
+     self.write("downloads last row bottom=\(last.maxY); mini top=\(miniTop); inset=\(page.tableView.contentInset)")
+     check(last.maxY<=miniTop-10,"downloads row bottom \(last.maxY) under mini-player at \(miniTop)")
+     page.tableView.delegate?.tableView?(page.tableView,didSelectRowAt:IndexPath(row:1,section:3))
      DispatchQueue.main.asyncAfter(deadline:.now()+0.5){
-      let togglePath=IndexPath(row:0,section:3)
-      if let toggle=page.tableView.cellForRow(at:togglePath)?.accessoryView as? UISwitch {
+      guard let tools=nav.topViewController as? UITableViewController, tools !== page else {fail("missing troubleshooting page")}
+      check(tools.tableView.numberOfSections==2 && tools.tableView.numberOfRows(inSection:1)==4)
+      let log=tools.tableView.dataSource!.tableView(tools.tableView,cellForRowAt:IndexPath(row:2,section:1))
+      check((log.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Send log"))
+      check(tools.tableView.numberOfRows(inSection:0)==2,"quota/license rows missing")
+      let modeCell=tools.tableView.dataSource!.tableView(tools.tableView,cellForRowAt:IndexPath(row:0,section:0))
+      check((modeCell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Configured request mode"),"selected mode must not be presented as verified execution")
+      check(!modeCell.isUserInteractionEnabled,"mode 0 must be read-only")
+      let modeFooter=tools.tableView.dataSource!.tableView?(tools.tableView,titleForFooterInSection:0) ?? ""
+      check(modeFooter.contains(expectedText("Only restoring a confirmed mode 1 to mode 0 is allowed. A saved preference alone is not confirmation.")))
+      check(!modeFooter.lowercased().contains("recovery"))
+      let refreshCell=tools.tableView.dataSource!.tableView(tools.tableView,cellForRowAt:IndexPath(row:1,section:0))
+      check((refreshCell.contentConfiguration as? UIListContentConfiguration)?.text==expectedText("Refresh quotas and licenses"))
+      tools.tableView.scrollToRow(at:IndexPath(row:0,section:1),at:.middle,animated:false)
+      tools.tableView.layoutIfNeeded()
+      let togglePath=IndexPath(row:0,section:1)
+      if let toggle=tools.tableView.cellForRow(at:togglePath)?.accessoryView as? UISwitch {
        check(toggle.accessibilityLabel==expectedText("Diagnostics"),"diagnostics accessibility label must be localized")
        check(!toggle.isOn,"diagnostics must default off")
        SAPDiagnosticsSetEnabled(true)
        toggle.isOn=false;toggle.sendActions(for:.valueChanged)
        check(!SAPDiagnosticsEnabled(),"disabling diagnostics is immediate")
-       let refreshed=page.tableView.dataSource!.tableView(page.tableView,cellForRowAt:togglePath)
+       let refreshed=tools.tableView.dataSource!.tableView(tools.tableView,cellForRowAt:togglePath)
        guard let enable=refreshed.accessoryView as? UISwitch else {fail("missing enable switch")}
        enable.isOn=true;enable.sendActions(for:.valueChanged)
-       check(!SAPDiagnosticsEnabled() && page.presentedViewController is UIAlertController,"enabling diagnostics needs confirmation")
+       check(!SAPDiagnosticsEnabled() && tools.presentedViewController is UIAlertController,"enabling diagnostics needs confirmation")
        self.write("PASS: legacy and module-qualified native page protocols; diagnostics off, confirmation, disable")
       } else {fail("diagnostics switch not visible")}
 
-      page.dismiss(animated:false) {
-      let lastRow=IndexPath(row:1,section:4)
-      page.tableView.scrollToRow(at:lastRow,at:.bottom,animated:false)
-      page.tableView.layoutIfNeeded()
-      self.capture("downloads-bottom")
-      let last=page.tableView.convert(page.tableView.rectForRow(at:lastRow),to:window)
-      self.write("downloads last row bottom=\(last.maxY); mini top=\(miniTop); inset=\(page.tableView.contentInset)")
-      check(last.maxY<=miniTop-10,"downloads row bottom \(last.maxY) under mini-player at \(miniTop)")
-      page.tableView.delegate?.tableView?(page.tableView,didSelectRowAt:IndexPath(row:1,section:3))
-      DispatchQueue.main.asyncAfter(deadline:.now()+0.7){
-       guard let details=nav.topViewController as? UITableViewController else{fail("missing diagnostics page")}
-       let status=details.tableView.dataSource!.tableView?(details.tableView,titleForFooterInSection:0)
-       check(status==expectedText("Diagnostics are off. Collection and polling are stopped. Retained observations may be stale; missing data is unavailable."),"rendered diagnostic status must be localized")
-       self.capture("diagnostics");self.write("PASS: entry spacing, mini-player clearance, navigation and native pages rendered")
-      }
+      tools.dismiss(animated:false) {
+       tools.tableView.delegate?.tableView?(tools.tableView,didSelectRowAt:IndexPath(row:1,section:1))
+       DispatchQueue.main.asyncAfter(deadline:.now()+0.7){
+        guard let details=nav.topViewController as? UITableViewController else{fail("missing diagnostics page")}
+        let status=details.tableView.dataSource!.tableView?(details.tableView,titleForFooterInSection:0)
+        check(status==expectedText("Diagnostics are off. Collection and polling are stopped. Retained observations may be stale; missing data is unavailable."),"rendered diagnostic status must be localized")
+        self.capture("diagnostics");self.write("PASS: entry spacing, mini-player clearance, navigation and native pages rendered")
+       }
       }
      }
     }

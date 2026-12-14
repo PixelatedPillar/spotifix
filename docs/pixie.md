@@ -69,9 +69,10 @@ entitlements are preserved and the complete ZIP is verified before atomic public
 ## In the app
 
 In builds that include Pixie, open **Spotifix → Privacy, network & downloads → Pixie downloads**
-to access **Pixie Download Manager** and **Send log**. You can also search Spotifix settings for
-“Pixie”. Downloads stay in Spotify's offline storage. Pixie 1.4 also offers
-separate, explicit audio-export actions.
+or search Spotifix settings for “Pixie”. Open **Downloaded tracks** at the top of the manager
+to browse offline music. **Devices & support** gives you access to **Offline devices** and
+**Troubleshooting**, where you can check compatibility, manage diagnostics or choose **Send log**.
+Downloads stay in Spotify's offline storage. Audio export is a separate action.
 
 Music-track context menus gain **Download**, bound to the selected track rather than
 the currently playing one. The manager's **Add single-track downloads to Liked Songs**

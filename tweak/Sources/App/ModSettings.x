@@ -204,18 +204,17 @@ static NSArray *canonicalPlace(NSArray *place) {
 @end
 #endif
 
+static SGModSection *category(NSString *name, NSString *title, NSString *hint, NSString *symbol, UIColor *color,
+                              NSArray<SGModRow *> *rows, NSString *footer) {
+    SGModSection *group = SGNotedSection(title, rows, footer);
+    group.category = SGSearchIdentified(pageRow(title, symbol, color, nil), [@"category." stringByAppendingString:name]);
+    group.category.subtitle = hint;
+    return group;
+}
+
 static UIViewController *modSettingsPage(void) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     NSMutableArray<NSArray *> *looked = [NSMutableArray array];
-    // A build the lock screen cannot open leads the page, above the tweaks: it is the one thing here
-    // that no switch can put right, and it is worth reading before anything else.
-    SGModRow *signing = SGSigningWarningRow();
-    NSMutableArray<SGModRow *> *warnings = [NSMutableArray arrayWithArray:SGEnvironmentWarningRows()];
-    if (signing) [warnings insertObject:signing atIndex:0];
-    // A free Apple ID's week runs out with no warning from iOS, so its date waits here too, not only under Mod.
-    if (SGSigningWeekLong()) [warnings addObject:SGWithSymbol(SGSigningExpiryRow(), @"clock.badge.exclamationmark")];
-    if (warnings.count) [sections addObject:SGSection(nil, warnings)];
-
     // A dedicated first group keeps both playback tools within reach in either layout.
     SGModRow *dj = foundBy(pageRow(SGL(@"settings.main.dj.title", @"DJ"), @"headphones", SGBrandUltraviolet(), ^UIViewController *{ return SGMixDJSettingsPage(); }),
                            namedFor(@"dj"),
@@ -230,6 +229,14 @@ static UIViewController *modSettingsPage(void) {
     autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
     SGWithNew(autoMix, @"autoMixPage");
     [sections addObject:SGSection(nil, @[dj, autoMix])];
+
+    // Keep device and signing warnings visible directly below the two primary controls.
+    SGModRow *signing = SGSigningWarningRow();
+    NSMutableArray<SGModRow *> *warnings = [NSMutableArray arrayWithArray:SGEnvironmentWarningRows()];
+    if (signing) [warnings insertObject:signing atIndex:0];
+    // A free Apple ID's week runs out with no warning from iOS, so its date waits here too, not only under Mod.
+    if (SGSigningWeekLong()) [warnings addObject:SGWithSymbol(SGSigningExpiryRow(), @"clock.badge.exclamationmark")];
+    if (warnings.count) [sections addObject:SGSection(nil, warnings)];
 
     NSArray<NSString *> *layouts = @[SGL(@"settings.home.layout.classic", @"Classic"), SGL(@"settings.home.layout.showcase", @"Showcase"),
         SGL(@"settings.home.layout.focus", @"Focus")];
@@ -254,7 +261,8 @@ static UIViewController *modSettingsPage(void) {
     SGWithTile(language, @"globe", UIColor.systemBlueColor);
     // The tile colors are the system palette's, in dark mode except where SGColorRGB gives a lighter or deeper shade.
     // None is a violet (hue 230 to 300) but the DJ's and AutoMix's, which are the brand's ultraviolet: one violet on the page.
-    [sections addObject:SGNotedSection(SGL(@"settings.main.look.header", @"Look & navigation"), @[
+    [sections addObject:category(@"look", SGL(@"settings.main.look.header", @"Look & navigation"),
+        SGL(@"settings.main.look.summary", @"Appearance, layout, tabs and language"), @"paintpalette.fill", UIColor.systemTealColor, @[
         SGRedesignedUIRow(),
         foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
@@ -285,7 +293,8 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *home = foundByLook(looked, pageRow(SGL(@"settings.main.home.title", @"Home"), @"house.fill", UIColor.systemBrownColor, ^UIViewController *{ return SGRedesignedUIStored() ? SGRHomeSettingsPage() : SGHomeSettingsPage(); }),
                                        @"home",
                                        SGL(@"settings.search.home.keywords", @"home page gradient"));
-    [sections addObject:SGSection(SGL(@"settings.main.screens.header", @"Screens"), @[
+    [sections addObject:category(@"screens", SGL(@"settings.main.screens.header", @"Screens"),
+        SGL(@"settings.main.screens.summary", @"Home, Player, Lyrics and Library"), @"square.grid.2x2.fill", UIColor.systemBlueColor, @[
         home, search,
         foundByLook(looked, pageRow(SGL(@"settings.main.player.title", @"Player"), @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
                 @"player",
@@ -296,7 +305,7 @@ static UIViewController *modSettingsPage(void) {
         albums,
         artists,
         playlists,
-    ])];
+    ], nil)];
 
     // Sing and the audio effects work on the sound, so both looks have them; Audio effects says how many are on.
     SGModRow *sing = foundBy(pageRow(SGL(@"settings.main.sing.title", @"Karaoke"), @"mic.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGSingSettingsPage(); }),
@@ -319,7 +328,9 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *stats = foundBy(pageRow(SGL(@"settings.main.listening_stats.title", @"Listening stats"), @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
         namedFor(@"listeningstats"), SGL(@"settings.search.listening_stats.keywords", @"statistics history top songs streaks charts"));
     stats.value = ^NSString *{ return SGListeningStatsSummary(); };
-    [sections addObject:SGSection(SGL(@"settings.main.audio.header", @"Audio & playback"), @[audioEffects, sing, playback, stats])];
+    [sections addObject:category(@"audio", SGL(@"settings.main.audio.header", @"Audio & playback"),
+        SGL(@"settings.main.audio.summary", @"Effects, karaoke, local files and stats"), @"waveform", UIColor.systemPinkColor,
+        @[audioEffects, sing, playback, stats], nil)];
 
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
@@ -358,7 +369,8 @@ static UIViewController *modSettingsPage(void) {
         return controls ? SGL(@"settings.vibrations.controls.title", @"Controls") : onOff(NO);
     };
     [outside addObjectsFromArray:@[pip, airpods, vibrations]];
-    [sections addObject:SGSection(SGL(@"settings.main.outside.header", @"Outside Spotify & devices"), outside)];
+    [sections addObject:category(@"outside", SGL(@"settings.main.outside.header", @"Outside Spotify & devices"),
+        SGL(@"settings.main.outside.summary", @"Lock screen, AirPods and vibrations"), @"iphone", UIColor.systemIndigoColor, outside, nil)];
     NSMutableArray *privacy = [NSMutableArray arrayWithObject:
         foundBy(pageRow(SGL(@"settings.main.premium_ads_privacy.title", @"Premium, ads & privacy"), @"hand.raised.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGAdsSettingsPage(); }),
                 namedFor(@"ads"), SGL(@"settings.search.premium_ads_privacy.keywords", @"ads adverts block telemetry tracking privacy sponsors"))];
@@ -384,7 +396,8 @@ static UIViewController *modSettingsPage(void) {
     };
     [privacy addObject:wireguard];
 #endif
-    [sections addObject:SGSection(SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"), privacy)];
+    [sections addObject:category(@"privacy", SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"),
+        nil, @"hand.raised.fill", UIColor.systemGreenColor, privacy, nil)];
 
     // About keeps the Mod page's search name so recent places under it still open.
     SGModRow *about = foundBy(pageRow(SGL(@"settings.main.about.title", @"About"), @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); }),
@@ -401,7 +414,8 @@ static UIViewController *modSettingsPage(void) {
         NSUInteger forced = cachedFlagOverrideCount();
         return forced ? @(forced).stringValue : nil;
     };
-    [sections addObject:SGSection(SGL(@"settings.main.advanced.header", @"Advanced & about"), @[
+    [sections addObject:category(@"advanced", SGL(@"settings.main.advanced.header", @"Advanced & about"),
+        SGL(@"settings.main.advanced.summary", @"Labs, flags, backups and version"), @"gearshape.fill", UIColor.systemGrayColor, @[
             foundBy(pageRow(SGL(@"settings.main.labs.title", @"Labs"), @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
                     namedFor(@"labs"),
                     SGL(@"settings.search.labs.keywords", @"experimental experiments flags")),
@@ -409,7 +423,7 @@ static UIViewController *modSettingsPage(void) {
             flags,
             about,
             backup,
-    ])];
+    ], nil)];
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Spotifix" intro:nil sections:sections footer:nil];
     // The wordmark under the bar says the name, so the bar does not say it again: the page keeps its title (what reads
     // the controller's still finds it) and only the bar's is empty. Pages pushed from here still go back to "Spotifix".

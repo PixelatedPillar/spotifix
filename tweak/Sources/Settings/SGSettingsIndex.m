@@ -323,7 +323,12 @@ void SGSettingsIndexMovesWith(SGModPage *page, NSArray *(^resolve)(NSArray *)) {
             SGModRow *lead = top ?: row;
             NSString *name = nameOf(row);
             [_all addObject:hitFor(row, lead, trail, names, opener)];
-            if (row.page && !row.choice && depth < kDepth) {
+            if (row.categoryContents) {
+                // Categories are a visual grouping. Keep direct results available on the
+                // first pass, with the same icons, search depth and saved places as before.
+                [self read:@[row.categoryContents] trail:[trail arrayByAddingObject:row.title]
+                     names:names opener:row.page top:nil depth:depth];
+            } else if (row.page && !row.choice && depth < kDepth) {
                 SGSettingsPending *pending = [SGSettingsPending new];
                 pending.factory = row.page;
                 pending.trail = [trail arrayByAddingObject:row.title];

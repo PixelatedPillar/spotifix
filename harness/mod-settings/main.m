@@ -188,14 +188,26 @@ static NSUInteger searchPlacesChecks(void) {
         SGL(@"settings.main.audio.header", @"Audio & playback"), SGL(@"settings.main.outside.header", @"Outside Spotify & devices"),
         SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"), SGL(@"settings.main.advanced.header", @"Advanced & about")];
     NSMutableArray *namedSections = [NSMutableArray array];
-    for (SGModSection *section in page.sections) if (section.title.length) [namedSections addObject:section.title];
-    check([namedSections isEqual:headings], @"six root headings in navigation order");
+    NSArray<SGModRow *> *primary = page.sections.firstObject.rows;
+    check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
+          [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
+    for (SGModRow *link in page.sections.lastObject.rows) {
+        check([link.searchIdentifier hasPrefix:@"category."] && link.subtitle.length, @"categories preview their settings");
+        SGModPage *child = link.page ? (SGModPage *)link.page() : nil;
+        check([child isKindOfClass:SGModPage.class] && [child.title isEqual:link.title] &&
+              child.sections.firstObject.rows.count && child.tiles, @"each category opens a named page with its settings");
+        [namedSections addObject:link.title];
+    }
+    check([namedSections isEqual:headings], @"six categories in navigation order");
     // Search the visible language, but keep the stored place independent of it. Reindex the same open
     // page after a look switch, as live search does when settings change.
     BOOL savedLook = SGRedesignedUIStored();
     for (NSNumber *look in @[@NO, @YES]) {
         SGSetEnabled(SGKeyRedesign, look.boolValue);
         [index startWithRoot:page];
+        SGSettingsHit *audio = [index hitsForQuery:SGL(@"settings.main.audio_effects.title", @"Audio effects")].firstObject;
+        check([audio.place isEqual:@[@"page.audioeffects"]] && [audio.trail isEqual:@[headings[2]]],
+              @"category settings are searchable immediately and retain their original places");
         while (index.running) [index step];
         NSArray<SGSettingsHit *> *hits = [index hitsForQuery:SGL(@"settings.main.appearance.title", @"Appearance")];
         check(hits.count > 0 && hits.firstObject.place != nil, @"the main page's rows have places");
@@ -390,7 +402,7 @@ static void refactorChecks(void) {
     UIViewController *home = [UIViewController new];
     UINavigationController *root = [[UINavigationController alloc] initWithRootViewController:home];
     SGOpenModSettings(home.view);
-    HARNESS_CHECK([root.topViewController.title isEqualToString:@"Retrine"]);
+    HARNESS_CHECK([root.topViewController.title isEqualToString:@"Spotifix"]);
 
     // A deeper stack in the first child's subtree wins over a shallower later sibling.
     UIViewController *container = [UIViewController new], *wrapper = [UIViewController new];
@@ -403,7 +415,7 @@ static void refactorChecks(void) {
     [container addChildViewController:later];
     [later didMoveToParentViewController:container];
     SGOpenModSettings(container.view);
-    HARNESS_CHECK([first.topViewController.title isEqualToString:@"Retrine"]);
+    HARNESS_CHECK([first.topViewController.title isEqualToString:@"Spotifix"]);
     NSLog(@"[harness] refactor checks PASS");
 }
 

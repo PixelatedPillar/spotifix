@@ -99,6 +99,17 @@
 "settings.lyrics.retry" = "다시 시도";
 "settings.lyrics.pip.open_retry" = "Spotify를 열어 다시 시도";
 
+"settings.main.advanced.summary" = "실험실, 플래그, 백업, 버전";
+"settings.main.audio.summary" = "효과, 노래방, 로컬 파일, 통계";
+"settings.main.look.summary" = "모양, 레이아웃, 탭, 언어";
+"settings.main.outside.summary" = "잠금 화면, AirPods, 진동";
+"settings.main.screens.summary" = "홈, 플레이어, 가사, 라이브러리";
+"settings.pixie.footer.download_export" = "다운로드한 곡은 Spotify에 저장됩니다. 파일을 공유하거나 저장하려면 다운로드한 곡을 여세요.";
+"settings.pixie.footer.export" = "Ogg를 켜지 않으면 새 파일은 M4A로 내보냅니다.";
+"settings.pixie.header.me" = "Pixie 정보";
+"settings.pixie.header.tools" = "기기 및 지원";
+"settings.pixie.tools.detail" = "호환성, 진단, 로그";
+"settings.pixie.tools.title" = "문제 해결";
 "settings.player.add_button.echo" = "Echo 추천곡에만 하트 표시";
 "settings.player.model.forget" = "지정 안 함";
 "settings.player.model.title" = "%@ 모델";
@@ -2570,9 +2581,7 @@
 "settings.pixie.ui.remove" = "제거";
 "settings.pixie.ui.export" = "내보내기";
 "settings.pixie.footer.init_failed" = "Pixie 다운로드를 초기화할 수 없습니다(%@). 지원하는 Spotify 버전: %@. 감지된 버전: %@. 메뉴와 로그는 계속 사용할 수 있습니다.";
-"settings.pixie.footer.download_export" = "다운로드는 Spotify 안에 저장됩니다. 오디오를 내보내면 파일 앱에 저장하거나 공유할 수 있는 파일이 만들어집니다.";
 "settings.pixie.footer.troubleshooting" = "%@\n\n다운로드가 작동하지 않는 경우에만 이 메뉴의 설정을 변경하세요.";
-"settings.pixie.footer.export" = "Pixie 또는 Spotify의 파일로 공유 옵션을 통해 다운로드한 Spotify 오디오를 외부 앱이나 파일 앱으로 내보낼 수 있습니다. 공유 시트에서 대상을 선택하세요. 선택한 형식은 이후 내보내기에 적용됩니다.";
 "settings.pixie.export.no_file" = "사용할 수 있는 오디오 파일이 없습니다.";
 "settings.pixie.export.busy" = "다른 내보내기가 이미 진행 중입니다.";
 "settings.pixie.export.artwork" = "커버 이미지 준비 중…";
@@ -2746,7 +2755,6 @@
 "settings.pixie.header.compatibility" = "다운로드 호환성";
 "settings.pixie.header.diagnostics" = "진단";
 "settings.pixie.header.download" = "다운로드";
-"settings.pixie.header.me" = "정보";
 "settings.pixie.header.status" = "상태";
 "settings.pixie.journal.add_errors_format" = "AddDownload 오류: %@\n";
 "settings.pixie.journal.allowed" = "허용됨";

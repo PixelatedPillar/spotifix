@@ -30,7 +30,7 @@ Open Spotify’s **Settings → Spotifix** and play a playlist with at least two
 
 On a fresh install with **Redesigned UI** on iOS 26 or later, Home shows three layout previews
 once after sign-in. Select **Classic** to start listening right away. For **Showcase** or **Focus**,
-tap **Restart Spotify** and reopen the app. You can change your choice later in **Spotifix → App layout**.
+tap **Restart Spotify** and reopen the app. You can change your choice later in **Spotifix → Look & navigation → App layout**.
 
 | Layout | What changes |
 | --- | --- |
@@ -78,7 +78,7 @@ Saved cover, player, queue and menu choices take priority over the defaults.
   Spotifix saves a square thumbnail on this device. It stays out of Spotify sync and device backups.
   If Spotify doesn’t supply a folder ID, Spotifix matches the folder and parent names. Matching names
   can share a picture, including across accounts, and a rename can require picking it again.
-- Go to **Spotifix → Appearance → Accent → Burgundy** for berry highlights. Redesigned UI also
+- Go to **Spotifix → Look & navigation → Appearance → Accent → Burgundy** for berry highlights. Redesigned UI also
   blends the cover colors into deep wine tones. Picking Burgundy turns off automatic accent selection.
 - In **Appearance**, pick an accent and switch on **Tint backgrounds** for a soft fade on Home,
   Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
@@ -132,7 +132,7 @@ Use **1×** playback speed. AutoMix can fall back to a crossfade when the beats 
 skip the blend if the next song hasn’t buffered. It pauses Spotify’s own Automix and Crossfade
 while active and restores your settings when you turn it off.
 
-**Menu language** lives under **Spotifix → Language**. Choose System, English, Korean, Spanish,
+**Menu language** lives under **Spotifix → Look & navigation → Language**. Choose System, English, Korean, Spanish,
 French or Russian and restart Spotify. Some screens still contain English text.
 
 ## Compatibility
