@@ -68,8 +68,9 @@ entitlements are preserved and the complete ZIP is verified before atomic public
 
 ## In the app
 
-Settings → Retrine reuses Pixie's existing runtime attachment for **Pixie Download Manager**
-and **Send log**. Downloads stay in Spotify's offline storage; Pixie 1.4 also offers
+In builds that include Pixie, open **Spotifix → Privacy, network & downloads → Pixie downloads**
+to access **Pixie Download Manager** and **Send log**. You can also search Spotifix settings for
+“Pixie”. Downloads stay in Spotify's offline storage. Pixie 1.4 also offers
 separate, explicit audio-export actions.
 
 Music-track context menus gain **Download**, bound to the selected track rather than
