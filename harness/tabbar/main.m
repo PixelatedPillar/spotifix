@@ -99,6 +99,7 @@ NSString *SGHarnessOwnTabSymbol(void) {
 
 static BOOL sgJam, sgColorful, sgGlyphs, sgSwiftIcons, sgSearch;
 static __weak UIView *sgJamStrip;
+static __weak UIView *sgTrackLine;
 
 // `glyphs`: the tabs' icons are Encore's glyph view, SPTEncoreIconView, made at launch (main) on SGHarnessGlyphView with
 // its `icon` ivar as the Spotify version keeps it, drawing a ring for an outline icon and a solid shape for a filled
@@ -292,7 +293,15 @@ static __weak UIView *sgJamStrip;
     [card addSubview:play];
     UIView *progress = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 370, 2)];
     progress.backgroundColor = UIColor.whiteColor;
-    [card addSubview:progress];
+    sgTrackLine = progress;
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"duration"]) {
+        UIView *slot = [[UIView alloc] initWithFrame:card.bounds];
+        slot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        slot.accessibilityIdentifier = @"now-playing-bar-duration";
+        slot.userInteractionEnabled = NO;
+        [card addSubview:slot];
+        [slot addSubview:progress];
+    } else [card addSubview:progress];
 }
 @end
 
@@ -558,6 +567,7 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     if ([args containsObject:@"regular"]) self.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
     if ([args containsObject:@"rtl"]) self.traitOverrides.layoutDirection = UITraitEnvironmentLayoutDirectionRightToLeft;
+    if ([args containsObject:@"a11y"]) self.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityMedium;
 
     self.tabs = [_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl new];
     [self addChildViewController:self.tabs];
@@ -641,6 +651,7 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
 #pragma mark - what the harness measures
 
 extern CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius);
+extern CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius);
 extern void SGRSetTabBarMinimized(BOOL minimized, BOOL animated);
 extern BOOL SGRTabBarMinimized(void);
 extern CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height);
@@ -965,7 +976,19 @@ static void expectEdges(SGHarnessChrome *chrome, NSString *moment) {
         right = split ? CGRectGetMinX(trail) - 8 : width - 21;
     } else {
         left = 21;
-        right = width - 21;
+        if ([args containsObject:@"five"] && !split && ![args containsObject:@"a11y"]) left = MAX(left, floor((width - 320) / 2));
+        right = width - left;
+    }
+    if ([args containsObject:@"five"] && !spotify && !split && !inRow) {
+        CGFloat height = [args containsObject:@"a11y"] ? 56 : 48;
+        CGRect art = SGRNowPlayingArtworkFrameIn(window, NULL);
+        CGRect track = [sgTrackLine convertRect:sgTrackLine.bounds toView:window];
+        HARNESS_CHECK(fabs(card.size.height - height) < 0.5);
+        HARNESS_CHECK(fabs(CGRectGetMinY(lead) - CGRectGetMaxY(card) - 8) < 0.5);
+        HARNESS_CHECK(fabs(CGRectGetMinX(lead) - left) < 0.5 && fabs(CGRectGetMaxX(lead) - right) < 0.5);
+        HARNESS_CHECK(art.size.height == 40 && CGRectContainsRect(card, art));
+        HARNESS_CHECK(CGRectContainsRect(card, track) && CGRectGetMaxY(track) <= CGRectGetMaxY(card) - 0.5);
+        if (height == 48) HARNESS_CHECK(track.size.width >= card.size.width - 104);
     }
     if (docked != inRow || fabs(CGRectGetMinX(card) - left) > 0.5 || fabs(CGRectGetMaxX(card) - right) > 0.5) {
         HARNESS_FAIL(@"%@: card %@ (docked %d), expected x %.1f to %.1f %@; platters %@", moment, NSStringFromCGRect(card), docked, left, right,

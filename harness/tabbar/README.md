@@ -207,9 +207,12 @@ switch off and `symbols show on` with it on, and `symbols page` (`on`, and `list
 for a screenshot.
 `edges` (after `none`, `split`, `split2` or `jam`, with
 `regular` or `rtl`) asserts the card's sides: above the bar 21 pt from each edge on an iPhone 17 Pro, even with
-just `three` tabs or `one` narrowing the platter; minimized
-in the row 8 pt from the circles, back after a minimize turned back mid-spring, above the bar while a Jam's strip
-is up, and Spotify's 8 pt in a regular width and right to left.
+just `three` tabs or `one` narrowing the platter. With `five` icon-only tabs, the expanded card and platter
+share a centered width of about 320 pt where space permits. The 48 pt card keeps the 40 pt cover, the
+8 pt gap above the tabs and the progress line inside the glass, both directly and in a `duration` view.
+`five a11y` keeps the full 56 pt height and original width at an accessibility text size.
+The minimized card sits 8 pt from the circles and returns to its expanded position after a reversed animation.
+It stays above the bar during a Jam and keeps Spotify's 8 pt inset in regular widths and right-to-left layouts.
 
 `search` (search.m, issue #34) makes the row Home, Your Library, Create, Liked Songs and Search, the last of five as
 the issue keeps it (`middle` puts Search third), and hands TabBar.x the pages of Spotify's tabs as Navbar.x reads them

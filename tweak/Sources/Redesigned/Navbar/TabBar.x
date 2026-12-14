@@ -659,6 +659,8 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 // with a home button it went under the platter as well, squeezing it to 49 pt. So this view hands the
 // bar the safe area without the room.
 @interface SGRTabBarHost : UIView
+// Keep the expanded row's edges available to the card while the tabs become circles.
+@property (nonatomic) CGFloat expandedInset;
 @end
 
 @implementation SGRTabBarHost
@@ -703,9 +705,8 @@ static void logBarOnce(UITabBar *bar) {
 
 #pragma mark - the fade under the bars
 
-// The pages darken toward the bottom of the screen under the glass bar and the now playing bar, from clear
-// a little above the now playing card to half black at the screen's foot, so a row going under the glass
-// reads as passing behind it. Never darker than half: the glass still has the page to lens. The fade is the
+// The page darkens under the glass bar and now playing card, starting a little above
+// the card so the shelf titles behind its text are already subdued. The fade is the
 // stock bar's own subview, behind the glass, so it slides away with the bar when a page hides it; Spotify's
 // bar does not clip, or the glass bar would not have stood over the now playing bar before the room was made.
 @interface SGRBarFade : UIView
@@ -723,10 +724,9 @@ static void logBarOnce(UITabBar *bar) {
 const CGFloat SGRBarFadeAbovePt = 88;
 
 void SGRStyleBarFade(CAGradientLayer *layer) {
-    // Eased rather than straight, so the fade has no edge where it starts.
-    layer.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.3].CGColor,
-                     (id)[UIColor colorWithWhite:0 alpha:0.5].CGColor];
-    layer.locations = @[@0, @0.5, @1];
+    layer.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.34].CGColor,
+                     (id)[UIColor colorWithWhite:0 alpha:0.5].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.60].CGColor];
+    layer.locations = @[@0, @0.32, @0.65, @1];
 }
 
 static UIViewController *containerOf(UIView *stockBar);
@@ -1034,7 +1034,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         [host addSubview:bar];
         objc_setAssociatedObject(stockBar, &kHostKey, host, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIView *host = objc_getAssociatedObject(stockBar, &kHostKey);
+    SGRTabBarHost *host = objc_getAssociatedObject(stockBar, &kHostKey);
 
     for (UIView *sub in stockBar.subviews) {
         if (sub == host || [sub isKindOfClass:SGRBarFade.class] || [stockGradients containsObject:sub]) continue;
@@ -1081,6 +1081,8 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         [apart removeAllObjects];
     }
     sg_rowApartCount = apart.count;
+    host.expandedInset = bar.legacy ? 0 : SGRIconRowInset(stockBar.bounds.size.width, main.count, apart.count,
+                                                        hideLabels, stockBar.traitCollection);
     // Minimized, the bar keeps two tabs, glyph only, each on a circle: at the trailing end trailingTab's, on the second
     // bar, and at the leading end the tab it is on, or when that is the trailing one the first other tab of the main
     // bar. With no trailing tab the now playing card has the rest of the row.
@@ -1114,7 +1116,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         mainFrame.size.width = side;
         if (apart.count) apartFrame = CGRectMake(width - side, 0, side, height);
     } else {
-        SGRExpandedBarFrames(host.bounds, apart.count, &mainFrame, &apartFrame);
+        SGRExpandedBarFrames(CGRectInset(host.bounds, host.expandedInset, 0), apart.count, &mainFrame, &apartFrame);
     }
     if (!CGRectEqualToRect(bar.frame, mainFrame)) bar.frame = mainFrame;
     if (apart.count && !CGRectEqualToRect(apartBar.frame, apartFrame)) apartBar.frame = apartFrame;
@@ -1662,9 +1664,9 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
 
 CGRect SGRTabBarGlassRow(UIView *view) {
     UIView *stockBar = sg_stockBar;
-    UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
+    SGRTabBarHost *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
     if (!view || !host.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;
-    CGRect row = CGRectInset(host.bounds, SGRBarPlatterInsetPt, 0);
+    CGRect row = CGRectInset(host.bounds, SGRBarPlatterInsetPt + host.expandedInset, 0);
     if (CGRectIsNull(row) || CGRectIsEmpty(row)) return CGRectNull;
     return [host convertRect:row toView:view];
 }

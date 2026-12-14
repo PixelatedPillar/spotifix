@@ -39,6 +39,9 @@ run "PASS single-tab minimization" audit
 run "PASS all edges" none edges three
 run "PASS all edges" none edges one
 run "PASS all edges" none edges
+run "PASS all edges" none edges five
+run "PASS all edges" none edges five duration
+run "PASS all edges" none edges five a11y
 run "PASS all edges" split edges
 run "PASS all edges" split2 edges
 run "PASS all edges" jam edges

@@ -37,9 +37,9 @@
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import <objc/message.h>
 
-// The mask eases out just before the bottom of the cover. The separate top scrim
-// keeps the status bar and the back button legible on a bright picture.
-static const CGFloat kFadeStart = 0.46, kFadeEnd = 0.98, kTopScrim = 140, kTopScrimAlpha = 0.28;
+// Start fading above the title to keep white text legible even on bright covers.
+// The separate top scrim protects the status bar and the back button.
+static const CGFloat kFadeStart = 0.36, kFadeEnd = 0.98, kTopScrim = 140, kTopScrimAlpha = 0.28;
 // A header whose cover square is smaller than this is one mid collapse or mid load, not one to measure
 // the hero from.
 static const CGFloat kMinHero = 120;
@@ -88,8 +88,8 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 // the field is already fading to black, and a fade to the field's flat color showed as an edge.
 //
 // A tap on the picture, above where the title starts, opens the cover full screen (Kit/SGRCoverViewer.h), as on
-// an album (Album/AlbumHeader.x). The hero is drawn on the plane under Spotify's header layout, which takes the
-// touches over it, so the tap is the layout's and the hero only says which touches are the picture's: inside it,
+// an album (Album/AlbumHeader.x). Spotify's header layout takes the touches over the hero, so the tap is the
+// layout's and the hero only says which touches are the picture's: inside it,
 // above the title, and on none of Spotify's controls or the block's buttons. A drag still scrolls the page.
 @interface SGRPlaylistHero : UIView <UIGestureRecognizerDelegate>
 @property (nonatomic, readonly) UIImageView *picture;
@@ -101,6 +101,7 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 - (void)openFrom:(UIView *)layout;
 @property (nonatomic) BOOL squareOnly;
 @property (nonatomic) CGRect besideFrame;
+@property (nonatomic) CGFloat titleRise;
 // The scroll veil over the picture (Kit/SGRHeroVeil.h); nil while it is off. The plane already stretches the hero
 // with a pull, so the veil adds no zoom. Over Spotify's own square (squareOnly) it blurs and dims that square's
 // picture, and moves nothing: the square is placed by Spotify, which sets its frames itself.
@@ -178,11 +179,11 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     [layout addGestureRecognizer:_tap];
 }
 
-// The part of the picture over no text: the title and the creator start SGRHeaderInfoTitleRise above its bottom.
+// Keep the cover tap and VoiceOver frame above the title even when the fade extends under the buttons.
 - (CGRect)sgr_coverArea {
     if (!CGRectIsEmpty(_besideFrame)) return self.bounds;
     if (_squareOnly && _cover) return [_cover convertRect:_cover.bounds toView:self];
-    return CGRectMake(0, 0, self.bounds.size.width, MAX(0, self.bounds.size.height - SGRHeaderInfoTitleRise));
+    return CGRectMake(0, 0, self.bounds.size.width, MAX(0, self.bounds.size.height - _titleRise));
 }
 
 - (void)setSquareOnly:(BOOL)squareOnly {
@@ -196,7 +197,7 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
-    if (!_picture.image || !self.window || self.layer.hidden) return NO;
+    if (!_picture.image || !self.window || self.layer.hidden || self.alpha <= 0.01) return NO;
     if (!CGRectContainsPoint([self sgr_coverArea], [touch locationInView:self])) return NO;
     for (UIView *v = touch.view; v && v != gesture.view; v = v.superview) {
         if ([v isKindOfClass:UIControl.class] || [v isKindOfClass:SGRHeaderInfo.class]) return NO;
@@ -374,24 +375,36 @@ static void rememberBesideCover(UIView *layout, UIView *cover, BOOL beside) {
     }
 }
 
-// The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
-// Core Animation carries it and its frame is only measured at rest: reading the header per frame flickers.
-// Pulled down past the top the plane grows and the hero stretches with it, bottom kept in place.
-static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *block, CGFloat reach, CGFloat stretch, CGRect beside) {
+// A tinted fill on the block itself survives concealing its children and cuts across the fade.
+static void clearCoverBacking(UIView *block) {
+    if (block.layer.backgroundColor && CGColorGetAlpha(block.layer.backgroundColor) > 0)
+        block.backgroundColor = UIColor.clearColor;
+}
+
+// Spotify can clip its color wash at the top of the metadata. Draw the full cover behind the
+// controls in their own layout, following the moving wash's origin as the header collapses.
+// The square and the beside layout stay on the wash, within its bounds.
+static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *block, SGRHeaderInfo *info,
+                      CGFloat rest, CGFloat stretch, CGRect beside) {
     if (!plane || !block) return;
-    SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
+    SGRPlaylistHero *hero = objc_getAssociatedObject(layout, &kHeroKey);
     if (!hero) {
         hero = [[SGRPlaylistHero alloc] initWithFrame:CGRectZero];
-        objc_setAssociatedObject(plane, &kHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(layout, &kHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (hero.superview != plane) [plane insertSubview:hero atIndex:0];
-    else if (plane.subviews.firstObject != hero) [plane sendSubviewToBack:hero];
 
     hero.besideFrame = CGRectIsEmpty(beside) ? CGRectZero : [layout convertRect:beside toView:plane];
     CGRect frame = hero.besideFrame;
     BOOL squareOnly = CGRectIsEmpty(frame) && !SGRPlaylistFullCover() &&
         [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"];
-    hero.autoresizingMask = CGRectIsEmpty(frame) ? UIViewAutoresizingFlexibleHeight : UIViewAutoresizingNone;
+    UIView *host = !squareOnly && CGRectIsEmpty(frame) ? layout : plane;
+    if (hero.superview != host) [host insertSubview:hero atIndex:0];
+    else if (host.subviews.firstObject != hero) [host sendSubviewToBack:hero];
+    if (host == layout) clearCoverBacking(block);
+    // The background container fades away on collapse even after the header stops moving.
+    CGFloat alpha = host == layout ? plane.superview.alpha : 1;
+    if (hero.alpha != alpha) hero.alpha = alpha;
+    hero.autoresizingMask = squareOnly ? UIViewAutoresizingFlexibleHeight : UIViewAutoresizingNone;
     if (CGRectIsEmpty(frame)) {
         // Grow-only: a stacked header still loading puts the block higher than it ends up.
         CGFloat height = [objc_getAssociatedObject(hero, &kHeroHeightKey) doubleValue];
@@ -404,8 +417,13 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
         // Card has already restored Spotify's square. Hand off the picture
         // even before the stacked header is tall enough to size a drawn hero.
         if (height < kMinHero && !squareOnly) return;
-        // Reach into the block so the title sits on the bottom of the dissolve.
-        frame = CGRectMake(0, 0, plane.bounds.size.width, MAX(kMinHero, round(height + reach)) + stretch);
+        // Match the row the header actually draws, including a round Play button or a description below it.
+        CGSize size = CGSizeMake(info.bounds.size.width, rest);
+        SGRHeaderPlacement placement = [info stackedPlacementForSize:size pinnedTop:info.pinnedTop];
+        CGFloat bottom = placement.playTop + (info.roundPlay ? 64 : SGRActionHeight);
+        hero.titleRise = bottom - placement.titleTop;
+        frame = CGRectMake(0, 0, plane.bounds.size.width, MAX(kMinHero, round(height + bottom)) + stretch);
+        if (host == layout) frame = [plane convertRect:frame toView:layout];
     }
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
 
@@ -587,6 +605,8 @@ static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *
             return;
         }
         if (info.superview != weakBlock) return;
+        SGRPlaylistHero *hero = objc_getAssociatedObject(weakBlock.superview, &kHeroKey);
+        if (hero && hero.superview == weakBlock.superview) clearCoverBacking(weakBlock);
         applyInfo(weakBlock, weakRoot, weakVC, NULL);
     });
 }
@@ -699,8 +719,8 @@ static void applyScrims(UIView *headerRoot) {
     }
 }
 
-// Spotify's color wash goes, so the page's field shows through, and the plane it was drawn on is handed
-// back: it is where the hero belongs (applyHero).
+// Remove Spotify's color wash so the page's field shows through, and keep its plane
+// as the reference for the cover's movement.
 //
 // The wash is a gradient on a plain view of its own, and that view is painted the base surface. Spotify
 // keeps it at alpha 0 on an ordinary playlist, so concealing the gradient was enough; with the Mix feature
@@ -716,7 +736,7 @@ static UIView *applyBackground(UIView *layout) {
         }
     }
     UIView *plane = container.subviews.firstObject;
-    SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
+    SGRPlaylistHero *hero = objc_getAssociatedObject(layout, &kHeroKey);
     SGForEachView(container, ^(UIView *v) {
         if (hero && (v == hero || [v isDescendantOfView:hero])) return;
         if ([NSStringFromClass(v.class) containsString:@"GradientView"]) {
@@ -848,13 +868,12 @@ static void applyHeader(UIView *layout) {
     if (planeHeight > 0 && (restPlane <= 0 || planeHeight < restPlane - 0.5)) {
         restPlane = planeHeight;
         objc_setAssociatedObject(plane, &kRestPlaneKey, @(restPlane), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(objc_getAssociatedObject(plane, &kHeroKey), &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(objc_getAssociatedObject(layout, &kHeroKey), &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(block, &kBlockHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat stretch = MAX(0, planeHeight - restPlane);
 
-    // How far into the block the picture reaches: past the block's top by the title and the creator. The
-    // block's height only grows (loading the description grows it, collapsing shrinks it).
+    // Keep the resting metadata height as the block collapses.
     CGFloat rest = [objc_getAssociatedObject(block, &kBlockHeightKey) doubleValue];
     if (stretch < 0.5 && block.bounds.size.height > rest) {
         rest = block.bounds.size.height;
@@ -879,13 +898,12 @@ static void applyHeader(UIView *layout) {
         SGRPinnedDownload(page, &kPinnedDownloadKey, download.hidden ? nil : download.source);
     }
     rememberBesideCover(layout, cover, !CGRectIsEmpty(beside));
-    CGFloat reach = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:headerRoot.bounds.size.width] + SGRHeaderInfoTitleRise;
-    if (cover) applyHero(layout, cover, plane, block, reach, stretch, beside);
+    if (cover) applyHero(layout, cover, plane, block, info, rest, stretch, beside);
     // Liked Songs has no cover at all, so there is nothing for its page to wait for once it has its title.
     else if (info.window && modelString(viewModelOf(headerVC), @"playlistName")) SGRPlaylistShowPage(layout);
 
     // The header sits over the page's list, which is what scrolls; it moves and collapses as the list does.
-    SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
+    SGRPlaylistHero *hero = objc_getAssociatedObject(layout, &kHeroKey);
     [hero setNeedsLayout];
     layout.accessibilityElements = hero && info.sgr_coverBeside ? @[hero, info] : nil;
     [info clipUnderTopBarFollowing:scroll];

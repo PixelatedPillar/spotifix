@@ -290,7 +290,10 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     [self layoutRows];
     _fade.frame = CGRectMake(0, CGRectGetMinY(bars) - SGRBarFadeAbovePt, bounds.size.width, barHeight + SGRBarFadeAbovePt);
     CGRect main, apart;
-    SGRExpandedBarFrames(bars, _apart.hidden ? 0 : _apart.items.count, &main, &apart);
+    NSUInteger apartCount = _apart.hidden ? 0 : _apart.items.count;
+    CGFloat inset = SGBelowiOS26() ? 0 : SGRIconRowInset(bars.size.width, _main.items.count, apartCount,
+                                                        SGHidden(SGRKeyNavbarHideLabels), self.traitCollection);
+    SGRExpandedBarFrames(CGRectInset(bars, inset, 0), apartCount, &main, &apart);
     _main.frame = main;
     _apart.frame = apart;
     for (UITabBar *bar in @[_main, _apart]) {
