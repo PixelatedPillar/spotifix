@@ -1,7 +1,7 @@
 # Alternate icons
 
 In **Spotifix → Appearance → App icon**, tap the collection name and choose a group.
-The picker opens on the current icon’s group. The standard gallery includes 140 designs
+The picker opens on the current icon’s group. The standard gallery includes 120 designs
 across 13 collections. **Spotifix** contains Garnet, Orbit, Relay, Ribbon and Tide.
 **Default** restores the primary icon, usually Disco Violet.
 
@@ -41,7 +41,7 @@ Custom imports appear in **Custom**.
 
 Both the IPA and simulator builds run `scripts/add-icons.sh` to scale images for iPhone
 and iPad and register each alternate in the app’s `Info.plist`. A standard build registers
-139 alternates and displays `Disco_Violet.png` once as Default.
+119 alternates and displays `Disco_Violet.png` once as Default.
 
 Garnet, Orbit, Relay and Tide use the same three curves with a red glass finish, a violet metal
 finish, stacked prints on cream and a fluted blue lens respectively. Regenerate just these four
