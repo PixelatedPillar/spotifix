@@ -187,7 +187,9 @@ identifies the upstream code it builds on.
 1. Fork this repository and enable **Actions** in your fork.
 2. Choose **Build IPA from your own Spotify IPA** and click **Run workflow**.
 3. Enter a direct download URL for your original decrypted IPA. Dropbox share links work too.
-   Keep **macos-latest** and **artifacts** selected. Set **Bundle ID** to match your signing App ID.
+   Keep **artifacts** selected and set **Bundle ID** to match your signing App ID.
+   Each run uses one Mac. Start with **macos-latest**. If it stays queued, cancel the waiting run
+   and choose **Run workflow** with **xcode-27** to try another Apple silicon image.
 4. Run the workflow. When it finishes, download the versioned `spotifixx-<version>.ipa` directly
    from **Artifacts**. Sign the file with your preferred signer, such as SideStore or Feather.
    There’s no outer ZIP to extract.
