@@ -11,6 +11,7 @@
 #import "MixDJEleven.h"
 #import "MixDJBadge.h"
 #import "MixDJClaude.h"
+#import "EchoChat.h"
 #import "MixDJTaste.h"
 #import "Shared/AutoMix/SGAutoMixPairs.h"
 
@@ -64,6 +65,9 @@ UIViewController *SGMixDJSettingsPage(void) {
     suggestions.changed = ^(BOOL on) { SGMixDJSuggestionsChanged(); };
     SGWithTile(suggestions, @"hand.tap.fill", UIColor.systemBlueColor);
 
+    SGModRow *chat = SGActionRow(SGL(@"settings.echo.chat", @"Ask Echo"),
+        SGL(@"settings.echo.row", @"Turn a message into a playlist."), ^{ SGShowEchoChat(SGTopController()); });
+    SGWithTile(chat, @"bubble.left.and.bubble.right.fill", SGBrandUltraviolet());
     SGModRow *review = SGActionRow(SGL(@"settings.mixdj.review", @"View suggestion"), nil, ^{ SGMixDJShowSheet(); });
     review.visible = ^BOOL { return SGMixDJSuggestionsOnly() && !SGMixDJSheetShowing(); };
     review.waitsOn = SGKeyMixDJ;
@@ -290,7 +294,7 @@ UIViewController *SGMixDJSettingsPage(void) {
                        @"Spotify's Automix does, from both songs' maps. Turn on Plan transitions to have Haiku "
                        @"choose where each song hands over to the DJ's pick, from both songs' sections (their times, loudness, tempo "
                        @"and key), unless you set that transition yourself. Each pair is planned once and kept, so songs heard together "
-                       @"again cost no request; Plan again forgets them. Nothing else leaves the phone, and the key stays in this "
+                       @"again cost no request; Plan again forgets them. Ask Echo can send your messages and drafts to Claude. The key stays in this "
                        @"iPhone's Keychain. On an iPhone with Apple Intelligence, it picks one song at a time and names each "
                        @"vibe's DJ with nothing sent anywhere (Brain). Whenever Claude or Apple Intelligence can't answer, the DJ "
                        @"carries on with its own picks, sets and lines.";
@@ -303,7 +307,7 @@ UIViewController *SGMixDJSettingsPage(void) {
                          @"Without a Claude key the DJ writes its own lines from what it knows about each song: where it came "
                          @"from, how it blends, and how often you play the artist.";
     SGModPage *page = [[SGModPage alloc] initWithTitle:SGL(@"menu.dj", @"DJ") intro:nil sections:@[
-        SGNotedSection(nil, @[toggle, suggestions, review, vibe, learned, bans, onPlayer, sayWhy], how),
+        SGNotedSection(nil, @[toggle, chat, suggestions, review, vibe, learned, bans, onPlayer, sayWhy], how),
         SGNotedSection(SGL(@"settings.mixdj.voice", @"Voice"), @[talk, voice, eleven, credits, dailyLimit, saved], talkNote),
         // Built each time the page opens, so the title follows the key.
         SGNotedSection(SGMixDJHasKey() || !SGMixDJOnDeviceUnavailable() ? SGL(@"settings.mixdj.brain", @"Brain") : SGL(@"settings.mixdj.optional", @"Claude (optional)"),

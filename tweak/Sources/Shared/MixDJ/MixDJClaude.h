@@ -71,3 +71,6 @@ void SGMixDJAskClaudeVibes(NSString *prompt, NSUInteger count, void (^done)(NSAr
 // checked against the songs), the sound (SGAutoMixPlan.h's values, 0 for AutoMix's own, as is any name not known) and
 // a short line on why, nil when it gave none. `error` is set, and the pair AutoMix's own, when there is no answer.
 void SGMixDJAskClaudeTransition(NSString *prompt, void (^done)(SGAutoMixPair pair, NSString *why, NSString *error));
+
+// Complete draft with a name and ordered [artist, title] pairs, or nil. Main queue.
+void SGMixDJAskPlaylist(NSArray<NSString *> *messages, NSDictionary *previous, void (^done)(NSDictionary *draft));

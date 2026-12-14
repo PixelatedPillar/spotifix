@@ -180,17 +180,24 @@ static SGRFocusShelfMenu *focusMenu(UIView *heading, UIView *shelf, NSString *id
             __weak UICollectionView *weakList = (UICollectionView *)feed;
             __weak UIView *weakShelf = current;
             BOOL pinned = [name isEqualToString:SGRHomeTopPicksFrom()];
-            NSString *title = pinned ? SGL(@"settings.home.layout.unpin", @"Unpin shelf") : SGL(@"settings.home.layout.pin", @"Pin a shelf");
+            NSString *title = pinned ? SGL(@"settings.home.layout.unpin", @"Use Spotify’s order") : SGL(@"settings.home.layout.pin", @"Keep at the top");
             UIAction *pin = [UIAction actionWithTitle:title image:[UIImage systemImageNamed:pinned ? @"pin.slash" : @"pin"]
                 identifier:nil handler:^(UIAction *a) {
                     if (weakList && [weakShelf isDescendantOfView:weakList] && [name isEqualToString:SGRHomeShelfIdentity(weakShelf)])
                         SGRHomePinShelf(weakList, pinned ? nil : name);
                 }];
+            if (!pinned) {
+                NSString *previous = SGRHomeTopPicksFrom();
+                pin.subtitle = previous.length
+                    ? [NSString stringWithFormat:SGL(@"settings.home.layout.replace", @"Replaces %@ at the top"), previous]
+                    : SGL(@"settings.home.layout.one_first", @"One shelf stays first. The rest keep their order.");
+            }
             UIAction *hide = [UIAction actionWithTitle:SGL(@"settings.home.layout.hide", @"Hide shelf")
                 image:[UIImage systemImageNamed:@"eye.slash"] identifier:nil handler:^(UIAction *a) {
                     if (weakList && [weakShelf isDescendantOfView:weakList] && [name isEqualToString:SGRHomeShelfIdentity(weakShelf)])
                         SGRHomeSetShelfHidden(weakList, name, YES);
                 }];
+            hide.subtitle = SGL(@"settings.home.layout.restore_hint", @"Restore it from the sliders beside your profile.");
             NSMutableArray *actions = [NSMutableArray array];
             if (SGEnabled(SGRKeyHomeTopPicks)) [actions addObject:pin];
             [actions addObject:hide];

@@ -17,6 +17,7 @@
 #import "MixDJVoice.h"
 #import "MixDJVibes.h"
 #import "MixDJClaude.h"
+#import "EchoChat.h"
 #import <objc/message.h>
 
 static const CGFloat kSide = 20, kGap = 14;
@@ -354,6 +355,7 @@ static UIImage *sleeve(UIColor *tint) {
 @property (nonatomic, strong) UIImageView *headset;
 @property (nonatomic) NSInteger headsetState;
 @property (nonatomic, strong) UIButton *mixUp;
+@property (nonatomic, strong) UIButton *chat;
 @property (nonatomic, strong) UILabel *heroTitle, *heroLine;
 // The name and the line under it, as VoiceOver reads them: one stop (describeHeader).
 @property (nonatomic, strong) UIAccessibilityElement *heroWords;
@@ -516,10 +518,15 @@ BOOL SGMixDJSheetShowing(void) {
     self.talk.showsMenuAsPrimaryAction = YES;
     self.talk.accessibilityHint = SGL(@"settings.mixdj.talk_action", @"Chooses how often the DJ talks over the music.");
     [self.hero addSubview:self.talk];
-    // VoiceOver's stops in the header: the name with its line, then the two buttons. The headset and On air are seen only.
+    UIButtonConfiguration *chat = [talk copy];
+    chat.image = [UIImage systemImageNamed:@"bubble.left.and.bubble.right"];
+    chat.title = SGL(@"settings.echo.make", @"Ask Echo for a playlist");
+    self.chat = [UIButton buttonWithConfiguration:chat primaryAction:nil];
+    [self.chat addTarget:self action:@selector(openChat) forControlEvents:UIControlEventTouchUpInside];
+    [self.hero addSubview:self.chat];
     self.heroWords = [[UIAccessibilityElement alloc] initWithAccessibilityContainer:self.hero];
     self.heroWords.accessibilityTraits = UIAccessibilityTraitHeader;
-    self.hero.accessibilityElements = @[self.heroWords, self.mixUp, self.talk];
+    self.hero.accessibilityElements = @[self.heroWords, self.mixUp, self.talk, self.chat];
 
     // What it picked for the song playing.
     self.card = [self cardView];
@@ -793,6 +800,8 @@ BOOL SGMixDJSheetShowing(void) {
 
 // Another of the user's mixes, at random: the DJ says the mood changed, as a tap on its tile would. The pick is
 // SGMixDJMixItUp's, which the player's DJ menu uses too; the sheet then brings its tile into view.
+- (void)openChat { SGShowEchoChat(self); }
+
 - (void)mixItUp {
     NSString *uri = SGMixDJMixItUp();
     if (!uri) return;
@@ -1552,7 +1561,9 @@ static NSAttributedString *sayLine(NSString *line) {
                                        [self.talk sizeThatFits:CGSizeMake(talkW, CGFLOAT_MAX)].height)));
     self.mixUp.frame = CGRectMake(rtl ? inner - mixW : 0, buttonsY, mixW, buttonH);
     self.talk.frame = CGRectMake(rtl || stack ? 0 : mixW + 10, buttonsY + (stack ? buttonH + 8 : 0), talkW, buttonH);
-    CGFloat heroHeight = CGRectGetMaxY(self.talk.frame);
+    CGFloat askHeight = MAX(44, ceil([self.chat sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
+    self.chat.frame = CGRectMake(0, CGRectGetMaxY(self.talk.frame) + 8, inner, askHeight);
+    CGFloat heroHeight = CGRectGetMaxY(self.chat.frame);
     self.hero.frame = CGRectMake(kSide, y, inner, heroHeight);
     y += heroHeight + kUnderHeader;
 

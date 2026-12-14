@@ -26,6 +26,7 @@ NSArray<NSString *> *SGAppIconNames(void) {
 
 NSString *SGAppIconLabel(NSString *name) {
     if ([name hasPrefix:@"Spotifix_"]) name = [name substringFromIndex:@"Spotifix_".length];
+    if ([name hasPrefix:@"Custom_"]) name = [name substringFromIndex:@"Custom_".length];
     return name ? [name stringByReplacingOccurrencesOfString:@"_" withString:@" "] : SGL(@"settings.appicon.choice.default", @"Default");
 }
 

@@ -111,14 +111,6 @@ static UILabel *caption(NSString *text) {
 }
 
 // The smaller gray words over the row's trailing end.
-static UILabel *captionNote(void) {
-    UILabel *label = [UILabel new];
-    label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-    label.textColor = SGGrey();
-    label.textAlignment = NSTextAlignmentRight;
-    return label;
-}
-
 #pragma mark - a swatch
 
 @interface SGStudioSwatch : UIControl
@@ -469,7 +461,10 @@ static const CGFloat kPreviewHeight = 262;
 
 @implementation SGStudioHeader {
     SGStudioPreview *_preview;
-    UILabel *_accentCaption, *_accentName, *_iconCaption, *_iconNote;
+    UILabel *_accentCaption, *_accentName, *_iconCaption;
+    UIButton *_editIcons;
+    NSMutableSet<NSString *> *_hiddenIcons;
+    BOOL _editingIcons;
     UIScrollView *_swatches, *_icons;
     NSArray<SGStudioSwatch *> *_swatchViews;
     NSArray<SGStudioIconTile *> *_tiles;
@@ -519,9 +514,12 @@ static const CGFloat kPreviewHeight = 262;
     if (_hasIcons) {
         _iconCaption = caption(@"App icon");
         [self addSubview:_iconCaption];
-        _iconNote = captionNote();
-        _iconNote.text = [NSString stringWithFormat:@"%lu styles", (unsigned long)names.count + 1];
-        [self addSubview:_iconNote];
+        _hiddenIcons = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"SGHiddenAppIcons"] ?: @[]];
+        _editIcons = [UIButton buttonWithType:UIButtonTypeSystem];
+        _editIcons.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        _editIcons.contentHorizontalAlignment = UIControlContentHorizontalAlignmentTrailing;
+        [_editIcons addTarget:self action:@selector(editIcons) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_editIcons];
         _icons = [UIScrollView new];
         _icons.showsHorizontalScrollIndicator = NO;
         _icons.alwaysBounceHorizontal = YES;
@@ -558,7 +556,24 @@ static const CGFloat kPreviewHeight = 262;
     _accentName.textColor = accent;
     [_preview showAccent:accent];
     NSString *current = SGAppIconCurrent();
-    for (SGStudioIconTile *tile in _tiles) tile.chosen = tile.name ? [tile.name isEqualToString:current] : current == nil;
+    if (!_hasIcons) return;
+    NSUInteger visible = 0;
+    for (SGStudioIconTile *tile in _tiles) {
+        BOOL active = tile.name ? [tile.name isEqualToString:current] : current == nil;
+        BOOL required = !tile.name || active;
+        BOOL included = required || ![_hiddenIcons containsObject:tile.name];
+        tile.hidden = !_editingIcons && !included;
+        tile.enabled = !_editingIcons || !required;
+        tile.alpha = included ? 1 : 0.38;
+        tile.chosen = _editingIcons ? included : active;
+        if (!tile.enabled) tile.accessibilityTraits |= UIAccessibilityTraitNotEnabled;
+        if (included) visible++;
+    }
+    _iconCaption.text = _editingIcons ? SGL(@"settings.appicon.visible", @"Choose visible icons") :
+        [NSString stringWithFormat:@"%@ (%ld)", SGL(@"settings.appicon.title", @"App icon"), (long)visible];
+    _editIcons.tintColor = SGBrandAccentText();
+    [_editIcons setTitle:_editingIcons ? SGL(@"common.done", @"Done") : SGL(@"settings.appicon.edit", @"Edit")
+               forState:UIControlStateNormal];
 }
 
 - (CGFloat)layoutForWidth:(CGFloat)width inset:(CGFloat)inset {
@@ -576,13 +591,20 @@ static const CGFloat kPreviewHeight = 262;
     y += side + 22;
 
     if (_hasIcons) {
-        _iconCaption.frame = CGRectMake(inset + 4, y - 3, inner / 2, 20);
-        _iconNote.frame = CGRectMake(inset + inner / 2, y, inner / 2 - 4, 16);
-        y += 20;
+        CGFloat editWidth = MIN(inner * 0.4, MAX(56, _editIcons.intrinsicContentSize.width + 8));
+        _iconCaption.frame = CGRectMake(inset + 4, y - 3, inner - editWidth - 8, 20);
+        _iconCaption.adjustsFontSizeToFitWidth = YES;
+        _editIcons.frame = CGRectMake(inset + inner - editWidth, y - 15, editWidth, 44);
+        y += 30;
         CGFloat tileWidth = 80, tileHeight = 96;
         _icons.frame = CGRectMake(0, y, width, tileHeight);
-        for (NSUInteger i = 0; i < _tiles.count; i++) _tiles[i].frame = CGRectMake(inset - 9 + i * tileWidth, 0, tileWidth, tileHeight);
-        _icons.contentSize = CGSizeMake(2 * inset - 18 + _tiles.count * tileWidth, tileHeight);
+        NSUInteger count = 0;
+        for (SGStudioIconTile *tile in _tiles) {
+            if (tile.hidden) continue;
+            tile.frame = CGRectMake(inset - 9 + count * tileWidth, 0, tileWidth, tileHeight);
+            count++;
+        }
+        _icons.contentSize = CGSizeMake(2 * inset - 18 + count * tileWidth, tileHeight);
         y += tileHeight + 6;
     }
     return y;
@@ -613,8 +635,24 @@ static const CGFloat kPreviewHeight = 262;
     });
 }
 
+- (void)editIcons {
+    _editingIcons = !_editingIcons;
+    [self refresh];
+    [self layoutForWidth:self.bounds.size.width inset:CGRectGetMinX(_preview.frame)];
+    [_icons setContentOffset:CGPointZero animated:NO];
+}
+
 - (void)tileTapped:(SGStudioIconTile *)tile {
     NSString *current = SGAppIconCurrent();
+    if (_editingIcons) {
+        if (!tile.name || [tile.name isEqualToString:current]) return;
+        tick();
+        if ([_hiddenIcons containsObject:tile.name]) [_hiddenIcons removeObject:tile.name];
+        else [_hiddenIcons addObject:tile.name];
+        [NSUserDefaults.standardUserDefaults setObject:_hiddenIcons.allObjects forKey:@"SGHiddenAppIcons"];
+        [self refresh];
+        return;
+    }
     if (tile.name ? [tile.name isEqualToString:current] : current == nil) return;
     tick();
     __weak SGStudioHeader *weakSelf = self;

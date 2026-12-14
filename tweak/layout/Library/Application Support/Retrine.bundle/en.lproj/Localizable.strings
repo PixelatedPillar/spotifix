@@ -70,6 +70,7 @@
 "home.welcome.back" = "Welcome back";
 "home.welcome.evening" = "Good evening";
 "home.welcome.morning" = "Good morning";
+
 "menu.automix_transition" = "AutoMix transition";
 
 "menu.chapters" = "Chapters";
@@ -96,6 +97,7 @@
 "menu.main" = "Main menu";
 
 "menu.manage" = "Manage";
+
 "menu.more" = "More";
 
 "menu.more_count" = "%lu in More";
@@ -107,6 +109,7 @@
 "menu.section" = "Menus";
 
 "menu.song_options" = "Song options";
+
 "menu.spotify" = "Spotify options";
 
 "player.audio_quality.about_kbps" = "About %ld kbps";
@@ -147,6 +150,7 @@
 "player.grabber.close" = "Close Player";
 
 "player.heart.like" = "Add to Liked Songs";
+
 "player.menu.add.save" = "Save to Your Library";
 "player.menu.add.saved" = "Change Where It's Saved";
 
@@ -356,12 +360,14 @@
 "settings.appearance.scrolled_title.title" = "Page title when scrolled";
 "settings.appearance.text.header" = "Text";
 "settings.appearance.theme.header" = "Theme";
-
 "settings.appearance.tint.detail" = "Add a soft tint to Spotify. Each colour remembers its own setting.";
 "settings.appearance.tint.title" = "Tint backgrounds";
+
 "settings.appicon.choice.default" = "Default";
+"settings.appicon.edit" = "Edit";
 "settings.appicon.error.alert.title" = "The icon did not change";
 "settings.appicon.title" = "App icon";
+"settings.appicon.visible" = "Choose visible icons";
 
 "settings.artist.accent_play.title" = "Accent Play button";
 "settings.artist.adaptive_photo.subtitle" = "Picks the page colour from the photo, leaving faces out";
@@ -774,6 +780,43 @@
 "settings.cover_viewer.close" = "Close";
 "settings.cover_viewer.share" = "Share";
 
+"settings.echo.chat" = "Ask Echo";
+"settings.echo.client" = "Enter your Spotify developer app’s public client ID. Register %@ as its redirect URI. Matching sends artist and track names to Spotify.";
+"settings.echo.connect" = "Connect Spotify";
+"settings.echo.connecting" = "Waiting for Spotify…";
+"settings.echo.denied" = "Check that this account has access to your Spotify developer app.";
+"settings.echo.drive" = "Late-night R&B for the drive home";
+"settings.echo.failed" = "Echo couldn’t make a list. Try naming an artist or check your DJ brain settings.";
+"settings.echo.focus" = "Help me lock in with lots of PinkPantheress";
+"settings.echo.hint" = "Start with an artist or a mood. Ask for changes before saving.";
+"settings.echo.id" = "Client ID";
+"settings.echo.limit" = "Spotify is limiting requests. Wait a bit and try again.";
+"settings.echo.local" = "Apple Intelligence writes your draft on this iPhone.";
+"settings.echo.login_failed" = "Spotify wasn’t connected. Check the client ID and redirect URI or share the draft instead.";
+"settings.echo.long" = "Use up to 320 characters per request.";
+"settings.echo.make" = "Ask Echo for a playlist";
+"settings.echo.match" = "Match tracks on Spotify";
+"settings.echo.matching" = "Checking Spotify…";
+"settings.echo.missing" = "%@ · No match";
+"settings.echo.network" = "Spotify didn’t confirm the request. Check your connection and Library before retrying.";
+"settings.echo.none" = "No exact matches. Try another draft or share this list.";
+"settings.echo.partial" = "Playlist created. Spotify didn’t confirm the tracks. Check your Library.";
+"settings.echo.privacy" = "Echo uses your DJ brain. With a Claude key, requests and drafts may go to Claude.";
+"settings.echo.progress" = "Checked %ld of %ld";
+"settings.echo.prompt" = "Describe a playlist…";
+"settings.echo.refine" = "More like this? Fewer vocals?";
+"settings.echo.review" = "Tap a matched song to include or skip it. Only checked tracks will be saved.";
+"settings.echo.row" = "Turn a message into a playlist.";
+"settings.echo.save" = "Save privately (%ld)";
+"settings.echo.saved" = "Saved as a private playlist in your Library.";
+"settings.echo.saving" = "Saving to your Library…";
+"settings.echo.send" = "Send";
+"settings.echo.setup" = "Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.";
+"settings.echo.share" = "Share playlist link";
+"settings.echo.share_draft" = "Share draft";
+"settings.echo.thinking" = "Putting the tracks in order…";
+"settings.echo.title" = "What’s the mood?";
+
 "settings.edit_info.cover.change" = "Change";
 "settings.edit_info.cover.change_a11y" = "Change cover";
 "settings.edit_info.cover.choose_files" = "Choose from Files";
@@ -1035,20 +1078,24 @@
 "settings.home.hide.shortcuts.title" = "Shortcuts grid";
 "settings.home.keep_title.subtitle" = "The title, the avatar and the pill stay at the top as Home scrolls under them";
 "settings.home.keep_title.title" = "Title stays on scroll";
+"settings.home.layout.choose_first" = "Choose first shelf";
 "settings.home.layout.classic" = "Classic";
 "settings.home.layout.classic_note" = "Square Top picks and two columns of shortcuts.";
 "settings.home.layout.customize" = "Customize Home";
 "settings.home.layout.focus" = "Focus";
 "settings.home.layout.focus_note" = "Glass controls, quick filters and shelves you can pin or hide.";
-"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to pin or hide a shelf. Use the sliders to bring it back.";
+"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.";
 "settings.home.layout.hide" = "Hide shelf";
-"settings.home.layout.pin" = "Pin a shelf";
+"settings.home.layout.one_first" = "One shelf stays first. The rest keep their order.";
+"settings.home.layout.pin" = "Keep at the top";
+"settings.home.layout.replace" = "Replaces %@ at the top";
 "settings.home.layout.restore" = "Restore shelf";
+"settings.home.layout.restore_hint" = "Restore it from the sliders beside your profile.";
 "settings.home.layout.shelf_menu" = "Options for %@";
 "settings.home.layout.showcase" = "Showcase";
 "settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";
 "settings.home.layout.title" = "App layout";
-"settings.home.layout.unpin" = "Unpin shelf";
+"settings.home.layout.unpin" = "Use Spotify’s order";
 "settings.home.library.denser_rows.title" = "Denser rows";
 "settings.home.library.header" = "Library";
 "settings.home.library.library_pro.title" = "Library Pro";
@@ -1291,6 +1338,7 @@
 
 "settings.layout.later" = "You can change this later in Spotifix → App layout.";
 "settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
+
 "settings.library.compact.note" = "Folders keep their chips. Whenever the menu cannot reach Spotify's controls, the chips stay.";
 "settings.library.compact.subtitle" = "Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls.";
 "settings.library.compact.title" = "Compact library";

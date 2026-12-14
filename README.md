@@ -47,7 +47,9 @@ layouts take priority. Use **Search** to browse and your avatar for profile and 
 
 - **Home** — The first shelf has a larger heading. “Jump back in” greets you by time of day.
   Turn on **Home look**. Tap **⋯** on a shelf to hide it. With **Top picks** on,
-  you can also pin a shelf. Hiding a pinned shelf clears the pin. Select **Music** or
+  choose **Keep at the top** for one shelf. Choosing another replaces it. Other shelves keep
+  their order. Tap **Use Spotify’s order** to undo it or **Choose first shelf** under the sliders
+  to switch. Hiding the first shelf also clears your choice. Select **Music** or
   **Podcasts** to see **Following** for that category when available.
 - **Sliders beside your avatar** — Find filters that don’t fit on screen, bring back a shelf
   with **Restore shelf**, or open **Customize Home**. Spotify supplies the available categories.
@@ -82,7 +84,32 @@ Saved cover, player, queue and menu choices take priority over the defaults.
   Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
   glass tints take priority. The redesigned mini-player also picks up the colour on regular glass.
 - In **Appearance → App icon**, try Garnet, Orbit, Relay or Tide. Choose **Default** to return to
-  Disco Violet on a standard release build.
+  Disco Violet on a standard release build. Tap **Edit** to hide designs or bring them back.
+  Default and the current icon stay visible. [Build with your own folder or ZIP of PNGs](icons/README.md)
+  to add icons, remove built-ins or replace the whole selection.
+
+### Ask Echo for a playlist
+
+Open **Spotifix → DJ → Ask Echo** or **Ask Echo for a playlist** on the DJ sheet. You can leave
+the DJ off. Try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
+first three, make the rest faster”. Echo aims for 15 tracks by default and accepts 3–20.
+The share button exports the draft as text. Closing the chat clears the conversation.
+
+- Echo uses **DJ → Brain**. Drafting requires Apple Intelligence or your own Claude API key.
+  **On iPhone** keeps generation on the device. With a key, Automatic can fall back to Claude
+  and Claude mode uses it directly. These requests can incur API charges. Each request includes
+  up to four recent messages and Echo’s previous draft.
+- **Match tracks on Spotify** uses a separate Spotify developer app. In the
+  [Spotify dashboard](https://developer.spotify.com/dashboard), register
+  `spotifix-echo://callback` as a redirect URI and allow your Spotify account access to the app.
+  Enter its public **Client ID** in Echo and sign in to the account that should receive the playlist.
+  Keep the client secret out of the app. Echo remembers the client ID. The
+  [PKCE login](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow)
+  requests private playlist access and keeps the access token in memory for this chat.
+- Matching sends artist and title searches to Spotify. Missing songs stay unchecked.
+  Tap matching songs to adjust the selection, then **Save privately** to create a playlist.
+  Spotify results stay out of the AI prompt. If Spotify confirms creation but the tracks fail,
+  check your Library before creating another playlist.
 
 ### Keep your playlist, borrow a pick
 

@@ -130,8 +130,12 @@ static CGFloat roomForTitle(NSCollectionLayoutSection *section) {
         CGFloat room = 46;
         NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:item.layoutSize.widthDimension
             heightDimension:[NSCollectionLayoutDimension absoluteDimension:height.dimension + room]];
+        // Centre the whole control, including its menu and hit area, in the
+        // space between the filter bar and the stacked sleeve edges.
+        CGPoint offset = item.offset;
+        offset.y += 9;
         NSCollectionLayoutBoundarySupplementaryItem *title = [NSCollectionLayoutBoundarySupplementaryItem
-            boundarySupplementaryItemWithLayoutSize:size elementKind:item.elementKind alignment:item.alignment absoluteOffset:item.offset];
+            boundarySupplementaryItemWithLayoutSize:size elementKind:item.elementKind alignment:item.alignment absoluteOffset:offset];
         NSDirectionalEdgeInsets padding = item.contentInsets;
         // Reserve 18 points inside the view for the larger line of type.
         padding.top += 22;
@@ -690,7 +694,7 @@ static UIMenu *pinMenu(UICollectionView *list) {
     }
     NSString *current = SGRHomeTopPicksFrom();
     NSMutableArray<UIAction *> *items = [NSMutableArray array];
-    UIAction *automatic = [UIAction actionWithTitle:SGL(@"settings.home.shelf.first", @"First shelf")
+    UIAction *automatic = [UIAction actionWithTitle:SGL(@"settings.home.layout.unpin", @"Use Spotify’s order")
         image:[UIImage systemImageNamed:@"arrow.up.to.line"] identifier:nil handler:^(UIAction *action) {
             SGRHomePinShelf(weakList, nil);
         }];
@@ -705,7 +709,7 @@ static UIMenu *pinMenu(UICollectionView *list) {
         [items addObject:choice];
     }
     if (!current.length && items.count < 2) return nil;
-    return [UIMenu menuWithTitle:SGL(@"settings.home.layout.pin", @"Pin a shelf") image:[UIImage systemImageNamed:@"pin"]
+    return [UIMenu menuWithTitle:SGL(@"settings.home.layout.choose_first", @"Choose first shelf") image:[UIImage systemImageNamed:@"pin"]
                      identifier:nil options:0 children:items];
 }
 

@@ -1,0 +1,68 @@
+import plistlib
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from icon_pack import ROOT, install, select_icons
+
+
+class IconPackTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.stage = self.root / "stage"
+        self.stage.mkdir()
+        self.one = (ROOT / "Chrome.png").read_bytes()
+        self.two = (ROOT / "Disco_Rose.png").read_bytes()
+        (self.root / "BuiltIn.png").write_bytes(self.one)
+
+    def choose(self, primary=None):
+        return select_icons(self.root, None, primary, self.stage)
+
+    def test_folder_and_skip(self):
+        pack = self.root / "Custom"
+        pack.mkdir()
+        (pack / "New design.PNG").write_bytes(self.two)
+        (self.root / "omit.txt").write_text("# skip this one\nBuiltIn.png\n")
+        icons, replace = self.choose()
+        self.assertFalse(replace)
+        self.assertEqual(list(icons), ["Custom_New_design"])
+        self.assertEqual(icons["Custom_New_design"].read_bytes(), self.two)
+        self.assertEqual(self.choose(pack / "New design.PNG")[0], {})
+
+    def test_archive_and_plist(self):
+        (self.root / "omit.txt").write_text("*")
+        with zipfile.ZipFile(self.root / "Custom.zip", "w") as archive:
+            archive.writestr("A/A B.png", self.one)
+            archive.writestr("B/A_B.png", self.two)
+            archive.writestr("C/Duplicate.png", self.one)
+            archive.writestr("__MACOSX/._x.png", b"ignored")
+        icons, replace = self.choose()
+        self.assertTrue(replace)
+        self.assertEqual(list(icons), ["Custom_A_B", "Custom_A_B_2"])
+        section = {"CFBundlePrimaryIcon": {"CFBundleIconName": "Default"}, "CFBundleAlternateIcons": {"old": {}}}
+        path = self.root / "Info.plist"
+        path.write_bytes(plistlib.dumps({"CFBundleIcons": section, "CFBundleIcons~ipad": section}))
+        with patch("icon_pack.subprocess.run") as scale:
+            install(self.root, icons, replace)
+            self.assertEqual(scale.call_count, 6)
+        for result in plistlib.loads(path.read_bytes()).values():
+            self.assertEqual(result["CFBundlePrimaryIcon"], section["CFBundlePrimaryIcon"])
+            self.assertEqual(set(result["CFBundleAlternateIcons"]), set(icons))
+
+    def test_rejects_unsafe_or_invalid_entries(self):
+        for name, data in [("../unsafe.png", self.one), ("bad.png", b"oops"),
+                           ("tall.png", self.two[:16] + b"\0\0\0\xfe" + self.two[20:])]:
+            with zipfile.ZipFile(self.root / "Custom.zip", "w") as archive:
+                archive.writestr(name, data)
+            with self.assertRaises(ValueError):
+                self.choose()
+        self.assertEqual(list(self.stage.iterdir()), [])
+
+    def test_unknown_exclusion(self):
+        (self.root / "omit.txt").write_text("BultIn.png")
+        with self.assertRaises(ValueError):
+            self.choose()

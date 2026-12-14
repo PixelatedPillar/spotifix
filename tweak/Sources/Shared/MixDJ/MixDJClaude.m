@@ -13,6 +13,7 @@
 #import "Settings/SGPageStyle.h"
 #import "MixDJ.h"
 #import "MixDJClaude.h"
+#import "EchoPlaylist.h"
 #import "MixDJOnDevice.h"
 #import "Shared/AutoMix/SGAutoMixPlan.h"
 
@@ -730,6 +731,32 @@ static BOOL says(NSString *line, NSString *title) {
     NSString *pattern = [NSString stringWithFormat:@"(?<![\\p{L}\\p{N}])%@(?![\\p{L}\\p{N}])", [NSRegularExpression escapedPatternForString:core]];
     NSRegularExpression *expression = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
     return [expression firstMatchInString:line options:0 range:NSMakeRange(0, line.length)] != nil;
+}
+
+#pragma mark - Echo playlist chat
+
+void SGMixDJAskPlaylist(NSArray<NSString *> *messages, NSDictionary *previous, void (^done)(NSDictionary *draft)) {
+    // Only listener messages and our own previous text draft go to the selected brain.
+    NSDictionary *input = @{@"requests": messages, @"previousDraft": previous ?: @{}};
+    NSString *prompt = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:input options:0 error:nil]
+                                             encoding:NSUTF8StringEncoding];
+    NSString *system = @"You are Echo, a playlist curator. Read requests in order. Apply the newest edit to the previous "
+        "draft (artist, title pairs), keeping earlier preferences and unaffected songs. Return a complete ordered playlist "
+        "with a short creative name and 15 distinct real released songs, or 3 to 20 if a count is requested. "
+        "Every songs entry must be a string in the form Artist | Title. Use the primary artist only and the exact "
+        "release title. No numbering, links or invented songs. Match the activity, energy and slang. "
+        "If they ask for bare, bares or loads of an artist, make most tracks theirs and weave in close matches. "
+        "Use only that artist for an exclusive request. Name it in the language of the request. "
+        "In reply, briefly describe your choices or what changed in one friendly sentence under 140 characters. "
+        "Never claim you saved, verified or played any track.";
+    NSDictionary *schema = @{@"type": @"object", @"additionalProperties": @NO, @"required": @[@"name", @"reply", @"songs"],
+        @"properties": @{@"name": @{@"type": @"string"}, @"reply": @{@"type": @"string"}, @"songs": @{@"type": @"array", @"items": @{@"type": @"string"}}}};
+    NSDictionary *device = @{@"type": @"object", @"required": schema[@"required"],
+        @"properties": @{@"name": @{@"type": @"string"}, @"reply": @{@"type": @"string"},
+                         @"songs": @{@"type": @"array", @"items": @{@"type": @"string"}, @"minItems": @3, @"maxItems": @20}}};
+    ask(@"playlist", chosenModel(), system, schema, system, device, 850, prompt, YES,
+        ^NSString *(NSDictionary *answer) { return SGEchoDraft(answer) ? nil : @"no playlist"; },
+        ^(NSDictionary *answer, NSString *brain, NSString *error) { done(SGEchoDraft(answer)); });
 }
 
 #pragma mark - the pick, routed

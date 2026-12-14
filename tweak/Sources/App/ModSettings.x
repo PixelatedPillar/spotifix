@@ -239,7 +239,7 @@ static UIViewController *modSettingsPage(void) {
         SGL(@"settings.home.layout.showcase_note", @"Wide record sleeves and four shortcuts per row."),
         SGL(@"settings.home.layout.focus_note", @"Glass controls, quick filters and shelves you can pin or hide.")
     ];
-    layout.choiceFooter = SGL(@"settings.home.layout.footer", @"Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to pin or hide a shelf. Use the sliders to bring it back.");
+    layout.choiceFooter = SGL(@"settings.home.layout.footer", @"Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.");
     layout.visible = ^BOOL { return SGRedesignedUIStored(); };
     SGWithTile(layout, @"rectangle.grid.2x2.fill", UIColor.systemIndigoColor);
 
