@@ -48,8 +48,6 @@
 
 "dj.unavailable" = "Next DJ Set unavailable";
 
-"focus.tab.discover" = "Discover";
-"focus.tab.me" = "Me";
 "folderphoto.cancel" = "Cancel";
 
 "folderphoto.choose" = "Choose photo";
@@ -1031,10 +1029,13 @@
 "settings.home.keep_title.title" = "Title stays on scroll";
 "settings.home.layout.classic" = "Classic";
 "settings.home.layout.classic_note" = "Square Top picks and two columns of shortcuts.";
+"settings.home.layout.customize" = "Customize Home";
 "settings.home.layout.focus" = "Focus";
-"settings.home.layout.focus_note" = "Compact shelves, quick filters and a darker, simpler player.";
-"settings.home.layout.footer" = "Restart Spotify to apply. For all Home features, enable Home look and Top picks. In Focus, use the filter menu to pin a shelf.";
+"settings.home.layout.focus_note" = "Glass controls, quick filters and shelves you can pin or hide.";
+"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to pin or hide a shelf. Use the sliders to bring it back.";
+"settings.home.layout.hide" = "Hide shelf";
 "settings.home.layout.pin" = "Pin a shelf";
+"settings.home.layout.restore" = "Restore shelf";
 "settings.home.layout.shelf_menu" = "Options for %@";
 "settings.home.layout.showcase" = "Showcase";
 "settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";

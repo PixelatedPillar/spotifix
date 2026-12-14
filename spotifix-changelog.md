@@ -9,14 +9,16 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* Focus adds Discover and Me shortcut menus to the standard four-tab iPhone layout. Create is under Me.
+* Focus brings back glass navigation and the glass mini-player. On the standard four-tab iPhone layout, Create has its own + beside Home, Search and Your Library.
+* Use the sliders beside your avatar for more filters, hidden shelves and Home settings.
+* A new mixer symbol marks Spotifix in the drawer and settings.
 * Hold the Focus mini-player for Queue, Lyrics and Next track. The player has brighter controls and groups song options into shorter menus.
 * Focus fits Home filters to the available space, shows discovery rows in Search and uses smaller playlist covers by default.
 * The folder photo pencil recognises more Library layouts.
-* Choose Focus in App layout for quick Home filters, compact shelves, a flatter tab bar and a dark player. Restart Spotify to apply.
-* In Focus, tap the three dots beside a Home shelf to pin it at the top or remove the pin.
+* Choose Focus in App layout for quick Home filters, compact shelves, a dark player and an inline queue. Restart Spotify to apply.
+* In Focus, tap the three dots beside a Home shelf to pin, unpin or hide it.
 * Choose Showcase under App layout for wide record sleeves and four shortcuts per row. Classic remains the default.
-* Home has smaller Top Picks, softer shortcuts and a clearer mini-player. A record sleeve marks Spotifix settings.
+* Home has smaller Top Picks, softer shortcuts and a clearer mini-player.
 * Tap the pencil on a Library folder to choose a photo. Photos stay on this device.
 * Choose Burgundy in Appearance for berry highlights and deep wine colors in Redesigned UI.
 * The Disco Violet globe is the Home Screen default. You can choose Ribbon under Appearance.

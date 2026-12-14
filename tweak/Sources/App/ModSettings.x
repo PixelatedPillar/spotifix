@@ -5,7 +5,6 @@
 //   Element_List cells 402x56: 24pt icon at x 12, 13pt white title and 11pt gray subtitle at
 //   x 48, 12pt chevron on the right. A pushed page (trees/settings notifications opened.txt) is a
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
-#import "Redesigned/Kit/SGRFocus.h"
 #import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
@@ -238,9 +237,9 @@ static UIViewController *modSettingsPage(void) {
     layout.choiceNotes = @[
         SGL(@"settings.home.layout.classic_note", @"Square Top picks and two columns of shortcuts."),
         SGL(@"settings.home.layout.showcase_note", @"Wide record sleeves and four shortcuts per row."),
-        SGL(@"settings.home.layout.focus_note", @"Compact shelves, quick filters and a darker, simpler player.")
+        SGL(@"settings.home.layout.focus_note", @"Glass controls, quick filters and shelves you can pin or hide.")
     ];
-    layout.choiceFooter = SGL(@"settings.home.layout.footer", @"Restart Spotify to apply. For all Home features, enable Home look and Top picks. In Focus, use the filter menu to pin a shelf.");
+    layout.choiceFooter = SGL(@"settings.home.layout.footer", @"Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to pin or hide a shelf. Use the sliders to bring it back.");
     layout.visible = ^BOOL { return SGRedesignedUIStored(); };
     SGWithTile(layout, @"rectangle.grid.2x2.fill", UIColor.systemIndigoColor);
 
@@ -457,7 +456,7 @@ static UIViewController *modSettingsPage(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _trackSlot = -1;
-    _icon = [[UIImageView alloc] initWithImage:(SGRFocus() ? SGBrandSleeve() : nil) ?: SGBrandLogo(32)];
+    _icon = [[UIImageView alloc] initWithImage:SGBrandSettingsMark(24, NO)];
     _icon.contentMode = UIViewContentModeScaleAspectFit;
     _title = [UILabel new];
     _title.text = SGL(@"settings.main.entry.title", @"Spotifix");
@@ -517,10 +516,14 @@ static UIViewController *modSettingsPage(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     _title.font = SGSpotifyListFont();
-    CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
-    _icon.frame = CGRectMake(8 + lead, (height - 32) / 2, 32, 32);
-    _title.frame = CGRectMake(52 + lead, 0, MAX(0, width - 92 - lead), height);
-    _chevron.frame = CGRectMake(width - 24, (height - 12) / 2, 12, 12);
+    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    CGFloat inset = self.drawer ? 16 : 12, start = inset + 36, end = self.drawer ? 16 : 40;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _icon.frame = CGRectMake(rtl ? width - inset - 24 : inset, floor((height - 24) / 2), 24, 24);
+    _title.frame = CGRectMake(rtl ? end : start, 0, MAX(0, width - start - end), height);
+    _chevron.bounds = CGRectMake(0, 0, 12, 12);
+    _chevron.center = CGPointMake(rtl ? 18 : width - 18, height / 2);
+    _chevron.transform = CGAffineTransformMakeScale(rtl ? -1 : 1, 1);
     _chevron.hidden = self.drawer;
 }
 

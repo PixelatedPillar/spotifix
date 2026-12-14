@@ -33,21 +33,22 @@ With **Redesigned UI** on, open **App layout** just below it. Choose a layout an
 | --- | --- |
 | **Classic** | The default glass layout with square Top picks and two columns of shortcuts. |
 | **Showcase** | Wide record sleeves on Home. Eight shortcuts fit into two rows of four. |
-| **Focus** | Quick filters and compact album stacks on Home, flatter Search and Library pages, a cover-tinted mini-player and a dark player with an inline queue. |
+| **Focus** | Glass navigation, compact album stacks, Home shelves you can pin or hide and a dark player with an inline queue. |
 
 #### Using Focus
 
-Focus draws on [Juxtopposed’s Spotify redesign](https://youtu.be/suhEIUapSJQ). On iPhone, the
-standard Home, Search, Your Library and Create bar gets two shortcut menus. **Discover** opens
-Made For You, New Releases, Browse and Concerts. **Me** includes **Create**, Liked Songs,
-Playlists, Your Episodes and Downloads. Availability depends on Spotify. A custom tab layout,
-other tab combinations and wider iPad layouts keep their own navigation.
+[Juxtopposed’s Spotify redesign](https://youtu.be/suhEIUapSJQ) inspired the controls for choosing
+what stays on Home. With Spotify’s standard four tabs on iPhone, **Home**, **Search** and
+**Your Library** share a glass bar. The separate **+** opens **Create** in one tap. Saved tab
+layouts take priority. Use **Search** to browse and your avatar for profile and settings.
 
-- **Home** — Keep **Home look** and **Top picks** on. Tap **⋯** beside a shelf to pin or unpin
-  it, or switch shelves from the filter menu beside your avatar. Swipe the filters if they
-  don’t all fit. Spotify determines which categories and discovery rows are available.
-- **Mini-player** — Hold the title or artwork for Queue, Lyrics and Next track. The Like button
-  replaces Next by default. You can change both under **Player**.
+- **Home** — Turn on **Home look**. Tap **⋯** on a shelf to hide it. With **Top picks** on,
+  you can also pin a shelf. Hiding a pinned shelf clears the pin.
+- **Sliders beside your avatar** — Find filters that don’t fit on screen, bring back a shelf
+  with **Restore shelf**, or open **Customize Home**. Spotify supplies the available categories.
+- **Mini-player** — Hold the title or artwork on the full bar for Queue, Lyrics and Next track.
+  Like replaces Next by default. Change either button or turn on **Minimize while scrolling**
+  under **Player**.
 - **Now Playing** — The heart uses Spotify’s save control. Open **⋯** for **Song options**,
   **Playback** and **Lyrics**. The inline queue keeps shuffle and repeat in the player controls.
 - **Playlists** — Focus uses a compact square cover on iPhone. Choose the full cover in
@@ -64,7 +65,7 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 - Go to **Spotifix → Appearance → Accent → Burgundy** for berry highlights. Redesigned UI also
   blends the cover colors into deep wine tones. Picking Burgundy turns off automatic accent selection.
 - In **Appearance**, choose **Default** for the Disco Violet globe on a standard release build.
-  The record sleeve inside Spotifix stays the same whichever Home Screen icon you pick.
+  The curved mixer symbol in the drawer and settings stays the same whichever Home Screen icon you pick.
 
 ### Keep your playlist, borrow a pick
 

@@ -25,6 +25,7 @@ __attribute__((constructor)) static void registerAddForcer(void) {
 NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     // The tab bar reads the switch as each scroll goes; a bar minimized when it goes off grows back at once.
     SGModRow *minimize = SGSwitchRow(SGL(@"settings.nowplayingbar.minimize.title", @"Minimize while scrolling"), SGL(@"settings.nowplayingbar.minimize.subtitle", @"Between two tabs as a page scrolls down"), SGRKeyNavbarMinimize);
+    minimize.defaultOn = !SGRFocus();
     minimize.changed = ^(BOOL on) {
         if (!on) SGRSetTabBarMinimized(NO, NO);
         SGRRefreshTabBar();
@@ -43,7 +44,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     next.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
     SGModRow *shape = SGChoiceRow(SGL(@"settings.nowplayingbar.artwork_shape.title", @"Artwork shape"), nil, SGRKeyBarArtworkShape,
                                   @[SGL(@"settings.nowplayingbar.artwork_shape.rounded_square", @"Rounded square"), SGL(@"settings.nowplayingbar.artwork_shape.circle", @"Circle")],
-                                  SGRBarArtworkShapeCircle);
+                                  SGRFocus() ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle);
     shape.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
     // Spotify's own flag for the bar's save button, off unless shown (SGRBarAddFlag): a flip stores the override
     // either way, so a stored choice wins over the redesign's default.
@@ -69,8 +70,5 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         shape,
         device, like,
     ]];
-    // The flat phone bar never collapses and uses the original square cover.
-    if (SGRFocus() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone)
-        return @[artists, next, device, like];
     return rows;
 }

@@ -21,6 +21,8 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #import "Redesigned/Kit/SGRFocus.h"
@@ -598,20 +600,46 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 // Use the same shelf identities as Home > Cards from. Keep the page's list, scroll position,
 // and section model intact. Remeasure only the visible shelves after changing the pin.
 void SGRHomePinShelf(UICollectionView *list, NSString *identity) {
-    if (!list.window) return;
+    if (!list.window || !SGRHomeCanEditShelves(list) || SGRHomeShelfHidden(identity)) return;
     if (identity.length) [NSUserDefaults.standardUserDefaults setObject:identity forKey:SGRKeyHomeTopPicksFrom];
     else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
     sg_pinRevision++;
     sg_feed = nil;
     topLost(list);
     topFromFeed(list);
-    [list.collectionViewLayout invalidateLayout];
+    SGRHomeShelvesChanged(list);
 }
 
-UIMenu *SGRHomePinMenu(UICollectionView *list) {
+void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidden) {
+    if (!list.window || !SGRHomeCanEditShelves(list) || !identity.length || SGRHomeShelfHidden(identity) == hidden) return;
+    SGRHomeNoteShelf(identity);
+    SGSetEnabled(SGRHomeShelfHideKey(identity), hidden);
+    if (hidden && [identity isEqualToString:SGRHomeTopPicksFrom()])
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
+    SGRHomeShelvesChanged(list);
+    if (SGEnabled(SGRKeyHomeTopPicks)) {
+        sg_pinRevision++;
+        sg_feed = nil;
+        topLost(list);
+        topFromFeed(list);
+    }
+}
+
+static UIMenu *pinMenu(UICollectionView *list) {
     __weak UICollectionView *weakList = list;
     sg_feed = nil; // Read the live menu, including filters that reuse the same section count.
     NSArray *identities = feed(list);
+    // Without a matching model, only offer shelves this filter actually displays.
+    if (!identities) {
+        NSMutableArray *visible = [NSMutableArray array];
+        Class shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
+        for (UICollectionViewCell *cell in list.visibleCells) {
+            UIView *root = cell.contentView.subviews.firstObject.subviews.firstObject;
+            NSString *name = shelf && [root isKindOfClass:shelf] ? SGRHomeShelfIdentity(root) : nil;
+            if (name.length) [visible addObject:name];
+        }
+        identities = visible;
+    }
     NSString *current = SGRHomeTopPicksFrom();
     NSMutableArray<UIAction *> *items = [NSMutableArray array];
     UIAction *automatic = [UIAction actionWithTitle:SGL(@"settings.home.shelf.first", @"First shelf")
@@ -621,7 +649,7 @@ UIMenu *SGRHomePinMenu(UICollectionView *list) {
     automatic.state = current.length ? UIMenuElementStateOff : UIMenuElementStateOn;
     [items addObject:automatic];
     for (NSString *identity in SGRHomeShelvesSeen()) {
-        if (SGRHomeShelfHidden(identity) || (identities && ![identities containsObject:identity])) continue;
+        if (SGRHomeShelfHidden(identity) || ![identities containsObject:identity]) continue;
         UIAction *choice = [UIAction actionWithTitle:identity image:nil identifier:nil handler:^(UIAction *action) {
             SGRHomePinShelf(weakList, identity);
         }];
@@ -631,6 +659,30 @@ UIMenu *SGRHomePinMenu(UICollectionView *list) {
     if (!current.length && items.count < 2) return nil;
     return [UIMenu menuWithTitle:SGL(@"settings.home.layout.pin", @"Pin a shelf") image:[UIImage systemImageNamed:@"pin"]
                      identifier:nil options:0 children:items];
+}
+
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list) {
+    NSMutableArray<UIMenuElement *> *options = [NSMutableArray array];
+    if (SGRHomeCanEditShelves(list)) {
+        UIMenu *pin = SGEnabled(SGRKeyHomeTopPicks) ? pinMenu(list) : nil;
+        if (pin) [options addObject:pin];
+        NSMutableArray<UIAction *> *hidden = [NSMutableArray array];
+        __weak UICollectionView *weakList = list;
+        for (NSString *name in SGRHomeShelvesSeen()) {
+            if (!SGRHomeShelfHidden(name)) continue;
+            [hidden addObject:[UIAction actionWithTitle:name image:nil identifier:nil handler:^(UIAction *action) {
+                SGRHomeSetShelfHidden(weakList, name, NO);
+            }]];
+        }
+        if (hidden.count) [options addObject:[UIMenu menuWithTitle:SGL(@"settings.home.layout.restore", @"Restore shelf")
+            image:[UIImage systemImageNamed:@"eye"] identifier:nil options:0 children:hidden]];
+    }
+    [options addObject:[UIAction actionWithTitle:SGL(@"settings.home.layout.customize", @"Customize Home")
+        image:[UIImage systemImageNamed:@"slider.horizontal.3"] identifier:nil handler:^(UIAction *action) {
+            UIViewController *owner = SGTopController();
+            if (owner) SGShowPage(owner, SGRHomeSettingsPage());
+        }]];
+    return [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:options];
 }
 
 #pragma mark - the large card

@@ -11,7 +11,6 @@
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
-#import "Redesigned/Navbar/TabBarFocus.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Shared/Navigation/TabIcons.h"
 
@@ -1364,37 +1363,6 @@ void SGHarnessRunSearch(UIView *stockBar);
 @implementation SGHarnessApp
 @end
 
-// Directly exercise the compact row, including the two menu slots which must never
-// act like Home on a long press. Spotify's original item identities stay intact.
-static void checkFocusSlots(void) {
-    UITabBar *bar = [[UITabBar alloc] initWithFrame:CGRectMake(0, 0, 390, 83)];
-    NSMutableArray *items = [NSMutableArray array];
-    for (NSString *name in @[@"Home", @"Search", @"Library", @"Create"])
-        [items addObject:[[UITabBarItem alloc] initWithTitle:name image:nil tag:items.count]];
-    bar.items = items;
-    bar.selectedItem = items[0];
-    SGRFocusTabRow *row = [SGRFocusTabRow new];
-    [bar addSubview:row];
-    row.shortcuts = YES;
-    for (NSNumber *rtl in @[@NO, @YES]) {
-        row.semanticContentAttribute = rtl.boolValue ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
-        [row layoutForBar:bar];
-        HARNESS_CHECK(row.accessibilityElements.count == 5);
-        NSArray *order = @[items[0], NSNull.null, items[1], items[2], NSNull.null];
-        for (NSUInteger i = 0; i < order.count; i++) {
-            CGFloat x = (rtl.boolValue ? 4 - i : i) * 78 + 39;
-            UITabBarItem *item = [row itemAt:CGPointMake(x, 22)];
-            HARNESS_CHECK(item == (order[i] == NSNull.null ? nil : order[i]));
-        }
-        HARNESS_CHECK(![row itemAt:CGPointMake(195, 70)]);
-        HARNESS_CHECK(bar.selectedItem == items.firstObject);
-    }
-    row.shortcuts = NO;
-    row.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
-    [row layoutForBar:bar];
-    HARNESS_CHECK([row itemAt:CGPointMake(360, 22)] == items.lastObject);
-}
-
 @interface SGHarnessScene : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -1455,7 +1423,14 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
 #endif
 
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
-    checkFocusSlots();
+    NSArray *tabs = @[@"Inicio", @"Buscar", @"Biblioteca", @"Crear"];
+    NSDictionary *routes = @{tabs[0]: @"spotify:home", tabs[1]: @"spotify:find", tabs[2]: @"spotify:collection",
+                              tabs[3]: @"spotify:internal:playlist-creation-container"};
+    HARNESS_CHECK(SGRNavbarHasCreateAction(tabs, routes));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction(tabs, @{}));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction((@[tabs[0], tabs[1], tabs[2], @3]), routes));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction((@[tabs[0], tabs[1], tabs[3], tabs[2]]), routes));
+    HARNESS_CHECK(!SGRNavbarHasCreateAction([tabs arrayByAddingObject:@"More"], routes));
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 #ifdef HARNESS_COMPOSED
@@ -1475,6 +1450,37 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
     NSString *mode = args.count > 1 ? args[1] : @"none";
     if ([mode isEqualToString:@"panel"]) {
         after(.5, ^{ samplePanel(chrome, nil, 0); });
+        return;
+    }
+    if ([mode isEqualToString:@"focuscreate"]) {
+        // Use the real grouping logic with translated routes, then the splitcreate
+        // fixture to send a tap through the live glass bar.
+        SGRSetNavbarStockURIs(routes);
+        NSString *suite = NSUUID.UUID.UUIDString;
+        NSUserDefaults *store = [[NSUserDefaults alloc] initWithSuiteName:suite];
+        SGRNavbarGroups *groups = SGRReadNavbarGroups(store, tabs);
+        HARNESS_CHECK(groups[0].count == 3 && groups[1].count == 1 && [groups[1][0][SGRNavbarID] isEqual:tabs[3]]);
+        [store setObject:@[@{SGRNavbarID: tabs[3]}] forKey:@"spotifyglass.redesign.navbar.layout"];
+        groups = SGRReadNavbarGroups(store, tabs);
+        HARNESS_CHECK(groups[0].count == 4 && groups[1].count == 0 && [groups[0][0][SGRNavbarID] isEqual:tabs[3]]);
+        [store removePersistentDomainForName:suite];
+        SGRSetNavbarStockURIs(@{@"Create": @"spotify:create-menu"});
+        after(0.5, ^{
+            UIView *library = stockItem(chrome, @"Your Library");
+            sgHarnessLitTab = library;
+            [chrome.tabs.bar setNeedsLayout];
+            [chrome.tabs.bar layoutIfNeeded];
+            UITabBar *main = barHolding(chrome, @"Your Library"), *action = barHolding(chrome, @"Create");
+            HARNESS_CHECK(library && main && main != action && action.items.count == 1);
+            HARNESS_CHECK([main.selectedItem.accessibilityLabel isEqual:@"Your Library"]);
+            NSUInteger count = navigationTaps;
+            action.selectedItem = action.items.firstObject;
+            [action.delegate tabBar:action didSelectItem:action.selectedItem];
+            HARNESS_CHECK(navigationTaps == count + 1 && !action.selectedItem);
+            HARNESS_CHECK(sgHarnessLitTab == library && [main.selectedItem.accessibilityLabel isEqual:@"Your Library"]);
+            puts("[harness] PASS Focus Create preserves the current destination");
+            exit(0);
+        });
         return;
     }
     if ([mode isEqualToString:@"unsupported-tap"]) {

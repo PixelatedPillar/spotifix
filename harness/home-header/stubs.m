@@ -41,7 +41,9 @@ void SGRGlassGroupMenuClosed(UIView *source) {}
 void SGRGlassGroupSetAlpha(UIView *control, CGFloat alpha) { control.alpha = alpha; }
 void SGRHardTopEdge(UIScrollView *scrollView) {}
 UIControl *SGRHomeTopPicksShowAll(NSString **title) { return nil; }
-UIMenu *SGRHomePinMenu(UICollectionView *list) { return nil; }
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list) { return nil; }
+BOOL SGRHomeCanEditShelves(UICollectionView *list) { return YES; }
+void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidden) {}
 void SGRHomePinShelf(UICollectionView *list, NSString *identity) {}
 CFTimeInterval SGRHomeProbeBegin(void) { return 0; }
 void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began) {}

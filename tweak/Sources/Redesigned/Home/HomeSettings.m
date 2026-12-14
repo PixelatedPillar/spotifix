@@ -35,28 +35,31 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
     SGRPreviewTitle *title = SGRPreviewAddTitle(card, SGL(@"settings.home.title", @"Home"));
 
     // Focus shows the live filters in place of the large title when there is room.
+    UIView *rail = SGRPreviewGlass(), *controls = SGRPreviewGlass();
     UIView *first = SGRPreviewBar(SGRPrimary());
-    UIView *next = SGRPreviewBar(SGRElevated(UIColor.blackColor));
-    UIView *last = SGRPreviewBar(SGRElevated(UIColor.blackColor));
+    UIView *next = SGRPreviewBar(SGRSecondary()), *last = SGRPreviewBar(SGRSecondary());
     UIView *avatar = SGRPreviewAvatar();
     UIView *adjust = SGRPreviewSymbol(@"slider.horizontal.3", SGRSecondary());
     UIView *filterRow = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
         CGFloat height = SGRPreviewTitleRowHeight * unit;
         CGFloat y = SGRPreviewTitleTop * unit + height / 2;
         CGFloat side = SGRPreviewAvatarSide * unit;
-        CGFloat x = SGRPagePreviewMargin, gap = 4 * unit, chip = height * 0.66;
-        CGFloat space = MAX(0, width - 2 * x - 2 * side - 6 * gap);
-        for (UIView *tab in @[first, next, last]) {
-            CGFloat w = space * (tab == first ? 0.24 : 0.38);
-            tab.frame = CGRectMake(x, y - chip / 2, w, chip);
-            tab.layer.cornerRadius = chip / 4;
-            x += w + gap;
-        }
-        avatar.frame = CGRectMake(width - SGRPagePreviewMargin - side, y - side / 2, side, side);
-        adjust.frame = CGRectMake(CGRectGetMinX(avatar.frame) - side, y - side / 3, side * 0.66, side * 0.66);
+        CGFloat pad = 3 * unit, margin = SGRPagePreviewMargin;
+        CGFloat w = 2 * side + 5 * pad;
+        controls.frame = CGRectMake(width - margin - w, y - height / 2, w, height);
+        controls.layer.cornerRadius = height / 2;
+        avatar.frame = CGRectMake(CGRectGetMaxX(controls.frame) - side - 2 * pad, y - side / 2, side, side);
+        adjust.frame = CGRectMake(CGRectGetMinX(controls.frame) + 2 * pad, y - side / 3, side * 0.66, side * 0.66);
+        CGFloat space = MAX(0, CGRectGetMinX(controls.frame) - 3 * pad - margin);
+        rail.frame = CGRectMake(margin, y - height / 2, space, height);
+        rail.layer.cornerRadius = height / 2;
+        first.frame = CGRectInset(CGRectMake(margin, y - height / 2, space * 0.3, height), pad, pad);
+        first.layer.cornerRadius = first.bounds.size.height / 2;
+        next.frame = CGRectMake(margin + space * 0.37, y - pad, space * 0.19, 2 * pad);
+        last.frame = CGRectMake(margin + space * 0.66, y - pad, space * 0.24, 2 * pad);
         return y + height / 2;
     }];
-    for (UIView *view in @[first, next, last, adjust, avatar]) [filterRow addSubview:view];
+    for (UIView *view in @[rail, controls, first, next, last, adjust, avatar]) [filterRow addSubview:view];
     filterRow.accessibilityLabel = SGL(@"settings.home.filter", @"Filter Home");
 
     // The shelves, by identity, or unnamed (NSNull) while none has been seen.
@@ -145,12 +148,12 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
                 return;
             }
             views[0].frame = CGRectMake(SGRPagePreviewMargin + column * (tileWidth + gap), row * (height + gap), tileWidth, height);
-            views[0].layer.cornerRadius = (glass && !compact ? kPillRadius : kTileRadius) * unit;
+            views[0].layer.cornerRadius = (glass ? kPillRadius : kTileRadius) * unit;
             views[0].backgroundColor = glass ? SGRElevated(color) : SGRElevated(UIColor.blackColor);
-            CGFloat inset = glass && !compact ? 3 * unit : 0;
+            CGFloat inset = glass ? 3 * unit : 0;
             views[1].frame = CGRectInset(CGRectMake(0, 0, height, height), inset, inset);
             views[1].clipsToBounds = YES;
-            views[1].layer.cornerRadius = glass && !compact ? kPillRadius * unit - inset : 0;
+            views[1].layer.cornerRadius = glass ? kPillRadius * unit - inset : 0;
             CGFloat barHeight = (glass ? kBoldBar : kShortcutBar) * unit, x = height - inset + pad;
             views[2].frame = CGRectMake(x, (height - barHeight) / 2, (tileWidth - x) * kShortcutBarShare, barHeight);
             CGFloat glyph = kPlaying * unit;
@@ -261,7 +264,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         // The page's color, from the first large card's cover, behind the title in the Home look (HomeHeader.x); gone
         // with the cards' colors, as HomeTopPicks.x clears both.
         UIColor *wash = topShown && colour ? SGRFieldColorFor(SGRPreviewColor(topFirstCover)) : nil;
-        preview.topTint = compact ? [wash colorWithAlphaComponent:0.20] : wash;
+        preview.topTint = compact ? [wash colorWithAlphaComponent:0.50] : wash;
         [preview setPart:shortcuts shown:!on(SGRKeyHomeHideShortcuts)];
         [preview setPart:dj shown:!on(SGRKeyHomeHideDJ)];
         [preview setPart:suggestions shown:on(SGRKeyHomeSongSuggestions)];

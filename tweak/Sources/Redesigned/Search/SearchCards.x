@@ -9,10 +9,7 @@
 //
 // Under Reduce Transparency, or before iOS 26, the card is the color alone.
 //
-// In the Focus layout (Kit/SGRFocus.h) the card is flat instead, whatever the glass switch says: Spotify's own color,
-// which stays its fill layer's and so darkens under a press as Spotify has it, no glass and no gradient over it, cut at
-// the cover radius. Short cards pair a title with an upright thumbnail. Taller cards use
-// a larger illustration below the title. Both use the original artwork as it loads.
+// Focus keeps the same glass preference and layout for its upright thumbnails on either surface.
 //
 // Tree (trees/clean/search/01.txt:332-339): Control<Box> id=Components.UI.CategoryCardBrowse 177x108 >
 // Encore.Box 177x108 clips > UIView r=4 clips (the Box's content view) > Encore.ImageView (the cover, turned 25 degrees
@@ -345,9 +342,10 @@ static void styleFocus(UIView *box) {
     SGLogOnce(&sg_loggedMessages, @"category cards flat on their color, the Focus layout", kLogFormat);
 }
 
+static BOOL sg_tintedCards;
 static void style(UIView *box) {
     if (!isCategoryCard(box)) return;
-    if (SGRFocus()) {
+    if (!sg_tintedCards) {
         styleFocus(box);
         return;
     }
@@ -405,8 +403,9 @@ static void style(UIView *box) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    // Switched off (SGRKeySearchGlassCards), the cards are Spotify's own; the Focus layout's are flat either way.
-    if (!SGRFocus() && !SGEnabled(SGRKeySearchGlassCards)) return;
+    // Focus also arranges artwork when tinted glass is off.
+    sg_tintedCards = SGEnabled(SGRKeySearchGlassCards);
+    if (!SGRFocus() && !sg_tintedCards) return;
     %init;
     SGRequireClasses(@[@"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore3Box"]);
 }

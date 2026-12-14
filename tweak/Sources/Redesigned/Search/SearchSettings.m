@@ -1,8 +1,7 @@
 // The redesign's Search page: what the Browse page collapses (SearchSections.x) and the category cards' glass
 // (SearchCards.x), read at launch, and Spotify's camera in the header (SearchPage.x),
 // off until switched on and read as the page lays out. It leads with a preview of the Browse page
-// (Kit/SGRPagePreview.h) that follows the first three. In the Focus layout (Kit/SGRFocus.h) the preview draws that
-// layout's flat field and flat cards, and the glass switch, which that layout does not read, is left out.
+// (Kit/SGRPagePreview.h) that follows the first three.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRTokens.h"
@@ -26,8 +25,7 @@ static const CGFloat kCategoryBar = 8, kCategoryBarShare = 0.45, kHeadingBar = 9
 // running to this much of its brightness at the far corner, a rim catching the light (SearchCards.x).
 static const CGFloat kSpotifyRadius = 4, kSpotifyTitleInset = 8, kGlassRadius = 12, kGlassTitleInset = 12;
 static const CGFloat kFarBrightness = 0.55, kRimAlpha = 0.3;
-// The Focus layout: the field a dark box rather than a capsule, and the cards flat in their color at the cover radius,
-// the title 12 in with an upright cover (SearchHeader.x, SearchCards.x).
+// Focus keeps the title clear of its upright cover.
 static const CGFloat kFocusTitleInset = 12;
 
 static UIColor *darker(UIColor *color) {
@@ -44,14 +42,13 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
     BOOL focus = SGRFocus();
 
     UIView *field = SGRPreviewGlass();
-    if (focus) field.backgroundColor = SGRElevated(UIColor.blackColor);
     UIImageView *fieldGlyph = SGRPreviewAddSymbol(field, @"magnifyingglass", SGRSecondary());
     UIView *fieldBar = SGRPreviewBar(SGRTertiary());
     [field addSubview:fieldBar];
     UIView *fieldPart = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
         CGFloat height = kField * unit, glyph = kFieldGlyph * unit, pad = kFieldPad * unit;
         field.frame = CGRectMake(SGRPagePreviewMargin, 0, width - 2 * SGRPagePreviewMargin, height);
-        field.layer.cornerRadius = focus ? SGRRadiusCover * unit : height / 2;
+        field.layer.cornerRadius = height / 2;
         fieldGlyph.frame = CGRectMake(pad, (height - glyph) / 2, glyph, glyph);
         fieldBar.frame = CGRectMake(2 * pad + glyph, (height - kFieldBar * unit) / 2, field.bounds.size.width * kFieldBarShare, kFieldBar * unit);
         return height;
@@ -96,13 +93,13 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
         for (UIView *view in @[glass, art, bar]) [plate addSubview:view];
         [categories addObject:@[plate, glass, art, bar]];
     }
-    __block BOOL onGlass = !focus;
+    __block BOOL onGlass = YES;
     UIView *cards = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
         CGFloat headingHeight = kHeadingBar * unit;
         heading.frame = CGRectMake(SGRPagePreviewMargin, 0, width * kHeadingBarShare, headingHeight);
         CGFloat gap = kCategoryGap * unit, top = headingHeight + kHeadingGap * unit, height = kCategory * unit;
         CGFloat cardWidth = (width - 2 * SGRPagePreviewMargin - (kCategoryColumns - 1) * gap) / kCategoryColumns;
-        CGFloat radius = (focus ? SGRRadiusCover : onGlass ? kGlassRadius : kSpotifyRadius) * unit;
+        CGFloat radius = (onGlass ? kGlassRadius : focus ? SGRRadiusCover : kSpotifyRadius) * unit;
         CGFloat inset = (focus ? kFocusTitleInset : onGlass ? kGlassTitleInset : kSpotifyTitleInset) * unit;
         CGFloat art = focus ? MIN(cardWidth * 0.32, height * 0.48) : kCategoryArt * unit;
         [categories enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
@@ -127,7 +124,7 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
 
     card.state = ^id<NSObject> {
         return @[@(SGFlag(SGRKeySearchHideWatchFeeds, !focus)), @(SGEnabled(SGRKeySearchHideOther)),
-                 @(!focus && SGEnabled(SGRKeySearchGlassCards))];
+                 @(SGEnabled(SGRKeySearchGlassCards))];
     };
     card.apply = ^(SGRPagePreview *preview, NSArray<NSNumber *> *state) {
         [preview setPart:videos shown:!state[0].boolValue];
@@ -151,8 +148,7 @@ NSArray<SGModSection *> *SGRSearchSections(void) {
     NSString *otherName = SGL(@"settings.search_tab.hide.other.title", @"Everything else");
     NSString *cardsName = SGL(@"settings.search_tab.cards.header", @"Category cards");
     NSString *glassName = SGL(@"settings.search_tab.glass_cards.title", @"Tinted glass");
-    // The Focus layout's cards are flat whatever the glass switch says (SearchCards.x), so its section is left out there.
-    SGModSection *cards = SGRFocus() ? nil : SGSection(cardsName, @[
+    SGModSection *cards = SGSection(cardsName, @[
         SGSwitchRow(glassName, SGL(@"settings.search_tab.glass_cards.subtitle", @"Each card as Liquid Glass in its own color. Off, the cards are Spotify's own."),
                     SGRKeySearchGlassCards),
     ]);

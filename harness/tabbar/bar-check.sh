@@ -28,6 +28,7 @@ run() {
 
 run "PASS all glyphs" glyphs
 run "PASS unsupported forwarding" unsupported-tap
+run "PASS Focus Create" focuscreate splitcreate -spotifyglass.redesign.home.layout 2
 run "PASS bar minimized" reparent-fling
 run "PASS wrapper moved" reparent-drag
 run "PASS all glyphs" glyphs swift

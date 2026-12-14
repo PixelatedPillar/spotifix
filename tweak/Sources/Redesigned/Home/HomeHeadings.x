@@ -150,8 +150,7 @@ static SGRFocusShelfMenu *focusMenu(UIView *heading, UIView *shelf, NSString *id
     UIView *parent = shelf.superview;
     while (parent && ![parent isKindOfClass:UICollectionView.class]) parent = parent.superview;
     UICollectionView *list = (UICollectionView *)parent;
-    if (!identity.length || !SGRHomeLook() || !SGEnabled(SGRKeyHomeTopPicks) ||
-        ![list.delegate isKindOfClass:NSClassFromString(@"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")]) {
+    if (!identity.length || !SGRHomeLook() || !SGRHomeCanEditShelves(list)) {
         menu.hidden = YES;
         return nil;
     }
@@ -176,7 +175,7 @@ static SGRFocusShelfMenu *focusMenu(UIView *heading, UIView *shelf, NSString *id
             UIView *feed = current.superview;
             while (feed && ![feed isKindOfClass:UICollectionView.class]) feed = feed.superview;
             NSString *name = SGRHomeShelfIdentity(current);
-            if (!name.length || !feed) { completion(@[]); return; }
+            if (!name.length || !SGRHomeCanEditShelves((UICollectionView *)feed)) { completion(@[]); return; }
             __weak UICollectionView *weakList = (UICollectionView *)feed;
             __weak UIView *weakShelf = current;
             BOOL pinned = [name isEqualToString:SGRHomeTopPicksFrom()];
@@ -186,8 +185,16 @@ static SGRFocusShelfMenu *focusMenu(UIView *heading, UIView *shelf, NSString *id
                     if (weakList && [weakShelf isDescendantOfView:weakList] && [name isEqualToString:SGRHomeShelfIdentity(weakShelf)])
                         SGRHomePinShelf(weakList, pinned ? nil : name);
                 }];
+            UIAction *hide = [UIAction actionWithTitle:SGL(@"settings.home.layout.hide", @"Hide shelf")
+                image:[UIImage systemImageNamed:@"eye.slash"] identifier:nil handler:^(UIAction *a) {
+                    if (weakList && [weakShelf isDescendantOfView:weakList] && [name isEqualToString:SGRHomeShelfIdentity(weakShelf)])
+                        SGRHomeSetShelfHidden(weakList, name, YES);
+                }];
+            NSMutableArray *actions = [NSMutableArray array];
+            if (SGEnabled(SGRKeyHomeTopPicks)) [actions addObject:pin];
+            [actions addObject:hide];
             UIView *all = SGRFindByIdentifier(owner, @"Components.UI.NavigationButtonHome", &kShowAllKey);
-            if (!all || !SGShownUnder(all, owner)) { completion(@[pin]); return; }
+            if (!all || !SGShownUnder(all, owner)) { completion(actions); return; }
             __weak UIView *weakAll = all;
             NSString *show = all.accessibilityLabel.length ? all.accessibilityLabel : SGL(@"settings.home.show_all", @"Show all");
             UIAction *open = [UIAction actionWithTitle:show image:[UIImage systemImageNamed:@"square.grid.2x2"]
@@ -195,7 +202,8 @@ static SGRFocusShelfMenu *focusMenu(UIView *heading, UIView *shelf, NSString *id
                     if (weakHeading && [weakAll isDescendantOfView:weakHeading] &&
                         [name isEqualToString:SGRHomeShelfIdentity(weakShelf)]) SGRActivate(weakAll);
                 }];
-            completion(@[open, pin]);
+            [actions insertObject:open atIndex:0];
+            completion(actions);
         }]]];
         headingTap(heading).delegate = menu;
         objc_setAssociatedObject(heading, &kShelfMenuKey, menu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -261,7 +269,7 @@ static void restyle(UIView *button) {
     BOOL offered = showAll && SGShownUnder(showAll, heading);
     UIImageView *chevron = chevronIn(heading, font);
     SGRFocusShelfMenu *menu = SGRFocus() ? focusMenu(heading, shelf, identity) : nil;
-    BOOL pinned = menu && [identity isEqualToString:SGRHomeTopPicksFrom()];
+    BOOL pinned = menu && SGEnabled(SGRKeyHomeTopPicks) && [identity isEqualToString:SGRHomeTopPicksFrom()];
     BOOL showGlyph = pinned || offered;
     if (SGRFocus()) {
         UIImage *glyph = [UIImage systemImageNamed:pinned ? @"pin.fill" : @"chevron.forward"];

@@ -118,7 +118,11 @@ BOOL SGRHomeInTopPicks(UIView *view);
 // title with it: the header's menu offers it (HomeHeader.x), the heading it sits in being gone. nil while Show Top
 // picks heading keeps the heading.
 UIControl *SGRHomeTopPicksShowAll(NSString **title);
-UIMenu *SGRHomePinMenu(UICollectionView *list);
+// The header and shelf menus share the same visibility preferences as Home settings.
+BOOL SGRHomeCanEditShelves(UICollectionView *list);
+void SGRHomeShelvesChanged(UICollectionView *list);
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list);
+void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidden);
 void SGRHomePinShelf(UICollectionView *list, NSString *identity);
 // The page's color from the first large card's cover (HomeHeader.x draws it behind the title, fading to black);
 // nil for none.

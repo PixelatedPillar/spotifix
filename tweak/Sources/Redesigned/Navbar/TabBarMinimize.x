@@ -7,10 +7,10 @@
 //
 // Only a page's own scroll views count: those inside Spotify's tab bar container. The player and the now
 // playing bar are outside it, and a shelf scrolling sideways has nothing to scroll down.
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "MinimizeStep.h"
-#import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Player/PlayerEvents.h"
 
 static Class sg_containerClass;
@@ -49,8 +49,7 @@ static void scrolled(UIScrollView *scrollView) {
     CGFloat top = -inset.top, bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height;
     BOOL legacy = SGBelowiOS26();
     BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, top, bottom, !legacy || SGHidden(SGRKeyNavbarExpandOnScrollUp));
-    // The Focus layout's flat row never minimizes (TabBar.x), so a scroll down asks nothing of it.
-    if (minimized == SGRTabBarMinimized() || (minimized && (!SGEnabled(SGRKeyNavbarMinimize) || SGRFocus()))) return;
+    if (minimized == SGRTabBarMinimized() || (minimized && !SGFlag(SGRKeyNavbarMinimize, !SGRFocus()))) return;
     if (minimized && sg_waitForTouch) return;
     SGRSetTabBarMinimized(minimized, !legacy || !SGRLegacyNowPlayingHeld());
 }

@@ -28,7 +28,7 @@ void SGRGlassGroupMenuClosed(UIView *source) {}
 void SGRGlassGroupSetAlpha(UIView *control, CGFloat alpha) { control.alpha = alpha; }
 void SGRHardTopEdge(UIScrollView *scrollView) {}
 UIControl *SGRHomeTopPicksShowAll(NSString **title) { return nil; }
-UIMenu *SGRHomePinMenu(UICollectionView *list) { return nil; }
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list) { return nil; }
 CFTimeInterval SGRHomeProbeBegin(void) { return 0; }
 void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began) {}
 UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }

@@ -226,7 +226,7 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     UIView *host = trailing.firstObject.superview;
     BOOL shared = trailing.count > 1;
     for (UIView *control in trailing) shared = shared && control.superview == host;
-    SGRGlassGroupPill(host, shared && !SGRFocus() ? trailing : @[], &kGroupKey, kGroupHeight, kGroupPad);
+    SGRGlassGroupPill(host, shared ? trailing : @[], &kGroupKey, kGroupHeight, kGroupPad);
     UIView *plus = SGRFindByIdentifier(header, @"YourLibraryHeader.plus", &kPlusKey);
     SGRSystemMenuWatchCreate(plus);
     if (SGBelowiOS26()) SGRWatchLegacyLibraryCreateDropdown(plus);
@@ -262,7 +262,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
     UIView *more = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.contextMenu", &kMenuKey);
     UIView *plus = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.plus", &kFolderPlusKey);
     BOOL paired = [placed containsObject:more] && [placed containsObject:plus] && more.superview == plus.superview;
-    SGRGlassGroupPill(more.superview ?: plus.superview, paired && !SGRFocus() ? @[more, plus] : @[], &kFolderGroupKey, kGroupHeight, kGroupPad);
+    SGRGlassGroupPill(more.superview ?: plus.superview, paired ? @[more, plus] : @[], &kFolderGroupKey, kGroupHeight, kGroupPad);
     if (back) [placed insertObject:back atIndex:0];
     CGRect rowFrame = SGFrameIn(placed.firstObject, header);
     CGFloat leading = back ? endFromLeading(header, rowFrame) + SGRGrid : SGRSideMargin;

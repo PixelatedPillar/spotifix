@@ -48,8 +48,6 @@
 
 "dj.unavailable" = "DJ Set недоступен";
 
-"focus.tab.discover" = "Обзор";
-"focus.tab.me" = "Я";
 "folderphoto.cancel" = "Отмена";
 
 "folderphoto.choose" = "Выбрать фото";
@@ -1031,10 +1029,13 @@
 "settings.home.keep_title.title" = "Заголовок остается на свитке";
 "settings.home.layout.classic" = "Классика";
 "settings.home.layout.classic_note" = "Квадратные рекомендации и два столбца ярлыков.";
+"settings.home.layout.customize" = "Настроить главную";
 "settings.home.layout.focus" = "Фокус";
-"settings.home.layout.focus_note" = "Компактные подборки, быстрые фильтры и лаконичный тёмный плеер.";
-"settings.home.layout.footer" = "Перезапустите Spotify. Для всех функций включите оформление главной страницы и рекомендации. В режиме «Фокус» можно закрепить подборку в меню фильтров.";
+"settings.home.layout.focus_note" = "Стеклянные элементы управления, быстрые фильтры и подборки, которые можно закреплять или скрывать.";
+"settings.home.layout.footer" = "Перезапустите Spotify. Для всех функций включите оформление главной страницы и рекомендации. В режиме «Фокус» нажмите ⋯, чтобы закрепить или скрыть подборку. Вернуть её можно через меню фильтров.";
+"settings.home.layout.hide" = "Скрыть подборку";
 "settings.home.layout.pin" = "Закрепить подборку";
+"settings.home.layout.restore" = "Вернуть подборку";
 "settings.home.layout.shelf_menu" = "Параметры подборки «%@»";
 "settings.home.layout.showcase" = "Витрина";
 "settings.home.layout.showcase_note" = "Широкие обложки пластинок и четыре ярлыка в ряд.";

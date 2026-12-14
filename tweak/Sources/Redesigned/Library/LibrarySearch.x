@@ -6,8 +6,8 @@
 // id=Components.Header.UI.Toolbar.SearchField 320x32 r=4, and id=Components.Header.UI.Toolbar.ButtonContainer
 // 58x32 r=4 around Cancel. Both already draw Reprise_LiquidGlassKit's LiquidGlass.SearchBarView inside
 // themselves, so there is nothing to put behind them: what Spotify's own glass is missing here is the shape.
-// Match the Search tab field with rounded corners in Focus and a capsule elsewhere.
-// Keep the native material and controls in Focus.
+// They become capsules, which is the shape the Search tab's field has (Redesigned/Navbar/SearchField.x), and
+// the scrim goes the way it goes on every other redesigned page.
 //
 // The header is 142pt and holds no filter chips, so there is nothing here to close up: LibraryHeader.x shrinks
 // a header only where chips leave a band behind.
@@ -16,16 +16,14 @@
 #import "Library.h"
 #import "Redesigned/Kit/SGRChips.h"
 #import "Redesigned/Kit/SGRPass.h"
-#import "Redesigned/Kit/SGRFocus.h"
 
 static char kFieldKey, kCancelKey;
 
-static void shapeControl(UIView *shape) {
+static void capsule(UIView *shape) {
     CGFloat height = shape.bounds.size.height;
     if (height < 24) return;
     CALayer *layer = shape.layer;
-    CGFloat radius = SGRFocus() ? SGRRadiusCover : height / 2;
-    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
+    if (layer.cornerRadius != height / 2) layer.cornerRadius = height / 2;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 }
@@ -38,9 +36,9 @@ static void shapeControl(UIView *shape) {
     SGRLibraryClearScrim(header);
     UIView *field = SGRFindByIdentifier(header, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey);
     UIView *cancel = SGRFindByIdentifier(header, @"Components.Header.UI.Toolbar.ButtonContainer", &kCancelKey);
-    shapeControl(field);
-    shapeControl(cancel);
-    if (!SGRFocus() && SGBelowiOS26()) {
+    capsule(field);
+    capsule(cancel);
+    if (SGBelowiOS26()) {
         SGRGlassFlatBox(field, NO);
         SGRGlassFlatBox(cancel, NO);
     }
@@ -50,7 +48,7 @@ static void shapeControl(UIView *shape) {
     if (!logged && field.bounds.size.height > 1) {
         logged = YES;
         SGLog(@"redesign library: search field %@ at r=%.1f, cancel %@", NSStringFromCGRect(field.bounds),
-              field.layer.cornerRadius, cancel ? NSStringFromCGRect(cancel.bounds) : @"not found");
+              field.layer.cornerRadius, cancel ? @"a capsule too" : @"not found");
     }
 }
 %end

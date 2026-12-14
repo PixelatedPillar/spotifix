@@ -8,13 +8,11 @@
 //     SearchPage.x      the header the way Home has it: a large title, the avatar at the trailing edge, Spotify's camera
 //                       only when asked for, no scrim; and the page's layout pass, which measures that spacing
 //     SearchCards.x     each category card as Liquid Glass tinted by its own color, at the card radius, giving under a press
-//     SearchHeader.x    the search fields: on glass before iOS 26, flat in the Focus layout
+//     SearchHeader.x    native search fields with a glass fallback before iOS 26
 //     SearchResultColor.x  the first result's cover colors the results list
 //     SearchSettings.m  the redesign's Search settings page
 //
-// In the Focus layout (Kit/SGRFocus.h, read at launch) the page is flat: the Browse field a dark box and each card its
-// own solid color under a larger bold title, every corner at the cover radius (SearchHeader.x, SearchCards.x). What the
-// page lists depends on the saved Hide choices. Focus keeps discovery carousels by default.
+// Focus keeps the native discovery carousels by default and pairs each category with upright artwork.
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.

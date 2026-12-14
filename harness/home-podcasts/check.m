@@ -90,9 +90,12 @@ static UIStackView *chipStack(void) {
 }
 
 static void checkFocusFilters(void) {
+    BOOL previousFocus = sgr_focusAtLaunch;
+    sgr_focusAtLaunch = YES;
     UIStackView *stack = chipStack();
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 330, 48)];
     [header addSubview:stack];
+    sg_header = header;
     UILabel *title = [UILabel new];
     UIControl *music = (UIControl *)stack.arrangedSubviews[1];
     music.selected = YES;
@@ -100,46 +103,81 @@ static void checkFocusFilters(void) {
     CHECK(placeFilters(header, stack, title, 24, 170));
     SGRFocusFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
     CHECK(strip.choices.count == 4 && strip.active == music);
-    CHECK(strip.contentSize.width > strip.bounds.size.width);
+    CHECK(strip.bounds.size.width <= 170 && !strip.layer.mask);
+    CHECK(filterIsInline(header, music));
+    CHECK(!filterIsInline(header, (UIControl *)stack.arrangedSubviews[3]));
     SGRFocusFilter *button = strip.choices[1];
     CHECK(button.source == music && button.selected && button.bounds.size.height == 44);
+    CHECK(button.accessibilityTraits & UIAccessibilityTraitSelected);
+    CHECK(!(strip.choices.firstObject.accessibilityTraits & UIAccessibilityTraitSelected));
     CHECK([button.currentTitle isEqualToString:music.accessibilityLabel]);
     [button sendActionsForControlEvents:UIControlEventTouchUpInside];
     CHECK(sg_musicFired == 1 && sg_podcastsFired == 0);
     CHECK(placeFilters(header, stack, title, 24, 220));
     CHECK(strip.choices[1] == button);
 
-    // The phone's 265pt strip should fit all four English labels at the standard text size.
+    // Vary the width and language. Choices appear whole or move to the menu.
     NSArray *titles = @[@"All", @"Music", @"Podcasts", @"Audiobooks"];
     for (NSUInteger i = 0; i < titles.count; i++) stack.arrangedSubviews[i].accessibilityLabel = titles[i];
     CHECK(placeFilters(header, stack, title, 24, 265));
-    CHECK(strip.contentSize.width <= 265 && strip.contentOffset.x == 0);
+    CHECK(strip.bounds.size.width <= 265);
     for (SGRFocusFilter *choice in strip.choices) {
+        CHECK(filterIsInline(header, choice.source) == !choice.hidden);
+        if (choice.hidden) continue;
         CHECK(choice.bounds.size.width >= 44 && choice.bounds.size.height == 44);
         CHECK(CGRectContainsRect(strip.bounds, choice.frame));
     }
 
-    // Keep the selected chip clear of both fades during a resize or a language change.
-    music.selected = NO;
+    // A narrow strip leaves Podcasts and Audiobooks in the overflow menu.
+    CHECK(placeFilters(header, stack, title, 24, 142));
     UIControl *books = (UIControl *)stack.arrangedSubviews[3];
+    CHECK([menuTitles() isEqualToArray:(@[@"Podcasts", @"Audiobooks"])]);
+    UIMenu *overflow = (UIMenu *)menuElements().firstObject;
+    UIControl *sender = [UIControl new];
+    [sender addAction:(UIAction *)overflow.children.lastObject forControlEvents:UIControlEventPrimaryActionTriggered];
+    [sender sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    CHECK(sg_audiobooksFired == 1);
+    books.accessibilityLabel = @"Another category";
+    [sender sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    CHECK(sg_audiobooksFired == 1);
+    books.accessibilityLabel = @"Audiobooks";
+    books.enabled = NO;
+    overflow = (UIMenu *)menuElements().firstObject;
+    CHECK(((UIAction *)overflow.children.lastObject).attributes & UIMenuElementAttributesDisabled);
+    books.enabled = YES;
+    riseFilters(header, CGAffineTransformIdentity, 0.40);
+    CHECK(!strip.userInteractionEnabled && strip.accessibilityElementsHidden && strip.alpha == 1);
+    CHECK([menuTitles() isEqualToArray:titles]);
+    riseFilters(header, CGAffineTransformIdentity, 1);
+    CHECK(strip.userInteractionEnabled && !strip.accessibilityElementsHidden);
+    CHECK([menuTitles() isEqualToArray:(@[@"Podcasts", @"Audiobooks"])]);
+
+    music.selected = NO;
     books.selected = YES;
     CHECK(placeFilters(header, stack, title, 24, 170));
-    [strip layoutIfNeeded];
-    CHECK(strip.layer.mask && strip.active == books);
+    CHECK(strip.active == books && filterIsInline(header, books));
     CHECK(CGRectContainsRect(strip.bounds, strip.choices.lastObject.frame));
-    books.accessibilityLabel = @"Livres audio et autres contenus";
-    CHECK(placeFilters(header, stack, title, 24, 170));
-    CHECK(CGRectContainsRect(strip.bounds, strip.choices.lastObject.frame));
-    CHECK(CGRectGetMinX(strip.choices.lastObject.frame) >= CGRectGetMinX(strip.bounds) + kFilterFade);
+    header.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    CHECK(placeFilters(header, stack, title, 24, 250));
+    CHECK(CGRectGetMinX(strip.choices.firstObject.frame) > CGRectGetMinX(strip.choices.lastObject.frame));
+    CHECK(CGRectGetMaxX(strip.frame) == header.bounds.size.width - SGRSideMargin);
+    header.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+    books.accessibilityLabel = @"Livres audio et autres contenus pour toute la famille";
+    CHECK(!placeFilters(header, stack, title, 24, 170));
+    CHECK(strip.hidden && !filterIsInline(header, books));
+    CHECK(placeFilters(header, stack, title, 24, 540) && filterIsInline(header, books));
     books.selected = NO;
     music.selected = YES;
     setHidePodcasts(YES);
     CHECK(placeFilters(header, stack, title, 24, 220));
     CHECK(strip.choices.count == 2 && strip.choices[1].source == music);
     [strip layoutIfNeeded];
-    CHECK(strip.contentOffset.x == 0 && !strip.layer.mask);
+    CHECK(!strip.hidden && filterIsInline(header, music));
     CHECK(!placeFilters(header, stack, title, 24, 84) && strip.hidden);
+    CHECK([menuTitles() isEqualToArray:(@[@"All", @"Music"])]);
     setHidePodcasts(NO);
+    sg_header = nil;
+    sgr_focusAtLaunch = previousFocus;
 }
 
 static void checkMenu(void) {

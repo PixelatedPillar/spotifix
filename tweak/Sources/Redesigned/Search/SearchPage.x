@@ -131,7 +131,7 @@ static void layoutHeader(UIStackView *row) {
     }
     [row layoutIfNeeded];
     BOOL codes = placeCamera(camera, face);
-    if (!SGRFocus() && SGBelowiOS26() && face) {
+    if (SGBelowiOS26() && face) {
         static char faceGlass;
         if (!codes) SGRGlassInside(face, &faceGlass, SGRGlassCircleSize);
         else {
@@ -143,7 +143,7 @@ static void layoutHeader(UIStackView *row) {
             }
         }
     }
-    UIView *pane = SGRGlassGroupPill(row, codes && !SGRFocus() ? @[camera, face] : @[], &kGroupKey, kGroupHeight, kGroupPad);
+    UIView *pane = SGRGlassGroupPill(row, codes ? @[camera, face] : @[], &kGroupKey, kGroupHeight, kGroupPad);
     followFade(row, pane);
 
     UILabel *title = SGRLargeTitleIn(row, &kTitleKey);

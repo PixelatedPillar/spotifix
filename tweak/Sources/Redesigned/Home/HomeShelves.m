@@ -96,7 +96,8 @@ static NSMutableDictionary<NSString *, NSDictionary<NSString *, NSDate *> *> *se
             NSDictionary *dates = stored[identity];
             if (![identity isKindOfClass:NSString.class] || ![dates isKindOfClass:NSDictionary.class]) continue;
             NSDate *first = dates[@"first"], *last = dates[@"last"];
-            if ([first isKindOfClass:NSDate.class] && [last isKindOfClass:NSDate.class] && [last compare:cutoff] == NSOrderedDescending) table[identity] = dates;
+            if ([first isKindOfClass:NSDate.class] && [last isKindOfClass:NSDate.class] &&
+                ([last compare:cutoff] == NSOrderedDescending || SGRHomeShelfHidden(identity))) table[identity] = dates;
         }
     }
     return table;

@@ -6,7 +6,7 @@
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/MixDJ/MixDJ.h"
 
-static const CGFloat kLogoSide = 80, kTop = 10, kBottom = 8, kGap = 10;
+static const CGFloat kLogoSide = 60, kTop = 10, kBottom = 8, kGap = 10;
 static const CGFloat kMeterWidth = 19, kMeterGap = 7;
 
 typedef struct {
@@ -30,7 +30,7 @@ typedef struct {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _light = [SGBrandLightView new];
-    _logo = [[UIImageView alloc] initWithImage:SGBrandSleeve() ?: SGBrandLogo(kLogoSide)];
+    _logo = [[UIImageView alloc] initWithImage:SGBrandSettingsMark(kLogoSide, YES)];
     _logo.contentMode = UIViewContentModeScaleAspectFit;
     _word = [UILabel new];
     _word.text = @"Spotifix";
@@ -132,8 +132,8 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     _word.font = SGBrandDisplayFont(34, UIFontTextStyleLargeTitle);
     _sentence.font = SGStatusFont();
     CGFloat full = MAX(1, width - 2 * side);
-    CGFloat logoW = MIN(kLogoSide * 1.2, floor(full * 0.28));
-    CGFloat logoH = ceil(logoW / 1.2);
+    CGFloat logoW = MIN(kLogoSide, floor(full * 0.24));
+    CGFloat logoH = logoW;
     CGFloat column = MAX(1, full - logoW - kGap);
     CGFloat titleH = ceil(_word.font.lineHeight);
     BOOL stacked = SGAccessibilityTextSize() || column < 205 || titleH > 49;

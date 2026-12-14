@@ -48,8 +48,6 @@
 
 "dj.unavailable" = "Jeu DJ suivant non disponible";
 
-"focus.tab.discover" = "Découvrir";
-"focus.tab.me" = "Moi";
 "folderphoto.cancel" = "Annuler";
 
 "folderphoto.choose" = "Choisir une photo";
@@ -1031,10 +1029,13 @@
 "settings.home.keep_title.title" = "Le titre reste sur le rouleau";
 "settings.home.layout.classic" = "Classique";
 "settings.home.layout.classic_note" = "Sélections carrées et deux colonnes de raccourcis.";
+"settings.home.layout.customize" = "Personnaliser l’accueil";
 "settings.home.layout.focus" = "Focus";
-"settings.home.layout.focus_note" = "Rangées compactes, filtres rapides et lecteur sombre épuré.";
-"settings.home.layout.footer" = "Redémarrez Spotify pour appliquer les changements. Activez le style de l’accueil et les sélections pour profiter de toutes les options. En mode Focus, épinglez une rangée via le menu des filtres.";
+"settings.home.layout.focus_note" = "Commandes en verre, filtres rapides et rangées à épingler ou à masquer.";
+"settings.home.layout.footer" = "Redémarrez Spotify pour appliquer les changements. Activez le style de l’accueil et les sélections pour accéder à toutes les options. En mode Focus, touchez ⋯ pour épingler ou masquer une rangée. Utilisez les filtres pour la réafficher.";
+"settings.home.layout.hide" = "Masquer la rangée";
 "settings.home.layout.pin" = "Épingler une rangée";
+"settings.home.layout.restore" = "Réafficher une rangée";
 "settings.home.layout.shelf_menu" = "Options pour %@";
 "settings.home.layout.showcase" = "Vitrine";
 "settings.home.layout.showcase_note" = "Pochettes panoramiques et quatre raccourcis par ligne.";

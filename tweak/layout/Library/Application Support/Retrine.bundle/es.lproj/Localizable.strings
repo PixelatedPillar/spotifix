@@ -48,8 +48,6 @@
 
 "dj.unavailable" = "Next DJ Set no disponible";
 
-"focus.tab.discover" = "Descubrir";
-"focus.tab.me" = "Yo";
 "folderphoto.cancel" = "Cancelar";
 
 "folderphoto.choose" = "Elegir foto";
@@ -1031,10 +1029,13 @@
 "settings.home.keep_title.title" = "Título se queda en el pergamino";
 "settings.home.layout.classic" = "Clásico";
 "settings.home.layout.classic_note" = "Destacados cuadrados y dos columnas de accesos directos.";
+"settings.home.layout.customize" = "Personalizar Inicio";
 "settings.home.layout.focus" = "Enfoque";
-"settings.home.layout.focus_note" = "Filas compactas, filtros rápidos y un reproductor oscuro más sencillo.";
-"settings.home.layout.footer" = "Reinicia Spotify para aplicar los cambios. Activa el diseño de Inicio y los destacados para ver todas las funciones. En Enfoque, fija una fila desde el menú de filtros.";
+"settings.home.layout.focus_note" = "Controles de cristal, filtros rápidos y filas que puedes fijar u ocultar.";
+"settings.home.layout.footer" = "Reinicia Spotify para aplicar los cambios. Activa el diseño de Inicio y los destacados para ver todas las funciones. En Enfoque, toca ⋯ para fijar u ocultar una fila. Usa los filtros para recuperarla.";
+"settings.home.layout.hide" = "Ocultar fila";
 "settings.home.layout.pin" = "Fijar una fila";
+"settings.home.layout.restore" = "Restaurar fila";
 "settings.home.layout.shelf_menu" = "Opciones de %@";
 "settings.home.layout.showcase" = "Escaparate";
 "settings.home.layout.showcase_note" = "Carátulas panorámicas y cuatro accesos directos por fila.";
