@@ -67,6 +67,26 @@ static void checkTintStrengths(void) {
     NSLog(@"[harness] PASS a cover's tint is kept apart per strength");
 }
 
+static void checkShortcutLight(UIView *surface) {
+    HARNESS_CHECK([surface.layer isKindOfClass:CAGradientLayer.class]);
+    HARNESS_CHECK(!surface.userInteractionEnabled && surface.accessibilityElementsHidden && !surface.subviews.count);
+    CAGradientLayer *light = (CAGradientLayer *)surface.layer;
+    HARNESS_CHECK(CGPointEqualToPoint(light.startPoint, CGPointMake(0.5, 0)));
+    HARNESS_CHECK(CGPointEqualToPoint(light.endPoint, CGPointMake(0.5, 1)));
+    HARNESS_CHECK(light.shadowOpacity == 0 && !light.mask);
+    HARNESS_CHECK(surface.backgroundColor);
+    CGFloat alpha = CGColorGetAlpha(surface.backgroundColor.CGColor);
+    if (UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled()) {
+        HARNESS_CHECK(alpha == 1 && !light.colors.count && !light.borderWidth);
+        return;
+    }
+    HARNESS_CHECK(alpha > 0 && alpha <= 0.65);
+    HARNESS_CHECK(light.borderWidth > 0 && light.borderWidth <= 0.5 && light.borderColor && CGColorGetAlpha(light.borderColor) <= 0.08);
+    HARNESS_CHECK(light.colors.count == light.locations.count && light.colors.count >= 4);
+    HARNESS_CHECK(light.locations[1].doubleValue <= 0.06);
+    for (id color in light.colors) HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)color) <= 0.09);
+}
+
 static void checkReuse(BOOL measured) {
     UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(0, 0, measured ? 181 : 0, 48)];
     tile.accessibilityIdentifier = @"Shortcut.Card.Home";
@@ -97,8 +117,7 @@ static void checkReuse(BOOL measured) {
     if (measured) {
         HARNESS_CHECK(!CGAffineTransformIsIdentity(square.transform));
         UIView *surface = tile.subviews[1];
-        HARNESS_CHECK([surface.layer isKindOfClass:CAGradientLayer.class]);
-        HARNESS_CHECK(surface.layer.borderWidth <= 0.5 && !surface.userInteractionEnabled);
+        checkShortcutLight(surface);
         HARNESS_CHECK(fabs(square.layer.cornerRadius * square.transform.a - (SGRHomeTileRadius - 5)) < 0.01);
         UILabel *label = (UILabel *)tile.subviews.lastObject;
         HARNESS_CHECK([label isKindOfClass:UILabel.class] && !label.userInteractionEnabled);
@@ -114,6 +133,8 @@ static void checkReuse(BOOL measured) {
         square.center = CGPointMake(157, 24);
         group.center = CGPointMake(58.5, 24);
         SGRHomeStyleTile(tile);
+        HARNESS_CHECK(tile.subviews[1] == surface);
+        checkShortcutLight(surface);
         HARNESS_CHECK(CGRectEqualToRect(label.frame, CGRectMake(30, 0, 100, 48)));
         HARNESS_CHECK(CGRectEqualToRect([playing convertRect:playing.bounds toView:tile], CGRectMake(10, 18, 12, 12)));
         HARNESS_CHECK(label.textAlignment == NSTextAlignmentRight);
@@ -133,6 +154,13 @@ static void checkReuse(BOOL measured) {
     tile.accessibilityIdentifier = @"Shortcut.Card.Home";
     SGRHomeStyleTile(tile);
     HARNESS_CHECK(!CGAffineTransformIsIdentity(square.transform));
+    UIView *compact = tile.subviews[1];
+    checkShortcutLight(compact);
+    UIColor *tint = compact.backgroundColor;
+    compact.layer.borderWidth = 2;
+    [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    HARNESS_CHECK([compact.backgroundColor isEqual:tint]);
+    checkShortcutLight(compact);
     NSLog(@"[harness] PASS reused card can become a shortcut again");
 
     tile.bounds = CGRectMake(0, 0, 84, 104);
@@ -142,6 +170,10 @@ static void checkReuse(BOOL measured) {
     UIImageView *art = (UIImageView *)surface.subviews.firstObject;
     UILabel *caption = (UILabel *)tile.subviews.lastObject;
     HARNESS_CHECK([art isKindOfClass:UIImageView.class] && art.image == cover.image);
+    if (!UIAccessibilityIsReduceTransparencyEnabled() && !UIAccessibilityDarkerSystemColorsEnabled()) {
+        CAGradientLayer *light = (CAGradientLayer *)surface.layer;
+        HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)light.colors.lastObject) > 0.50);
+    }
     HARNESS_CHECK(square.alpha == 0 && !art.userInteractionEnabled && !surface.userInteractionEnabled);
     HARNESS_CHECK(CGRectEqualToRect(art.frame, CGRectMake(4, 4, 76, 76)));
     HARNESS_CHECK(CGRectGetMaxY(art.frame) <= CGRectGetMinY(caption.frame));
@@ -153,6 +185,7 @@ static void checkReuse(BOOL measured) {
     fill.frame = tile.bounds;
     SGRHomeStyleTile(tile);
     HARNESS_CHECK(square.alpha == 1 && surface.superview == nil);
+    checkShortcutLight(tile.subviews[1]);
     HARNESS_CHECK(((UILabel *)tile.subviews.lastObject).numberOfLines == 2);
     SGRHomeUnstyleTile(tile);
     HARNESS_CHECK(title.alpha == 1 && tile.subviews.count == 2);

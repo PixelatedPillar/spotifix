@@ -89,6 +89,204 @@ static UIStackView *chipStack(void) {
     return stack;
 }
 
+static void checkSelector(SGRFocusFilters *strip, UIView *indicator, UIControl *confirmed, SGRFocusFilter *target) {
+    CHECK(strip.active == confirmed && strip.indicator == indicator);
+    CHECK(indicator && indicator.superview == strip.labels && !indicator.hidden);
+    CHECK(!indicator.userInteractionEnabled && !indicator.isAccessibilityElement);
+    CHECK(target && !target.hidden && CGRectContainsRect(target.frame, indicator.frame));
+    CHECK(fabs(CGRectGetMinX(indicator.frame) - CGRectGetMinX(target.frame)) < 0.5);
+    CHECK(fabs(CGRectGetMaxX(indicator.frame) - CGRectGetMaxX(target.frame)) < 0.5);
+    CHECK(fabs(CGRectGetMidY(indicator.frame) - CGRectGetMidY(target.frame)) < 0.5);
+    CHECK(fabs(CGRectGetHeight(indicator.frame) - 34) <= 2);
+}
+
+static void checkFocusIndicator(SGRFocusFilters *strip, UIView *indicator, UIControl *source) {
+    NSArray *views = strip.labels.subviews;
+    NSUInteger depth = [views indexOfObjectIdenticalTo:indicator];
+    SGRFocusFilter *target = nil;
+    for (SGRFocusFilter *button in strip.choices) {
+        CHECK(button.superview == strip.labels && [views indexOfObjectIdenticalTo:button] > depth);
+        BOOL selected = button.source == source;
+        CHECK(button.selected == selected);
+        CHECK(((button.accessibilityTraits & UIAccessibilityTraitSelected) != 0) == selected);
+        if (selected) {
+            CHECK(!target);
+            target = button;
+        }
+    }
+    checkSelector(strip, indicator, source, target);
+}
+
+static void checkFocusFilterChanges(void) {
+    BOOL previousFocus = sgr_focusAtLaunch;
+    sgr_focusAtLaunch = YES;
+    UIStackView *stack = chipStack();
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 460, 48)];
+    header.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+    stack.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+    [header addSubview:stack];
+    sg_header = header;
+    UILabel *title = [UILabel new];
+    UIControl *all = (UIControl *)stack.arrangedSubviews[0];
+    UIControl *music = (UIControl *)stack.arrangedSubviews[1];
+    UIControl *podcasts = (UIControl *)stack.arrangedSubviews[2];
+    [stack.arrangedSubviews.lastObject removeFromSuperview];
+    all.accessibilityLabel = @"All";
+    music.accessibilityLabel = @"Music";
+    podcasts.accessibilityLabel = @"Podcasts";
+    all.selected = YES;
+    setHidePodcasts(NO);
+    [stack layoutIfNeeded];
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    SGRFocusFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
+    CHECK(strip.choices.count == 3);
+    UIView *indicator = strip.indicator;
+    checkFocusIndicator(strip, indicator, all);
+    SGRFocusFilter *home = strip.choices[0], *songs = strip.choices[1], *shows = strip.choices[2];
+    CHECK(home.source == all && songs.source == music && shows.source == podcasts);
+
+    // Two quick taps, followed by the first and then the second Spotify confirmation.
+    // Repeated layout must not move the buttons or undo the most recent tap.
+    CGRect row = strip.frame, left = home.frame, center = songs.frame, right = shows.frame;
+    [songs sendActionsForControlEvents:UIControlEventTouchUpInside];
+    checkSelector(strip, indicator, all, songs);
+    CHECK(CGRectEqualToRect(home.frame, left) && CGRectEqualToRect(songs.frame, center) && CGRectEqualToRect(shows.frame, right));
+    [shows sendActionsForControlEvents:UIControlEventTouchUpInside];
+    checkSelector(strip, indicator, all, shows);
+    CHECK(CGRectEqualToRect(home.frame, left) && CGRectEqualToRect(songs.frame, center) && CGRectEqualToRect(shows.frame, right));
+    CHECK(sg_musicFired == 1 && sg_podcastsFired == 1 && !sg_defaultFired);
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    checkSelector(strip, indicator, all, shows);
+    all.selected = NO;
+    music.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    checkSelector(strip, indicator, music, shows);
+    music.selected = NO;
+    podcasts.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    checkFocusIndicator(strip, indicator, podcasts);
+    CHECK(CGRectEqualToRect(strip.frame, row) && CGRectEqualToRect(home.frame, left));
+    CHECK(CGRectEqualToRect(songs.frame, center) && CGRectEqualToRect(shows.frame, right));
+    [home sendActionsForControlEvents:UIControlEventTouchUpInside];
+    CHECK(sg_defaultFired == 1);
+    checkSelector(strip, indicator, podcasts, home);
+    [strip cancelPreview];
+    checkFocusIndicator(strip, indicator, podcasts);
+
+    // Native animation can put Following before All, leave both parent feeds'
+    // identically named children attached and briefly duplicate an unrelated ID.
+    static NSUInteger musicFollowFired, podcastsFollowFired, replacementFired;
+    musicFollowFired = podcastsFollowFired = replacementFired = 0;
+    UIControl *musicFollow = makeChip(@"home-feed-music-following-chip", @"Following", &musicFollowFired);
+    UIControl *podcastsFollow = makeChip(@"home-feed-podcasts-following-chip", @"Following", &podcastsFollowFired);
+    UIControl *wrapped = makeChip(@"home-feed-wrapped-chip", @"Wrapped", NULL);
+    [podcasts removeFromSuperview];
+    [stack insertArrangedSubview:podcasts atIndex:0];
+    [stack insertArrangedSubview:podcastsFollow atIndex:0];
+    [stack insertArrangedSubview:wrapped atIndex:0];
+    [stack insertArrangedSubview:musicFollow atIndex:0];
+    [stack addArrangedSubview:makeChip(wrapped.accessibilityIdentifier, wrapped.accessibilityLabel, NULL)];
+    podcasts.selected = NO;
+    music.selected = YES;
+    [stack layoutIfNeeded];
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    CHECK(strip.choices.count == 5 && strip.choices[0] == home && strip.choices[1] == songs && strip.choices[2] == shows);
+    SGRFocusFilter *follow = strip.choices[3], *extra = strip.choices[4];
+    CHECK(follow.source == musicFollow && [extra.currentTitle isEqual:@"Wrapped"]);
+    CHECK(CGRectGetMinX(home.frame) < CGRectGetMinX(songs.frame) && CGRectGetMinX(songs.frame) < CGRectGetMinX(shows.frame));
+    CHECK(CGRectGetMinX(shows.frame) < CGRectGetMinX(follow.frame) && CGRectGetMinX(follow.frame) < CGRectGetMinX(extra.frame));
+    checkFocusIndicator(strip, indicator, music);
+
+    // The label alone cannot protect a tap when a chip is recycled for the other feed.
+    musicFollow.accessibilityIdentifier = podcastsFollow.accessibilityIdentifier;
+    [follow sendActionsForControlEvents:UIControlEventTouchUpInside];
+    CHECK(!musicFollowFired && !podcastsFollowFired);
+    checkFocusIndicator(strip, indicator, music);
+    musicFollow.accessibilityIdentifier = @"home-feed-music-following-chip";
+    [follow sendActionsForControlEvents:UIControlEventTouchUpInside];
+    CHECK(musicFollowFired == 1 && !podcastsFollowFired);
+    checkSelector(strip, indicator, music, follow);
+    musicFollow.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    checkFocusIndicator(strip, indicator, musicFollow);
+    header.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    CHECK(CGRectGetMinX(home.frame) > CGRectGetMinX(songs.frame) && CGRectGetMinX(songs.frame) > CGRectGetMinX(shows.frame));
+    CHECK(CGRectGetMinX(shows.frame) > CGRectGetMinX(follow.frame) && CGRectGetMinX(follow.frame) > CGRectGetMinX(extra.frame));
+    checkFocusIndicator(strip, indicator, musicFollow);
+    header.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+
+    // The overflow menu must use the same canonical order and contextual action.
+    musicFollow.selected = NO;
+    CHECK(placeFilters(header, stack, title, 24, 210));
+    CHECK([menuTitles() isEqualToArray:(@[@"Following", @"Wrapped"])]);
+    UIControl *stale = [UIControl new];
+    UIMenu *overflow = (UIMenu *)menuElements().firstObject;
+    [stale addAction:(UIAction *)overflow.children.firstObject forControlEvents:UIControlEventPrimaryActionTriggered];
+    musicFollow.accessibilityIdentifier = podcastsFollow.accessibilityIdentifier;
+    [stale sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    CHECK(musicFollowFired == 1 && !podcastsFollowFired);
+    musicFollow.accessibilityIdentifier = @"home-feed-music-following-chip";
+    music.selected = NO;
+    podcasts.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 210));
+    CHECK(strip.choices.count == 5 && strip.choices[3].source == podcastsFollow && strip.choices[4] == extra);
+    CHECK(strip.choices[0] == home && strip.choices[1] == songs && strip.choices[2] == shows);
+    CHECK([menuTitles() isEqualToArray:(@[@"Following", @"Wrapped"])]);
+    [stale sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    CHECK(musicFollowFired == 1 && !podcastsFollowFired);
+    UIControl *current = [UIControl new];
+    overflow = (UIMenu *)menuElements().firstObject;
+    [current addAction:(UIAction *)overflow.children.firstObject forControlEvents:UIControlEventPrimaryActionTriggered];
+    [current sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    CHECK(podcastsFollowFired == 1 && musicFollowFired == 1);
+    podcastsFollow.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    checkFocusIndicator(strip, indicator, podcastsFollow);
+
+    // Both child controls linger when All is selected. Neither belongs in either UI.
+    SGRFocusFilter *retired = strip.choices[3];
+    podcasts.selected = NO;
+    all.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    CHECK(strip.choices.count == 4 && strip.choices[0] == home && strip.choices[1] == songs &&
+          strip.choices[2] == shows && strip.choices[3] == extra);
+    checkFocusIndicator(strip, indicator, all);
+    CHECK(!retired.superview);
+    [retired sendActionsForControlEvents:UIControlEventTouchUpInside];
+    CHECK(podcastsFollowFired == 1);
+    CHECK(!placeFilters(header, stack, title, 24, 84));
+    CHECK([menuTitles() isEqualToArray:(@[@"All", @"Music", @"Podcasts", @"Wrapped"])]);
+    podcastsFollow.selected = NO;
+    [musicFollow removeFromSuperview];
+    [podcastsFollow removeFromSuperview];
+
+    // A rebuilt chip with the same ID needs its new target, even with the same title.
+    UIControl *replacement = makeChip(music.accessibilityIdentifier, music.accessibilityLabel, &replacementFired);
+    [music removeFromSuperview];
+    [stack insertArrangedSubview:replacement atIndex:1];
+    [stack layoutIfNeeded];
+    replacement.enabled = NO;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    CHECK(strip.choices[1] == songs && songs.source == replacement && !songs.enabled);
+    CHECK(songs.accessibilityTraits & UIAccessibilityTraitNotEnabled);
+    [songs sendActionsForControlEvents:UIControlEventTouchUpInside];
+    CHECK(!replacementFired && sg_musicFired == 1);
+    checkFocusIndicator(strip, indicator, all);
+    replacement.enabled = YES;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    CHECK(songs.enabled && !(songs.accessibilityTraits & UIAccessibilityTraitNotEnabled));
+    [songs sendActionsForControlEvents:UIControlEventTouchUpInside];
+    CHECK(replacementFired == 1 && sg_musicFired == 1);
+    checkSelector(strip, indicator, all, songs);
+    all.selected = NO;
+    replacement.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 400));
+    checkFocusIndicator(strip, indicator, replacement);
+    sg_header = nil;
+    sgr_focusAtLaunch = previousFocus;
+}
+
 static void checkFocusFilters(void) {
     BOOL previousFocus = sgr_focusAtLaunch;
     sgr_focusAtLaunch = YES;
@@ -103,6 +301,8 @@ static void checkFocusFilters(void) {
     CHECK(placeFilters(header, stack, title, 24, 170));
     SGRFocusFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
     CHECK(strip.choices.count == 4 && strip.active == music);
+    UIView *indicator = strip.indicator;
+    checkFocusIndicator(strip, indicator, music);
     CHECK(strip.bounds.size.width <= 170 && !strip.layer.mask);
     CHECK(filterIsInline(header, music));
     CHECK(!filterIsInline(header, (UIControl *)stack.arrangedSubviews[3]));
@@ -156,6 +356,7 @@ static void checkFocusFilters(void) {
     books.selected = YES;
     CHECK(placeFilters(header, stack, title, 24, 170));
     CHECK(strip.active == books && filterIsInline(header, books));
+    checkFocusIndicator(strip, indicator, books);
     CHECK(CGRectContainsRect(strip.bounds, strip.choices.lastObject.frame));
     header.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
     CHECK(placeFilters(header, stack, title, 24, 250));
@@ -171,6 +372,8 @@ static void checkFocusFilters(void) {
     setHidePodcasts(YES);
     CHECK(placeFilters(header, stack, title, 24, 220));
     CHECK(strip.choices.count == 2 && strip.choices[1].source == music);
+    CHECK(strip.choices[1] == button);
+    checkFocusIndicator(strip, indicator, music);
     [strip layoutIfNeeded];
     CHECK(!strip.hidden && filterIsInline(header, music));
     CHECK(!placeFilters(header, stack, title, 24, 84) && strip.hidden);
@@ -362,6 +565,7 @@ static void checkFriday(void) {
 
 static void run(void) {
     checkFocusFilters();
+    checkFocusFilterChanges();
     checkMenu();
     checkLeaving();
     checkLive();

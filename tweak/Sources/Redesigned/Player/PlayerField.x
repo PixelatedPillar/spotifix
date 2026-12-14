@@ -8,8 +8,8 @@
 // The field goes on top of the plane's own subviews, so Spotify's gradients are covered rather than
 // fought over, and nothing depends on a repaint hook.
 //
-// With Moving background on (SGRKeyPlayerMotion, the default) the field is the Kit's moving field of the
-// artwork's colors (SGRFlow.h) rather than the still blurred artwork; a paused song holds it still.
+// Animated is the starting background in every layout. The field behind it also covers songs
+// without a clip, using the listener's fallback or Fluid if none was chosen.
 //
 // The picture comes from the Kit's now playing artwork, keyed on the picture the playing track names
 // (SGRBridges.h, issue #58): the Kit's own fetch of it, the now playing bar's 40pt cover, published by
@@ -22,7 +22,6 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
-#import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
@@ -131,11 +130,14 @@ SGRArtworkField *SGRPlayerField(void) {
 %end
 
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
-    // Focus changes the initial choice only. A photo, visualiser or artwork chosen by the listener wins.
-    NSInteger fallback = SGRFocus() ? SGRPlayerBackgroundBlack :
-        (SGEnabled(SGRKeyPlayerMotion) ? SGRPlayerBackgroundColours : SGRPlayerBackgroundStill);
-    NSInteger kind = SGInt(SGRKeyPlayerBackground, fallback);
-    return kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto ? kind : SGRPlayerBackgroundColours;
+    NSInteger kind = SGInt(SGRKeyPlayerBackground, -1);
+    if (kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto) return kind;
+    // Earlier versions had a switch instead. Only an explicit setting overrides Animated.
+    switch (SGInt(SGRKeyPlayerMotion, -1)) {
+        case 0: return SGRPlayerBackgroundStill;
+        case 1: return SGRPlayerBackgroundColours;
+        default: return SGRPlayerBackgroundAnimated;
+    }
 }
 
 static NSUInteger sg_backgroundGeneration;
@@ -189,8 +191,8 @@ void SGRSelectPlayerBackground(SGRPlayerBackgroundKind kind, UIViewController *h
 SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) {
     SGRPlayerBackgroundKind kind = SGRPlayerBackground();
     if (SGRPlayerBackgroundFromArtwork(kind)) return kind;
-    NSInteger last = SGInt(SGRKeyPlayerArtworkBackground, SGRPlayerBackgroundColours);
-    return last >= SGRPlayerBackgroundStill && last <= SGRPlayerBackgroundVisualiser ? last : SGRPlayerBackgroundColours;
+    NSInteger last = SGInt(SGRKeyPlayerArtworkBackground, SGRPlayerBackgroundAnimated);
+    return last >= SGRPlayerBackgroundStill && last <= SGRPlayerBackgroundVisualiser ? last : SGRPlayerBackgroundAnimated;
 }
 
 static SGRPlayerBackgroundKind noClipKind(NSInteger value) {

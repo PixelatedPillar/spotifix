@@ -42,7 +42,8 @@
 @class SGRArtworkField;
 
 // What is behind the player, chosen on the Player page (PlayerSettings.m).
-// SGRKeyPlayerMotion is the switch the choice replaced: until a choice is stored, it picks Still or Colors.
+// Animated is the default. A saved Moving background switch still selects Still or Colors
+// until the listener chooses a background in the current picker.
 #define SGRKeyPlayerBackground @"spotifyglass.redesign.player.background"
 #define SGRKeyPlayerMotion @"spotifyglass.redesign.player.movingBackground"
 typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {

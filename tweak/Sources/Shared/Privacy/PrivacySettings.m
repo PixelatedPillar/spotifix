@@ -4,7 +4,7 @@
 
 SGModSection *SGPrivacySection(void) {
     return SGSection(SGL(@"settings.privacy.section.header", @"Privacy"), @[
-        SGWithSymbol(SGSwitchRow(SGL(@"settings.privacy.block_telemetry.title", @"Block telemetry"), SGL(@"settings.privacy.block_telemetry.subtitle", @"Spotify's own events still go out, since Recents is built from them"), SGKeyBlockTelemetry), @"antenna.radiowaves.left.and.right.slash"),
+        SGWithSymbol(SGHideRow(SGL(@"settings.privacy.block_telemetry.title", @"Block telemetry"), SGL(@"settings.privacy.block_telemetry.subtitle", @"Spotify's own events still go out, since Recents is built from them"), SGKeyBlockTelemetry), @"antenna.radiowaves.left.and.right.slash"),
         SGWithSymbol(SGSwitchRow(SGL(@"settings.privacy.clean_links.title", @"Clean shared links"), SGL(@"settings.privacy.clean_links.subtitle", @"Takes the tracking (si, utm) off the links you copy or share"), SGKeyCleanLinks), @"link"),
     ]);
 }

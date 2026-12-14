@@ -4387,6 +4387,9 @@ static void installSettingsWorkProbes(void) {
 // is covered, stopped once it is closed; the Buttons chips; and the card and the chips laid out whole at narrow widths
 // and the largest text.
 - (void)runSettingsChecks {
+    HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundAnimated &&
+                  SGRPlayerArtworkBackground() == SGRPlayerBackgroundAnimated &&
+                  ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlayerBackground]);
     installSettingsWorkProbes();
     UIViewController *headerUnit = _units.firstObject;
     static char contextKey, closeKey, moreKey;
@@ -4581,7 +4584,8 @@ static void installSettingsWorkProbes(void) {
         BOOL under = CGRectGetMinY([segments() convertRect:segments().bounds toView:self.window]) > CGRectGetMaxY([card() convertRect:card().bounds toView:self.window]);
         [self expect:inTable && under && fabs(height - 480) < 1 && segments().numberOfSegments == 5 step:@"the card pinned over the rows, expanded, the backgrounds under it"
               detail:[NSString stringWithFormat:@"%@, height %.0f, segments %@", pinned(), height, NSStringFromCGRect(segments().frame)]];
-        [self expect:motionOn() && !demo() && [[[card() valueForKey:@"_canvas"] accessibilityValue] isEqualToString:@"Animated background"]
+        [self expect:segments().selectedSegmentIndex == SGRPlayerBackgroundAnimated &&
+                     motionOn() && !demo() && [[[card() valueForKey:@"_canvas"] accessibilityValue] isEqualToString:@"Animated background"]
                 step:@"Animated: the player's clip on the card" detail:cardState()];
         [self expect:[[[card() valueForKey:@"_title"] text] isEqualToString:@"Loose Canon"]
                      && [[[card() valueForKey:@"_artist"] text] isEqualToString:@"Retrine harness"]
@@ -9191,8 +9195,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
         harnessMotion = allowMotion;
         [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRKeyPlayerFollowsCover];
         NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-        [store setInteger:SGRPlayerBackgroundAnimated forKey:SGRKeyPlayerArtworkBackground];
-        for (NSString *key in @[SGRKeyPlayerAnimatedStill, SGRKeyPlayerAnimatedVisualiser, SGRKeyPlayerNoClipBackground, SGRKeyPlayerHoldNoClip, SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat,
+        for (NSString *key in @[SGRKeyPlayerBackground, SGRKeyPlayerArtworkBackground, SGRKeyPlayerMotion,
+                                SGRKeyPlayerAnimatedStill, SGRKeyPlayerAnimatedVisualiser, SGRKeyPlayerNoClipBackground, SGRKeyPlayerHoldNoClip, SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat,
                                 SGKeyHideVideoSwitch, SGRKeyPlayerHeaderGlass, SGRKeyPlayerStarAdd, SGRKeyPlayerAddStyle]) [store removeObjectForKey:key];
     }
     [NSUserDefaults.standardUserDefaults setBool:([scenario() hasPrefix:@"lyric-line"] || [scenario() isEqual:@"preview-tap"] || [scenario() isEqual:@"preview-pending"]) forKey:SGRKeyPlayerLyricLine];
@@ -9203,7 +9207,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     }
     if ([scenario() isEqual:@"motion"] || [scenario() isEqual:@"motion-mirror"] || [scenario() isEqual:@"landscape-motion"] || [scenario() isEqualToString:@"settings"] ||
         [scenario() isEqualToString:@"lyric-line-clip"] || [scenario() isEqual:@"lyric-line-chip-clip"] || [scenario() isEqual:@"lyric-line-owner-clip"] || [scenario() isEqualToString:@"lyric-line-switch"]) {
-        [NSUserDefaults.standardUserDefaults setInteger:3 forKey:@"spotifyglass.redesign.player.background"];
+        if (![scenario() isEqual:@"settings"])
+            [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:SGRKeyPlayerBackground];
         setenv("HARNESS_CANVAS", "https://canvas.harness/clip.mp4", 1);
         [NSURLProtocol registerClass:SGRHarnessPictureServer.class];
     }

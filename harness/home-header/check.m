@@ -1018,8 +1018,17 @@ static void checkFridayListLate(void) {
     arrive(page, @[shelf(kFridayHeading, kKoreanNMFCard, picture(UIColor.blueColor))]);
     expectRing(page, kBlueHue, @"the page before the filter's");
     UICollectionView *oldList = page.feedList;
+    HARNESS_CHECK(feedHasContent(page.view));
     [page overlayFeedWithItems:nil];
     drainMainQueue();
+    HARNESS_CHECK(!feedHasContent(page.view));
+    beginFeedChange(page.view, nil);
+    UIActivityIndicatorView *first = objc_getAssociatedObject(page.view, &kLoadingKey);
+    HARNESS_CHECK(first && !first.superview);
+    beginFeedChange(page.view, nil);
+    UIActivityIndicatorView *loading = objc_getAssociatedObject(page.view, &kLoadingKey);
+    waitFor(@"the filter's activity indicator", ^BOOL { return loading.isAnimating; });
+    HARNESS_CHECK(!first.superview && !loading.userInteractionEnabled && loading.accessibilityElementsHidden);
     UILabel *title = objc_getAssociatedObject(page.element.header, &kTitleKey);
     oldList.contentOffset = CGPointMake(0, title.bounds.size.height * 0.5 - oldList.adjustedContentInset.top);
     [oldList layoutIfNeeded];
@@ -1027,6 +1036,9 @@ static void checkFridayListLate(void) {
     expectRingFaded(page, 1, @"the old page's list scrolled half the title's height, the filter's page there with no list yet");
     [page replaceListWithItems:@[shelf(kFridayHeading, kKoreanNMFCard, picture(UIColor.greenColor))]];
     expectRing(page, kGreenHue, @"the filter's page given its list");
+    HARNESS_CHECK(feedHasContent(page.view));
+    reconcileHome(page.view);
+    HARNESS_CHECK(!loading.superview && !objc_getAssociatedObject(page.view, &kLoadingKey));
     scrollTitle(page, 0.5);
     expectRingFaded(page, 0.5, @"the filter's list scrolled half the title's height");
     scrollTitle(page, 0);

@@ -33,7 +33,7 @@ With **Redesigned UI** on, open **App layout** just below it. Choose a layout an
 | --- | --- |
 | **Classic** | The default glass layout with square Top picks and two columns of shortcuts. |
 | **Showcase** | Wide record sleeves on Home. Eight shortcuts fit into two rows of four. |
-| **Focus** | Glass navigation, compact album stacks, Home shelves you can pin or hide and a dark player with an inline queue. |
+| **Focus** | Glass navigation, compact album stacks, Home shelves you can pin or hide and an inline player queue. |
 
 #### Using Focus
 
@@ -43,7 +43,8 @@ what stays on Home. With Spotify’s standard four tabs on iPhone, **Home**, **S
 layouts take priority. Use **Search** to browse and your avatar for profile and settings.
 
 - **Home** — Turn on **Home look**. Tap **⋯** on a shelf to hide it. With **Top picks** on,
-  you can also pin a shelf. Hiding a pinned shelf clears the pin.
+  you can also pin a shelf. Hiding a pinned shelf clears the pin. Select **Music** or
+  **Podcasts** to see **Following** for that category when available.
 - **Sliders beside your avatar** — Find filters that don’t fit on screen, bring back a shelf
   with **Restore shelf**, or open **Customize Home**. Spotify supplies the available categories.
 - **Mini-player** — Hold the title or artwork on the full bar for Queue, Lyrics and Next track.
@@ -60,6 +61,8 @@ layouts take priority. Use **Search** to browse and your avatar for profile and 
 - **Playlists** — Focus uses a compact square cover on iPhone. Choose the full cover in
   **Playlist** if you prefer the larger artwork.
 
+Every redesigned layout starts with **Animated** behind the player. Songs without a clip use
+**Fluid** by default. In Now Playing, open **⋯ → Background** to choose **Pure Black** or another style.
 Saved cover, player, queue and menu choices take priority over the defaults.
 
 ### Personal touches
@@ -166,6 +169,9 @@ See [the contributor notes](AGENTS.md) for source checks and test selection.
 </details>
 
 ## Privacy
+
+**Block telemetry** is off by default. Turn it on and restart Spotify to block selected
+third-party analytics requests. Spotify’s own listening events still go through.
 
 **Listening.** Basic picks, spoken introductions and AutoMix work without a third-party AI key.
 Use **DJ → What the DJ has learned → Forget** to clear learned preferences.

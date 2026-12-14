@@ -303,7 +303,8 @@ come late, out of order, or not at all.
   the edition of that same name before the standard album, then a 429 and the next album finding nothing at once
   with nothing asked. The log ends with `catalog checks: n of 5 right -- PASS` or `FAIL`.
 
-- `settings` opens the Player page over a playing clip and selects each Song without a clip option.
+- `settings` starts with no saved player background or legacy motion switch, verifies that Animated is selected
+  without writing a preference, opens the Player page over a playing clip and selects each Song without a clip option.
   With Colors selected it moves from a square clip to a confirmed miss and back, checking both fields
   during lookup and playback. It checks the Still and Colors fallbacks, switching the main background
   to Still and then Fluid, the hold switch, and the existing Full-screen cover and Visualizer preferences.

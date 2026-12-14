@@ -29,14 +29,19 @@ static UIColor *untinted(void) {
     return color;
 }
 
-// With the shortcuts' glass, the tinted surface lets the page show through it a little (the white title still stands
-// well over 4.5:1 on it over Home's dark page); without, it stays solid.
-static const CGFloat kGlassSurfaceAlpha = 0.72;
+static BOOL isPosterTile(UIView *tile) {
+    return SGRHomeShowcase() && tile.bounds.size.height >= 90 && tile.bounds.size.width >= 60;
+}
 
-static UIColor *surfaceColor(UIColor *color) {
+static BOOL solidShortcuts(void) {
+    return UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled();
+}
+
+static UIColor *surfaceColor(UIColor *color, BOOL poster) {
     color = color ?: untinted();
-    if (SGRFocus()) return [color colorWithAlphaComponent:0.60];
-    return SGRHomeShortcutGlass() ? [color colorWithAlphaComponent:kGlassSurfaceAlpha] : color;
+    if (!SGRHomeShortcutGlass()) return SGRFocus() ? [color colorWithAlphaComponent:0.60] : color;
+    if (solidShortcuts()) return [color colorWithAlphaComponent:1];
+    return [color colorWithAlphaComponent:poster ? 0.72 : (SGRFocus() ? 0.54 : 0.60)];
 }
 
 @interface SGRTileParts : NSObject
@@ -60,9 +65,10 @@ static SGRTileParts *partsOf(UIView *tile) {
     return parts;
 }
 
-// Keep the light over the artwork and taper to a neutral dark surface under the text. The gradient
-// is the view's own layer, so changing the palette only updates its background, with no blur or masks.
+// The reflection sits in the top few points. The rest is the cover tint with a little shade at the foot.
+// The gradient is the surface's own layer, behind the artwork and text.
 @interface SGRShortcutSurface : UIView
+@property (nonatomic) BOOL poster;
 @end
 
 @implementation SGRShortcutSurface
@@ -70,16 +76,52 @@ static SGRTileParts *partsOf(UIView *tile) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    CAGradientLayer *light = (CAGradientLayer *)self.layer;
-    light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.10].CGColor,
-                     (id)[UIColor colorWithWhite:1 alpha:0.015].CGColor,
-                     (id)[UIColor colorWithWhite:0.09 alpha:0.52].CGColor];
-    light.locations = @[@0, @0.35, @1];
-    light.borderWidth = 0.5;
-    light.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
-    light.cornerRadius = SGRHomeTileRadius;
-    light.cornerCurve = kCACornerCurveContinuous;
+    self.layer.cornerRadius = SGRHomeTileRadius;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(refreshLight:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(refreshLight:) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
+    [self refreshLight:nil];
     return self;
+}
+
+- (void)setPoster:(BOOL)poster {
+    if (_poster == poster) return;
+    _poster = poster;
+    [self refreshLight:nil];
+}
+
+- (void)refreshLight:(NSNotification *)note {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self refreshLight:nil]; });
+        return;
+    }
+    CAGradientLayer *light = (CAGradientLayer *)self.layer;
+    light.startPoint = CGPointMake(0.5, 0);
+    light.endPoint = CGPointMake(0.5, 1);
+    if (solidShortcuts()) {
+        light.colors = nil;
+        light.locations = nil;
+        light.borderWidth = 0;
+    } else if (_poster) {
+        // Showcase keeps its darker caption area when a compact tile is reused as a poster.
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.10].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.015].CGColor,
+                         (id)[UIColor colorWithWhite:0.09 alpha:0.52].CGColor];
+        light.locations = @[@0, @0.35, @1];
+        light.borderWidth = 0.5;
+        light.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+    } else {
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.085].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.030].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0].CGColor,
+                         (id)[UIColor colorWithWhite:0 alpha:0].CGColor,
+                         (id)[UIColor colorWithWhite:0 alpha:0.065].CGColor];
+        light.locations = @[@0, @0.045, @0.34, @0.66, @1];
+        light.borderWidth = 1 / MAX(2, self.traitCollection.displayScale ?: UIScreen.mainScreen.scale);
+        light.borderColor = [UIColor colorWithWhite:1 alpha:0.065].CGColor;
+    }
+    self.backgroundColor = surfaceColor(self.backgroundColor, _poster);
 }
 @end
 
@@ -89,7 +131,7 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         surface = SGRHomeShortcutGlass() ? [SGRShortcutSurface new] : [UIView new];
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
-        surface.backgroundColor = surfaceColor(nil);
+        if (!SGRHomeShortcutGlass()) surface.backgroundColor = surfaceColor(nil, NO);
         objc_setAssociatedObject(tile, &kSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (surface.superview != tile) {
@@ -97,6 +139,7 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         else [tile insertSubview:surface atIndex:0];
     }
     if (!CGRectEqualToRect(surface.frame, tile.bounds)) surface.frame = tile.bounds;
+    if (SGRHomeShortcutGlass()) ((SGRShortcutSurface *)surface).poster = isPosterTile(tile);
     return surface;
 }
 
@@ -130,15 +173,9 @@ static void inset(UIView *square) {
 
 // Measure from the actual artwork edge, including when Spotify lays out the cover on the right.
 // Spotify's label stays in the stack for sizing and accessibility.
-static void retitle(UIView *tile, UIView *square, UIView *surface) {
+static void retitle(UIView *tile, UIView *square) {
     CGRect art = [square convertRect:square.bounds toView:tile];
     BOOL right = CGRectGetMidX(art) > CGRectGetMidX(tile.bounds);
-    CAGradientLayer *light = (CAGradientLayer *)surface.layer;
-    CGPoint start = CGPointMake(right ? 1 : 0, 0.1);
-    if (!CGPointEqualToPoint(light.startPoint, start)) {
-        light.startPoint = start;
-        light.endPoint = CGPointMake(1 - start.x, 0.9);
-    }
 
     UIView *theirs = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
     if (![theirs isKindOfClass:UILabel.class]) return;
@@ -207,9 +244,10 @@ void SGRHomeUnstyleTile(UIView *button) {
 }
 
 static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
-    color = surfaceColor(color);
+    BOOL poster = isPosterTile(tile);
+    color = surfaceColor(color, poster);
     if ([surface.backgroundColor isEqual:color]) return;
-    if (!animated || !tile.window) {
+    if (!animated || !tile.window || (SGRHomeShortcutGlass() && !poster)) {
         surface.backgroundColor = color;
         return;
     }
@@ -271,14 +309,14 @@ static void refresh(UIView *tile) {
     SGRTileParts *parts = partsOf(tile);
     UIImageView *cover = parts.cover;
     UIView *square = parts.square;
-    BOOL tall = SGRHomeShowcase() && tile.bounds.size.height >= 90 && tile.bounds.size.width >= 60;
+    BOOL tall = isPosterTile(tile);
     if (!cover || !square || (!tall && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width))) return;
     UIView *surface = surfaceIn(tile, parts.fill);
     if (tall) {
         poster(tile, parts, surface);
     } else {
         inset(square);
-        if (SGRHomeShortcutGlass()) retitle(tile, square, surface);
+        if (SGRHomeShortcutGlass()) retitle(tile, square);
     }
 
     UIImage *image = cover.image;
