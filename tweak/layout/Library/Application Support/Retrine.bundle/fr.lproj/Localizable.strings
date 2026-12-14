@@ -781,10 +781,15 @@
 "settings.echo.connect" = "Connecter Spotify";
 "settings.echo.connecting" = "En attente de Spotify…";
 "settings.echo.denied" = "Vérifiez que ce compte a accès à votre appli Spotify pour développeurs.";
+"settings.echo.device_setup" = "Activez Apple Intelligence ou changez de modèle dans les réglages du DJ.";
+"settings.echo.discard" = "Supprimer le brouillon";
+"settings.echo.discard_title" = "Supprimer ce brouillon de playlist ?";
 "settings.echo.drive" = "Du R&B pour rentrer en voiture tard le soir";
+"settings.echo.drive_chip" = "R&B de nuit";
 "settings.echo.failed" = "Echo n’a pas pu créer de playlist. Indiquez un artiste ou vérifiez les réglages du cerveau du DJ.";
 "settings.echo.focus" = "Aide-moi à me concentrer avec plein de PinkPantheress";
-"settings.echo.hint" = "Indiquez un artiste ou une ambiance. Demandez des ajustements avant d’enregistrer.";
+"settings.echo.focus_chip" = "Focus avec PinkPantheress";
+"settings.echo.hint" = "Indiquez un artiste, une ambiance ou une activité.";
 "settings.echo.id" = "ID client";
 "settings.echo.limit" = "Spotify limite les requêtes. Patientez et réessayez.";
 "settings.echo.local" = "Apple Intelligence crée votre brouillon sur cet iPhone.";
@@ -797,7 +802,7 @@
 "settings.echo.network" = "Spotify n’a pas confirmé la requête. Vérifiez la connexion et votre bibliothèque avant de réessayer.";
 "settings.echo.none" = "Aucune correspondance exacte. Essayez un autre brouillon ou partagez cette liste.";
 "settings.echo.partial" = "Playlist créée. Spotify n’a pas confirmé l’ajout des titres. Vérifiez votre bibliothèque.";
-"settings.echo.privacy" = "Echo utilise le cerveau du DJ. Avec une clé Claude, vos demandes et brouillons peuvent être envoyés à Claude.";
+"settings.echo.privacy" = "Echo peut envoyer vos demandes et brouillons à Claude.";
 "settings.echo.progress" = "Vérifié %ld sur %ld";
 "settings.echo.prompt" = "Décrivez une playlist…";
 "settings.echo.refine" = "D’autres comme ça ? Moins de voix ?";
@@ -810,6 +815,8 @@
 "settings.echo.setup" = "Activez Apple Intelligence ou ajoutez une clé Claude dans les réglages du DJ pour créer une playlist.";
 "settings.echo.share" = "Partager le lien de la playlist";
 "settings.echo.share_draft" = "Partager le brouillon";
+"settings.echo.soul" = "De la soul pour un dimanche au calme, avec beaucoup de Sade";
+"settings.echo.soul_chip" = "Soul du dimanche";
 "settings.echo.thinking" = "Organisation des titres…";
 "settings.echo.title" = "Quelle ambiance ?";
 "settings.edit_info.cover.change" = "Changement";

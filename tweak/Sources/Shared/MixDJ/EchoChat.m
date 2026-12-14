@@ -1,9 +1,12 @@
 #import "EchoChat.h"
 #import "EchoSpotify.h"
 #import "MixDJ.h"
+#import "MixDJBadge.h"
 #import "MixDJClaude.h"
 #import "Core/SGBrand.h"
 #import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
+#import <objc/message.h>
 
 static UILabel *label(NSString *text, UIFontTextStyle style, UIColor *color) {
     UILabel *view = [UILabel new];
@@ -15,21 +18,114 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIColor *color) {
     return view;
 }
 
+static UIStackView *column(CGFloat spacing) {
+    UIStackView *stack = [UIStackView new];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = spacing;
+    return stack;
+}
+
+// Use the chosen hue even for a very dark theme. Small marks need more light than fills.
+static UIColor *highlight(void) {
+    CGFloat r = 0, g = 0, b = 0;
+    [SGGreen() getRed:&r green:&g blue:&b alpha:NULL];
+    CGFloat white = UIAccessibilityDarkerSystemColorsEnabled() ? 0.72 : 0.52;
+    return [UIColor colorWithRed:white + r * (1 - white) green:white + g * (1 - white)
+                            blue:white + b * (1 - white) alpha:1];
+}
+
+// A single static waveform. The existing DJ mark stays at its natural size
+// as the tail picks up the extra width on larger screens.
+@interface SGEchoWave : UIView
+@end
+
+@implementation SGEchoWave
+- (void)drawRect:(CGRect)rect {
+    [[SGMixDJBadge(YES, 42) imageWithTintColor:highlight() renderingMode:UIImageRenderingModeAlwaysOriginal] drawAtPoint:CGPointMake(0, 4)];
+    static const CGFloat levels[] = {5,10,15,9,5,12,22,34,19,9,6,10,16,8,5,4,9,17,27,39,29,15,
+                                      9,5,7,13,19,12,7,4,7,10,14,10,5,4,5,8,6,4,3,2,2};
+    CGFloat width = MIN(312, CGRectGetWidth(self.bounds) - 68);
+    if (width < 120) return;
+    UIBezierPath *wave = [UIBezierPath bezierPath];
+    wave.lineWidth = MIN(4, width / 65);
+    for (NSUInteger i = 0; i < sizeof(levels) / sizeof(levels[0]); i++) {
+        CGFloat x = 68 + i * width / (sizeof(levels) / sizeof(levels[0]) - 1);
+        [wave moveToPoint:CGPointMake(x, 25 - levels[i] / 2)];
+        [wave addLineToPoint:CGPointMake(x, 25 + levels[i] / 2)];
+    }
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    CGContextAddPath(ctx, wave.CGPath);
+    CGContextSetLineWidth(ctx, wave.lineWidth);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    CGContextReplacePathWithStrokedPath(ctx);
+    CGContextClip(ctx);
+    UIColor *light = highlight();
+    NSArray *colors = @[(id)SGAccentMark().CGColor, (id)light.CGColor, (id)[light colorWithAlphaComponent:0.12].CGColor];
+    CGGradientRef gradient = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)colors, NULL);
+    CGContextDrawLinearGradient(ctx, gradient, CGPointMake(65, 0), CGPointMake(72 + width, 0), 0);
+    CGGradientRelease(gradient);
+}
+@end
+
 static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
-    UIButtonConfiguration *c = filled ? UIButtonConfiguration.filledButtonConfiguration : UIButtonConfiguration.tintedButtonConfiguration;
+    UIButtonConfiguration *c = nil;
+    if (@available(iOS 26.0, *)) {
+        SEL glass = NSSelectorFromString(filled ? @"prominentGlassButtonConfiguration" : @"glassButtonConfiguration");
+        if ([UIButtonConfiguration respondsToSelector:glass])
+            c = ((UIButtonConfiguration *(*)(id, SEL))objc_msgSend)(UIButtonConfiguration.class, glass);
+    }
+    if (!c) c = filled ? UIButtonConfiguration.filledButtonConfiguration : UIButtonConfiguration.grayButtonConfiguration;
     c.title = title;
-    c.image = [UIImage systemImageNamed:symbol];
+    c.image = symbol ? [UIImage systemImageNamed:symbol] : nil;
     c.imagePadding = 8;
     c.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    c.baseBackgroundColor = filled ? SGBrandUltraviolet() : SGBrandAccentText();
-    c.baseForegroundColor = filled ? UIColor.whiteColor : SGBrandAccentText();
+    if (filled) c.baseBackgroundColor = SGGreen();
+    c.baseForegroundColor = filled ? SGOnAccent() : UIColor.whiteColor;
     c.titleLineBreakMode = NSLineBreakByWordWrapping;
+    c.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attrs) {
+        NSMutableDictionary *adjusted = attrs.mutableCopy;
+        adjusted[NSFontAttributeName] = filled ? [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline] :
+            [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:[UIFont systemFontOfSize:15 weight:UIFontWeightMedium]];
+        return adjusted;
+    };
     UIButton *b = [UIButton buttonWithConfiguration:c primaryAction:nil];
-    [b.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    NSLayoutConstraint *minimum = [b.heightAnchor constraintGreaterThanOrEqualToConstant:44];
+    minimum.priority = 999;  // A hidden stack item collapses to zero.
+    minimum.active = YES;
     return b;
 }
 
-@interface SGEchoChat : UIViewController <UITextFieldDelegate>
+static UIView *messageBubble(NSString *text) {
+    UIView *line = [UIView new];
+    UIStackView *bubble = column(0);
+    bubble.translatesAutoresizingMaskIntoConstraints = NO;
+    bubble.backgroundColor = [SGGreen() colorWithAlphaComponent:0.23];
+    bubble.layer.cornerCurve = kCACornerCurveContinuous;
+    bubble.layer.cornerRadius = 18;
+    bubble.layoutMarginsRelativeArrangement = YES;
+    bubble.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(11, 15, 11, 15);
+    [bubble addArrangedSubview:label(text, UIFontTextStyleCallout, UIColor.labelColor)];
+    [line addSubview:bubble];
+    [NSLayoutConstraint activateConstraints:@[
+        [bubble.topAnchor constraintEqualToAnchor:line.topAnchor],
+        [bubble.bottomAnchor constraintEqualToAnchor:line.bottomAnchor],
+        [bubble.trailingAnchor constraintEqualToAnchor:line.trailingAnchor],
+        [bubble.widthAnchor constraintLessThanOrEqualToAnchor:line.widthAnchor multiplier:0.82],
+    ]];
+    return line;
+}
+
+static UIView *replyLine(NSString *text) {
+    UIImageView *icon = [[UIImageView alloc] initWithImage:SGMixDJBadge(YES, 20)];
+    icon.tintColor = highlight();
+    [icon setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *line = [[UIStackView alloc] initWithArrangedSubviews:@[icon, label(text, UIFontTextStyleCallout, UIColor.labelColor)]];
+    line.alignment = UIStackViewAlignmentTop;
+    line.spacing = 10;
+    return line;
+}
+
+@interface SGEchoChat : UIViewController <UITextViewDelegate, UIAdaptivePresentationControllerDelegate>
 @end
 
 @implementation SGEchoChat {
@@ -39,13 +135,16 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     NSArray<NSString *> *_uris;
     NSMutableIndexSet *_selected;
     NSURL *_link;
-    UIScrollView *_scroll;
-    UIStackView *_body;
-    UITextField *_input;
-    UIButton *_send;
-    UIButton *_action;
-    UILabel *_status;
-    BOOL _busy;
+    UIScrollView *_scroll, *_examples;
+    UIStackView *_body, *_dock, *_composer, *_card;
+    CAGradientLayer *_glow, *_shade;
+    UITextView *_input;
+    NSLayoutConstraint *_inputHeight;
+    UIButton *_send, *_route, *_setup, *_action;
+    UILabel *_placeholder, *_notice;
+    UIBarButtonItem *_share;
+    NSString *_privacy;
+    BOOL _busy, _ready, _focusedOnce;
 }
 
 - (void)viewDidLoad {
@@ -54,52 +153,65 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     _messages = [NSMutableArray array];
     _replies = [NSMutableArray array];
     self.title = SGL(@"settings.echo.chat", @"Ask Echo");
-    self.view.backgroundColor = UIColor.systemBackgroundColor;
+    UIColor *base = [UIColor colorWithRed:0.035 green:0.035 blue:0.047 alpha:1];
+    self.view.backgroundColor = base;
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
         target:self action:@selector(close)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction
-        target:self action:@selector(share)];
-    self.navigationItem.rightBarButtonItem.accessibilityLabel = SGL(@"settings.echo.share_draft", @"Share draft");
+    _share = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
+    _share.tintColor = UIColor.whiteColor;
+    _share.accessibilityLabel = SGL(@"settings.echo.share_draft", @"Share draft");
+    _glow = [CAGradientLayer layer];
+    _glow.type = kCAGradientLayerRadial;
+    _glow.startPoint = CGPointMake(0.45, 0.90);
+    _glow.endPoint = CGPointMake(1.45, 0.25);
+    _glow.colors = @[(id)[SGGreen() colorWithAlphaComponent:0.14].CGColor, (id)[SGGreen() colorWithAlphaComponent:0].CGColor];
+    [self.view.layer addSublayer:_glow];
+
     _scroll = [UIScrollView new];
     _scroll.translatesAutoresizingMaskIntoConstraints = NO;
     _scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    _scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    _scroll.delaysContentTouches = NO;
+    _scroll.alwaysBounceVertical = YES;
     [self.view addSubview:_scroll];
-    _body = [UIStackView new];
-    _body.axis = UILayoutConstraintAxisVertical;
-    _body.spacing = 12;
+    _body = column(18);
     _body.translatesAutoresizingMaskIntoConstraints = NO;
     [_scroll addSubview:_body];
+    _shade = [CAGradientLayer layer];
+    _shade.colors = @[(id)[base colorWithAlphaComponent:0].CGColor, (id)base.CGColor, (id)base.CGColor];
+    _shade.locations = @[@0, @0.28, @1];
+    [self.view.layer addSublayer:_shade];
 
-    _input = [UITextField new];
-    _input.placeholder = SGL(@"settings.echo.prompt", @"Describe a playlist…");
-    _input.returnKeyType = UIReturnKeySend;
-    _input.enablesReturnKeyAutomatically = YES;
-    _input.delegate = self;
-    [_input addTarget:self action:@selector(textChanged) forControlEvents:UIControlEventEditingChanged];
-    _input.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    _input.adjustsFontForContentSizeCategory = YES;
-    [_input setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    _send = button(nil, @"arrow.up", YES);
-    _send.accessibilityLabel = SGL(@"settings.echo.send", @"Send");
-    [_send.widthAnchor constraintEqualToConstant:44].active = YES;
-    [_send addTarget:self action:@selector(send) forControlEvents:UIControlEventTouchUpInside];
-    UIStackView *composer = [[UIStackView alloc] initWithArrangedSubviews:@[_input, _send]];
-    composer.translatesAutoresizingMaskIntoConstraints = NO;
-    composer.layoutMarginsRelativeArrangement = YES;
-    composer.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(4, 18, 4, 4);
-    composer.spacing = 6;
-    composer.layer.cornerRadius = 26;
-    composer.backgroundColor = UIColor.secondarySystemBackgroundColor;
-    [self.view addSubview:composer];
+    _dock = column(10);
+    _dock.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_dock];
+    _examples = [self makeExamples];
+    [_dock addArrangedSubview:_examples];
+    UIStackView *controls = column(12);
+    controls.layoutMarginsRelativeArrangement = YES;
+    controls.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 16, 0, 16);
+    [_dock addArrangedSubview:controls];
+    _setup = button(SGL(@"settings.mixdj.claude_key", @"Claude API key"), @"key", NO);
+    [_setup addTarget:self action:@selector(configureBrain) forControlEvents:UIControlEventTouchUpInside];
+    [controls addArrangedSubview:_setup];
+    _action = button(nil, @"music.note.list", YES);
+    [_action addTarget:self action:@selector(primary) forControlEvents:UIControlEventTouchUpInside];
+    NSLayoutConstraint *height = [_action.heightAnchor constraintGreaterThanOrEqualToConstant:50];
+    height.priority = 999;
+    height.active = YES;
+    [controls addArrangedSubview:_action];
+    [self makeComposer];
+    [controls addArrangedSubview:_composer];
+
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide, *content = _scroll.contentLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [composer.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
-        [composer.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
-        [composer.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-8],
+        [_dock.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [_dock.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+        [_dock.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-8],
         [_scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [_scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
         [_scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
-        [_scroll.bottomAnchor constraintEqualToAnchor:composer.topAnchor constant:-8],
+        [_scroll.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
         [_body.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:20],
         [_body.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-20],
         [_body.topAnchor constraintEqualToAnchor:content.topAnchor constant:16],
@@ -109,9 +221,153 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     [self render:nil];
 }
 
-- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    self.navigationController.presentationController.delegate = self;
+    if (!_focusedOnce && _ready && !UIAccessibilityIsVoiceOverRunning()) [_input becomeFirstResponder];
+    _focusedOnce = YES;
+}
+
+- (UIScrollView *)makeExamples {
+    UIScrollView *rail = [UIScrollView new];
+    rail.showsHorizontalScrollIndicator = NO;
+    rail.delaysContentTouches = NO;
+    rail.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    UIStackView *items = [UIStackView new];
+    items.spacing = 8;
+    items.translatesAutoresizingMaskIntoConstraints = NO;
+    [rail addSubview:items];
+    NSArray *examples = @[
+        @[SGL(@"settings.echo.focus_chip", @"PinkPantheress to focus"), SGL(@"settings.echo.focus", @"Help me lock in with lots of PinkPantheress")],
+        @[SGL(@"settings.echo.drive_chip", @"Late-night R&B"), SGL(@"settings.echo.drive", @"Late-night R&B for the drive home")],
+        @[SGL(@"settings.echo.soul_chip", @"Sunday soul"), SGL(@"settings.echo.soul", @"Slow Sunday soul with lots of Sade")],
+    ];
+    for (NSArray *entry in examples) {
+        UIButton *chip = button(entry.firstObject, nil, NO);
+        chip.accessibilityHint = entry.lastObject;
+        __weak typeof(self) weakSelf = self;
+        [chip addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+            SGEchoChat *chat = weakSelf;
+            if (!chat || chat->_busy) return;
+            chat->_input.text = entry.lastObject;
+            [chat textChanged];
+            [chat->_input becomeFirstResponder];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [items addArrangedSubview:chip];
+    }
+    UILayoutGuide *content = rail.contentLayoutGuide;
+    NSLayoutConstraint *fit = [rail.heightAnchor constraintEqualToAnchor:items.heightAnchor];
+    fit.priority = 999;
+    [NSLayoutConstraint activateConstraints:@[
+        [items.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:16],
+        [items.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-16],
+        [items.topAnchor constraintEqualToAnchor:content.topAnchor],
+        [items.bottomAnchor constraintEqualToAnchor:content.bottomAnchor], fit,
+    ]];
+    return rail;
+}
+
+- (void)makeComposer {
+    _route = [UIButton buttonWithType:UIButtonTypeSystem];
+    _route.tintColor = highlight();
+    [_route addTarget:self action:@selector(showRoute) forControlEvents:UIControlEventTouchUpInside];
+    [_route.widthAnchor constraintEqualToConstant:44].active = YES;
+    [_route.heightAnchor constraintEqualToConstant:44].active = YES;
+    _input = [UITextView new];
+    _input.backgroundColor = UIColor.clearColor;
+    _input.returnKeyType = UIReturnKeySend;
+    _input.enablesReturnKeyAutomatically = YES;
+    _input.delegate = self;
+    _input.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _input.adjustsFontForContentSizeCategory = YES;
+    _input.textColor = UIColor.labelColor;
+    _input.tintColor = highlight();
+    _input.textContainer.lineFragmentPadding = 0;
+    _input.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    _inputHeight = [_input.heightAnchor constraintEqualToConstant:44];
+    _inputHeight.active = YES;
+    _placeholder = label(SGL(@"settings.echo.prompt", @"Describe a playlist…"), UIFontTextStyleBody, SGQuietText());
+    _placeholder.numberOfLines = 1;
+    _placeholder.isAccessibilityElement = NO;
+    [_input addSubview:_placeholder];
+    _send = button(nil, @"arrow.up", YES);
+    _send.accessibilityLabel = SGL(@"settings.echo.send", @"Send");
+    UIButtonConfiguration *sendConfig = _send.configuration;
+    sendConfig.contentInsets = NSDirectionalEdgeInsetsZero;
+    _send.configuration = sendConfig;
+    NSLayoutConstraint *side = [_send.widthAnchor constraintEqualToConstant:44];
+    side.priority = 999;
+    side.active = YES;
+    [_send.heightAnchor constraintEqualToConstant:44].active = YES;
+    [_send addTarget:self action:@selector(send) forControlEvents:UIControlEventTouchUpInside];
+    _composer = [[UIStackView alloc] initWithArrangedSubviews:@[_route, _input, _send]];
+    _composer.alignment = UIStackViewAlignmentBottom;
+    _composer.layoutMarginsRelativeArrangement = YES;
+    _composer.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(4, 4, 4, 4);
+    _composer.spacing = 3;
+    _composer.layer.cornerCurve = kCACornerCurveContinuous;
+    _composer.layer.cornerRadius = 26;
+    _composer.backgroundColor = [UIColor colorWithWhite:1 alpha:0.06];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat line = ceil(_input.font.lineHeight);
+    CGFloat pad = MAX(6, floor((44 - line) / 2));
+    UIEdgeInsets insets = UIEdgeInsetsMake(pad, 0, pad, 6);
+    if (!UIEdgeInsetsEqualToEdgeInsets(_input.textContainerInset, insets)) _input.textContainerInset = insets;
+    CGFloat width = CGRectGetWidth(_input.bounds);
+    if (width > 0) {
+        CGFloat needed = ceil([_input sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+        CGFloat maximum = MAX(line + 2 * pad, MIN(4 * line + 2 * pad, CGRectGetHeight(_scroll.bounds) * 0.32));
+        CGFloat h = MAX(44, MIN(needed, maximum));
+        if (_inputHeight.constant != h) _inputHeight.constant = h;
+        _placeholder.frame = _input.bounds;
+    }
+    UIView *glass = SGGlassFor(_composer, @selector(makeComposer));
+    glass.frame = _composer.bounds;
+    SGShapeGlass(glass, 26, NO);
+    CGFloat top = CGRectGetMinY(_dock.frame);
+    CGFloat clearance = MAX(0, CGRectGetMaxY(_scroll.frame) - top) + 12;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _glow.frame = CGRectMake(0, 0, CGRectGetWidth(self.view.bounds), CGRectGetMaxY(_dock.frame));
+    _shade.frame = CGRectMake(0, top - 30, CGRectGetWidth(self.view.bounds), CGRectGetHeight(self.view.bounds) - top + 30);
+    [CATransaction commit];
+    // The conversation can pass behind the controls, but the final song must
+    // scroll completely above them. Centre the welcome only in the free space.
+    CGFloat room = _scroll.bounds.size.height - clearance - _scroll.contentSize.height;
+    CGFloat start = _draft ? 0 : MAX(0, floor(room * 0.52));
+    UIEdgeInsets inset = UIEdgeInsetsMake(start, 0, clearance, 0);
+    if (!UIEdgeInsetsEqualToEdgeInsets(_scroll.contentInset, inset)) {
+        _scroll.contentInset = inset;
+        _scroll.verticalScrollIndicatorInsets = UIEdgeInsetsMake(0, 0, clearance, 0);
+        if (!_draft && !_scroll.dragging) _scroll.contentOffset = CGPointMake(0, -start);
+    }
+}
+
+- (void)close {
+    if (self.presentedViewController || !self.navigationItem.leftBarButtonItem.enabled) return;
+    if (!_draft || _link) { [self dismissViewControllerAnimated:YES completion:nil]; return; }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.echo.discard_title", @"Discard this playlist draft?")
+        message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.edit_info.keep_editing", @"Keep editing")
+        style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.echo.discard", @"Discard draft")
+        style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+            [weakSelf dismissViewControllerAnimated:YES completion:nil];
+        }]];
+    SGPresentDark(alert);
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)presentationControllerDidAttemptToDismiss:(UIPresentationController *)presentationController {
+    [self close];
+}
 
 - (void)share {
+    if (_busy || !_draft) return;
     NSMutableArray *lines = [NSMutableArray arrayWithObject:_draft[@"name"]];
     for (NSArray *song in _draft[@"songs"]) [lines addObject:[song componentsJoinedByString:@" — "]];
     [self shareItem:[lines componentsJoinedByString:@"\n"]];
@@ -119,138 +375,231 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
 
 - (void)shareItem:(id)item {
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[item] applicationActivities:nil];
-    sheet.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
+    sheet.popoverPresentationController.barButtonItem = _share;
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
-- (void)example:(UIButton *)sender {
-    _input.text = sender.configuration.title;
-    [self textChanged];
-    [_input becomeFirstResponder];
+- (void)updateRoute {
+    _ready = SGMixDJHasBrain();
+    SGMixDJBrain brain = SGMixDJBrainSetting();
+    BOOL cloud = brain != SGMixDJBrainDevice && SGMixDJHasKey();
+    _privacy = cloud ? SGL(@"settings.echo.privacy", @"Echo may send your requests and drafts to Claude.") :
+        SGL(@"settings.echo.local", @"Apple Intelligence writes your draft on this iPhone.");
+    if (!_ready) {
+        _privacy = brain == SGMixDJBrainDevice ? SGL(@"settings.echo.device_setup", @"Turn on Apple Intelligence or change the brain in DJ settings.") :
+            SGL(@"settings.echo.setup", @"Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.");
+    }
+    [_route setImage:[UIImage systemImageNamed:!_ready ? @"info.circle" : cloud ? @"cloud" : @"iphone"] forState:UIControlStateNormal];
+    _route.accessibilityLabel = SGL(@"settings.mixdj.brain", @"Brain");
+    _route.accessibilityValue = _privacy;
+}
+
+- (void)showRoute {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mixdj.brain", @"Brain")
+        message:_privacy preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.done", @"Done") style:UIAlertActionStyleDefault handler:nil]];
+    SGPresentDark(alert);
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (NSString *)requestText {
+    return [_input.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
 - (void)textChanged {
-    _send.enabled = !_busy && [_input.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0;
+    BOOL typing = self.requestText.length > 0;
+    _placeholder.hidden = _input.text.length > 0;
+    _send.hidden = !typing || _busy;
+    _examples.hidden = typing || _draft || !_ready || _busy;
+    _setup.hidden = _ready || _busy || SGMixDJBrainSetting() == SGMixDJBrainDevice;
+    _action.hidden = !_busy && (!_draft || typing);
+    [self.view setNeedsLayout];
+}
+
+- (void)textViewDidChange:(UITextView *)textView { [self textChanged]; }
+
+- (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text {
+    if (![text isEqualToString:@"\n"] || textView.markedTextRange) return YES;
+    [self send];
+    return NO;
 }
 
 - (void)setBusy:(BOOL)busy message:(NSString *)message {
     _busy = busy;
-    _input.enabled = !busy;
+    _input.userInteractionEnabled = !busy;
+    _share.enabled = !busy;
+    _card.userInteractionEnabled = !busy;
+    _action.userInteractionEnabled = !busy;
+    _action.accessibilityTraits = busy ? UIAccessibilityTraitStaticText : UIAccessibilityTraitButton;
     [self textChanged];
-    _status.text = message;
-    _status.hidden = !message.length;
-    if (busy && message.length) {
-        [self.view layoutIfNeeded];
-        [_scroll scrollRectToVisible:[_status convertRect:_status.bounds toView:_scroll] animated:NO];
+    if (busy) {
+        UIButtonConfiguration *c = _action.configuration;
+        c.showsActivityIndicator = YES;
+        c.title = message;
+        c.image = nil;
+        _action.enabled = YES;
+        _action.configuration = c;
+        _notice.hidden = YES;
+    } else {
+        [self updateAction];
     }
-    self.navigationItem.rightBarButtonItem.enabled = _draft && !busy;
-    for (UIView *view in _body.arrangedSubviews)
-        if ([view isKindOfClass:UIControl.class]) ((UIControl *)view).enabled = !busy;
+}
+
+- (void)addWelcome {
+    SGEchoWave *wave = [SGEchoWave new];
+    wave.backgroundColor = UIColor.clearColor;
+    wave.contentMode = UIViewContentModeRedraw;
+    wave.isAccessibilityElement = NO;
+    [wave.heightAnchor constraintEqualToConstant:50].active = YES;
+    [_body addArrangedSubview:wave];
+    UILabel *title = label(SGL(@"settings.echo.title", @"What’s the mood?"), UIFontTextStyleTitle1, UIColor.labelColor);
+    title.font = SGBrandDisplayFont(30, UIFontTextStyleTitle1);
+    title.accessibilityTraits = UIAccessibilityTraitHeader;
+    [_body addArrangedSubview:title];
+    [_body setCustomSpacing:8 afterView:title];
+    [_body addArrangedSubview:label(SGL(@"settings.echo.hint", @"Start with an artist, a mood or an activity."), UIFontTextStyleCallout, SGQuietText())];
+    [_body addArrangedSubview:label(_privacy, UIFontTextStyleFootnote, UIColor.secondaryLabelColor)];
 }
 
 - (void)render:(NSString *)note {
     for (UIView *view in _body.arrangedSubviews) [view removeFromSuperview];
-    UILabel *latest = nil;
-    if (!_messages.count) {
-        [_body addArrangedSubview:label(SGL(@"settings.echo.title", @"What’s the mood?"), UIFontTextStyleLargeTitle, UIColor.labelColor)];
-        [_body addArrangedSubview:label(SGL(@"settings.echo.hint", @"Start with an artist or a mood. Ask for changes before saving."), UIFontTextStyleBody, UIColor.secondaryLabelColor)];
-        for (NSString *text in @[SGL(@"settings.echo.focus", @"Help me lock in with lots of PinkPantheress"),
-                                 SGL(@"settings.echo.drive", @"Late-night R&B for the drive home")]) {
-            UIButton *example = button(text, @"music.note", NO);
-            [example addTarget:self action:@selector(example:) forControlEvents:UIControlEventTouchUpInside];
-            [_body addArrangedSubview:example];
-        }
-    } else {
-        for (NSUInteger i = 0; i < _messages.count; i++) {
-            NSString *request = _messages[i];
-            UILabel *bubble = label(request, UIFontTextStyleCallout, SGBrandAccentText());
-            bubble.textAlignment = NSTextAlignmentRight;
-            latest = bubble;
-            [_body addArrangedSubview:bubble];
-            if (_replies[i].length) [_body addArrangedSubview:label(_replies[i], UIFontTextStyleBody, UIColor.labelColor)];
-        }
+    [self updateRoute];
+    _glow.hidden = _draft != nil;
+    _shade.hidden = !_draft;
+    self.navigationItem.rightBarButtonItem = _draft ? _share : nil;
+    self.navigationController.modalInPresentation = _draft && !_link;
+    _placeholder.text = _draft ? SGL(@"settings.echo.refine", @"More like this? Fewer vocals?") : SGL(@"settings.echo.prompt", @"Describe a playlist…");
+    _input.accessibilityLabel = _placeholder.text;
+    UIView *latest = nil;
+    if (!_draft) [self addWelcome];
+    for (NSUInteger i = 0; i < _messages.count; i++) {
+        latest = messageBubble(_messages[i]);
+        [_body addArrangedSubview:latest];
+        if (_replies[i].length) [_body addArrangedSubview:replyLine(_replies[i])];
     }
-    NSString *privacy = SGMixDJBrainSetting() == SGMixDJBrainDevice ?
-        SGL(@"settings.echo.local", @"Apple Intelligence writes your draft on this iPhone.") :
-        SGL(@"settings.echo.privacy", @"Echo uses your DJ brain. With a Claude key, requests and drafts may go to Claude.");
-    if (!SGMixDJHasBrain()) privacy = SGL(@"settings.echo.setup", @"Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.");
-    [_body addArrangedSubview:label(privacy, UIFontTextStyleFootnote, UIColor.secondaryLabelColor)];
-    if (!SGMixDJHasBrain() && SGMixDJBrainSetting() != SGMixDJBrainDevice) {
-        UIButton *setup = button(SGL(@"settings.mixdj.claude_key", @"Claude API key"), @"key", NO);
-        [setup addTarget:self action:@selector(configureBrain) forControlEvents:UIControlEventTouchUpInside];
-        [_body addArrangedSubview:setup];
-    }
-    _status = label(note, UIFontTextStyleSubheadline, SGBrandAccentText());
-    [_body addArrangedSubview:_status];
-    if (_draft) {
-        [_body addArrangedSubview:label(_draft[@"name"], UIFontTextStyleTitle1, UIColor.labelColor)];
-        UIButton *action = _action = button(nil, @"music.note.list", YES);
-        [action addTarget:self action:@selector(primary) forControlEvents:UIControlEventTouchUpInside];
-        [_body addArrangedSubview:action];
-        NSArray *songs = _draft[@"songs"];
-        for (NSUInteger index = 0; index < songs.count; index++) {
-            NSArray *song = songs[index];
-            UIButtonConfiguration *c = [UIButtonConfiguration plainButtonConfiguration];
-            c.title = song.lastObject;
-            c.subtitle = song.firstObject;
-            c.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
-            c.baseForegroundColor = UIColor.labelColor;
-            c.imagePadding = 12;
-            c.contentInsets = NSDirectionalEdgeInsetsMake(5, 0, 5, 0);
-            BOOL missing = _uris && !_uris[index].length;
-            if (missing) {
-                c.subtitle = [NSString stringWithFormat:SGL(@"settings.echo.missing", @"%@ · No match"), song.firstObject];
-                c.baseForegroundColor = UIColor.secondaryLabelColor;
-            }
-            if (_uris) c.image = [UIImage systemImageNamed:missing ? @"minus.circle" :
-                ([_selected containsIndex:index] ? @"checkmark.circle.fill" : @"circle")];
-            UIButton *row = [UIButton buttonWithConfiguration:c primaryAction:nil];
-            row.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
-            row.tag = (NSInteger)index;
-            row.tintColor = SGBrandAccentText();
-            if (_uris && !missing && !_link) {
-                [row addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventTouchUpInside];
-            } else {
-                row.userInteractionEnabled = NO;
-                row.accessibilityTraits = UIAccessibilityTraitStaticText;
-            }
-            [_body addArrangedSubview:row];
-        }
-    }
-    [self setBusy:NO message:note];
-    [self updateAction];
+    _notice = label(note, UIFontTextStyleSubheadline, highlight());
+    _notice.hidden = !note.length;
+    // Match instructions belong with the checklist. Other status messages,
+    // especially failures, stay visible above the draft.
+    BOOL reviewing = _uris && !_link && !note.length && _selected.count;
+    [_body addArrangedSubview:_notice];
+    if (_draft) [self addTracksWithReview:reviewing];
+    [self setBusy:NO message:nil];
     [self.view layoutIfNeeded];
-    CGFloat y = latest ? CGRectGetMinY(latest.frame) : 0;
-    CGFloat limit = MAX(0, _scroll.contentSize.height - _scroll.bounds.size.height);
-    [_scroll setContentOffset:CGPointMake(0, MIN(y, limit)) animated:NO];
+    if (self.view.window && !UIAccessibilityIsReduceMotionEnabled() && !note.length) {
+        CATransition *fade = [CATransition animation];
+        fade.type = kCATransitionFade;
+        fade.duration = 0.22;
+        [_body.layer addAnimation:fade forKey:@"echo.draft"];
+    }
+    CGFloat minimum = -_scroll.contentInset.top;
+    CGFloat limit = MAX(minimum, _scroll.contentSize.height + _scroll.contentInset.bottom - _scroll.bounds.size.height);
+    CGFloat y = latest ? CGRectGetMinY([latest convertRect:latest.bounds toView:_scroll]) - 12 : minimum;
+    if (note.length) y = CGRectGetMinY([_notice convertRect:_notice.bounds toView:_scroll]) - 16;
+    [_scroll setContentOffset:CGPointMake(0, MAX(minimum, MIN(y, limit))) animated:NO];
+    if (note.length) UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, note);
+}
+
+- (void)addTracksWithReview:(BOOL)reviewing {
+    _card = column(0);
+    _card.backgroundColor = SGCardBackground();
+    _card.layer.cornerCurve = kCACornerCurveContinuous;
+    _card.layer.cornerRadius = 24;
+    _card.layoutMarginsRelativeArrangement = YES;
+    _card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(18, 16, 8, 16);
+    UILabel *name = label(_draft[@"name"], UIFontTextStyleTitle2, UIColor.labelColor);
+    name.font = SGBrandDisplayFont(22, UIFontTextStyleTitle2);
+    name.accessibilityTraits = UIAccessibilityTraitHeader;
+    [_card addArrangedSubview:name];
+    [_card setCustomSpacing:8 afterView:name];
+    if (reviewing) {
+        UILabel *hint = label(SGL(@"settings.echo.review", @"Tap a matched song to include or skip it. Only checked tracks will be saved."),
+                              UIFontTextStyleFootnote, SGQuietText());
+        [_card addArrangedSubview:hint];
+        [_card setCustomSpacing:8 afterView:hint];
+    }
+    NSArray *songs = _draft[@"songs"];
+    for (NSUInteger index = 0; index < songs.count; index++) {
+        NSArray *song = songs[index];
+        if (index) {
+            UIView *line = [UIView new];
+            line.backgroundColor = UIColor.separatorColor;
+            [line.heightAnchor constraintEqualToConstant:1 / MAX(self.traitCollection.displayScale, 1)].active = YES;
+            [_card addArrangedSubview:line];
+        }
+        UIButtonConfiguration *c = [UIButtonConfiguration plainButtonConfiguration];
+        c.title = song.lastObject;
+        c.subtitle = song.firstObject;
+        c.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
+        c.titleLineBreakMode = NSLineBreakByWordWrapping;
+        c.subtitleLineBreakMode = NSLineBreakByWordWrapping;
+        c.baseForegroundColor = UIColor.labelColor;
+        c.imagePadding = 12;
+        c.contentInsets = NSDirectionalEdgeInsetsMake(8, 0, 8, 0);
+        BOOL missing = _uris && !_uris[index].length;
+        if (missing) {
+            c.subtitle = [NSString stringWithFormat:SGL(@"settings.echo.missing", @"%@ · No match"), song.firstObject];
+            c.baseForegroundColor = UIColor.secondaryLabelColor;
+        }
+        if (_uris) c.image = [self markForTrack:index];
+        UIButton *row = [UIButton buttonWithConfiguration:c primaryAction:nil];
+        row.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+        row.tag = (NSInteger)index;
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:56].active = YES;
+        if (_uris && !missing && !_link) {
+            if ([_selected containsIndex:index]) row.accessibilityTraits |= UIAccessibilityTraitSelected;
+            [row addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventTouchUpInside];
+        } else {
+            row.userInteractionEnabled = NO;
+            row.accessibilityTraits = UIAccessibilityTraitStaticText;
+        }
+        [_card addArrangedSubview:row];
+    }
+    [_body addArrangedSubview:_card];
+}
+
+- (UIImage *)markForTrack:(NSUInteger)i {
+    BOOL missing = !_uris[i].length;
+    BOOL checked = !missing && [_selected containsIndex:i];
+    NSString *symbol = missing ? @"minus.circle" : checked ? @"checkmark.circle.fill" : @"circle";
+    return [[UIImage systemImageNamed:symbol] imageWithTintColor:checked ? highlight() : UIColor.secondaryLabelColor
+                                                  renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 - (void)updateAction {
-    UIButton *action = _action;
-    if (!action) return;
-    UIButtonConfiguration *c = action.configuration;
+    if (!_draft) return;
+    UIButtonConfiguration *c = _action.configuration;
+    c.showsActivityIndicator = NO;
+    _action.enabled = YES;
     if (_link) {
         c.title = SGL(@"settings.echo.share", @"Share playlist link");
         c.image = [UIImage systemImageNamed:@"square.and.arrow.up"];
     } else if (_uris) {
         c.title = [NSString stringWithFormat:SGL(@"settings.echo.save", @"Save privately (%ld)"), (long)_selected.count];
         c.image = [UIImage systemImageNamed:@"lock.fill"];
-        action.enabled = _selected.count > 0;
-    } else c.title = SGL(@"settings.echo.match", @"Match tracks on Spotify");
-    action.configuration = c;
+        _action.enabled = _selected.count > 0;
+    } else {
+        c.title = SGL(@"settings.echo.match", @"Match tracks on Spotify");
+        c.image = [UIImage systemImageNamed:@"music.note.list"];
+    }
+    _action.configuration = c;
 }
 
 - (void)toggle:(UIButton *)row {
     NSUInteger i = row.tag;
-    if ([_selected containsIndex:i]) [_selected removeIndex:i];
-    else [_selected addIndex:i];
+    if (_busy || _link || !_uris[i].length) return;
+    if ([_selected containsIndex:i]) {
+        [_selected removeIndex:i];
+        row.accessibilityTraits &= ~UIAccessibilityTraitSelected;
+    } else {
+        [_selected addIndex:i];
+        row.accessibilityTraits |= UIAccessibilityTraitSelected;
+    }
     UIButtonConfiguration *c = row.configuration;
-    c.image = [UIImage systemImageNamed:[_selected containsIndex:i] ? @"checkmark.circle.fill" : @"circle"];
+    c.image = [self markForTrack:i];
     row.configuration = c;
     [self updateAction];
 }
-
-- (BOOL)textFieldShouldReturn:(UITextField *)textField { [self send]; return NO; }
 
 - (void)configureBrain {
     __weak typeof(self) weakSelf = self;
@@ -258,7 +607,7 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
 }
 
 - (void)send {
-    NSString *message = [_input.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *message = self.requestText;
     if (_busy || !message.length) return;
     if (message.length > 320) {
         [self render:SGL(@"settings.echo.long", @"Use up to 320 characters per request.")];
@@ -267,9 +616,8 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     [_input resignFirstResponder];
     if (!SGMixDJHasBrain()) {
         [self render:nil];
-        [_scroll setContentOffset:CGPointZero animated:NO];
         if (SGMixDJBrainSetting() != SGMixDJBrainDevice) { [self configureBrain]; return; }
-        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, SGL(@"settings.echo.setup", @"Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist."));
+        [self showRoute];
         return;
     }
     NSMutableArray *history = [_messages mutableCopy];
@@ -288,7 +636,6 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
         [chat->_replies addObject:draft[@"reply"]];
         if (chat->_replies.count > history.count) [chat->_replies removeObjectAtIndex:0];
         chat->_input.text = nil;
-        chat->_input.placeholder = SGL(@"settings.echo.refine", @"More like this? Fewer vocals?");
         chat->_draft = draft;
         chat->_uris = nil;
         chat->_link = nil;
@@ -324,7 +671,8 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
             SGEchoChat *active = weakSelf;
             if (!active) return;
             // Reconfirm a save after a new login, which may be for a different account.
-            if (active->_uris) [active render:SGL(@"settings.echo.review", @"Tap a matched song to include or skip it. Only checked tracks will be saved.")];
+            [active setBusy:NO message:nil];
+            if (active->_uris) [active render:nil];
             else [active primary];
         }];
     }]];
@@ -339,6 +687,7 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
 }
 
 - (void)primary {
+    if (_busy || !_draft) return;
     if (_link) { [self shareItem:_link]; return; }
     if (!_spotify.connected) { [self connect]; return; }
     [self.view endEditing:YES];
@@ -356,7 +705,7 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
             chat->_selected = [[uris indexesOfObjectsPassingTest:^BOOL(NSString *uri, NSUInteger idx, BOOL *stop) {
                 return uri.length > 0;
             }] mutableCopy];
-            [chat render:chat->_selected.count ? SGL(@"settings.echo.review", @"Tap a matched song to include or skip it. Only checked tracks will be saved.") :
+            [chat render:chat->_selected.count ? nil :
                 SGL(@"settings.echo.none", @"No exact matches. Try another draft or share this list.")];
         }];
         return;
@@ -368,7 +717,6 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
     [_spotify save:_draft[@"name"] uris:[_uris objectsAtIndexes:_selected] done:^(NSURL *link, BOOL added, NSInteger status) {
         SGEchoChat *chat = weakSelf;
         if (!chat) return;
-        chat.navigationController.modalInPresentation = NO;
         chat.navigationItem.leftBarButtonItem.enabled = YES;
         chat->_link = link;
         NSString *note = added ? SGL(@"settings.echo.saved", @"Saved as a private playlist in your Library.") :
@@ -381,9 +729,9 @@ static UIButton *button(NSString *title, NSString *symbol, BOOL filled) {
 void SGShowEchoChat(UIViewController *presenter) {
     if (!presenter || presenter.presentedViewController) return;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[SGEchoChat new]];
-    SGPresentDark(nav);
-    nav.view.tintColor = SGBrandAccentText();
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    SGPresentDark(nav);
+    nav.navigationBar.tintColor = UIColor.whiteColor;
     nav.sheetPresentationController.prefersGrabberVisible = YES;
     [presenter presentViewController:nav animated:YES completion:nil];
 }

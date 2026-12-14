@@ -781,10 +781,15 @@
 "settings.echo.connect" = "Подключить Spotify";
 "settings.echo.connecting" = "Ожидание ответа Spotify…";
 "settings.echo.denied" = "Проверьте доступ этого аккаунта к вашему приложению Spotify.";
+"settings.echo.device_setup" = "Включите Apple Intelligence или смените модель в настройках диджея.";
+"settings.echo.discard" = "Удалить черновик";
+"settings.echo.discard_title" = "Удалить черновик плейлиста?";
 "settings.echo.drive" = "Ночной R&B для дороги домой";
+"settings.echo.drive_chip" = "Ночной R&B";
 "settings.echo.failed" = "Echo не удалось составить плейлист. Назовите исполнителя или проверьте настройки модели диджея.";
 "settings.echo.focus" = "Помоги сосредоточиться, побольше PinkPantheress";
-"settings.echo.hint" = "Назовите исполнителя или настроение. Перед сохранением можно попросить об изменениях.";
+"settings.echo.focus_chip" = "Фокус с PinkPantheress";
+"settings.echo.hint" = "Назовите исполнителя, настроение или занятие.";
 "settings.echo.id" = "Идентификатор клиента";
 "settings.echo.limit" = "Spotify ограничивает запросы. Подождите и попробуйте снова.";
 "settings.echo.local" = "Apple Intelligence создаёт черновик на этом iPhone.";
@@ -797,7 +802,7 @@
 "settings.echo.network" = "Spotify не подтвердил запрос. Проверьте подключение и медиатеку перед повторной попыткой.";
 "settings.echo.none" = "Точных совпадений нет. Попробуйте новый вариант или поделитесь этим списком.";
 "settings.echo.partial" = "Плейлист создан. Spotify не подтвердил добавление треков. Проверьте медиатеку.";
-"settings.echo.privacy" = "Echo использует модель диджея. Если есть ключ Claude, запросы и черновики могут отправляться в Claude.";
+"settings.echo.privacy" = "Echo может отправлять ваши запросы и черновики в Claude.";
 "settings.echo.progress" = "Проверено %ld из %ld";
 "settings.echo.prompt" = "Опишите плейлист…";
 "settings.echo.refine" = "Ещё похожего? Меньше вокала?";
@@ -810,6 +815,8 @@
 "settings.echo.setup" = "Чтобы создать плейлист, включите Apple Intelligence или добавьте ключ Claude в настройках диджея.";
 "settings.echo.share" = "Поделиться ссылкой";
 "settings.echo.share_draft" = "Поделиться черновиком";
+"settings.echo.soul" = "Спокойный соул для воскресенья, побольше Sade";
+"settings.echo.soul_chip" = "Воскресный соул";
 "settings.echo.thinking" = "Подбираем порядок треков…";
 "settings.echo.title" = "Какое настроение?";
 "settings.edit_info.cover.change" = "Изменения";

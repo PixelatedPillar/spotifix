@@ -52,10 +52,15 @@
 "settings.echo.connect" = "Spotify 연결";
 "settings.echo.connecting" = "Spotify 응답 대기 중…";
 "settings.echo.denied" = "이 계정이 Spotify 개발자 앱에 접근할 수 있는지 확인하세요.";
+"settings.echo.device_setup" = "Apple Intelligence를 켜거나 DJ 설정에서 두뇌를 변경하세요.";
+"settings.echo.discard" = "초안 삭제";
+"settings.echo.discard_title" = "플레이리스트 초안을 삭제할까요?";
 "settings.echo.drive" = "늦은 밤 집에 돌아갈 때 듣기 좋은 R&B";
+"settings.echo.drive_chip" = "심야 R&B";
 "settings.echo.failed" = "목록을 만들지 못했습니다. 아티스트를 지정하거나 DJ 두뇌 설정을 확인하세요.";
 "settings.echo.focus" = "집중할 수 있게 PinkPantheress 곡을 많이 넣어 줘";
-"settings.echo.hint" = "아티스트나 분위기를 적고 저장하기 전에 원하는 변경 사항을 알려 주세요.";
+"settings.echo.focus_chip" = "PinkPantheress로 집중";
+"settings.echo.hint" = "아티스트나 분위기, 지금 하는 일을 알려 주세요.";
 "settings.echo.id" = "클라이언트 ID";
 "settings.echo.limit" = "Spotify에서 요청을 제한했습니다. 잠시 후 다시 시도하세요.";
 "settings.echo.local" = "Apple Intelligence가 이 iPhone에서 초안을 만듭니다.";
@@ -68,7 +73,7 @@
 "settings.echo.network" = "Spotify에서 요청을 확인하지 못했습니다. 다시 시도하기 전에 연결과 라이브러리를 확인하세요.";
 "settings.echo.none" = "정확히 일치하는 곡이 없습니다. 다른 초안을 요청하거나 이 목록을 공유하세요.";
 "settings.echo.partial" = "플레이리스트는 생성됐지만 곡 추가가 확인되지 않았습니다. 라이브러리를 확인하세요.";
-"settings.echo.privacy" = "Echo는 DJ 두뇌 설정을 사용합니다. Claude 키가 있으면 요청과 초안이 Claude로 전송될 수 있습니다.";
+"settings.echo.privacy" = "Echo에서 요청과 초안을 Claude로 보낼 수 있습니다.";
 "settings.echo.progress" = "%ld / %ld 확인됨";
 "settings.echo.prompt" = "어떤 플레이리스트가 필요하세요?";
 "settings.echo.refine" = "비슷한 곡을 더 넣을까요?";
@@ -81,6 +86,8 @@
 "settings.echo.setup" = "플레이리스트를 만들려면 Apple Intelligence를 켜거나 DJ 설정에 Claude 키를 추가하세요.";
 "settings.echo.share" = "플레이리스트 링크 공유";
 "settings.echo.share_draft" = "초안 공유";
+"settings.echo.soul" = "여유로운 일요일에 어울리는 소울에 Sade 곡을 많이 넣어 줘";
+"settings.echo.soul_chip" = "일요일의 소울";
 "settings.echo.thinking" = "곡 순서 정하는 중…";
 "settings.echo.title" = "어떤 분위기를 원하세요?";
 "settings.home.layout.choose_first" = "첫 섹션 선택";

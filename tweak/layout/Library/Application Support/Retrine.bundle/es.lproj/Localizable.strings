@@ -781,10 +781,15 @@
 "settings.echo.connect" = "Conectar Spotify";
 "settings.echo.connecting" = "Esperando a Spotify…";
 "settings.echo.denied" = "Comprueba que esta cuenta tenga acceso a tu app de Spotify para desarrolladores.";
+"settings.echo.device_setup" = "Activa Apple Intelligence o cambia el cerebro en los ajustes del DJ.";
+"settings.echo.discard" = "Descartar borrador";
+"settings.echo.discard_title" = "¿Descartar este borrador de lista?";
 "settings.echo.drive" = "R&B nocturno para volver a casa en coche";
+"settings.echo.drive_chip" = "R&B nocturno";
 "settings.echo.failed" = "Echo no pudo crear una lista. Prueba con un artista o revisa el cerebro del DJ.";
 "settings.echo.focus" = "Ayúdame a concentrarme con mucho PinkPantheress";
-"settings.echo.hint" = "Empieza con un artista o un ambiente. Pide cambios antes de guardar.";
+"settings.echo.focus_chip" = "Concéntrate con PinkPantheress";
+"settings.echo.hint" = "Empieza con un artista, un estado de ánimo o una actividad.";
 "settings.echo.id" = "ID de cliente";
 "settings.echo.limit" = "Spotify está limitando las solicitudes. Espera y vuelve a intentarlo.";
 "settings.echo.local" = "Apple Intelligence crea el borrador en este iPhone.";
@@ -797,7 +802,7 @@
 "settings.echo.network" = "Spotify no confirmó la solicitud. Revisa tu conexión y tu biblioteca antes de reintentarlo.";
 "settings.echo.none" = "No hubo coincidencias exactas. Pide otro borrador o comparte este.";
 "settings.echo.partial" = "Lista creada. Spotify no confirmó las canciones. Revisa tu biblioteca.";
-"settings.echo.privacy" = "Echo usa el cerebro del DJ. Si tienes una clave de Claude, se pueden enviar a Claude las peticiones y los borradores.";
+"settings.echo.privacy" = "Echo puede enviar tus solicitudes y borradores a Claude.";
 "settings.echo.progress" = "Comprobadas %ld de %ld";
 "settings.echo.prompt" = "Describe una lista…";
 "settings.echo.refine" = "¿Más así? ¿Menos voces?";
@@ -810,6 +815,8 @@
 "settings.echo.setup" = "Activa Apple Intelligence o añade una clave de Claude en los ajustes del DJ para crear una lista.";
 "settings.echo.share" = "Compartir enlace de la lista";
 "settings.echo.share_draft" = "Compartir borrador";
+"settings.echo.soul" = "Soul tranquilo de domingo con mucha música de Sade";
+"settings.echo.soul_chip" = "Soul de domingo";
 "settings.echo.thinking" = "Ordenando las canciones…";
 "settings.echo.title" = "¿Qué ambiente buscas?";
 "settings.edit_info.cover.change" = "Cambio";

@@ -28,6 +28,8 @@
 // row by a translation unless other subtitle content still needs its line. The explicit badge is drawn again as a
 // picture after the title's text, 4pt on, and the badge itself goes by alpha; the title is narrowed by the
 // badge's room so a long one cannot run under it or under ⋯. Right to left, all of it the other way round.
+// A lone download status follows the title and rating as a live view so the progress spinner keeps turning.
+// If it cannot fit or would clip, leave the artist and its status together on Spotify's second line.
 // The row's own accessibility label still names the artists and says explicit; the picture is not an element.
 //
 // **Play counts.** A track played in Listening stats says how many times, "12 plays", in the secondary color on
@@ -112,7 +114,10 @@ static void applyHairline(UIView *row, CGFloat leading, BOOL rtl) {
 @property (nonatomic, weak) UIView *subtitle, *container, *badge, *otherBadge, *indicator, *shiftedSubtitle;
 @property (nonatomic, weak) UILabel *title;
 @property (nonatomic) CGFloat subtitleAlpha, badgeAlpha, otherBadgeAlpha;
-@property (nonatomic) BOOL artistHidden, titleCentered, badgeSkipped, subtitleOccupied;
+@property (nonatomic) BOOL artistHidden, badgeSkipped, subtitleOccupied;
+@property (nonatomic, weak) UIView *download;
+@property (nonatomic) CGRect downloadFrame;
+@property (nonatomic) CGAffineTransform downloadShift;
 @property (nonatomic) CGRect titleFrame, narrowFrame;
 @property (nonatomic) CGAffineTransform shift, indicatorShift, subtitleShiftBefore, subtitleShiftAfter;
 @property (nonatomic, strong) UIImageView *drawnBadge;
@@ -246,6 +251,9 @@ static BOOL restoreCredit(UIView *cell) {
         title.transform = CGAffineTransformIdentity;
     if (change.indicator && CGAffineTransformEqualToTransform(change.indicator.transform, change.indicatorShift))
         change.indicator.transform = CGAffineTransformIdentity;
+    if (change.download && !CGAffineTransformIsIdentity(change.downloadShift) &&
+        CGAffineTransformEqualToTransform(change.download.transform, change.downloadShift))
+        change.download.transform = CGAffineTransformIdentity;
     if (title && !CGRectIsNull(change.narrowFrame) && CGRectEqualToRect(title.frame, change.narrowFrame)) title.frame = change.titleFrame;
     if (change.shiftedSubtitle && CGAffineTransformEqualToTransform(change.shiftedSubtitle.transform, change.subtitleShiftAfter))
         change.shiftedSubtitle.transform = change.subtitleShiftBefore;
@@ -378,15 +386,47 @@ static UIView *visibleBadge(UIView *row, NSString *identifier, Class cls, const 
     return badge;
 }
 
-static BOOL subtitleContent(UIView *v, UIView *artist, UIView *e, UIView *age) {
-    if (v == artist || v == e || v == age || v.hidden || v.alpha <= .01 || CGRectIsEmpty(v.bounds)) return NO;
+// A download can sit outside SubtitleView, or replace the arrow with a spinner inside BadgesView.
+// Only identify anonymous glyphs on the subtitle line. Never borrow a save check or the play indicator.
+static BOOL downloadIdentifier(NSString *identifier) {
+    return [identifier isEqual:@"Components.UI.DownloadIcon"] || [identifier isEqual:@"Components.UI.DownloadBadge"];
+}
+
+static UIView *downloadInRow(UIView *row, UIView *container, UIView *e, UIView *age) {
+    return SGFirstView(row, ^BOOL(UIView *v) {
+        CGSize size = v.bounds.size;
+        if (size.width < 6 || size.height < 6 || size.width > 36 || size.height > 24) return NO;
+        NSString *identifier = v.accessibilityIdentifier;
+        if (!downloadIdentifier(identifier) && !SGClassNamed(v.class, @"Download")) {
+            if (!container || ![v isDescendantOfView:container]) return NO;
+            BOOL icon = [v isKindOfClass:%c(SPTEncoreIconView)] || [identifier isEqual:@"Encore.IconView"] ||
+                ([v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image);
+            if (![v isKindOfClass:UIActivityIndicatorView.class] &&
+                ![identifier isEqual:@"RetrievalRowElementUI.Subtitle.ImageView"] &&
+                !(icon && SGClassNamed(v.superview.class, @"BadgesView"))) return NO;
+        }
+        for (UIView *parent = v; parent && parent != row; parent = parent.superview)
+            if (parent == e || parent == age || parent.hidden || parent.alpha <= .01) return NO;
+        return YES;
+    });
+}
+
+static BOOL canMoveDownload(UIView *download, UIView *row, UIView *subtitle) {
+    if (!CGAffineTransformIsIdentity(download.transform)) return NO;
+    for (UIView *v = download.superview; v && v != row; v = v.superview)
+        if (v == subtitle || v.clipsToBounds || v.layer.mask) return NO;
+    return YES;
+}
+
+static BOOL subtitleContent(UIView *v, UIView *artist, UIView *e, UIView *age, UIView *download) {
+    if (v == artist || v == e || v == age || v == download || v.hidden || v.alpha <= .01 || CGRectIsEmpty(v.bounds)) return NO;
     if ([v isKindOfClass:UILabel.class])
         return [((UILabel *)v).text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length != 0;
-    if ([v isKindOfClass:%c(SPTEncoreIconView)] || [v.accessibilityIdentifier isEqual:@"Encore.IconView"] ||
+    if ([v isKindOfClass:UIActivityIndicatorView.class] || [v isKindOfClass:%c(SPTEncoreIconView)] || [v.accessibilityIdentifier isEqual:@"Encore.IconView"] ||
         [v.accessibilityIdentifier isEqual:@"RetrievalRowElementUI.Subtitle.ImageView"] ||
-        [v.accessibilityIdentifier isEqual:@"Components.UI.DownloadIcon"]) return YES;
+        downloadIdentifier(v.accessibilityIdentifier)) return YES;
     if ([v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image) return YES;
-    for (UIView *child in v.subviews) if (subtitleContent(child, artist, e, age)) return YES;
+    for (UIView *child in v.subviews) if (subtitleContent(child, artist, e, age, download)) return YES;
     return v.layer.contents != nil;
 }
 
@@ -394,6 +434,7 @@ static SGRCreditChange *startCreditChange(UIView *cell, UIView *subtitle, UIView
     SGRCreditChange *change = [SGRCreditChange new];
     change.subtitle = subtitle;
     change.container = loadedContainer;
+    change.downloadShift = CGAffineTransformIdentity;
     change.narrowFrame = CGRectNull;
     change.shift = CGAffineTransformIdentity;
     change.indicatorShift = CGAffineTransformIdentity;
@@ -409,7 +450,7 @@ static SGRCreditChange *startCreditChange(UIView *cell, UIView *subtitle, UIView
 }
 
 static BOOL occupiedCreditLine(UIView *row, UIView *container, UIView *subtitle, SGRCreditChange *applied,
-                               UIView **badge, UIView **other) {
+                               UIView **badge, UIView **other, UIView **download) {
     static Class explicitClass, ageClass;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -420,9 +461,10 @@ static BOOL occupiedCreditLine(UIView *row, UIView *container, UIView *subtitle,
     UIView *age = visibleBadge(row, @"Components.UI.19andOverIcon", ageClass, &kAgeBadgeKey, applied);
     *badge = e ?: age;
     *other = e ? age : nil;
-    if (subtitleContent(container, subtitle, e, age)) return YES;
+    *download = (hidesCredits() || *badge) ? downloadInRow(row, container ?: subtitle, e, age) : nil;
+    if (subtitleContent(container, subtitle, e, age, *download)) return YES;
     for (UIView *sibling in container.superview.subviews)
-        if (SGClassNamed(sibling.class, @"SubtitlePlacementMetadataStripView") && subtitleContent(sibling, subtitle, e, age)) return YES;
+        if (SGClassNamed(sibling.class, @"SubtitlePlacementMetadataStripView") && subtitleContent(sibling, subtitle, e, age, *download)) return YES;
     return NO;
 }
 
@@ -452,75 +494,50 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, UIView *contain
     BOOL hideArtistLine = album && artist && SGRCreditRepeatsAlbum(album, artist.text, title.text);
     UIView *loadedContainer = container == subtitle ? nil : container;
     SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
-    UIView *badge = nil, *other = nil;
-    BOOL occupied = occupiedCreditLine(row, loadedContainer, subtitle, nil, &badge, &other);
-    BOOL drawBadge = badge && style != SGRExplicitBadgeHidden;
-    BOOL collapseHidden = !hideArtistLine && !occupied && badge && style == SGRExplicitBadgeHidden && subtitle && !subtitle.hidden && subtitle.alpha > 0.01;
+    UIView *badge = nil, *other = nil, *download = nil;
+    BOOL occupied = occupiedCreditLine(row, loadedContainer, subtitle, nil, &badge, &other, &download);
     if (!hideArtistLine && !badge) return;
-    if (!hideArtistLine && !drawBadge && !collapseHidden) {
-        SGRCreditChange *tracked = startCreditChange(cell, subtitle, loadedContainer, NO);
-        tracked.subtitleOccupied = occupied;
-        tracked.badge = badge;
-        tracked.otherBadge = other;
-        tracked.badgeAlpha = badge.alpha;
-        tracked.otherBadgeAlpha = other ? other.alpha : 0;
-        return;
-    }
-
+    BOOL inlineDownload = hideArtistLine && !occupied && download && canMoveDownload(download, row, subtitle);
+    if (download && !inlineDownload) hideArtistLine = NO;
+    BOOL drawBadge = badge && style != SGRExplicitBadgeHidden;
+    BOOL collapseHidden = !hideArtistLine && !occupied && !download && badge && style == SGRExplicitBadgeHidden &&
+        subtitle && !subtitle.hidden && subtitle.alpha > 0.01;
     BOOL centerTitle = hideArtistLine && !occupied;
-    BOOL canPlaceBadge = NO;
     CGRect frame = title.frame;
-    CGFloat room = drawBadge ? badge.bounds.size.width + kBadgeGap : 0;
+    CGFloat badgeRoom = drawBadge ? badge.bounds.size.width + kBadgeGap : 0;
+    CGFloat room = badgeRoom + (inlineDownload ? download.bounds.size.width + kBadgeGap : 0);
     CGFloat narrowWidth = frame.size.width - room;
     NSTextAlignment alignment = title.textAlignment;
     BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     BOOL textAtRight = alignment == NSTextAlignmentRight || (alignment == NSTextAlignmentNatural && rtl);
     CGSize text = CGSizeZero;
-    // Mid animation the title's frame is not where it is going.
     BOOL titleReady = CGAffineTransformIsIdentity(title.transform) && !title.layer.animationKeys.count
         && narrowWidth >= title.font.lineHeight;
-    if (titleReady && drawBadge) {
+    BOOL canPlace = NO;
+    if (titleReady && room > 0) {
         text = [title textRectForBounds:CGRectMake(0, 0, narrowWidth, CGFLOAT_MAX) limitedToNumberOfLines:title.numberOfLines].size;
-        // One line only: a wrapped title's last line ends somewhere this does not measure.
-        canPlaceBadge = alignment != NSTextAlignmentCenter && text.height <= title.font.lineHeight * 1.5;
+        // One line only. A wrapped title's last line ends somewhere this does not measure.
+        canPlace = alignment != NSTextAlignmentCenter && text.height <= title.font.lineHeight * 1.5;
     }
-
-    if (centerTitle && (!titleReady || (drawBadge && !canPlaceBadge))) {
-        if (titleReady && badge) {
-            SGRCreditChange *skipped = startCreditChange(cell, subtitle, loadedContainer, NO);
-            skipped.subtitleOccupied = occupied;
-            skipped.badge = badge;
-            skipped.otherBadge = other;
-            skipped.badgeAlpha = badge.alpha;
-            skipped.otherBadgeAlpha = other ? other.alpha : 0;
-            skipped.badgeSkipped = YES;
-        }
-        return;
+    if ((centerTitle && !titleReady) || (room > 0 && !canPlace && (centerTitle || !hideArtistLine))) {
+        // Retain the native two lines. Track the status even when it did not fit so its removal
+        // can recenter the title without a layout pass of the entire collection.
+        if (!download && (!titleReady || !badge)) return;
+        hideArtistLine = centerTitle = inlineDownload = NO;
     }
-    if (!hideArtistLine && drawBadge && !canPlaceBadge) {
-        if (titleReady) {
-            SGRCreditChange *skipped = startCreditChange(cell, subtitle, loadedContainer, NO);
-            skipped.subtitleOccupied = occupied;
-            skipped.badge = badge;
-            skipped.otherBadge = other;
-            skipped.badgeAlpha = badge.alpha;
-            skipped.otherBadgeAlpha = other ? other.alpha : 0;
-            skipped.badgeSkipped = YES;
-        }
-        return;
-    }
-
+    BOOL canPlaceBadge = canPlace && drawBadge;
     UIImageView *drawn = canPlaceBadge ? drawnBadgeFor(cell, badge, style) : nil;
     SGRCreditChange *change = startCreditChange(cell, subtitle, loadedContainer, hideArtistLine);
     change.subtitleOccupied = occupied;
-    if (centerTitle || canPlaceBadge) {
+    change.download = download;
+    if (centerTitle || canPlace) {
         change.title = title;
         change.titleFrame = frame;
     }
-    if (canPlaceBadge) {
+    if (canPlace) {
         CGRect narrow = frame;
         narrow.size.width = narrowWidth;
-        if (rtl) narrow.origin.x += room;
+        if (textAtRight) narrow.origin.x += room;
         title.frame = narrow;
         change.narrowFrame = narrow;
         syncOrdinalSettled(cell, title);
@@ -528,7 +545,6 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, UIView *contain
         change.badgeSkipped = YES;
     }
     if (centerTitle) {
-        change.titleCentered = YES;
         CGFloat scale = row.window.screen.scale ?: UIScreen.mainScreen.scale;
         CGPoint centre = [title.superview convertPoint:title.center toView:row];
         CGFloat dy = round((CGRectGetMidY(row.bounds) - centre.y) * scale) / scale;
@@ -545,13 +561,21 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, UIView *contain
         }
     }
 
+    CGFloat textWidth = MIN(ceil(text.width), narrowWidth);
+    if (inlineDownload) {
+        CGFloat x = textAtRight ? narrowWidth - textWidth - room : textWidth + badgeRoom + kBadgeGap;
+        CGPoint target = CGPointMake(x + download.bounds.size.width / 2, CGRectGetMidY(title.bounds));
+        target = [title convertPoint:target toView:download.superview];
+        change.downloadShift = CGAffineTransformMakeTranslation(target.x - download.center.x, target.y - download.center.y);
+        download.transform = change.downloadShift;
+    }
+    if (download) change.downloadFrame = [download convertRect:download.bounds toView:row];
     if (canPlaceBadge) {
         // The Spotify snapshot includes the source layer's opacity, but not its parents'.
         CGFloat alpha = style == SGRExplicitBadgeSpotify ? 1 : badge.alpha;
         for (UIView *v = badge.superview; v != row; v = v.superview) alpha *= v.alpha;
         drawn.alpha = alpha;
         CGSize size = badge.bounds.size;
-        CGFloat textWidth = MIN(ceil(text.width), narrowWidth);
         CGFloat x = textAtRight ? narrowWidth - textWidth - kBadgeGap - size.width : textWidth + kBadgeGap;
         CGRect inTitle = CGRectMake(x, (title.bounds.size.height - size.height) / 2, size.width, size.height);
         // Through the title, whose transform the conversion takes along.
@@ -560,7 +584,7 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, UIView *contain
         change.drawnBadge = drawn;
         change.badge = badge;
         change.badgeAlpha = badge.alpha;
-        if (!hideArtistLine && !occupied) collapseBadgeGap(change, row, subtitle, badge, other, rtl);
+        if (!hideArtistLine && !occupied && !download) collapseBadgeGap(change, row, subtitle, badge, other, rtl);
         badge.alpha = 0;
         if (other) {
             change.otherBadge = other;
@@ -1410,12 +1434,13 @@ static void rowLaidOut(UIView *view) {
     UIView *subtitle = applied.subtitle ?: ([container.accessibilityIdentifier isEqual:@"EncoreConsumerMobile.View.Granular.Subtitle"] ? container
         : SGRFindByIdentifier(container, @"RetrievalRowElementUI.Subtitle.Label", &kSubtitleLabelKey));
     UIView *loadedContainer = container == subtitle ? nil : container;
-    UIView *badge = nil, *other = nil;
+    UIView *badge = nil, *other = nil, *download = nil;
     SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
-    BOOL occupied = occupiedCreditLine(row, loadedContainer, subtitle, applied, &badge, &other);
+    BOOL occupied = occupiedCreditLine(row, loadedContainer, subtitle, applied, &badge, &other, &download);
     BOOL wantDrawn = badge != nil && style != SGRExplicitBadgeHidden;
-    if ((applied.artistHidden && occupied == applied.titleCentered) ||
-        (applied && !applied.artistHidden && applied.badge && occupied != applied.subtitleOccupied) ||
+    CGRect downloadFrame = download ? [download convertRect:download.bounds toView:row] : CGRectZero;
+    if ((applied && (occupied != applied.subtitleOccupied || download != applied.download ||
+                     !CGRectEqualToRect(downloadFrame, applied.downloadFrame))) ||
         badge != applied.badge || other != applied.otherBadge ||
         (!applied.badgeSkipped && (wantDrawn != (applied.drawnBadge != nil))))
         [cell setNeedsLayout];
@@ -1427,7 +1452,12 @@ static void rowLaidOut(UIView *view) {
 %hook UIView
 - (void)didMoveToWindow {
     %orig;
-    if (!self.window || ![self.accessibilityIdentifier isEqual:@"Components.UI.PlayIndicator"]) return;
+    if (!self.window) return;
+    if (downloadIdentifier(self.accessibilityIdentifier) || [self isKindOfClass:UIActivityIndicatorView.class]) {
+        rowLaidOut(self);
+        return;
+    }
+    if (![self.accessibilityIdentifier isEqual:@"Components.UI.PlayIndicator"]) return;
     for (UIView *cell = self.superview; cell; cell = cell.superview) {
         SGRCreditChange *credit = objc_getAssociatedObject(cell, &kChangeKey);
         if (!credit.title && ![ordinalCells containsObject:cell]) continue;

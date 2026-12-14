@@ -785,10 +785,15 @@
 "settings.echo.connect" = "Connect Spotify";
 "settings.echo.connecting" = "Waiting for Spotify…";
 "settings.echo.denied" = "Check that this account has access to your Spotify developer app.";
+"settings.echo.device_setup" = "Turn on Apple Intelligence or change the brain in DJ settings.";
+"settings.echo.discard" = "Discard draft";
+"settings.echo.discard_title" = "Discard this playlist draft?";
 "settings.echo.drive" = "Late-night R&B for the drive home";
+"settings.echo.drive_chip" = "Late-night R&B";
 "settings.echo.failed" = "Echo couldn’t make a list. Try naming an artist or check your DJ brain settings.";
 "settings.echo.focus" = "Help me lock in with lots of PinkPantheress";
-"settings.echo.hint" = "Start with an artist or a mood. Ask for changes before saving.";
+"settings.echo.focus_chip" = "PinkPantheress to focus";
+"settings.echo.hint" = "Start with an artist, a mood or an activity.";
 "settings.echo.id" = "Client ID";
 "settings.echo.limit" = "Spotify is limiting requests. Wait a bit and try again.";
 "settings.echo.local" = "Apple Intelligence writes your draft on this iPhone.";
@@ -801,7 +806,7 @@
 "settings.echo.network" = "Spotify didn’t confirm the request. Check your connection and Library before retrying.";
 "settings.echo.none" = "No exact matches. Try another draft or share this list.";
 "settings.echo.partial" = "Playlist created. Spotify didn’t confirm the tracks. Check your Library.";
-"settings.echo.privacy" = "Echo uses your DJ brain. With a Claude key, requests and drafts may go to Claude.";
+"settings.echo.privacy" = "Echo may send your requests and drafts to Claude.";
 "settings.echo.progress" = "Checked %ld of %ld";
 "settings.echo.prompt" = "Describe a playlist…";
 "settings.echo.refine" = "More like this? Fewer vocals?";
@@ -814,6 +819,8 @@
 "settings.echo.setup" = "Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.";
 "settings.echo.share" = "Share playlist link";
 "settings.echo.share_draft" = "Share draft";
+"settings.echo.soul" = "Slow Sunday soul with lots of Sade";
+"settings.echo.soul_chip" = "Sunday soul";
 "settings.echo.thinking" = "Putting the tracks in order…";
 "settings.echo.title" = "What’s the mood?";
 
