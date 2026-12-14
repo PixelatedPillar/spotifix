@@ -11,7 +11,11 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 * Focus brings back glass navigation and the glass mini-player. On the standard four-tab iPhone layout, Create has its own + beside Home, Search and Your Library.
 * Use the sliders beside your avatar for more filters, hidden shelves and Home settings.
-* A new mixer symbol marks Spotifix in the drawer and settings.
+* Tap the heart in Now Playing to add a song to Liked Songs. Hold it to choose a playlist. Choose Heart for Echo picks under Player → Add button to show it only for recommendations from Spotifix’s DJ.
+* Focus uses plain white playback controls with double triangles for previous and next.
+* Try Garnet, Orbit, Relay and Tide under Appearance → App icon.
+* Turn on Tint backgrounds in Appearance for a soft fade on Home, Search and Library. Spotifix remembers your choice for each accent.
+* The settings header gives the playback status more room. The small mixer symbol stays in the drawer.
 * Hold the Focus mini-player for Queue, Lyrics and Next track. The player has brighter controls and groups song options into shorter menus.
 * Focus fits Home filters to the available space, shows discovery rows in Search and uses smaller playlist covers by default.
 * The folder photo pencil recognises more Library layouts.
@@ -21,12 +25,14 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 * Home has smaller Top Picks, softer shortcuts and a clearer mini-player.
 * Tap the pencil on a Library folder to choose a photo. Photos stay on this device.
 * Choose Burgundy in Appearance for berry highlights and deep wine colors in Redesigned UI.
-* The Disco Violet globe is the Home Screen default. You can choose Ribbon under Appearance.
+* The Disco Violet globe is the Home Screen default.
 * Try Suggestions only in DJ. Tap Play next to add a pick or let your playlist continue.
 * Choose Spanish, French or Russian from Language in the main menu.
 * Open DJ and AutoMix directly from the top of settings. Look for the headphones and the two overlapping records.
 
 ### Fixes
+
+* The Spotify green swatch keeps its original colour when you choose another accent.
 
 * Scroll over a waveform without moving a transition marker.
 * Scroll through mixes without picking one by accident.

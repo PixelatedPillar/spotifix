@@ -62,10 +62,6 @@ def scaled(mask, k):
 def blur(mask, r):
     return mask.filter(ImageFilter.GaussianBlur(r * N))
 
-def grow(mask, px):
-    # A dilation by `px` pixels, for outlines.
-    return mask.filter(ImageFilter.MaxFilter(int(px) | 1))
-
 # ---------------------------------------------------------------- the mark
 
 # The three arcs on a 168-unit badge (its centre at 84,84), from the logo's own outline: each a quadratic through
@@ -130,71 +126,6 @@ def knockout(bg, fill='#FFFFFF', r=0.36, cy=0.5, drop=True):
     if drop: bg = shadow(bg, m)
     return paint(bg, fill, m)
 
-def cartoon():
-    # A cartoon sky: flat blue, puffy clouds with a soft underside, and the badge in bright yellow with a thick
-    # black ink line, the way a TV cartoon's title card is drawn.
-    y = np.linspace(0, 1, N)[:, None]
-    sky = np.zeros((N, N, 3)) + (np.array(hexrgb('#5DB8F5')) * (1 - y[..., None]) + np.array(hexrgb('#9ED8FF')) * y[..., None])
-    bg = Image.fromarray(sky.astype(np.uint8), 'RGB')
-    clouds = Image.new('L', (N, N), 0)
-    d = ImageDraw.Draw(clouds)
-    for (cx, cy, k) in [(0.12, 0.16, 1.0), (0.86, 0.12, 0.8), (0.08, 0.86, 1.1), (0.9, 0.82, 1.2), (0.55, 0.06, 0.6)]:
-        for (dx, dy, rr) in [(-0.09, 0.02, 0.07), (-0.03, -0.03, 0.09), (0.05, -0.01, 0.08), (0.11, 0.03, 0.06), (0.01, 0.04, 0.08)]:
-            r = rr * k
-            X, Y = (cx + dx * k) * N, (cy + dy * k) * N
-            d.ellipse([X - r * N, Y - r * N, X + r * N, Y + r * N], fill=255)
-    under = clouds.transform((N, N), Image.AFFINE, (1, 0, 0, 0, 1, -0.025 * N))
-    bg = paint(bg, '#FFFFFF', clouds)
-    bg = paint(bg, '#D6ECFF', ImageChops.subtract(clouds, under))
-    r = 0.37
-    badge = disc(0.5, 0.5, r)
-    ink = grow(badge, 0.05 * N)
-    bg = shadow(bg, ink, k=0.25)
-    bg = paint(bg, '#1A1A1A', ink)
-    # The yellow, with a hard cartoon highlight up and to the left.
-    bg = paint(bg, '#FFD90F', badge)
-    hi = ImageChops.multiply(badge, disc(0.43, 0.42, 0.27))
-    hi = ImageChops.subtract(hi, disc(0.47, 0.47, 0.28))
-    bg = paint(bg, '#FFF07A', hi)
-    bg = paint(bg, '#1A1A1A', arcs(0.5, 0.5, r))
-    return bg
-
-def synthwave():
-    # A retro sunset: the badge as a striped sun over a neon grid.
-    bg = linear(None, None, 90, stops=['#14002E', '#4A0B6B', '#B3135F', '#FF6A3D'])
-    stars = Image.new('L', (N, N), 0)
-    d = ImageDraw.Draw(stars)
-    for _ in range(160):
-        X, Y, r = rng.uniform(0, N), rng.uniform(0, N * 0.45), rng.uniform(1.5, 4.5)
-        d.ellipse([X - r, Y - r, X + r, Y + r], fill=int(rng.uniform(90, 220)))
-    bg = paint(bg, '#FFFFFF', stars)
-    cy, r = 0.44, 0.33
-    sun = linear(None, None, 90, stops=['#FFE45C', '#FF8A3D', '#FF2E88'])
-    badge = disc(0.5, cy, r)
-    # The sun's stripes, thicker towards the horizon.
-    cuts = Image.new('L', (N, N), 0)
-    d = ImageDraw.Draw(cuts)
-    y0 = (cy + 0.08) * N
-    for i in range(6):
-        top = y0 + i * 0.045 * N
-        d.rectangle([0, top, N, top + (0.006 + 0.004 * i) * N], fill=255)
-    mark = ImageChops.subtract(ImageChops.subtract(badge, arcs(0.5, cy, r)), cuts)
-    bg = glow(bg, badge, '#FF4FA3', 0.7, 0.06)
-    bg = paint(bg, sun, mark)
-    # The floor: a perspective grid below the horizon.
-    hz = 0.74
-    floor = Image.new('L', (N, N), 0)
-    bg = paint(bg, '#12001F', Image.fromarray(((np.mgrid[0:N, 0:N][0] > hz * N) * 255).astype(np.uint8), 'L'))
-    d = ImageDraw.Draw(floor)
-    for i in range(-14, 15):
-        d.line([(0.5 * N + i * 0.02 * N, hz * N), (0.5 * N + i * 0.16 * N, N)], fill=255, width=int(0.004 * N))
-    for k in range(1, 9):
-        yy = hz * N + (N - hz * N) * (k / 8) ** 1.8
-        d.line([(0, yy), (N, yy)], fill=255, width=int(0.004 * N))
-    bg = glow(bg, floor, '#FF2EC4', 0.9, 0.006)
-    bg = paint(bg, '#FF6AD5', floor)
-    return bg
-
 def neon():
     # The badge as a neon sign: tubes for the ring and the arcs, a hot core in each.
     bg = grain(mesh('#0B0710', [(0.5, 0.5, 0.7, '#1D1026', 0.8)]), 5)
@@ -206,48 +137,6 @@ def neon():
     bg = paint(bg, '#FFD6E8', tubes)
     core = tubes.filter(ImageFilter.MinFilter(13))
     return paint(bg, '#FFFFFF', core)
-
-def pixel():
-    # 8-bit: the badge on a 40-cell grid, in a handheld's four greens.
-    cells = 40
-    # The arcs a little wider, or a cell eats them.
-    badge = disc(0.5, 0.5, 0.37)
-    small = ImageChops.subtract(badge, arcs(0.5, 0.5, 0.37, widen=1.12)).resize((cells, cells), Image.BOX)
-    a = np.array(small).astype(float) / 255
-    whole = np.array(badge.resize((cells, cells), Image.BOX)) > 127
-    pal = [hexrgb(c) for c in ['#0F380F', '#306230', '#8BAC0F', '#9BBC0F']]
-    out = np.zeros((cells, cells, 3), np.uint8)
-    out[:] = pal[0]
-    out[a > 0.5] = pal[3]
-    # A one-cell shade on the badge's lower right.
-    on = a > 0.5
-    edge = on & ~np.roll(whole, -1, 0) | on & ~np.roll(whole, -1, 1)
-    out[edge] = pal[2]
-    # Its drop shadow, a cell down and right, in the second green.
-    drop = np.roll(np.roll(whole, 1, 0), 1, 1) & ~whole
-    out[drop] = pal[1]
-    img = Image.fromarray(out, 'RGB').resize((N, N), Image.NEAREST)
-    grid = Image.new('L', (N, N), 0)
-    d = ImageDraw.Draw(grid)
-    for i in range(cells + 1):
-        p = i * N / cells
-        d.line([(p, 0), (p, N)], fill=60, width=4)
-        d.line([(0, p), (N, p)], fill=60, width=4)
-    return paint(img, '#0F380F', grid)
-
-def vinyl():
-    bg = solid('#0B0B10')
-    d = ImageDraw.Draw(bg)
-    c = N / 2
-    for i, r in enumerate(np.linspace(N * 0.47, N * 0.19, 50)):
-        shade = 22 + (i % 2) * 9
-        d.ellipse([c - r, c - r, c + r, c + r], outline=(shade, shade, shade + 4), width=int(N * 0.004))
-    sheen = Image.new('L', (N, N), 0)
-    ImageDraw.Draw(sheen).pieslice([c - N * 0.47, c - N * 0.47, c + N * 0.47, c + N * 0.47], 200, 245, fill=46)
-    ImageDraw.Draw(sheen).pieslice([c - N * 0.47, c - N * 0.47, c + N * 0.47, c + N * 0.47], 20, 65, fill=30)
-    bg = paint(bg, '#FFFFFF', blur(sheen, 0.03))
-    bg = paint(bg, '#1ED760', logo(0.5, 0.5, 0.18))
-    return paint(bg, '#0B0B10', disc(0.5, 0.5, 0.012))
 
 def glass():
     bg = mesh('#07060D', [(0.2, 0.22, 0.45, '#1ED760', 0.9), (0.85, 0.3, 0.42, '#00B3FF', 0.8),
@@ -282,64 +171,98 @@ def chrome():
     rim = ImageChops.subtract(disc(0.5, 0.5, 0.37), disc(0.5, 0.5, 0.362))
     return paint(bg, '#FFFFFF', scaled(rim, 0.6))
 
-def galaxy():
-    bg = mesh('#03030A', [(0.25, 0.3, 0.45, '#3B1C7A', 0.8), (0.78, 0.7, 0.5, '#0E4C7A', 0.7), (0.6, 0.25, 0.3, '#7A1C5C', 0.5)])
-    stars = Image.new('L', (N, N), 0)
-    d = ImageDraw.Draw(stars)
-    for _ in range(420):
-        X, Y, r = rng.uniform(0, N), rng.uniform(0, N), rng.uniform(1.2, 4.2)
-        d.ellipse([X - r, Y - r, X + r, Y + r], fill=int(rng.uniform(80, 255)))
-    bg = paint(bg, '#FFFFFF', stars)
-    badge = disc(0.5, 0.5, 0.33)
-    bg = glow(bg, badge, '#1ED760', 0.8, 0.07)
-    planet = mesh('#0B6B33', [(0.4, 0.36, 0.28, '#6BFFA8', 0.95)])
-    bg = paint(bg, planet, badge)
-    bg = paint(bg, '#04140B', arcs(0.5, 0.5, 0.33))
-    # A ring round the planet, behind it at the top and in front at the bottom.
-    ring = Image.new('L', (N, N), 0)
-    ImageDraw.Draw(ring).ellipse([0.08 * N, 0.42 * N, 0.92 * N, 0.58 * N], outline=255, width=int(0.014 * N))
-    ring = ring.rotate(-14, resample=Image.BICUBIC, center=(N / 2, N / 2))
-    front = ImageChops.multiply(ring, Image.fromarray(((np.mgrid[0:N, 0:N][0] > N * 0.5) * 255).astype(np.uint8), 'L'))
-    back = ImageChops.subtract(ring, disc(0.5, 0.5, 0.33))
-    bg = paint(bg, '#E9D8FF', ImageChops.lighter(back, front))
-    return bg
+# Spotifix originals. These start with geometry only, so one recipe works for
+# the large gallery artwork and for the much smaller iPhone and iPad variants.
+def spectrum(t, colors):
+    table = np.array([hexrgb(color) for color in colors], np.float32)
+    x = t.clip(0, 1) * (len(table) - 1)
+    i = np.minimum(x.astype(np.int32), len(table) - 2)
+    return table[i] + (table[i + 1] - table[i]) * (x - i)[..., None]
 
-def pop_art():
-    # Comic print: halftone dots, a cyan badge with a heavy ink line.
-    bg = solid('#FFE14D')
-    dots = Image.new('L', (N, N), 0)
-    d = ImageDraw.Draw(dots)
-    step = N / 38
-    for j in range(40):
-        for i in range(40):
-            X = i * step + (step / 2 if j % 2 else 0)
-            Y = j * step
-            k = 0.18 + 0.22 * (X + Y) / (2 * N)
-            r = step * k
-            d.ellipse([X - r, Y - r, X + r, Y + r], fill=255)
-    bg = paint(bg, '#FF4F7B', dots)
-    badge = disc(0.5, 0.5, 0.36)
-    ink = grow(badge, 0.045 * N)
-    bg = paint(bg, '#111111', ink.transform((N, N), Image.AFFINE, (1, 0, -0.02 * N, 0, 1, -0.02 * N)))
-    bg = paint(bg, '#111111', ink)
-    bg = paint(bg, '#29C6F0', badge)
-    return paint(bg, '#111111', arcs(0.5, 0.5, 0.36))
+def face(radius):
+    axis = (np.arange(N, dtype=np.float32) + 0.5 - N / 2) / (N * radius)
+    x, y = axis[None, :], axis[:, None]
+    return x, y, np.hypot(x, y)
+
+def render(pixels):
+    return Image.fromarray(np.rint(pixels).clip(0, 255).astype(np.uint8))
+
+def garnet():
+    # A polished cabochon. Light entering at upper left gathers at the lower rim.
+    r = 0.381
+    x, y, d = face(r)
+    light = -0.39 * x - 0.92 * y
+    rim = np.exp(-((d - 0.975) / 0.019) ** 2)
+    glass = spectrum(0.57 - light * 0.37 + 0.18 * x - 0.21 * d * d,
+                     ['440214','830226','B60031','F0083E','FF714A'])
+    glass += (np.exp(-((d - 0.90) / 0.11) ** 2) * np.maximum(-light, 0))[..., None] * [69, 45, 28]
+    glass += (rim * (0.19 + 0.65 * light**4))[..., None] * [222, 147, 129]
+    sheen = np.clip((0.67 - np.hypot((x + 0.27) * 0.65, (y + 0.99))) * 4, 0, 1)
+    glass += (sheen * np.maximum(light, 0) ** 2)[..., None] * [132, 72, 78]
+    edge = np.exp(-((d - 0.995) / 0.0045) ** 2)
+    glass += (edge * np.clip(light + 0.4, 0, 1))[..., None] * [160, 192, 173]
+    bg = mesh('#0D0009', [(0.3, 0, 0.88, '#480721', 1), (0.7, 0.99, 0.66, '#720C1E', 0.68)])
+    badge = disc(r=r)
+    bg = paint(shadow(bg, badge, 0.8, 0.036, 0.043), render(glass), badge)
+    waves = arcs(r=r)
+    # Hairline reflected light on the inset enamel.
+    edge = waves.transform((N, N), Image.AFFINE, (1, 0, 0, 0, 1, -N * 0.003))
+    bg = paint(bg, '#FF9380', scaled(blur(edge, 0.001), 0.63))
+    return paint(bg, '#260110', waves)
+
+def orbit():
+    # Fine concentric machining and split bands reflected in a violet alloy.
+    r = 0.38
+    x, y, d = face(r)
+    angle = np.arctan2(y, x)
+    t = 0.5 + 0.28 * np.cos(2 * angle + 1.35) + 0.16 * np.sin(4 * angle - 0.3)
+    t += 0.08 * np.sin(6 * angle + 1) - y * 0.145
+    metal = spectrum(t, ['5032A3','8863ED','B7A2FF','E6E6FF','FFF8FF'])
+    ring = np.cos(d * 2 * math.pi * 53)
+    metal += (4 * ring + 3 * np.sin(d * 2 * math.pi * 128))[..., None]
+    edge = np.where(d > 0.976, -1, 1) * (0.2 * x + 0.8 * y)
+    bevel = spectrum(0.5 + edge * 0.7, ['3D2184','9986EA','FFFAFF'])
+    metal = np.where((d > 0.958)[..., None], bevel, metal)
+    bg = mesh('#070517', [(0.12, -0.12, 0.93, '#3E2E64', 1), (0.93, 1, 0.72, '#27115B', 0.9)])
+    bg = paint(shadow(bg, disc(r=r), 0.86, 0.036, 0.041), render(metal), disc(r=r))
+    return paint(bg, '#160D30', arcs(r=r, widen=1.04))
+
+def relay():
+    # Four offset screen prints on warm paper, aligned along a diagonal.
+    bg = solid('#FFF1D7')
+    for i, color in enumerate(['#181229', '#DD2549', '#FF6134', '#FFBE33']):
+        cx, cy = 0.434 + 0.044 * i, 0.589 - 0.059 * i
+        bg = paint(bg, color, disc(cx, cy, 0.301))
+    return paint(bg, '#181229', arcs(cx, cy, 0.301, 1.04))
+
+def tide():
+    # Parallel slices of a cyan lens. The highlight follows each flute.
+    r = 0.379
+    x, y, d = face(r)
+    u = x * 0.935 - y * 0.355
+    v = y * 0.935 + x * 0.355
+    cut = (u * 7.5 + 0.5) % 1
+    wave = v - 0.42 * np.cos(u * 2.5 - 0.8) + 0.19 * (cut - 0.5)
+    pixels = spectrum(0.60 - 0.39 * wave, ['191ACE','2251FF','00B7FA','24E6DF','D8FFF2'])
+    pixels += ((cut ** 4 - 0.34) * 32)[..., None]
+    pixels += (np.exp(-((d - 0.985) / 0.01)**2) * 0.5)[..., None] * [116, 165, 176]
+    bg = mesh('#031335', [(0.25, 0.04, 0.95, '#034164', 0.86), (0.64, 1.02, 0.71, '#0F238B', 0.86)])
+    bg = paint(bg, render(pixels), disc(r=r))
+    return paint(bg, '#020F28', arcs(r=r, widen=1.035))
 
 ICONS = {
+    'Spotifix_Garnet': garnet,
+    'Spotifix_Orbit':   orbit,
+    'Spotifix_Relay':   relay,
+    'Spotifix_Tide':    tide,
     'Disco_Violet':  lambda: disco(hue=0.74, sat=1.0),
     'Disco_Gold':    lambda: disco(hue=0.115, sat=1.05, val=1.08),
     'Disco_Rose':    lambda: disco(hue=0.93, sat=0.9, val=1.05),
     'Disco_Chrome':  lambda: disco(chrome=True),
-    'Cartoon':       cartoon,
-    'Synthwave':     synthwave,
     'Neon':          neon,
-    'Pixel':         pixel,
-    'Vinyl':         vinyl,
     'Glass':         glass,
     'Holo':          holo,
     'Chrome':        chrome,
-    'Galaxy':        galaxy,
-    'Pop_Art':       pop_art,
     'Midnight':      lambda: paint(glow(grain(solid('#050508'), 3), logo(), '#7C4DFF', 0.9, 0.05), '#B69CFF', logo()),
     'Sunset':        lambda: knockout(grain(linear('#FFB347', '#E8336D', 150))),
     'Ocean':         lambda: knockout(grain(linear('#38E1FF', '#1640D6', 150))),

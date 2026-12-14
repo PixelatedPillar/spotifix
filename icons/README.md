@@ -3,15 +3,20 @@
 Each `NAME.png` here becomes an app icon that Appearance offers in its icon gallery. Both the IPA and tweaked
 simulator builds run `scripts/add-icons.sh` to scale it for iPhone and iPad and add it to Spotify's `Info.plist`.
 The release uses the violet mirror globe in `Disco_Violet.png` for the Home Screen, settings and Safari extension.
-The gallery shows the primary icon once as Default. Choose Ribbon for the folded S, or choose Disco Violet
-if your build has a different primary icon.
+The gallery shows the primary icon once as Default. Choose Disco Violet if your build has a different primary icon.
 
 - Square, 1024 × 1024, no transparency.
-- `NAME` is letters, digits, `_` and `-`. An `_` shows as a space in the gallery.
+- Names use letters, digits, underscores and hyphens. The gallery hides the Spotifix_ prefix and
+  displays underscores as spaces.
 
-Every icon but `20th_Anniversary.png`, `Ribbon.png` and the `Spotify_*` variants is drawn by `source/make_icons.py` (Pillow and NumPy): the round
-three-arc mark given a look of its own (Disco recolours of the 20th anniversary ball, Cartoon, Synthwave,
-Neon, Pixel, Vinyl, Glass, Holo, Chrome, Galaxy, Pop Art, Midnight, Sunset, Ocean, Inverted, Mono).
+Garnet, Orbit, Relay and Tide use the same three curves with a red glass finish, a violet metal
+finish, stacked prints on cream and a fluted blue lens respectively. Regenerate just these four
+from the repository root with the following command.
 
-    python source/make_icons.py icons                 # every icon
-    python source/make_icons.py icons Cartoon Neon    # some of them
+    python icons/source/make_icons.py icons Spotifix_Garnet Spotifix_Orbit Spotifix_Relay Spotifix_Tide
+
+The generator uses Pillow and NumPy for every icon except the 20th Anniversary artwork and
+the Spotify_* variants. The Disco colours use the anniversary globe as their source.
+
+    python icons/source/make_icons.py icons              # all generated icons
+    python icons/source/make_icons.py icons Neon Chrome  # individual designs

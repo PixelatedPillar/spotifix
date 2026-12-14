@@ -37,6 +37,9 @@
 "menu.song_options" = "곡 옵션";
 "menu.spotify" = "Spotify 옵션";
 
+"player.heart.like" = "좋아요 표시한 곡에 추가";
+"settings.appearance.tint.detail" = "Spotify 배경에 은은한 색을 입힙니다. 색상별로 설정이 저장됩니다.";
+"settings.appearance.tint.title" = "배경에 색상 적용";
 "settings.home.layout.customize" = "홈 맞춤 설정";
 "settings.home.layout.hide" = "목록 숨기기";
 "settings.home.layout.restore" = "목록 다시 표시";
@@ -44,6 +47,7 @@
 "settings.lyrics.retry" = "다시 시도";
 "settings.lyrics.pip.open_retry" = "Spotify를 열어 다시 시도";
 
+"settings.player.add_button.echo" = "Echo 추천곡에만 하트 표시";
 "settings.player.model.forget" = "지정 안 함";
 "settings.player.model.title" = "%@ 모델";
 "settings.player.queue.autoplay" = "자동 재생";
@@ -2815,7 +2819,7 @@
 "settings.player.add_button.off" = "끔";
 "settings.player.add_button.spotify" = "Spotify 체크";
 "settings.player.add_button.star" = "별";
-"settings.player.add_button.subtitle" = "플레이어의 추가 버튼을 곡 제목 옆, ⋯ 앞에 별, Spotify 체크 표시 또는 하트로 표시합니다. ⋯ 메뉴에는 추가 항목이 나오지 않습니다. Spotify를 다시 시작하면 적용됩니다.";
+"settings.player.add_button.subtitle" = "하트를 탭하면 좋아요 표시한 곡에 추가됩니다. 길게 누르면 플레이리스트를 선택할 수 있습니다. Spotify를 다시 시작하면 변경 사항이 적용됩니다.";
 "settings.player.add_button.title" = "추가 버튼";
 "settings.player.artwork.header" = "아트워크";
 "settings.player.artwork_background.title" = "아트워크 배경";

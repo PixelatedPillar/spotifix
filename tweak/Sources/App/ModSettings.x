@@ -437,8 +437,7 @@ static UIViewController *modSettingsPage(void) {
 #pragma mark - row in the settings list and the side drawer
 
 // The last row of Spotify's settings list, chevron and all, or the first of the side drawer's,
-// drawn like the drawer's own rows: no chevron, icon and title 4pt further in. It is named for the mod and led by
-// the same violet globe as the app icon.
+// drawn like the drawer's own rows: no chevron, icon and title 4pt further in. Both use the white mixer outline.
 @interface SGModSettingsRow : UIControl
 @property (nonatomic) BOOL drawer;
 - (void)trackForList:(UICollectionView *)list;
@@ -456,7 +455,7 @@ static UIViewController *modSettingsPage(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _trackSlot = -1;
-    _icon = [[UIImageView alloc] initWithImage:SGBrandSettingsMark(24, NO)];
+    _icon = [[UIImageView alloc] initWithImage:SGBrandSettingsMark(24)];
     _icon.contentMode = UIViewContentModeScaleAspectFit;
     _title = [UILabel new];
     _title.text = SGL(@"settings.main.entry.title", @"Spotifix");

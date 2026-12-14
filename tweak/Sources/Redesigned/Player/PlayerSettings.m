@@ -79,6 +79,7 @@ static const CGFloat kMoreGlyph = 18, kMoreSlot = 30;
 // The card's add button by SGRPlayerAddStyle; Off draws none.
 static NSString *const kAddGlyph[] = {
     [SGRPlayerAddStyleStar] = @"star", [SGRPlayerAddStyleSpotify] = @"plus.circle", [SGRPlayerAddStyleHeart] = @"heart",
+    [SGRPlayerAddStyleEchoHeart] = @"heart",
 };
 static const CGFloat kTransportRow = 44, kSkipGlyph = 22, kPlayGlyph = 30, kSideGlyph = 17;
 static const CGFloat kProgressLine = 4;
@@ -1365,7 +1366,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     };
     // Add button stores only its own key; nothing stored keeps Star add button's switch (SGRPlayerAddStyleFrom).
     NSArray<NSString *> *addStyles = @[SGL(@"settings.player.add_button.off", @"Off"), SGL(@"settings.player.add_button.star", @"Star"),
-                                       SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart")];
+                                       SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart"),
+                                       SGL(@"settings.player.add_button.echo", @"Heart for Echo picks")];
     SGModRow *addButton = SGWithNew(SGMenuRow(SGL(@"settings.player.add_button.title", @"Add button"), addStyles,
         ^NSString *{ return addStyles[(NSUInteger)SGRPreferredAddStyle()]; },
         ^(NSInteger i) {
@@ -1373,7 +1375,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
             [weakPlayerPage.preview reloadLook];
         }), @"playerAddButton");
     SGSearchIdentified(addButton, SGRKeyPlayerAddStyle);
-    addButton.subtitle = SGL(@"settings.player.add_button.subtitle", @"The player's add button beside the song title, next to the ⋯, as a star, Spotify's checkmark or a heart. The ⋯ menu then leaves out its add item. Applies after you restart Spotify.");
+    addButton.subtitle = SGL(@"settings.player.add_button.subtitle", @"Tap the heart to add the song to Liked Songs. Hold it to choose a playlist. Changes apply after you restart Spotify.");
     SGModRow *coverCD = SGOptionRow(SGL(@"settings.player.cover_cd.title", @"With CD"),
                                    SGL(@"settings.player.cover_cd.subtitle", @"Spinning CD beside the album cover"), SGRKeyPlayerCoverCD);
     coverCD.changed = ^(BOOL on) {

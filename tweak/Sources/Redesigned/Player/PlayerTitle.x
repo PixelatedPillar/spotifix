@@ -596,7 +596,7 @@ static UIView *moreIn(UIStackView *row, UIView *element, BOOL rtl) {
     CGRect own = untransformed(element);
     UIView *more = nil;
     for (UIView *view in row.subviews) {
-        if ([arranged containsObject:view] || isAuxView(view) || view.hidden || view.alpha < 0.01 || view.bounds.size.width < 1) continue;
+        if ([arranged containsObject:view] || isAuxView(view) || [view.accessibilityIdentifier isEqualToString:SGRPlayerHeartIdentifier] || view.hidden || view.alpha < 0.01 || view.bounds.size.width < 1) continue;
         CGRect frame = view.frame;
         if (!(rtl ? CGRectGetMaxX(frame) < CGRectGetMaxX(own) : CGRectGetMinX(frame) > CGRectGetMinX(own))) continue;
         if (!more || (rtl ? CGRectGetMaxX(frame) > CGRectGetMaxX(more.frame) : CGRectGetMinX(frame) < CGRectGetMinX(more.frame))) more = view;
@@ -697,7 +697,13 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     // The add button's slot, where the ⋯ or the star stands: the title reaches it, the ⋯ there counted though put away.
     UIView *more = moreIn(row, element, rtl), *addSlot = more ? addSlotIn(row) : nil;
     // The ⋯ in the row's end takes its own width there.
+    UIView *heart = SGRPlayerHeartIn(row);
     CGFloat moreRoom = more && (!addSlot || SGRStarAddOn()) ? more.bounds.size.width : 0;
+    if (more && heart) {
+        // Use the hidden native slot first. A compact or missing Add slot needs extra room.
+        CGFloat buttons = more.bounds.size.width + (heart.hidden ? 0 : heart.bounds.size.width);
+        moreRoom = MAX(0, buttons - addSlot.bounds.size.width);
+    }
     // What stands after the title placed first: the title's own hold kept only while nothing is arranged after it.
     CGFloat titleHold = next ? 0 : [objc_getAssociatedObject(row, &kTitleHoldKey) doubleValue];
     if (holdTrailing(row, moreRoom + titleHold)) [row layoutIfNeeded];

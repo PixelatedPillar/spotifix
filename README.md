@@ -49,8 +49,14 @@ layouts take priority. Use **Search** to browse and your avatar for profile and 
 - **Mini-player** — Hold the title or artwork on the full bar for Queue, Lyrics and Next track.
   Like replaces Next by default. Change either button or turn on **Minimize while scrolling**
   under **Player**.
-- **Now Playing** — The heart uses Spotify’s save control. Open **⋯** for **Song options**,
-  **Playback** and **Lyrics**. The inline queue keeps shuffle and repeat in the player controls.
+- **Now Playing** — Tap the heart to add a track to Liked Songs or hold it to choose a playlist.
+  A filled heart follows Spotify’s saved status, which includes tracks in other playlists.
+  **⋯** still opens song options, playback and lyrics. The inline queue keeps shuffle and repeat
+  in the player controls.
+- **Player → Add button** — Choose **Heart** for every song or **Heart for Echo picks** for
+  Spotifix’s DJ recommendations, including ones you accepted with **Play next**. Restart Spotify
+  after changing this setting. Focus starts with Heart. Other redesigned layouts start with
+  Heart for Echo picks. Existing choices carry over.
 - **Playlists** — Focus uses a compact square cover on iPhone. Choose the full cover in
   **Playlist** if you prefer the larger artwork.
 
@@ -64,8 +70,11 @@ Saved cover, player, queue and menu choices take priority over the defaults.
   can share a picture, including across accounts, and a rename can require picking it again.
 - Go to **Spotifix → Appearance → Accent → Burgundy** for berry highlights. Redesigned UI also
   blends the cover colors into deep wine tones. Picking Burgundy turns off automatic accent selection.
-- In **Appearance**, choose **Default** for the Disco Violet globe on a standard release build.
-  The curved mixer symbol in the drawer and settings stays the same whichever Home Screen icon you pick.
+- In **Appearance**, pick an accent and switch on **Tint backgrounds** for a soft fade on Home,
+  Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
+  glass tints take priority. The redesigned mini-player also picks up the colour on regular glass.
+- In **Appearance → App icon**, try Garnet, Orbit, Relay or Tide. Choose **Default** to return to
+  Disco Violet on a standard release build.
 
 ### Keep your playlist, borrow a pick
 

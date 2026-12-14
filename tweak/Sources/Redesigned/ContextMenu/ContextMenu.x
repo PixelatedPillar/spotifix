@@ -27,6 +27,7 @@
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "ContextMenu.h"
@@ -257,6 +258,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 // The player's: its lead items before Spotify's rows, and its own items after them.
 @property (nonatomic, copy) SGRMenuItems lead, items;
 @property (nonatomic, copy) NSString *kind;
+@property (nonatomic, copy) NSString *playlistTrackURI;
 @property (nonatomic) BOOL displayed, revealed, ended, opened;
 @property (nonatomic, copy) void (^pick)(void);
 // When the ⋯ was touched (0 for a pinned ⋯, whose touch is the Kit's) and when the sheet was taken over, for
@@ -338,6 +340,12 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 
 @end
 
+// A heart hold borrows the same hidden sheet as ⋯. Never start another one over it.
+static BOOL playlistPickerPending(void) {
+    return sg_requesting.playlistTrackURI || sg_firing.playlistTrackURI ||
+           (sg_hosted.playlistTrackURI && sg_hosted.presented.presentingViewController);
+}
+
 @implementation SGRMenuFront
 
 - (void)beginSession {
@@ -355,7 +363,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 }
 
 - (void)openPlayerDropdown {
-    if (self.session) return;
+    if (self.session || playlistPickerPending()) return;
     [self beginSession];
     if (self.libraryCreate && ![self.session menu]) {
         [self.session requestSheet];
@@ -375,6 +383,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 }
 
 - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)location {
+    if (playlistPickerPending()) return nil;
     [self beginSession];
     self.menu = [self.session menu];
     return [super contextMenuInteraction:interaction configurationForMenuAtLocation:location];
@@ -1183,6 +1192,8 @@ static NSString *storedKey(NSString *kind) {
 
 // Reads the sheet's rows once it has them, and runs what waited for them. Whether they are read.
 - (BOOL)readRows {
+    // A direct playlist pick must wait for UIKit to finish presenting before firing a row.
+    if (self.playlistTrackURI && !_arrived) return NO;
     if (_readingRows || !_rowsActive || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
     if (_groups) return YES;
     UIViewController *sheet = self.sheet;
@@ -1309,6 +1320,11 @@ static NSString *storedKey(NSString *kind) {
         SGRMenuSession *session = weakSelf;
         if (!session || !session->_waiting) return;
         session->_waiting = NO;
+        if (session.playlistTrackURI) {
+            // Drain the pick now. A late row must never fire once Spotify's sheet is visible.
+            [session completeRowWaiters];
+            return;
+        }
         SGLog(@"system menu: the sheet had no rows %.0f s after %@ was picked, Spotify's sheet shown", kQuickWait, name);
         [session reveal];
     });
@@ -1351,6 +1367,18 @@ static NSString *storedKey(NSString *kind) {
 - (void)fireQuickNow:(NSString *)quick {
     _waiting = NO;
     SGRSheetRow *row = [self rowForQuick:quick];
+    if (self.playlistTrackURI) {
+        SGRMenuFront *front = (SGRMenuFront *)self.anchor;
+        if (self.ended || _failed || sg_hosted != self || !self.presented.presentingViewController || !_rowsActive ||
+            !front.window || front.hidden || !self.spotify.enabled || front.spotify != self.spotify ||
+            ![self.playlistTrackURI isEqualToString:SGURIString(SGPlayerState().track.URI)]) {
+            [self menuEnded]; // Dismiss only this request's hidden sheet.
+            return;
+        }
+        self.ended = YES;
+        // A conflicting item number trumps the title match. Leave ambiguous choices to the user.
+        if (row.identifier.length && ![row.identifier isEqual:@"19"]) row = nil;
+    }
     if (row) {
         [self fire:row];
         return;
@@ -1560,6 +1588,23 @@ UIButton *SGRSystemMenuButtonIn(UIView *host, UIView *spotify, SGRMenuItems lead
     NSString *label = front.spotify.accessibilityLabel.length ? front.spotify.accessibilityLabel : SGL(@"settings.playlist.hide.more.title", @"More");
     if (![front.accessibilityLabel isEqualToString:label]) front.accessibilityLabel = label;
     return front;
+}
+
+BOOL SGRPlayerOpenPlaylistPicker(UIButton *more, NSString *trackURI) {
+    if (!NSThread.isMainThread || ![more isKindOfClass:SGRMenuFront.class] ||
+        ![trackURI hasPrefix:@"spotify:track:"] || ![trackURI isEqualToString:SGURIString(SGPlayerState().track.URI)]) return NO;
+    SGRMenuFront *front = (SGRMenuFront *)more;
+    if (front.libraryCreate || !front.items || !front.window || front.hidden || !front.enabled || !front.spotify.enabled ||
+        front.session || sg_requesting || sg_firing || sg_host.rootViewController.presentedViewController ||
+        UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
+
+    // Build no menu and use no cached rows. The request, then the sheet, owns the session.
+    [front beginSession];
+    SGRMenuSession *session = front.session;
+    front.session = nil;
+    session.playlistTrackURI = trackURI;
+    [session fireQuick:@"add to playlist"];
+    return YES;
 }
 
 static SGRMenuAnchor *anchorIn(UIView *host) {

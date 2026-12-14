@@ -37,7 +37,7 @@ selection or dismissal, then deliver or withhold Spotify's sheet.
   X put away (alpha 0, hidden from VoiceOver), VoiceOver reading it with Spotify's ⋯'s words; a touch in the slot
   reaches it, nothing opens before the finger, a finger sends its touch down and opens the menu, and the press
   holds while the menu is up and is let go as it ends.
-- `star`: Star add button on (the harness's `SGRStarAddOn` is on for this scenario alone; the rest run with it off):
+- `star`: Star add button on:
   the add button's slot stays drawn and read by VoiceOver, the X is put away, the ⋯ stands in the row's 48 pt end, and
   with the row's arranged views held in before it (as `PlayerTitle.x` holds them, which
   `harness/player/title-style-check.sh` checks) the add button ends where the ⋯ starts; a finger on the add button
@@ -78,6 +78,11 @@ selection or dismissal, then deliver or withhold Spotify's sheet.
   sheet holds its rows back: the menu shows the stored rows at once, a pick on them waits, and fires once the live
   rows come.
 - `quick`: Add to Queue is picked at once; the rows come 1.2 s after the sheet, and the pick waits for them.
+- **echo-heart** checks Echo-only visibility, tap-to-like, the accessibility action, native saved
+  state, separate button frames and skipping mid-press.
+- `playlist-hold` checks that holding the player heart fires the live Add to Playlist row once.
+  `playlist-hold-missing` and `playlist-hold-timeout` leave the sheet to the user without selecting a row.
+  `playlist-hold-skip` and `playlist-hold-timeout-skip` dismiss the stale sheet without a selection.
 - `quicklate`: Add to Playlist is picked and the rows never come: after 4 s Spotify's sheet is shown.
 - `podcast`: a sheet with no Add to playlist row: once its rows are in, the quick row drops Add to Playlist while
   the menu is up, and the menu lays out Go to show.

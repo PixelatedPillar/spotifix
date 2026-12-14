@@ -116,7 +116,11 @@ static void showState(UIButton *button) {
 
 - (void)setSelected:(BOOL)selected {
     %orig;
-    if ([self.accessibilityIdentifier isEqualToString:@"Components.UI.AddToButton"]) showState(self);
+    if (![self.accessibilityIdentifier isEqualToString:@"Components.UI.AddToButton"]) return;
+    showState(self);
+    SGRPlayerAddStyle style = SGRPlayerAddStyleChosen();
+    if (style == SGRPlayerAddStyleHeart || style == SGRPlayerAddStyleEchoHeart)
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerSaveDidChangeNotification object:self];
 }
 
 - (void)setEnabled:(BOOL)enabled {
@@ -224,7 +228,7 @@ static void layoutCurationIcon(UIView *view) {
 
 %ctor {
     SGRPlayerAddStyle style = SGRPlayerAddStyleChosen();
-    if (!SGRedesignedUI() || !(SGRSavedMarkChosen() != SGRSavedMarkSpotify || style == SGRPlayerAddStyleStar || style == SGRPlayerAddStyleHeart)) return;
+    if (!SGRedesignedUI() || !(SGRSavedMarkChosen() != SGRSavedMarkSpotify || style == SGRPlayerAddStyleStar || style == SGRPlayerAddStyleHeart || style == SGRPlayerAddStyleEchoHeart)) return;
     %init;
     if (SGRSavedMarkChosen() == SGRSavedMarkSpotify) return;
     iconViewClass = objc_getClass("SPTEncoreIconView");

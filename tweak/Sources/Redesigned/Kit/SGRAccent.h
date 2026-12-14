@@ -3,7 +3,6 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGPrefs.h"
 
-#define SGRKeyAccent @"spotifyglass.redesign.accent"   // 0xRRGGBB
 // The last color picked, kept while a preset is in place so Custom brings it back.
 #define SGRKeyAccentCustom @"spotifyglass.redesign.accent.custom"
 #define SGRKeyAccentAuto @"spotifyglass.redesign.accent.auto"
@@ -34,9 +33,6 @@ static inline UIImage *SGRExplicitBadgeImage(SGRExplicitBadgeStyle style, CGFloa
     UIColor *ink = style == SGRExplicitBadgeE ? tint : [UIColor colorWithRed:243/255.0 green:114/255.0 blue:127/255.0 alpha:1];
     return [symbol imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
-
-// Spotifix's violet until another is picked; Spotify's green is a pick of its own, stored as -1.
-#define SGRDefaultAccent 0x8B5CF6
 
 // Burgundy pairs a readable berry highlight with a separately shaded wine surface.
 #define SGRBurgundyAccent 0xF57994

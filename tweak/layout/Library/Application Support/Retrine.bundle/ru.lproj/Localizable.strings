@@ -141,6 +141,7 @@
 
 "player.grabber.close" = "Близкий плеер";
 
+"player.heart.like" = "Добавить в «Любимые треки»";
 "player.menu.add.save" = "Спасти свою библиотеку";
 "player.menu.add.saved" = "Перемены там, где их спасают";
 
@@ -351,6 +352,8 @@
 "settings.appearance.text.header" = "Текст";
 "settings.appearance.theme.header" = "Тема";
 
+"settings.appearance.tint.detail" = "Добавляет лёгкий оттенок фону Spotify. Для каждого цвета настройка сохраняется отдельно.";
+"settings.appearance.tint.title" = "Оттенок фона";
 "settings.appicon.choice.default" = "По умолчанию";
 "settings.appicon.error.alert.title" = "Икона не изменилась";
 "settings.appicon.title" = "Значок приложения";
@@ -2988,11 +2991,12 @@
 "settings.playback.timer_fade" = "Таймер сна выцветает";
 "settings.playback.title" = "Воспроизведение и локальные файлы";
 
+"settings.player.add_button.echo" = "Сердце для треков от Echo";
 "settings.player.add_button.heart" = "Сердце";
 "settings.player.add_button.off" = "Выкл.";
 "settings.player.add_button.spotify" = "Spotify";
 "settings.player.add_button.star" = "Звезда";
-"settings.player.add_button.subtitle" = "Кнопка добавления плеера рядом с названием песни, рядом с ⋯ , в качестве звезды, галочки Spotify или сердца. Меню ⋯ затем оставляет свой элемент добавления. Применяется после перезапуска Spotify.";
+"settings.player.add_button.subtitle" = "Нажмите на сердце, чтобы добавить трек в «Любимые треки». Удерживайте его, чтобы выбрать плейлист. Изменения вступят в силу после перезапуска Spotify.";
 "settings.player.add_button.title" = "Добавить кнопку";
 "settings.player.artwork.header" = "Обложка";
 "settings.player.artwork_background.title" = "Обложка в качестве фона";

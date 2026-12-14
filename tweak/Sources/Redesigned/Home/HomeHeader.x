@@ -20,6 +20,7 @@
 // The title is Spotify's own name for the tab, read off its tab bar item (id=TabBar.Item.Home, 10.txt:3100),
 // so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
@@ -1430,6 +1431,7 @@ static void reconcileHome(UIView *root) {
     UIView *unshown = nil;
     UIView *page = shownPage(root, &unshown);
     UICollectionView *list = feedListIn(page);
+    SGApplyPageWash(list);
     UIView *header = objc_getAssociatedObject(root, &kHomeRootKey);
     publishFilter(root, [header isDescendantOfView:root] ? stackIn(header) : nil, list);
     // A page with no list yet leaves the title to no list: the one before it no longer moves it.

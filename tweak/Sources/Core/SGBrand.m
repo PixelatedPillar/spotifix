@@ -22,32 +22,16 @@ UIFont *SGBrandDisplayFont(CGFloat size, UIFontTextStyle style) {
 
 // Draw at the requested screen scale. Keep the knobs on the curves as the rails
 // taper, and leave enough space for their silhouettes at 24 pt.
-UIImage *SGBrandSettingsMark(CGFloat side, BOOL filled) {
+UIImage *SGBrandSettingsMark(CGFloat side) {
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         CGContextRef canvas = context.CGContext;
         CGContextScaleCTM(canvas, side / 100, side / 100);
         CGContextSetLineCap(canvas, kCGLineCapRound);
-        if (filled) {
-            CGContextSaveGState(canvas);
-            CGContextAddEllipseInRect(canvas, CGRectMake(0, 0, 100, 100));
-            CGContextClip(canvas);
-            NSArray *colors = @[(id)SGBrandMirror().CGColor, (id)SGBrandLilac().CGColor, (id)SGBrandUltraviolet().CGColor];
-            CGFloat stops[] = {0, 0.42, 1};
-            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-            CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, stops);
-            CGContextDrawLinearGradient(canvas, gradient, CGPointMake(20, 6), CGPointMake(80, 94),
-                kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
-            CGGradientRelease(gradient);
-            CGColorSpaceRelease(space);
-            CGContextRestoreGState(canvas);
-            CGContextSetBlendMode(canvas, kCGBlendModeClear);
-        } else {
-            [UIColor.whiteColor setStroke];
-            [UIColor.whiteColor setFill];
-            CGContextSetLineWidth(canvas, 6.5);
-            CGContextStrokeEllipseInRect(canvas, CGRectMake(3.5, 3.5, 93, 93));
-        }
+        [UIColor.whiteColor setStroke];
+        [UIColor.whiteColor setFill];
+        CGContextSetLineWidth(canvas, 6.5);
+        CGContextStrokeEllipseInRect(canvas, CGRectMake(3.5, 3.5, 93, 93));
         const struct { CGPoint a, control, b; CGFloat position, weight; } rails[] = {
             {{20,35}, {50,23}, {81,40}, 0.30, 7.2},
             {{23,52}, {50,42}, {76,57}, 0.68, 6.4},

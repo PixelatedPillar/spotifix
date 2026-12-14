@@ -10,6 +10,7 @@
 #import <UIKit/UIKit.h>
 #import "harness-fail.h"
 #import "Core/SGCore.h"
+#import "Core/SGAccentWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #define SGUseLegacyGlass() SGBelowiOS26()
@@ -394,6 +395,42 @@ static void checkPage(HarnessHomePage *page, NSString *when) {
 // The reporter's iPad (11-inch, 2nd generation) turned both ways and back again, and windows of Stage Manager's sizes.
 static const CGSize kPortrait = {834, 1194}, kLandscape = {1194, 834};
 static const CGSize kWindows[] = {{694, 834}, {1194, 834}, {507, 834}, {980, 700}, {834, 1194}};
+
+static void checkPageWash(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id previous = [defaults objectForKey:SGRKeyAccent];
+    NSInteger plum = 0x8B5CF6, wine = 0xAC334C;
+    BOOL plumOn = SGAccentWashEnabled(plum), wineOn = SGAccentWashEnabled(wine);
+    [defaults setInteger:plum forKey:SGRKeyAccent];
+    SGSetAccentWashEnabled(plum, NO);
+    HarnessHomePage *page = openPage(kPortrait, NO);
+    [page arriveFeedWithItems:@[]];
+    waitForSize(page, kPortrait);
+    UICollectionView *list = page.feedList;
+    HARNESS_CHECK(list && !list.backgroundView);
+    SGSetAccentWashEnabled(plum, YES);
+    UIView *wash = list.backgroundView;
+    HARNESS_CHECK(wash && !wash.userInteractionEnabled && wash.accessibilityElementsHidden);
+    CAGradientLayer *layer = (CAGradientLayer *)wash.layer;
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)layer.colors.firstObject, SGAccentWash(0.14).CGColor));
+    HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)layer.colors.lastObject) == 0);
+    SGApplyPageWash(list);
+    HARNESS_CHECK(list.backgroundView == wash);
+    [defaults setInteger:wine forKey:SGRKeyAccent];
+    SGSetAccentWashEnabled(wine, NO);
+    HARNESS_CHECK(!list.backgroundView);
+    SGSetAccentWashEnabled(wine, YES);
+    HARNESS_CHECK(list.backgroundView);
+    UIView *native = [UIView new];
+    list.backgroundView = native;
+    SGSetAccentWashEnabled(wine, NO);
+    SGSetAccentWashEnabled(wine, YES);
+    HARNESS_CHECK(list.backgroundView == native);
+    closePage(page);
+    [defaults setObject:previous forKey:SGRKeyAccent];
+    SGSetAccentWashEnabled(plum, plumOn);
+    SGSetAccentWashEnabled(wine, wineOn);
+}
 
 static void checkTurns(CGSize launch, CGSize turned) {
     HarnessHomePage *page = openPage(launch, YES);
@@ -1351,6 +1388,7 @@ static void run(void) {
         puts("[harness] PASS Korean Home filter");
         exit(0);
     }
+    withPage(^{ checkPageWash(); });
     withPage(^{ checkFriday(); });
     withPage(^{ checkFridayHomes(); });
     withPage(^{ checkFridayCoverShared(YES); });

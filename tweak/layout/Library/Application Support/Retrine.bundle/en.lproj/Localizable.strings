@@ -141,6 +141,7 @@
 
 "player.grabber.close" = "Close Player";
 
+"player.heart.like" = "Add to Liked Songs";
 "player.menu.add.save" = "Save to Your Library";
 "player.menu.add.saved" = "Change Where It's Saved";
 
@@ -351,6 +352,8 @@
 "settings.appearance.text.header" = "Text";
 "settings.appearance.theme.header" = "Theme";
 
+"settings.appearance.tint.detail" = "Add a soft tint to Spotify. Each colour remembers its own setting.";
+"settings.appearance.tint.title" = "Tint backgrounds";
 "settings.appicon.choice.default" = "Default";
 "settings.appicon.error.alert.title" = "The icon did not change";
 "settings.appicon.title" = "App icon";
@@ -2988,11 +2991,12 @@
 "settings.playback.timer_fade" = "Sleep timer fade-out";
 "settings.playback.title" = "Playback & local files";
 
+"settings.player.add_button.echo" = "Heart for Echo picks";
 "settings.player.add_button.heart" = "Heart";
 "settings.player.add_button.off" = "Off";
 "settings.player.add_button.spotify" = "Spotify";
 "settings.player.add_button.star" = "Star";
-"settings.player.add_button.subtitle" = "The player's add button beside the song title, next to the ⋯, as a star, Spotify's checkmark or a heart. The ⋯ menu then leaves out its add item. Applies after you restart Spotify.";
+"settings.player.add_button.subtitle" = "Tap the heart to add the song to Liked Songs. Hold it to choose a playlist. Changes apply after you restart Spotify.";
 "settings.player.add_button.title" = "Add button";
 "settings.player.artwork.header" = "Artwork";
 "settings.player.artwork_background.title" = "Artwork background";

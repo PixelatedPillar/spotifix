@@ -29,6 +29,7 @@
 #import "Shared/MixDJ/MixDJ.h"
 #import "Shared/MixDJ/MixDJBadge.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -352,6 +353,125 @@ static UIAction *titleRowAction(UIControl *button, NSString *title, NSString *sy
     return action;
 }
 
+// The native Add button reports membership in any playlist. Its selection colours
+// the heart, but never determines what a tap does. A tap can only add to Liked Songs.
+@interface SGRPlayerHeart : UIButton <SGPlayerStateObserver>
+@property (nonatomic, weak) UIView *titleElement;
+@property (nonatomic, weak) UIButton *more;
+@property (nonatomic, weak) UIControl *nativeAdd;
+@property (nonatomic, copy) NSString *displayedURI;
+@property (nonatomic, copy) NSString *pressedURI;
+@end
+
+static NSString *heartTrack(void) {
+    NSString *uri = SGURIString(SGPlayerState().track.URI);
+    if (![uri hasPrefix:@"spotify:track:"] || uri.length <= @"spotify:track:".length) return nil;
+    if (SGRPlayerAddStyleChosen() == SGRPlayerAddStyleEchoHeart && !SGMixDJPlayingPick()) return nil;
+    return uri;
+}
+
+@implementation SGRPlayerHeart
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.accessibilityIdentifier = SGRPlayerHeartIdentifier;
+    self.accessibilityLabel = SGL(@"player.heart.like", @"Add to Liked Songs");
+    self.accessibilityCustomActions = @[[[UIAccessibilityCustomAction alloc]
+        initWithName:SGL(@"settings.context_menu.quick.add_to_playlist", @"Add to Playlist")
+        target:self selector:@selector(choosePlaylist:)]];
+    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightMedium];
+    [self setImage:[UIImage systemImageNamed:@"heart" withConfiguration:size] forState:UIControlStateNormal];
+    [self setImage:[UIImage systemImageNamed:@"heart.fill" withConfiguration:size] forState:UIControlStateSelected];
+    [self addTarget:self action:@selector(pressed) forControlEvents:UIControlEventTouchDown];
+    [self addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside];
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)];
+    hold.minimumPressDuration = 0.45;
+    [self addGestureRecognizer:hold];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshTrack:) name:SGMixDJChangedNotification object:nil];
+    SGAddPlayerStateObserver(self);
+    return self;
+}
+
+- (void)refreshTrack:(NSNotification *)note {
+    if (!self.window || self.titleElement.superview != self.superview) return;
+    NSString *uri = heartTrack();
+    if (uri == _displayedURI || [uri isEqualToString:_displayedURI]) return;
+    SGRPlayerMenuInTitleRow(self.titleElement);
+}
+
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    [self refreshTrack:nil];
+}
+
+- (void)refreshSaved:(NSNotification *)note {
+    if (note && note.object != self.nativeAdd) return;
+    BOOL saved = self.nativeAdd.isSelected;
+    if (self.selected != saved) self.selected = saved;
+    UIImageView *glyph = self.imageView;
+    BOOL painted = [glyph.accessibilityIdentifier isEqualToString:SGRPlainCheckIdentifier];
+    if (saved && !painted) glyph.tintColor = SGRAccent();
+    if (!saved && ![glyph.tintColor isEqual:SGRPrimary()]) glyph.tintColor = SGRPrimary();
+    if (painted != saved) glyph.accessibilityIdentifier = saved ? SGRPlainCheckIdentifier : nil;
+}
+
+- (void)setNativeAdd:(UIControl *)nativeAdd {
+    if (_nativeAdd == nativeAdd) return;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center removeObserver:self name:SGRPlayerSaveDidChangeNotification object:nil];
+    _nativeAdd = nativeAdd;
+    if (nativeAdd) [center addObserver:self selector:@selector(refreshSaved:) name:SGRPlayerSaveDidChangeNotification object:nativeAdd];
+}
+
+- (BOOL)matches:(NSString *)uri {
+    return self.window && !self.hidden && self.more.superview == self.superview &&
+        [uri isEqualToString:self.displayedURI] && [uri isEqualToString:heartTrack()];
+}
+
+- (BOOL)openPicker:(NSString *)uri {
+    if (![self matches:uri]) return NO;
+    if (SGRPlayerOpenPlaylistPicker(self.more, uri)) return YES;
+    // An already-saved song can open Saved In if Spotify has no menu source.
+    if (!sg_spotifyMore.window && self.nativeAdd.enabled && self.nativeAdd.isSelected) {
+        SGRFireControl(self.nativeAdd);
+        return YES;
+    }
+    return [self.more accessibilityActivate];
+}
+
+- (BOOL)choosePlaylist:(UIAccessibilityCustomAction *)action {
+    return [self openPicker:self.displayedURI];
+}
+
+- (BOOL)like:(NSString *)uri {
+    if (![self matches:uri]) return NO;
+    if (!SGLikePlayingTrack()) return [self openPicker:uri];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    return YES;
+}
+
+- (BOOL)accessibilityActivate {
+    return [self like:self.displayedURI];
+}
+
+- (void)pressed {
+    self.pressedURI = self.displayedURI;
+}
+
+- (void)released {
+    NSString *uri = self.pressedURI;
+    self.pressedURI = nil;
+    [self like:uri];
+}
+
+- (void)held:(UILongPressGestureRecognizer *)hold {
+    if (hold.state != UIGestureRecognizerStateBegan) return;
+    NSString *uri = self.pressedURI;
+    self.pressedURI = nil;
+    [self openPicker:uri];
+}
+
+@end
+
 // The add button, named for what its tap does: an unsaved song's saves it (where, Spotify decides), a saved one's
 // opens Spotify's Saved in sheet to change where it is saved. Spotify marks a saved song by selecting the button, in
 // any playlist, so the selection is not read as Liked Songs (Spotify's Like row in the menu is its own). Its glyph is
@@ -363,7 +483,7 @@ static NSArray<UIMenuElement *> *titleRowItems(UIButton *button) {
     UIView *row = button.superview;
     UIControl *add = rowControl(row, @"Components.UI.AddToButton", &kAddKey);
     UIControl *ban = rowControl(row, @"feedback_headunit_right_ban_button_accessibility_identifier", &kBanKey);
-    if (add && !SGRStarAddOn() && shownBySpotify(add, row)) {
+    if (add && (!SGRStarAddOn() || SGRPlayerHeartIn(row)) && shownBySpotify(add, row)) {
         BOOL saved = add.isSelected;
         NSString *title = saved ? SGL(@"player.menu.add.saved", @"Change Where It's Saved") : SGL(@"player.menu.add.save", @"Save to Your Library");
         [items addObject:titleRowAction(add, title, saved ? @"checkmark.circle.fill" : @"plus.circle", @"save")];
@@ -460,9 +580,32 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
               : SGRStarAddOn() ? @"in the row's end after the add button" : @"in place of the add button",
               ban ? @" and Spotify's X" : @"");
     }
-    // Add button keeps the add button's slot as Spotify draws it, the add style on Spotify's own button.
-    UIView *slot = SGRStarAddOn() ? nil : slotIn(add, row), *banSlot = slotIn(ban, row);
+    SGRPlayerAddStyle style = SGRPlayerAddStyleChosen();
+    BOOL heartStyle = style == SGRPlayerAddStyleHeart || style == SGRPlayerAddStyleEchoHeart;
+    SGRPlayerHeart *heart = nil;
+    NSString *uri = nil;
+    if (heartStyle) {
+        heart = (SGRPlayerHeart *)SGRPlayerHeartIn(row);
+        if (!heart) {
+            heart = [[SGRPlayerHeart alloc] initWithFrame:CGRectZero];
+            [row addSubview:heart];
+        }
+        heart.titleElement = title;
+        heart.more = more;
+        heart.nativeAdd = add;
+        if (row.bounds.size.width >= 2 * kMoreSlot + 92) uri = heartTrack();
+        if (![heart.displayedURI isEqualToString:uri]) heart.pressedURI = nil;
+        heart.displayedURI = uri;
+        [heart refreshSaved:nil];
+    }
+    BOOL visibilityChanged = heart && (heart.hidden != (uri == nil));
+    if (visibilityChanged) heart.hidden = !uri;
+    UIView *slot = (!SGRStarAddOn() || heartStyle) ? slotIn(add, row) : nil;
+    UIView *banSlot = slotIn(ban, row);
     if (slot) hideForMore(slot);
+    // Keep More at the same trailing edge as Echo hands off to a regular track.
+    // The arranged slot can still be at its previous position for this layout pass.
+    if (heartStyle) slot = nil;
     if (banSlot) hideForMore(banSlot);
     // In the add button's slot, else the row's trailing one, PlayerTitle.x holding the row's arranged views in before it.
     CGRect frame;
@@ -482,7 +625,11 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     BOOL moved = !CGRectEqualToRect(more.frame, frame);
     if (moved) more.frame = frame;
     placeMoreSurface(more, offset);
-    if (created || moved) {
+    if (uri) {
+        CGRect heartFrame = CGRectOffset(frame, rtl ? kMoreSlot : -kMoreSlot, 0);
+        if (!CGRectEqualToRect(heart.frame, heartFrame)) heart.frame = heartFrame;
+    }
+    if (created || moved || visibilityChanged) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerTitleMenuDidUpdateNotification object:row];
     }
 }

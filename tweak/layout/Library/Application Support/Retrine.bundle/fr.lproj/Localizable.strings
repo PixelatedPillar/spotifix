@@ -141,6 +141,7 @@
 
 "player.grabber.close" = "Fermer le lecteur";
 
+"player.heart.like" = "Ajouter aux Titres likés";
 "player.menu.add.save" = "Enregistrer dans votre bibliothèque";
 "player.menu.add.saved" = "Changer d'endroit où il est enregistré";
 
@@ -351,6 +352,8 @@
 "settings.appearance.text.header" = "Texte";
 "settings.appearance.theme.header" = "Thème";
 
+"settings.appearance.tint.detail" = "Ajoutez une teinte douce à Spotify. Chaque couleur conserve son réglage.";
+"settings.appearance.tint.title" = "Teinter les arrière-plans";
 "settings.appicon.choice.default" = "Par défaut";
 "settings.appicon.error.alert.title" = "L'icône n'a pas changé";
 "settings.appicon.title" = "Icône de l’app";
@@ -2988,11 +2991,12 @@
 "settings.playback.timer_fade" = "Le temps de sommeil s'estompe";
 "settings.playback.title" = "Lecture et fichiers locaux";
 
+"settings.player.add_button.echo" = "Cœur pour les titres d’Echo";
 "settings.player.add_button.heart" = "Coeur";
 "settings.player.add_button.off" = "Désactivé";
 "settings.player.add_button.spotify" = "Spotify";
 "settings.player.add_button.star" = "Étoile";
-"settings.player.add_button.subtitle" = "Le lecteur ajoute le bouton à côté du titre de la chanson, à côté de la star, du checkmark de Spotify ou d'un cœur. Le menu -- laisse ensuite son élément d'ajout. S'applique après avoir redémarré Spotify.";
+"settings.player.add_button.subtitle" = "Touchez le cœur pour ajouter le titre à vos Titres likés. Maintenez le doigt dessus pour choisir une playlist. Redémarrez Spotify pour appliquer les changements.";
 "settings.player.add_button.title" = "Ajouter un bouton";
 "settings.player.artwork.header" = "Pochette";
 "settings.player.artwork_background.title" = "Pochette en arrière-plan";

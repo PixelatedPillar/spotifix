@@ -14,8 +14,8 @@
 
 // Full-color artwork, cached and sized in points for the caller. Main thread.
 UIImage *SGBrandLogo(CGFloat side);
-// Three curved faders for settings. The drawer uses a white outline and the header a filled disc.
-UIImage *SGBrandSettingsMark(CGFloat side, BOOL filled);
+// White outlined mixer for the Spotifix row in the drawer and Spotify settings.
+UIImage *SGBrandSettingsMark(CGFloat side);
 
 // The colors are constants and safe on any thread.
 UIColor *SGBrandUltraviolet(void); // #7C3AED: filled buttons and tiles. White ink on it. Never text.

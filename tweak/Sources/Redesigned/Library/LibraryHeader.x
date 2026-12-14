@@ -64,6 +64,7 @@
 // the controls travel with it, but the frame-placed title and menu need placing on the header's pass (issue #59).
 
 #import "Core/SGCore.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Library.h"
@@ -524,13 +525,14 @@ static void layoutRoot(UIView *page) {
     // controls are placed against the header's width.
     [(header.superview == page ? header : header.superview) layoutIfNeeded];
     SGRLibraryClearScrim(header);
+    UIScrollView *list = SGRLibraryListIn(page);
+    SGApplyPageWash(list);
 
     NSArray<UIView *> *trailing = placeRoot(header);
     if (!trailing.count) return;
 
     UIView *filters = filterRow(header);
     if (SGRLibraryCompact() && filters) {
-        UIScrollView *list = SGRLibraryListIn(page);
         if (SGRLibraryMenuStandsIn(page, filters)) foldChips(header, trailing.firstObject, filters, list);
         else unfoldChips(header, filters, list);
     }
@@ -553,6 +555,7 @@ static void layoutFolder(UIView *page) {
     if (!header) return;
     [header layoutIfNeeded];
     SGRLibraryClearScrim(header);
+    SGApplyPageWash(SGRLibraryListIn(page));
     if (SGBelowiOS26()) raiseList(page, header);
 
     NSArray<UIView *> *placed = placeFolder(header);

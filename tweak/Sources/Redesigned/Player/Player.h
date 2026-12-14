@@ -609,6 +609,14 @@ UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph);
 // button and Spotify's X go (alpha, and out of VoiceOver's reach) and the ⋯ takes the add button's slot, or the row's
 // trailing one where there is none.
 void SGRPlayerMenuInTitleRow(UIView *title);
+
+// The heart, unlike the Spotify Add button, can be present without an arranged slot.
+#define SGRPlayerHeartIdentifier @"spotifix.player.heart"
+static inline UIView *SGRPlayerHeartIn(UIView *row) {
+    for (UIView *view in row.subviews)
+        if ([view.accessibilityIdentifier isEqualToString:SGRPlayerHeartIdentifier]) return view;
+    return nil;
+}
 // Whether the redesigned title-row ⋯ button is currently live and mounted in `window` (PlayerMenu.m).
 BOOL SGRPlayerMenuAvailableIn(UIWindow *window);
 // Register live-control query and selection-time fire callbacks for the hidden podcast Chapters control (PlayerMenu.m).

@@ -17,6 +17,7 @@
 // its avatar moves to the trailing edge by the row's layout direction, as on Home. The title's text is Spotify's own
 // label's, so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
 #import "Redesigned/Kit/SGRPass.h"
@@ -173,6 +174,7 @@ static void layoutHeader(UIStackView *row) {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
     if (!view || !findParts(view)) return;
+    if (sg_list.superview == view) SGApplyPageWash(sg_list);
     layoutHeader(sg_row);
     if (SGBelowiOS26()) {
         UIView *block = sg_row;

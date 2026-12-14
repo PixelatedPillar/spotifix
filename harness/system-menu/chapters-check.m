@@ -44,6 +44,15 @@ BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGNativeUI(void) { return NO; }
 BOOL SGRedesignAvailable(void) { return YES; }
 SGPaneKind SGGlassPaneKind(void) { return SGPaneSystem; }
+#import "Redesigned/Kit/SGRRefinements.h"
+NSNotificationName const SGMixDJChangedNotification = @"MixDJChanged";
+BOOL SGMixDJOn(void) { return NO; }
+UIImage *SGMixDJBadge(BOOL on, CGFloat height) { return nil; }
+void SGMixDJShowSheet(void) {}
+NSString *SGMixDJMenuSubtitle(void) { return nil; }
+BOOL SGMixDJPlayingPick(void) { return NO; }
+BOOL SGLikePlayingTrack(void) { return NO; }
+SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) { return SGRPlayerAddStyleStar; }
 BOOL SGRStarAddOn(void) { return YES; }
 BOOL SGRPlayerPageOpen(void) { return NO; }
 BOOL SGRPlayerOverlayFaded(UIView *view) { return NO; }

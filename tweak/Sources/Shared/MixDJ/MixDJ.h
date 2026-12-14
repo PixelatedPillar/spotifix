@@ -32,7 +32,7 @@ typedef NS_ENUM(NSInteger, SGMixDJStage) {
     SGMixDJStageFailed,    // nothing to pick from; the song's own next plays
 };
 
-// Posted on main whenever what the sheet shows changes: the stage, the pick, the mixes, the switch.
+// Posted on main when the stage, pick, mixes, switch or playing pick changes.
 extern NSNotificationName const SGMixDJChangedNotification;
 
 BOOL SGMixDJOn(void);
@@ -42,6 +42,9 @@ void SGMixDJSuggestionsChanged(void);
 // The sheet holds this identity while the suggestion is visible. A stale tap cannot accept a replacement.
 NSObject *SGMixDJSuggestion(void);
 void SGMixDJPlayNext(NSObject *suggestion);
+// Main thread. Echo's automatic or accepted Play Next pick is the current song, including while paused.
+// Merely showing a suggestion or putting it in the queue does not count.
+BOOL SGMixDJPlayingPick(void);
 // The vibe: the mix's URI (or a made vibe's, spotifix:vibe:) and name, nil for none (follow the song). Setting it picks again for the song playing
 // unless its pick is already queued.
 NSString *SGMixDJVibeURI(void);

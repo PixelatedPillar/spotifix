@@ -395,12 +395,6 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
 
     // Inside the button, over the disc it replaces, so it follows the button's own press.
     CGFloat points = playPointSize(host);
-    if (SGRFocus()) {
-        // Use the same glyph instance for press, buffering and the play/pause transition.
-        // The circular SF Symbol fills the original button without enlarging its hit area.
-        CGFloat limit = MIN(button.bounds.size.width, button.bounds.size.height);
-        points = MIN(points + 4, limit >= 2 ? floor(limit * 0.85) : 48);
-    }
     SGRGlyphView *glyph = transportGlyph(play, SGRTransportPlaySymbol(SGKeepPausedHolding() || state.isPaused), points);
     SGRPlayerPlaceGlyph(glyph, button, 0);
     SGRPressGlyph(play, glyph, button, round(1.6 * points), SGRPressScale);

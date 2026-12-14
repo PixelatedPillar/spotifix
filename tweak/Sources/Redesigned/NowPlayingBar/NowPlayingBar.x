@@ -24,6 +24,7 @@
 // of the card's glass and gets a pane of its own above it, since its own paint goes clear with the rest.
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
+#import "Core/SGAccentWash.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -1604,6 +1605,19 @@ BOOL SGRBarInSheet(UIView *view) {
 @end
 @implementation SGRBarShade
 + (Class)layerClass { return CAGradientLayer.class; }
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshWash:) name:SGAccentWashDidChangeNotification object:nil];
+    [self refreshWash:nil];
+    return self;
+}
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+- (void)refreshWash:(NSNotification *)note {
+    // The gradient draws over its background, so the smoke stays strongest under the text.
+    self.backgroundColor = SGAccentWash(0.10);
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat half = self.bounds.size.height / 2;

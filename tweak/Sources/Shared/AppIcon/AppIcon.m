@@ -16,14 +16,16 @@ static NSDictionary *alternateIcons(void) {
 // Spotifix's own icon leads the list, as in Appearance's gallery (App/Appearance/Studio.m).
 NSArray<NSString *> *SGAppIconNames(void) {
     NSMutableArray<NSString *> *names = [([alternateIcons().allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)] ?: @[]) mutableCopy];
-    if ([names containsObject:@"Disco_Violet"]) {
-        [names removeObject:@"Disco_Violet"];
-        [names insertObject:@"Disco_Violet" atIndex:0];
+    for (NSString *icon in @[@"Spotifix_Tide", @"Spotifix_Relay", @"Spotifix_Orbit", @"Spotifix_Garnet", @"Disco_Violet"]) {
+        if (![names containsObject:icon]) continue;
+        [names removeObject:icon];
+        [names insertObject:icon atIndex:0];
     }
     return names;
 }
 
 NSString *SGAppIconLabel(NSString *name) {
+    if ([name hasPrefix:@"Spotifix_"]) name = [name substringFromIndex:@"Spotifix_".length];
     return name ? [name stringByReplacingOccurrencesOfString:@"_" withString:@" "] : SGL(@"settings.appicon.choice.default", @"Default");
 }
 

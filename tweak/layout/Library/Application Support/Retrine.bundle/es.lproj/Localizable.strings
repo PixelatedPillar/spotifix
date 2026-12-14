@@ -141,6 +141,7 @@
 
 "player.grabber.close" = "Cerrar Reproductor";
 
+"player.heart.like" = "Añadir a Tus me gusta";
 "player.menu.add.save" = "Guardar en su biblioteca";
 "player.menu.add.saved" = "Cambio donde se guarda";
 
@@ -351,6 +352,8 @@
 "settings.appearance.text.header" = "Texto";
 "settings.appearance.theme.header" = "Tema";
 
+"settings.appearance.tint.detail" = "Aplica un tono suave a Spotify. Cada color recuerda su ajuste.";
+"settings.appearance.tint.title" = "Teñir fondos";
 "settings.appicon.choice.default" = "Predeterminado";
 "settings.appicon.error.alert.title" = "El icono no cambió";
 "settings.appicon.title" = "Icono de la app";
@@ -2988,11 +2991,12 @@
 "settings.playback.timer_fade" = "El tiempo de sueño se desvanecen";
 "settings.playback.title" = "Reproducción y archivos locales";
 
+"settings.player.add_button.echo" = "Corazón para las canciones de Echo";
 "settings.player.add_button.heart" = "Corazón";
 "settings.player.add_button.off" = "Desactivado";
 "settings.player.add_button.spotify" = "Spotify";
 "settings.player.add_button.star" = "Star";
-"settings.player.add_button.subtitle" = "El botón de añadir del reproductor junto al título de la canción, junto al ⋯ , como estrella, la marca de Spotify o un corazón. El menú ⋯ luego deja fuera su elemento adicional. Aplica después de reiniciar Spotify.";
+"settings.player.add_button.subtitle" = "Toca el corazón para añadir la canción a Tus me gusta. Mantenlo pulsado para elegir una playlist. Los cambios se aplican al reiniciar Spotify.";
 "settings.player.add_button.title" = "Añádase el botón";
 "settings.player.artwork.header" = "Portada";
 "settings.player.artwork_background.title" = "Fondo de portada";

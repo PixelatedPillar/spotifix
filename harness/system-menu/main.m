@@ -71,7 +71,22 @@ static BOOL is(NSString *run) {
     return [scenario() isEqualToString:run];
 }
 
-BOOL SGRStarAddOn(void) { return is(@"star"); }
+#import "Redesigned/Kit/SGRRefinements.h"
+NSNotificationName const SGMixDJChangedNotification = @"MixDJChanged";
+BOOL SGMixDJOn(void) { return NO; }
+UIImage *SGMixDJBadge(BOOL on, CGFloat height) { return nil; }
+void SGMixDJShowSheet(void) {}
+NSString *SGMixDJMenuSubtitle(void) { return nil; }
+static BOOL echoPlaying;
+static int likes;
+BOOL SGMixDJPlayingPick(void) { return echoPlaying; }
+BOOL SGLikePlayingTrack(void) { likes++; return YES; }
+void SGAddPlayerStateObserver(id observer) {}
+SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) {
+    if (is(@"echo-heart")) return SGRPlayerAddStyleEchoHeart;
+    return is(@"star") ? SGRPlayerAddStyleStar : SGRPlayerAddStyleOff;
+}
+BOOL SGRStarAddOn(void) { return SGRPlayerAddStyleChosen() != SGRPlayerAddStyleOff; }
 
 static void check(BOOL ok, NSString *what) {
     if (!ok) HARNESS_FAIL(@"%@", what);
@@ -294,6 +309,7 @@ static NSArray<NSArray<NSString *> *> *spotifyRows(void) {
     if (is(@"podcast")) return @[@[@"text.badge.plus", @"Add to queue", @"11"], @[@"square.stack", @"Go to show", @"40"], @[@"square.and.arrow.up", @"Share", @"9"]];
     NSMutableArray *rows = [@[@[@"plus.circle", @"Add to playlist", @"19"], @[@"text.badge.plus", @"Add to queue", @"11"],
                               @[@"square.and.arrow.up", @"Share", @"9"]] mutableCopy];
+    if (is(@"playlist-hold-missing")) [rows removeObjectAtIndex:0];
     // Spotify's own Like row (18), as 9.1.90's and 9.2.0's sheets have it for a song not saved yet; a saved one's
     // (titleitems') has none.
     if (!is(@"titleitems") && !is(@"layout-missing")) [rows addObject:@[@"heart", @"Add to Liked Songs", @"18"]];
@@ -1525,6 +1541,63 @@ static BOOL noIcons(UIMenuElement *item) {
                         finish();
                     });
                 });
+            });
+        });
+        return;
+    }
+    if (is(@"echo-heart")) {
+        sg_state = [SPTPlayerState new];
+        sg_state.track = [SPTPlayerTrack new];
+        sg_state.track.URI = @"spotify:track:manual";
+        SGRPlayerMenuInTitleRow(self.titleElement);
+        UIButton *heart = (UIButton *)SGRFindByIdentifier(self.titleRow, @"spotifix.player.heart", NULL);
+        check(heart && heart.hidden, @"a manual song keeps just the menu");
+        echoPlaying = YES;
+        sg_state.track.URI = @"spotify:track:echo";
+        [NSNotificationCenter.defaultCenter postNotificationName:SGMixDJChangedNotification object:nil];
+        check(!heart.hidden && heart.bounds.size.width >= 44 && !CGRectIntersectsRect(heart.frame, self.front.frame),
+              @"Echo adds a separate full-size target beside More");
+        [heart sendActionsForControlEvents:UIControlEventTouchDown];
+        [heart sendActionsForControlEvents:UIControlEventTouchUpInside];
+        check(likes == 1 && !self.addTaps && !sg_spotifyTaps, @"tap sends exactly one Like");
+        self.add.selected = YES;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerSaveDidChangeNotification object:self.add];
+        check(heart.selected && heart.accessibilityCustomActions.count == 1, @"saved state and accessible playlist action");
+        [heart sendActionsForControlEvents:UIControlEventTouchDown];
+        sg_state.track.URI = @"spotify:track:next";
+        [heart sendActionsForControlEvents:UIControlEventTouchUpInside];
+        check(likes == 1 && !self.addTaps, @"a skip between press and release cannot save another song");
+        echoPlaying = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGMixDJChangedNotification object:nil];
+        check(heart.hidden && self.front.window, @"the menu remains after Echo's song ends");
+        finish();
+        return;
+    }
+    if ([run hasPrefix:@"playlist-hold"]) {
+        BOOL skip = [run hasSuffix:@"-skip"], timeout = [run containsString:@"-timeout"];
+        BOOL fallback = !skip && (timeout || is(@"playlist-hold-missing"));
+        NSString *uri = @"spotify:track:harness";
+        sg_state = [SPTPlayerState new];
+        sg_state.track = [SPTPlayerTrack new];
+        sg_state.track.URI = uri;
+        sg_rowsHeld = YES;
+        storePlaylistRows();
+        check(!SGRPlayerOpenPlaylistPicker(self.front, @"spotify:track:old"), @"reject a stale song before asking for the sheet");
+        check(SGRPlayerOpenPlaylistPicker(self.front, uri), @"a heart hold requests the song sheet");
+        check(!SGRPlayerOpenPlaylistPicker(self.front, uri), @"ignore a repeated request");
+        waitFor(^BOOL { return self.mockSheet.viewIfLoaded.window != nil; }, 2, ^{
+            check(!openMenu() && !self.sheetShown && !sg_selectionCount, @"wait for live rows without displaying a menu");
+            if (skip) sg_state.track.URI = @"spotify:track:next";
+            if (!timeout) [self.mockSheet giveRows];
+            waitFor(^BOOL { return fallback ? self.sheetShown : self.sheetGone; }, 6, ^{
+                check(sg_spotifyTaps == 1 && !self.addTaps && !openMenu(), @"one request with no save action or duplicate menu");
+                if (fallback) {
+                    if (timeout) [self.mockSheet giveRows];
+                    [self.mockSheet.view layoutIfNeeded];
+                    check(!sg_selectionCount && self.sheetShown, @"leave the sheet to the user, even if rows arrive late");
+                } else if (skip) check(!sg_selectionCount, @"discard a stale request and dismiss the sheet");
+                else check(sg_selectionCount == 1 && [sg_selectedRowID isEqual:@"19"], @"fire Add to Playlist exactly once");
+                finish();
             });
         });
         return;

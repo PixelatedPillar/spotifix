@@ -1,11 +1,15 @@
 // Studio.h says what this is.
 #import <QuartzCore/QuartzCore.h>
 #import "Core/SGCore.h"
+#import "Core/SGAccentWash.h"
 #import "Core/SGBrand.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRLayout.h"
+#import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Player/PlayerTransport.h"
 #import "Shared/AppIcon/AppIcon.h"
 #import "Studio.h"
 
@@ -66,12 +70,25 @@ static void storeAccent(NSInteger rgb, BOOL custom) {
     if (redesign() && rgb == SGRBurgundyAccent && SGFlag(SGRKeyAccentAuto, NO)) SGSetEnabled(SGRKeyAccentAuto, NO);
     SGSetInt(accentKey(), rgb);
     if (custom) SGSetInt(customKey(), rgb);
+    SGRefreshAccentWash();
 }
 
 static UIColor *inkOn(UIColor *color) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
     if (![color getRed:&r green:&g blue:&b alpha:&a]) return UIColor.whiteColor;
     return (0.299 * r + 0.587 * g + 0.114 * b) > 0.55 ? UIColor.blackColor : UIColor.whiteColor;
+}
+
+// SGColorRGB preserves the original components, but both looks also recolour green
+// layer backgrounds. Render the sample once and let its view clip it to shape.
+static UIImage *colorSample(UIColor *color) {
+    if (!color) return nil;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 1)];
+    UIImage *sample = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextSetFillColorWithColor(context.CGContext, color.CGColor);
+        CGContextFillRect(context.CGContext, CGRectMake(0, 0, 1, 1));
+    }];
+    return [sample imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 static void tick(void) {
@@ -113,7 +130,7 @@ static UILabel *captionNote(void) {
 @end
 
 @implementation SGStudioSwatch {
-    UIView *_dot;
+    UIImageView *_dot;
     CAGradientLayer *_wheel;
     UIImageView *_plus;
     CAShapeLayer *_ring;
@@ -121,7 +138,7 @@ static UILabel *captionNote(void) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    _dot = [UIView new];
+    _dot = [UIImageView new];
     _dot.userInteractionEnabled = NO;
     [self addSubview:_dot];
     _ring = [CAShapeLayer layer];
@@ -163,7 +180,7 @@ static UILabel *captionNote(void) {
 
 - (void)setColor:(UIColor *)color {
     _color = color;
-    _dot.backgroundColor = color;
+    _dot.image = colorSample(color);
     if (_plus) _wheel.hidden = color != nil;
     _plus.tintColor = color ? inkOn(color) : UIColor.whiteColor;
     [self setNeedsLayout];
@@ -280,6 +297,20 @@ static UILabel *captionNote(void) {
 
 #pragma mark - the preview
 
+// Follow the live Focus bar's Create placement, including an explicitly hidden action.
+static NSUInteger previewCreateGroup(void) {
+    if (!redesign() || SGInt(SGRKeyHomeLayout, SGRLayoutClassic) != SGRLayoutFocus ||
+        UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return 0;
+    NSArray *stock = SGRCurrentNavbarStock(NO);
+    if (!SGRNavbarHasCreateAction(stock, SGRNavbarStockURIs())) return NSNotFound;
+    SGRNavbarGroups *groups = SGRReadNavbarGroups(NSUserDefaults.standardUserDefaults, stock);
+    NSArray *visible = SGRVisibleNavbarGroups(groups, stock, SGEnabled(SGRKeyNavbar), NULL);
+    for (NSUInteger i = 0; i < visible.count; i++)
+        for (NSDictionary *entry in visible[i])
+            if ([entry[SGRNavbarID] isEqual:stock.lastObject]) return i;
+    return NSNotFound;
+}
+
 // A small player in the accent: the Spotifix cover, a progress bar, the play button and a tab bar, so a pick is seen
 // on what it changes before any screen of Spotify's draws again. Burgundy also previews its wine field.
 @interface SGStudioPreview : UIView
@@ -287,13 +318,12 @@ static UILabel *captionNote(void) {
 @end
 
 @implementation SGStudioPreview {
+    CAGradientLayer *_wash;
     UIImageView *_cover;
     UILabel *_title, *_subtitle;
-    UIView *_track, *_fill;
-    UIImageView *_back, *_forward, *_heart;
-    UIView *_play;
-    UIImageView *_playGlyph;
-    UIVisualEffectView *_tabs;
+    UIView *_track;
+    UIImageView *_fill, *_back, *_forward, *_heart, *_play, *_playGlyph;
+    UIVisualEffectView *_tabs, *_create;
     NSArray<UIImageView *> *_tabIcons;
 }
 
@@ -305,6 +335,9 @@ static UILabel *captionNote(void) {
     self.clipsToBounds = YES;
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = SGL(@"settings.appearance.accent_preview", @"Preview of the accent color");
+
+    _wash = [CAGradientLayer layer];
+    [self.layer addSublayer:_wash];
 
     _cover = [[UIImageView alloc] initWithImage:SGBrandLogo(76)];
     _cover.contentMode = UIViewContentModeScaleAspectFit;
@@ -331,26 +364,41 @@ static UILabel *captionNote(void) {
     _track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
     _track.layer.cornerRadius = 2;
     [self addSubview:_track];
-    _fill = [UIView new];
+    _fill = [UIImageView new];
     _fill.layer.cornerRadius = 2;
+    _fill.clipsToBounds = YES;
     [_track addSubview:_fill];
 
-    _back = [[UIImageView alloc] initWithImage:symbol(@"backward.fill", 22, UIImageSymbolWeightSemibold)];
-    _forward = [[UIImageView alloc] initWithImage:symbol(@"forward.fill", 22, UIImageSymbolWeightSemibold)];
+    _back = [[UIImageView alloc] initWithImage:symbol(SGRTransportSkipSymbol(NO), 22, UIImageSymbolWeightSemibold)];
+    _forward = [[UIImageView alloc] initWithImage:symbol(SGRTransportSkipSymbol(YES), 22, UIImageSymbolWeightSemibold)];
     _back.tintColor = _forward.tintColor = UIColor.whiteColor;
     [self addSubview:_back];
     [self addSubview:_forward];
-    _play = [UIView new];
+    _play = [UIImageView new];
     _play.layer.cornerRadius = 27;
+    _play.clipsToBounds = YES;
     [self addSubview:_play];
-    _playGlyph = [[UIImageView alloc] initWithImage:symbol(@"play.fill", 22, UIImageSymbolWeightBold)];
+    _playGlyph = [[UIImageView alloc] initWithImage:symbol(SGRTransportPlaySymbol(YES), redesign() ? 34 : 22, UIImageSymbolWeightBold)];
     [_play addSubview:_playGlyph];
 
     _tabs = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
     _tabs.clipsToBounds = YES;
     [self addSubview:_tabs];
     NSMutableArray<UIImageView *> *icons = [NSMutableArray array];
-    for (NSString *name in @[@"house.fill", @"magnifyingglass", @"books.vertical.fill", @"plus"]) {
+    NSArray *names = @[@"house.fill", @"magnifyingglass", @"books.vertical.fill"];
+    NSUInteger create = previewCreateGroup();
+    if (create == 0) names = [names arrayByAddingObject:@"plus"];
+    if (create == 1) {
+        _create = [[UIVisualEffectView alloc] initWithEffect:_tabs.effect];
+        _create.clipsToBounds = YES;
+        _create.layer.cornerRadius = 21;
+        UIImageView *plus = [[UIImageView alloc] initWithImage:symbol(@"plus", 19, UIImageSymbolWeightSemibold)];
+        plus.tintColor = UIColor.whiteColor;
+        plus.center = CGPointMake(21, 21);
+        [_create.contentView addSubview:plus];
+        [self addSubview:_create];
+    }
+    for (NSString *name in names) {
         UIImageView *icon = [[UIImageView alloc] initWithImage:symbol(name, 19, UIImageSymbolWeightSemibold)];
         icon.contentMode = UIViewContentModeCenter;
         [_tabs.contentView addSubview:icon];
@@ -361,12 +409,17 @@ static UILabel *captionNote(void) {
 }
 
 - (void)showAccent:(UIColor *)accent {
-    UIColor *ink = inkOn(accent);
+    UIColor *wash = SGAccentWashForRGB(shownRGB(), 0.14);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _wash.colors = wash ? @[(id)wash.CGColor, (id)[wash colorWithAlphaComponent:0].CGColor] : nil;
+    [CATransaction commit];
+    UIImage *sample = colorSample(accent);
+    _fill.image = sample;
+    _play.image = redesign() ? nil : sample;
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.22 animations:^{
         self.backgroundColor = redesign() && shownRGB() == SGRBurgundyAccent ? SGColorRGB(SGRBurgundySurface) : SGCardBackground();
-        self->_fill.backgroundColor = accent;
-        self->_play.backgroundColor = accent;
-        self->_playGlyph.tintColor = ink;
+        self->_playGlyph.tintColor = redesign() ? UIColor.whiteColor : inkOn(accent);
         self->_heart.tintColor = accent;
         for (NSUInteger i = 0; i < self->_tabIcons.count; i++) self->_tabIcons[i].tintColor = i == 0 ? accent : [UIColor colorWithWhite:1 alpha:0.7];
     }];
@@ -375,6 +428,7 @@ static UILabel *captionNote(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width, pad = 18;
+    _wash.frame = self.bounds;
     CGFloat art = w < 330 ? 60 : 76;
     _cover.frame = CGRectMake(pad, pad + (76 - art) / 2, art, art);
     CGFloat textX = CGRectGetMaxX(_cover.frame) + 14;
@@ -394,9 +448,10 @@ static UILabel *captionNote(void) {
     _back.center = CGPointMake(mid - 78, row);
     _forward.center = CGPointMake(mid + 78, row);
     CGFloat tabsWidth = MIN(w - 2 * pad, 300);
-    _tabs.frame = CGRectMake((w - tabsWidth) / 2, 202, tabsWidth, 42);
+    _tabs.frame = CGRectMake((w - tabsWidth) / 2, 202, tabsWidth - (_create ? 50 : 0), 42);
+    _create.frame = CGRectMake(CGRectGetMaxX(_tabs.frame) + 8, 202, 42, 42);
     _tabs.layer.cornerRadius = 21;
-    CGFloat slot = tabsWidth / _tabIcons.count;
+    CGFloat slot = _tabs.bounds.size.width / _tabIcons.count;
     for (NSUInteger i = 0; i < _tabIcons.count; i++) _tabIcons[i].frame = CGRectMake(i * slot, 0, slot, 42);
 }
 @end
@@ -592,6 +647,7 @@ static const CGFloat kPreviewHeight = 262;
 #pragma mark - the page
 
 @interface SGStudioPage : SGModPage
+- (void)refreshPreview;
 @end
 
 @implementation SGStudioPage {
@@ -605,7 +661,12 @@ static const CGFloat kPreviewHeight = 262;
     __weak SGStudioPage *weakSelf = self;
     _header.changed = ^{ [weakSelf.tableView reloadData]; };
     self.tableView.tableHeaderView = _header;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(washChanged:)
+        name:SGAccentWashDidChangeNotification object:nil];
 }
+
+- (void)washChanged:(NSNotification *)note { [self refreshPreview]; }
+- (void)refreshPreview { [_header refresh]; }
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
@@ -625,5 +686,17 @@ static const CGFloat kPreviewHeight = 262;
 @end
 
 UIViewController *SGStudioAppearancePage(NSArray<SGModSection *> *sections) {
-    return [[SGStudioPage alloc] initWithTitle:SGL(@"settings.main.appearance.title", @"Appearance") intro:nil sections:sections footer:SGRestartNote];
+    SGModRow *wash = SGBlockSwitchRow(SGL(@"settings.appearance.tint.title", @"Tint backgrounds"),
+        SGL(@"settings.appearance.tint.detail", @"Add a soft tint to Spotify. Each colour remembers its own setting."),
+        ^BOOL{ return SGAccentWashEnabled(shownRGB()); },
+        ^(BOOL on) { SGSetAccentWashEnabled(shownRGB(), on); });
+    SGWithSymbol(SGSearchIdentified(wash, @"appearance.tint"), @"paintbrush.pointed");
+    if (sections.count) sections.firstObject.rows = [@[wash] arrayByAddingObjectsFromArray:sections.firstObject.rows];
+    else sections = @[SGSection(nil, @[wash])];
+    SGStudioPage *page = [[SGStudioPage alloc] initWithTitle:SGL(@"settings.main.appearance.title", @"Appearance")
+        intro:nil sections:sections footer:SGRestartNote];
+    // A pending change of look can edit a different colour from the one currently on screen.
+    __weak SGStudioPage *weakPage = page;
+    wash.changed = ^(BOOL on) { [weakPage refreshPreview]; };
+    return page;
 }

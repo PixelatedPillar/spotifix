@@ -61,6 +61,7 @@
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Headers/SPTPlayer.h"
 #import "MixDJ.h"
+#import "MixDJPlaybackIdentity.h"
 #import "MixDJSources.h"
 #import "MixDJClaude.h"
 #import "MixDJVoice.h"
@@ -156,7 +157,9 @@ NSString *SGMixDJSummary(void) {
     return SGMixDJVibeName() ?: SGL(@"common.on", @"On");
 }
 
+static BOOL sg_reportedPlayingPick;
 static void changed(void) {
+    sg_reportedPlayingPick = SGMixDJPlayingPick();
     [NSNotificationCenter.defaultCenter postNotificationName:SGMixDJChangedNotification object:nil];
 }
 
@@ -648,11 +651,15 @@ static NSString *aheadText(SPTPlayerState *state, NSUInteger most) {
     return said.count ? [said componentsJoinedByString:@" → "] : @"nothing";
 }
 
+static BOOL spotifyDJPlaying(SPTPlayerState *state) {
+    return [SGURIString(state.contextURI) isEqualToString:kSpotifyDJ] || state.track.metadata[@"segment"] != nil;
+}
+
 // Why the DJ leaves this song alone, or nil.
 static NSString *passOver(SPTPlayerState *state) {
-    NSString *uri = trackURIOf(state.track), *context = SGURIString(state.contextURI);
+    NSString *uri = trackURIOf(state.track);
     if (!SGMixDJIsTrackURI(uri)) return @"Waiting for a song.";
-    if ([context isEqualToString:kSpotifyDJ] || state.track.metadata[@"segment"]) return @"Spotify's own DJ is playing.";
+    if (spotifyDJPlaying(state)) return @"Spotify's own DJ is playing.";
     if (state.options.repeatingTrack) return @"This song is on repeat.";
     return nil;
 }
@@ -2504,16 +2511,14 @@ BOOL SGMixDJCanSteer(void) {
     return SGMixDJOn() && SGMixDJIsTrackURI(trackURIOf(SGPlayerState().track));
 }
 
-// The DJ's pick playing and its artists' names (songStarted), declared further on.
-static NSString *sg_playingPick;
+// The names of the artists of the pick playing now (songStarted).
 static NSArray<NSString *> *sg_playingNames;
 
 // The song's own artist, the one Not this artist leaves out (SGMixDJTasteBan takes the first): from the DJ's pick when it
 // is one, else Spotify's first artist; the track's artistName may join several.
 NSString *SGMixDJPlayingArtist(void) {
     SPTPlayerTrack *track = SGPlayerState().track;
-    NSString *uri = trackURIOf(track);
-    id first = uri && [sg_playingPick isEqualToString:uri] ? sg_playingNames.firstObject : nil;
+    id first = SGMixDJPlayingPick() ? sg_playingNames.firstObject : nil;
     if ([first isKindOfClass:NSString.class] && [first length]) return first;
     id named = [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata[@"artist_name"] : nil;
     if ([named isKindOfClass:NSString.class] && [named length]) return named;
@@ -2866,7 +2871,8 @@ static void lookAtPick(SPTPlayerState *state) {
     SPTPlayerTrack *copy = nil;
     NSUInteger found = placeOf(state, uri, &copy);
     NSInteger place = found == NSNotFound ? -1 : (NSInteger)found;
-    if (entryOf(copy) && [sg_queued[@"uri"] isEqualToString:uri]) sg_queuedEntry = entryOf(copy);
+    // Once identified, keep Echo's UID even if a listener queues another copy ahead of it.
+    if (!sg_queuedEntry && [sg_queued[@"uri"] isEqualToString:uri]) sg_queuedEntry = entryOf(copy);
     // A report with no songs to come at all (Spotify loading them again) does not say the listener took the pick out:
     // the next one does.
     if (place < 0 && sg_placeSeen && !nextOf(state)) return;
@@ -3003,6 +3009,7 @@ NSString *SGMixDJWantedNext(void) {
 static void adoptLeftover(SPTPlayerState *state, SPTPlayerTrack *track) {
     NSString *uri = trackURIOf(track);
     NSDictionary *pick = [sg_queued[@"uri"] isEqualToString:uri] ? sg_queued : nil;
+    NSString *entry = pick && sg_queuedEntry ? sg_queuedEntry : entryOf(track);
     if (!pick) {
         NSString *title = [track respondsToSelector:@selector(trackTitle)] && track.trackTitle.length ? track.trackTitle : @"A song";
         NSString *artist = [track respondsToSelector:@selector(artistName)] && track.artistName.length ? track.artistName : @"";
@@ -3023,7 +3030,7 @@ static void adoptLeftover(SPTPlayerState *state, SPTPlayerTrack *track) {
     queued[@"for"] = sg_for ?: @"";
     sg_pick = queued;
     sg_queued = queued;
-    sg_queuedEntry = entryOf(track);
+    sg_queuedEntry = entry;
     sg_resent = 0;
     sg_handAheadNoted = NO;
     sg_heldNoted = nil;
@@ -3254,8 +3261,10 @@ static void notePlayed(SPTPlayerState *state, NSString *uri) {
 
 // The DJ's pick playing now, its artists and context, and how long it has played: before its last pause, and since it
 // last started playing (0 while paused).
-static NSString *sg_playingPick, *sg_playingContext;
-static NSArray<NSString *> *sg_playingArtists, *sg_playingNames;
+static NSString *sg_playingPick, *sg_playingContext, *sg_playingEntry;
+static NSArray<NSString *> *sg_playingArtists;
+// Some reports omit the UID. Keep the last one seen for this URI, including a different copy.
+static NSString *sg_reportedEntry;
 // The pick playing went against a nudge given while it was queued already (markAgainst): its skip is the nudge's.
 static BOOL sg_playingAgainst;
 static NSTimeInterval sg_playingHeard;
@@ -3264,6 +3273,14 @@ static CFAbsoluteTime sg_playingSince;
 static SPTPlayerState *sg_playingLast;
 // A pick that left within this of its end played out (AutoMix's handover, Spotify's crossfade), not skipped.
 static const NSTimeInterval kPlayedOut = 10;
+
+BOOL SGMixDJPlayingPick(void) {
+    if (!sg_playingPick) return NO;
+    SPTPlayerState *state = SGPlayerState();
+    SGMixDJPlaybackIdentity pick = {sg_playingPick, sg_playingEntry, sg_playingContext};
+    SGMixDJPlaybackIdentity playing = {trackURIOf(state.track), entryOf(state.track) ?: sg_reportedEntry, SGURIString(state.contextURI)};
+    return SGMixDJMatchesPlayingPick(SGMixDJOn(), spotifyDJPlaying(state), pick, playing);
+}
 
 // Paused or playing again: the pick playing counts only the time it was heard.
 static void notePlaying(SPTPlayerState *state) {
@@ -3290,6 +3307,8 @@ static BOOL noteSkip(SPTPlayerState *state, NSString *uri) {
     NSArray<NSString *> *artists = sg_playingArtists ?: @[], *names = sg_playingNames ?: @[];
     BOOL against = sg_playingAgainst;
     sg_playingPick = nil;
+    sg_playingEntry = nil;
+    sg_reportedEntry = nil;
     sg_playingLast = nil;
     sg_playingAgainst = NO;
     if (!was || [was isEqualToString:uri] || !SGMixDJOn()) return NO;
@@ -3433,6 +3452,8 @@ static void songStarted(SPTPlayerState *state) {
         NSDictionary *pick = sg_queued;
         sg_queued = nil;
         sg_playingPick = uri;
+        sg_reportedEntry = entryOf(state.track);
+        sg_playingEntry = sg_queuedEntry ?: sg_reportedEntry;
         sg_playingContext = SGURIString(state.contextURI);
         sg_playingArtists = [pick[@"artistIDs"] isKindOfClass:NSArray.class] ? pick[@"artistIDs"] : @[];
         sg_playingNames = [pick[@"artists"] isKindOfClass:NSArray.class] ? pick[@"artists"] : @[];
@@ -3623,9 +3644,17 @@ static void noteNextBefore(SPTPlayerState *state) {
 // Every report: Spotify changes its songs to come (the pick going in, a mix refreshed, another context) without a
 // change of track.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (sg_playingPick && [trackURIOf(state.track) isEqualToString:sg_playingPick]) sg_playingLast = state;
+    NSString *track = trackURIOf(state.track);
+    if (sg_playingPick && [track isEqualToString:sg_playingPick]) {
+        sg_playingLast = state;
+        sg_reportedEntry = entryOf(state.track) ?: sg_reportedEntry;
+        if (!sg_playingEntry) sg_playingEntry = sg_reportedEntry;
+    }
+    // songStarted posts through setStage. A missing track or changed UID/metadata on the same URI bypasses it.
+    if (sg_playingPick && (!track || [track isEqualToString:self.track]) && sg_reportedPlayingPick != SGMixDJPlayingPick())
+        changed();
     // Only while the song the watcher knows plays: a report of the next one ahead of its change is not "before".
-    if ([trackURIOf(state.track) isEqualToString:self.track]) noteNextBefore(state);
+    if ([track isEqualToString:self.track]) noteNextBefore(state);
     pruneSuperseded(state);
     if (sg_stage == SGMixDJStageQueued) lookAtPick(state);
     if (SGMixDJPickIsNext(sg_queued[@"uri"])) SGMixDJTalkBeforePick(sg_queued);
