@@ -36,7 +36,12 @@ static NSURL *logoURL(NSDictionary *response, NSString *mbid) {
             if (![row isKindOfClass:NSDictionary.class] || ![row[@"url"] isKindOfClass:NSString.class]) continue;
             NSURL *url = [NSURL URLWithString:row[@"url"]];
             if (![url.scheme.lowercaseString isEqual:@"https"] || ![url.host.lowercaseString isEqual:@"assets.fanart.tv"] ||
-                url.user || url.password || url.port || ![url.path hasPrefix:@"/fanart/music/"]) continue;
+                url.user || url.password || url.port || url.query || url.fragment) continue;
+            // Older artist logos sit directly under /fanart/ on the same CDN.
+            NSString *path = url.path;
+            BOOL legacy = [path.stringByDeletingLastPathComponent isEqual:@"/fanart"];
+            if ((!legacy && ![path hasPrefix:@"/fanart/music/"]) || ![path.pathExtension.lowercaseString isEqual:@"png"] ||
+                [path.pathComponents containsObject:@".."]) continue;
             id likes = row[@"likes"];
             NSInteger votes = [likes respondsToSelector:@selector(integerValue)] ? [likes integerValue] : 0;
             if (!best || votes > score) { best = url; score = votes; }
@@ -52,7 +57,7 @@ typedef void (^LogoReply)(UIImage *, BOOL);
 @end
 
 // All bookkeeping is on main. Only the public Spotify artist URL goes to
-// MusicBrainz. Only the fanart.tv metadata request carries the personal key.
+// MusicBrainz. Only the fanart.tv metadata request carries credentials.
 @implementation SGFanartClient {
     NSURLSession *_session;
     NSCache *_cache;
@@ -101,7 +106,11 @@ typedef void (^LogoReply)(UIImage *, BOOL);
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
     request.allowsConstrainedNetworkAccess = SGFlag(SGKeyMotionLowData, NO);
     [request setValue:@"Spotifix/" SG_VERSION " ( https://github.com/Spoti-fix/spotifix )" forHTTPHeaderField:@"User-Agent"];
-    if (key) [request setValue:key forHTTPHeaderField:@"client-key"];
+    if ([url.host.lowercaseString isEqual:@"webservice.fanart.tv"]) {
+        NSString *project = SGFanartProjectKey();
+        if (project.length) [request setValue:project forHTTPHeaderField:@"api-key"];
+        if (key.length) [request setValue:key forHTTPHeaderField:@"client-key"];
+    }
     [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (id)response : nil;
         NSInteger status = error ? 0 : http.statusCode;
@@ -186,7 +195,7 @@ typedef void (^LogoReply)(UIImage *, BOOL);
         NSString *key = SGFanartKey();
         dispatch_async(dispatch_get_main_queue(), ^{
             if (self->_waiting[uri] != group) return;
-            if (!key.length) { finish(nil, YES); return; }
+            if (!key.length && !SGFanartProjectKey()) { finish(nil, YES); return; }
             [self->_starts addObject:^{ [client resolve:identifier key:key done:finish]; }];
             [self startNext];
         });
@@ -195,6 +204,7 @@ typedef void (^LogoReply)(UIImage *, BOOL);
 @end
 
 void SGFanartLogo(NSString *uri, LogoReply done) {
+    if (!SGFlag(SGKeyFanartLogos, YES)) { done(nil, YES); return; }
     static SGFanartClient *client;
     if (!client) client = [SGFanartClient new];
     [client lookup:uri done:done];

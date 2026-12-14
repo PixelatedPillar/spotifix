@@ -215,6 +215,23 @@ WATCH=(-w)
 [ -n "$KEEP_WATCH" ] && WATCH=()
 cyan -i "$IN" -o "$APP" -f "${FILES[@]}" -l "$OVERLAY" ${BUNDLE_ID:+-b "$BUNDLE_ID"} ${NAME:+-n "$NAME"} ${ICON:+-k "$ICON"} ${WATCH[@]+"${WATCH[@]}"} -s -u --overwrite
 
+# Only the packaged app gets the optional project key. Keep the staged
+# bundle clean for subsequent builds, including builds of other forks.
+if [ -n "${SG_FANART_PROJECT_FILE:-}" ]; then
+  python3 -B - "$APP/Retrine.bundle" <<'PY'
+import os, re, sys
+from pathlib import Path
+bundle = Path(sys.argv[1])
+key = Path(os.environ["SG_FANART_PROJECT_FILE"]).read_bytes().strip()
+if not re.fullmatch(rb"[0-9a-fA-F]{32}", key):
+    raise SystemExit("Invalid fanart.tv project key. Expected 32 hex characters.")
+if bundle.is_symlink() or not bundle.is_dir():
+    raise SystemExit("Missing Spotifix resource bundle for artist logos.")
+with (bundle / "FanartProject.txt").open("xb") as out:
+    out.write(key)
+PY
+fi
+
 if [ "$WIREGUARD" = 1 ]; then
   cp "$ROOT/WireGuard/build/libsgwg.dylib" "$APP/Frameworks/"
 fi

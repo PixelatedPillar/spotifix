@@ -1,5 +1,19 @@
 #import "SGFanart.h"
 #import "Core/SGKeychain.h"
+#import "Core/SGLocalize.h"
+
+NSString *SGFanartProjectKey(void) {
+    static NSString *project;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURL *url = [SGResourceBundle() URLForResource:@"FanartProject" withExtension:@"txt"];
+        if (!url) return;
+        NSString *value = [NSString stringWithContentsOfURL:url encoding:NSASCIIStringEncoding error:nil];
+        if (value.length == 32 && ![value rangeOfString:@"[^0-9a-fA-F]" options:NSRegularExpressionSearch].length)
+            project = value;
+    });
+    return project;
+}
 
 static NSDictionary *identity(void) {
     return @{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
@@ -24,7 +38,7 @@ NSString *SGFanartKey(void) {
 
 // Settings polls visible rows. Keep only the presence flag between ticks.
 static NSNumber *configured;
-BOOL SGFanartConfigured(void) {
+BOOL SGFanartHasPersonalKey(void) {
     if (!configured) configured = @(SGFanartKey() != nil);
     return configured.boolValue;
 }

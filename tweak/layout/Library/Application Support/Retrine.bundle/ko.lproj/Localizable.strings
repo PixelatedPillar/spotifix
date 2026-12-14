@@ -523,6 +523,9 @@
 "settings.artist.cut_out_play.title" = "뚫린 재생 버튼";
 "settings.artist.fanart.error" = "키체인에서 키를 업데이트할 수 없습니다. 다시 시도하세요.";
 "settings.artist.fanart.get" = "개인 키 받기";
+"settings.artist.fanart.lookup" = "아티스트의 공개 Spotify 링크, MusicBrainz 및 fanart.tv를 이용해 누락된 로고를 찾습니다.";
+"settings.artist.fanart.optional" = "선택 사항";
+"settings.artist.fanart.project_message" = "Spotifix에는 프로젝트 키가 포함되어 있습니다. 여기에 개인 키를 추가할 수 있습니다. 개인 키를 삭제하면 프로젝트 키를 다시 사용합니다.";
 "settings.artist.fanart.message" = "개인 키를 추가하면 MusicBrainz에서 아티스트의 Spotify 링크를 확인하고 fanart.tv에서 로고를 찾습니다. 끄려면 키를 삭제하세요.";
 "settings.artist.fanart.placeholder" = "개인 API 키";
 "settings.artist.fanart.subtitle" = "직접 지정한 로고나 Apple Music 로고가 없으면 로고를 찾습니다.";

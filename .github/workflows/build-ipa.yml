@@ -261,6 +261,7 @@ jobs:
 
       - name: Build IPA
         env:
+          SG_FANART_PROJECT_KEY: ${{ secrets.SG_FANART_PROJECT_KEY }}
           # A cleared field is the default again, never Spotify's ID: a free Apple ID registers the
           # ID it signs under with Apple, so Spotify's has to be asked for by name.
           BUNDLE_ID: ${{ inputs.bundle_id || 'com.spotify.client' }}
@@ -269,6 +270,16 @@ jobs:
           MAKEFLAGS: -k
         run: |
           set -o pipefail
+          # Only a distributable fanart.tv project key belongs in the IPA.
+          # Keep its value out of make, compiler arguments, caches and logs.
+          unset SG_FANART_PROJECT_FILE
+          if [[ -n "$SG_FANART_PROJECT_KEY" ]]; then
+            SG_FANART_PROJECT_FILE="$(mktemp "$RUNNER_TEMP/fanart.XXXXXXXX")"
+            export SG_FANART_PROJECT_FILE
+            trap 'rm -f "$SG_FANART_PROJECT_FILE"' EXIT
+            printf '%s' "$SG_FANART_PROJECT_KEY" > "$SG_FANART_PROJECT_FILE"
+          fi
+          unset SG_FANART_PROJECT_KEY
           # The pipeline keeps Spotify's ID when it is given none.
           if [[ "$BUNDLE_ID" == "com.spotify.client" ]]; then export BUNDLE_ID=; fi
           if make release IPA=ipa/spotify.ipa NO_PLUGINS=${{ inputs.remove_plugins && '1' || '0' }} 2>&1 | tee "$RUNNER_TEMP/ipa-build.log"; then

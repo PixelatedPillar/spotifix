@@ -99,14 +99,20 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 ### Find missing artist logos
 
 With **Redesigned UI** on, open **Spotifix → Screens → Artists → Header → Fanart.tv logos**.
-Tap **Get a personal key**, then paste your [fanart.tv personal API key](https://fanart.tv/get-an-api-key/)
-and save. Remove the key from the same row to turn off lookups.
+Builds with a project key look up missing logos automatically. Use the switch to turn lookups off.
+If your build has no project key, tap **Get a personal key** and save your
+[fanart.tv personal API key](https://fanart.tv/get-an-api-key/) to enable lookups.
+Removing a personal key returns to the project key if one is available, otherwise lookups stop.
 
 Your custom logo comes first, followed by Apple Music if enabled. When a logo is missing,
 Spotifix sends the artist’s public Spotify link to [MusicBrainz](https://musicbrainz.org/) and uses
 a unique match to request a ClearLogo from [fanart.tv](https://fanart.tv/music-fanart/).
 If there’s no match, the artist’s name stays visible. Touch and hold it to choose your own logo.
-The key stays in the device Keychain and only goes to fanart.tv.
+Personal keys stay in the device Keychain and go only to fanart.tv.
+
+For your own builds, optionally set the `SG_FANART_PROJECT_KEY` Actions secret before running
+**Build IPA**, or export `SG_FANART_PROJECT_FILE` with a path to a key file outside the checkout
+for a local build. Use a dedicated project key. Anyone with the IPA can extract it.
 
 ### Ask Echo for a playlist
 

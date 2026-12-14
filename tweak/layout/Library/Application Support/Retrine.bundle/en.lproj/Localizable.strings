@@ -391,8 +391,11 @@
 "settings.artist.cut_out_play.title" = "Cut-out Play";
 "settings.artist.fanart.error" = "Couldn’t update the key in Keychain. Try again.";
 "settings.artist.fanart.get" = "Get a personal key";
+"settings.artist.fanart.lookup" = "Find missing logos using the artist’s public Spotify link, MusicBrainz and fanart.tv.";
 "settings.artist.fanart.message" = "Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.";
+"settings.artist.fanart.optional" = "Optional";
 "settings.artist.fanart.placeholder" = "Personal API key";
+"settings.artist.fanart.project_message" = "Spotifix includes a project key. You can add your own personal key here. Remove it to go back to the project key.";
 "settings.artist.fanart.subtitle" = "Find a logo when there’s no custom or Apple Music logo.";
 "settings.artist.fanart.title" = "Fanart.tv logos";
 "settings.artist.header.header" = "Header";

@@ -1,15 +1,19 @@
 // Exercise the real lookup with isolated Keychain and network fixtures.
-static NSString *personal;
+static NSString *personal, *project;
+static BOOL disabled;
 static NSUInteger requests;
 static NSString *const mbid = @"00000000-0000-0000-0000-000000000001";
 
+NSString *SGFanartProjectKey(void) { return project; }
 NSString *SGFanartKey(void) { HARNESS_CHECK(!NSThread.isMainThread); return personal; }
 BOOL SGFanartSaveKey(NSString *key) {
     personal = key;
     [NSNotificationCenter.defaultCenter postNotificationName:SGFanartKeyDidChange object:nil];
     return YES;
 }
-BOOL SGFlag(NSString *name, BOOL fallback) { return fallback; }
+BOOL SGFlag(NSString *name, BOOL fallback) {
+    return [name isEqual:SGKeyFanartLogos] ? !disabled && fallback : fallback;
+}
 
 @interface LogoProtocol : NSURLProtocol
 @end
@@ -28,11 +32,14 @@ BOOL SGFlag(NSString *name, BOOL fallback) { return fallback; }
 - (void)startLoading {
     requests++;
     NSURL *url = self.request.URL;
-    HARNESS_CHECK([url.scheme isEqual:@"https"] && personal && ![url.absoluteString containsString:personal]);
+    HARNESS_CHECK([url.scheme isEqual:@"https"] && (personal || project));
+    HARNESS_CHECK(!personal || ![url.absoluteString containsString:personal]);
+    HARNESS_CHECK(!project || ![url.absoluteString containsString:project]);
+    NSString *apiKey = [self.request valueForHTTPHeaderField:@"api-key"];
     NSString *key = [self.request valueForHTTPHeaderField:@"client-key"];
     NSData *data = nil;
     if ([url.host isEqual:@"musicbrainz.org"]) {
-        HARNESS_CHECK(!key && [url.path isEqual:@"/ws/2/url"]);
+        HARNESS_CHECK(!apiKey && !key && [url.path isEqual:@"/ws/2/url"]);
         NSMutableDictionary *params = [NSMutableDictionary dictionary];
         for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems)
             params[item.name] = item.value;
@@ -44,14 +51,19 @@ BOOL SGFlag(NSString *name, BOOL fallback) { return fallback; }
         NSArray *relations = [resource hasSuffix:@"1"] ? @[link] : @[link,other];
         data = [NSJSONSerialization dataWithJSONObject:@{@"resource":resource, @"relations":relations} options:0 error:nil];
     } else if ([url.host isEqual:@"webservice.fanart.tv"]) {
-        HARNESS_CHECK([key isEqual:personal] && [url.path isEqual:[@"/v3.2/music/" stringByAppendingString:mbid]]);
+        HARNESS_CHECK(project ? [apiKey isEqual:project] : !apiKey);
+        HARNESS_CHECK(personal ? [key isEqual:personal] : !key);
+        HARNESS_CHECK([url.path isEqual:[@"/v3.2/music/" stringByAppendingString:mbid]]);
         NSArray *hd = @[@{@"url":@"https://example.org/wrong.png", @"likes":@900},
                         @{@"url":@"https://assets.fanart.tv/fanart/music/low.png", @"likes":@2},
-                        @{@"url":@"https://assets.fanart.tv/fanart/music/right.png", @"likes":@"15"}];
+                        @{@"url":@"https://assets.fanart.tv/fanart/music/right.png", @"likes":@"15"},
+                        @{@"url":@"https://assets.fanart.tv/fanart/legacy.png", @"likes":project ? @30 : @1},
+                        @{@"url":@"https://assets.fanart.tv/fanart/other/wrong.png", @"likes":@800}];
         NSDictionary *record = @{@"mbid_id":mbid, @"hdmusiclogo":hd, @"musiclogo":@[hd[1]]};
         data = [NSJSONSerialization dataWithJSONObject:record options:0 error:nil];
     } else {
-        HARNESS_CHECK(!key && [url.absoluteString isEqual:@"https://assets.fanart.tv/fanart/music/right.png"]);
+        NSString *expected = project ? @"https://assets.fanart.tv/fanart/legacy.png" : @"https://assets.fanart.tv/fanart/music/right.png";
+        HARNESS_CHECK(!apiKey && !key && [url.absoluteString isEqual:expected]);
         data = [NSData dataWithContentsOfURL:file(@"mark.png")];
     }
     NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:200 HTTPVersion:nil headerFields:nil];
@@ -97,4 +109,21 @@ static void fanart(void) {
     HARNESS_AWAIT(complete);
     HARNESS_CHECK(requests == 4);
     [binding retire];
+
+    project = NSUUID.UUID.UUIDString;
+    SGFanartSaveKey(nil);
+    mirror = nil;
+    SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(definitive); mirror = image; });
+    HARNESS_AWAIT(mirror != nil);
+    HARNESS_CHECK(requests == 7);
+    disabled = YES;
+    complete = NO;
+    SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(!image && definitive); complete = YES; });
+    HARNESS_CHECK(complete && requests == 7);
+    disabled = NO;
+    SGFanartSaveKey(NSUUID.UUID.UUIDString);
+    mirror = nil;
+    SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(definitive); mirror = image; });
+    HARNESS_AWAIT(mirror != nil);
+    HARNESS_CHECK(requests == 10);
 }

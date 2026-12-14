@@ -387,6 +387,9 @@
 "settings.artist.cut_out_play.title" = "Jeu coupé";
 "settings.artist.fanart.error" = "Impossible de mettre à jour la clé dans le trousseau. Réessayez.";
 "settings.artist.fanart.get" = "Obtenir une clé personnelle";
+"settings.artist.fanart.lookup" = "Retrouve les logos manquants avec le lien Spotify public de l’artiste, MusicBrainz et fanart.tv.";
+"settings.artist.fanart.optional" = "Facultative";
+"settings.artist.fanart.project_message" = "Spotifix inclut une clé de projet. Vous pouvez ajouter votre clé personnelle ici. Supprimez-la pour réutiliser la clé du projet.";
 "settings.artist.fanart.message" = "Ajoutez votre clé personnelle pour rechercher le lien Spotify de l’artiste sur MusicBrainz et son logo sur fanart.tv. Supprimez la clé pour désactiver cette option.";
 "settings.artist.fanart.placeholder" = "Clé API personnelle";
 "settings.artist.fanart.subtitle" = "Recherche un logo en l’absence de logo personnalisé ou Apple Music.";

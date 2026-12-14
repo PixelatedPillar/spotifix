@@ -387,6 +387,9 @@
 "settings.artist.cut_out_play.title" = "Juego de corte";
 "settings.artist.fanart.error" = "No se pudo actualizar la clave en el llavero. Inténtalo de nuevo.";
 "settings.artist.fanart.get" = "Obtener una clave personal";
+"settings.artist.fanart.lookup" = "Busca los logotipos que faltan con el enlace público del artista en Spotify, MusicBrainz y fanart.tv.";
+"settings.artist.fanart.optional" = "Opcional";
+"settings.artist.fanart.project_message" = "Spotifix incluye una clave de proyecto. Puedes añadir tu clave personal aquí. Elimínala para volver a usar la del proyecto.";
 "settings.artist.fanart.message" = "Añade tu clave personal para consultar el enlace de Spotify del artista en MusicBrainz y buscar su logotipo en fanart.tv. Elimina la clave para desactivar esta opción.";
 "settings.artist.fanart.placeholder" = "Clave de API personal";
 "settings.artist.fanart.subtitle" = "Busca un logotipo si no hay uno personalizado o de Apple Music.";

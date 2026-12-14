@@ -278,7 +278,9 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
 
 static void fanartPrompt(void) {
     NSString *title = SGL(@"settings.artist.fanart.title", @"Fanart.tv logos");
-    NSString *message = SGL(@"settings.artist.fanart.message", @"Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.");
+    NSString *message = SGFanartProjectKey()
+        ? SGL(@"settings.artist.fanart.project_message", @"Spotifix includes a project key. You can add your own personal key here. Remove it to go back to the project key.")
+        : SGL(@"settings.artist.fanart.message", @"Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.");
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     __weak UIAlertController *weak = alert;
     NSString *(^input)(void) = ^{ return [weak.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; };
@@ -304,7 +306,7 @@ static void fanartPrompt(void) {
     [alert addAction:save];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.artist.fanart.get", @"Get a personal key")
         style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGOpenURL(@"https://fanart.tv/get-an-api-key/"); }]];
-    if (SGFanartConfigured()) [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove")
+    if (SGFanartHasPersonalKey()) [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove")
         style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { store(nil); }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     SGPresentDark(alert);
@@ -334,16 +336,30 @@ UIViewController *SGRArtistSettingsPage(void) {
     accentPlay.waitsOn = SGRKeyArtistCutOutPlay;
     accentPlay.visible = ^BOOL { return SGFlag(SGRKeyArtistRoundPlay, NO) && SGFlag(SGRKeyArtistCutOutPlay, NO); };
     NSArray<SGModRow *> *play = @[roundPlay, cutOut, accentPlay];
-    NSArray<SGModRow *> *header = @[
-        SGStatActionRow(SGL(@"settings.artist.fanart.title", @"Fanart.tv logos"),
-            SGL(@"settings.artist.fanart.subtitle", @"Find a logo when there’s no custom or Apple Music logo."),
-            ^NSString *{ return SGFanartConfigured() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); },
-            ^{ fanartPrompt(); }),
+    NSMutableArray<SGModRow *> *header = [NSMutableArray array];
+    BOOL bundled = SGFanartProjectKey() != nil;
+    NSString *logoTitle = SGL(@"settings.artist.fanart.title", @"Fanart.tv logos");
+    SGModRow *keyRow = SGStatActionRow(bundled ? SGL(@"settings.artist.fanart.placeholder", @"Personal API key") : logoTitle,
+        bundled ? nil : SGL(@"settings.artist.fanart.subtitle", @"Find a logo when there’s no custom or Apple Music logo."),
+        ^NSString *{
+            if (SGFanartHasPersonalKey()) return SGL(@"common.on", @"On");
+            return bundled ? SGL(@"settings.artist.fanart.optional", @"Optional") : SGL(@"common.off", @"Off");
+        }, ^{ fanartPrompt(); });
+    // Keep a restored opt-out reversible even on a build without a project key.
+    if (bundled || !SGFlag(SGKeyFanartLogos, YES)) {
+        SGModRow *logos = SGSwitchRow(logoTitle,
+            SGL(@"settings.artist.fanart.lookup", @"Find missing logos using the artist’s public Spotify link, MusicBrainz and fanart.tv."), SGKeyFanartLogos);
+        logos.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGFanartKeyDidChange object:nil]; };
+        [header addObject:logos];
+        keyRow.waitsOn = SGKeyFanartLogos;
+    }
+    [header addObjectsFromArray:@[
+        keyRow,
         SGOptionRow(SGL(@"settings.artist.adaptive_photo.title", @"Picture-aware photo"),
             SGL(@"settings.artist.adaptive_photo.subtitle", @"Picks the page colour from the photo, leaving faces out"), SGRKeyArtistAdaptivePhoto),
         SGOptionRow(SGL(@"settings.artist.listeners_in_about.title", @"Monthly listeners in About"),
             SGL(@"settings.artist.listeners_in_about.subtitle", @"Spotify’s About shows the count. Hide About to keep it under the artist’s name."), SGRKeyArtistListenersInAbout),
-    ];
+    ]];
     // The card names what it shows by the rows' own titles, by their keys.
     NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
     for (NSArray<SGModRow *> *rows in @[appleMusic, play, hide]) for (SGModRow *row in rows) names[row.key] = row.title;
