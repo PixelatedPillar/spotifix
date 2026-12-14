@@ -1028,10 +1028,15 @@
 "settings.home.keep_title.title" = "Le titre reste sur le rouleau";
 "settings.home.layout.classic" = "Classique";
 "settings.home.layout.classic_note" = "Sélections carrées et deux colonnes de raccourcis.";
-"settings.home.layout.footer" = "Activez le style de l’accueil et les sélections pour voir les pochettes. Redémarrez Spotify pour appliquer les changements.";
+"settings.home.layout.focus" = "Focus";
+"settings.home.layout.focus_note" = "Rangées compactes, filtres rapides et lecteur sombre épuré.";
+"settings.home.layout.footer" = "Redémarrez Spotify pour appliquer les changements. Activez le style de l’accueil et les sélections pour profiter de toutes les options. En mode Focus, épinglez une rangée via le menu des filtres.";
+"settings.home.layout.pin" = "Épingler une rangée";
+"settings.home.layout.shelf_menu" = "Options pour %@";
 "settings.home.layout.showcase" = "Vitrine";
 "settings.home.layout.showcase_note" = "Pochettes panoramiques et quatre raccourcis par ligne.";
-"settings.home.layout.title" = "Disposition de l’accueil";
+"settings.home.layout.title" = "Disposition de l’app";
+"settings.home.layout.unpin" = "Désépingler la rangée";
 "settings.home.library.denser_rows.title" = "Lignes de Denser";
 "settings.home.library.header" = "Bibliothèque";
 "settings.home.library.library_pro.title" = "Bibliothèque Pro";

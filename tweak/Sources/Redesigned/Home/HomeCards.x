@@ -12,6 +12,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Redesigned/Kit/SGRFocus.h"
 
 // Below this a card's picture is a glyph or a placeholder, not a cover.
 static const CGFloat kCoverMinWidth = 80;
@@ -29,7 +30,7 @@ static void roundCover(UIView *card) {
     if (holder.bounds.size.width < kCoverMinWidth) return;
     for (UIView *sub in holder.subviews) {
         if (![sub isKindOfClass:UIImageView.class]) continue;
-        roundCorners(sub, SGRRadiusCover);
+        roundCorners(sub, SGRFocus() ? 8 : SGRRadiusCover);
         if (!sub.layer.masksToBounds) sub.layer.masksToBounds = YES;
     }
 }
@@ -133,7 +134,7 @@ static void style(UIView *button) {
         SGRHomeContentChanged(button);
         settle(button);
         SGRHomeStyleLargeCard(button);
-        CGFloat radius = SGRHomeShortcutGlass() ? SGRHomeTileRadius : SGRRadiusCover;
+        CGFloat radius = SGRFocus() ? 8 : (SGRHomeShortcutGlass() ? SGRHomeTileRadius : SGRRadiusCover);
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
         if (SGRHomeShowcase()) recognizeGrid(button);

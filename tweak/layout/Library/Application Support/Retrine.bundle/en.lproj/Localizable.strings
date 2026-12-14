@@ -1028,10 +1028,15 @@
 "settings.home.keep_title.title" = "Title stays on scroll";
 "settings.home.layout.classic" = "Classic";
 "settings.home.layout.classic_note" = "Square Top picks and two columns of shortcuts.";
-"settings.home.layout.footer" = "Requires Home look. Turn on Top picks for record sleeves. Restart Spotify to apply.";
+"settings.home.layout.focus" = "Focus";
+"settings.home.layout.focus_note" = "Compact shelves, quick filters and a darker, simpler player.";
+"settings.home.layout.footer" = "Restart Spotify to apply. For all Home features, enable Home look and Top picks. In Focus, use the filter menu to pin a shelf.";
+"settings.home.layout.pin" = "Pin a shelf";
+"settings.home.layout.shelf_menu" = "Options for %@";
 "settings.home.layout.showcase" = "Showcase";
 "settings.home.layout.showcase_note" = "Wide record sleeves and four shortcuts per row.";
-"settings.home.layout.title" = "Home layout";
+"settings.home.layout.title" = "App layout";
+"settings.home.layout.unpin" = "Unpin shelf";
 "settings.home.library.denser_rows.title" = "Denser rows";
 "settings.home.library.header" = "Library";
 "settings.home.library.library_pro.title" = "Library Pro";

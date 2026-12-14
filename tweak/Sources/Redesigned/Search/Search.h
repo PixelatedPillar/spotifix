@@ -8,8 +8,13 @@
 //     SearchPage.x      the header the way Home has it: a large title, the avatar at the trailing edge, Spotify's camera
 //                       only when asked for, no scrim; and the page's layout pass, which measures that spacing
 //     SearchCards.x     each category card as Liquid Glass tinted by its own color, at the card radius, giving under a press
+//     SearchHeader.x    the search fields: on glass before iOS 26, flat in the Focus layout
 //     SearchResultColor.x  the first result's cover colors the results list
 //     SearchSettings.m  the redesign's Search settings page
+//
+// In the Focus layout (Kit/SGRFocus.h, read at launch) the page is flat: the Browse field a dark box and each card its
+// own solid color under a larger bold title, every corner at the cover radius (SearchHeader.x, SearchCards.x). What the
+// page lists, its header and its switches are the same in every layout.
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
@@ -19,7 +24,7 @@
 // and every other kind but the category cards (promos, showcases, anything new) does.
 #define SGRKeySearchHideWatchFeeds @"spotifyglass.redesign.search.hide.watchFeeds"
 #define SGRKeySearchHideOther @"spotifyglass.redesign.search.hide.other"
-// SearchCards.x: the category cards on tinted glass; off, they are Spotify's own.
+// SearchCards.x: the category cards on tinted glass; off, they are Spotify's own. Not read in the Focus layout.
 #define SGRKeySearchGlassCards @"spotifyglass.redesign.search.glassCards"
 #define SGRKeySearchResultColor @"spotifyglass.redesign.search.resultColor"
 // Off until switched on, read on every layout of the page (SearchPage.x): Spotify's camera, which scans a Spotify Code,

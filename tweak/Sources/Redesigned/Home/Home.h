@@ -22,6 +22,7 @@
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Redesigned/Kit/SGRLayout.h"
 
 // The Home look (the first row of the Home page): Top picks and the color behind it, the title's glass pill with the
 // filter menu and the page's color. Off, none of those hooks install and Home has the plain title. On until switched
@@ -29,7 +30,6 @@
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 #define SGRKeyHomePlayingColour @"spotifyglass.redesign.home.playingColor"
 BOOL SGRHomeLook(void);
-#define SGRKeyHomeLayout @"spotifyglass.redesign.home.layout"
 BOOL SGRHomeShowcase(void);
 // HomeHeader publishes the enclosing Home as object and its active Following list (if any) in userInfo.
 #define SGRHomeFilterResolved @"SGRHomeFilterResolved"
@@ -118,6 +118,8 @@ BOOL SGRHomeInTopPicks(UIView *view);
 // title with it: the header's menu offers it (HomeHeader.x), the heading it sits in being gone. nil while Show Top
 // picks heading keeps the heading.
 UIControl *SGRHomeTopPicksShowAll(NSString **title);
+UIMenu *SGRHomePinMenu(UICollectionView *list);
+void SGRHomePinShelf(UICollectionView *list, NSString *identity);
 // The page's color from the first large card's cover (HomeHeader.x draws it behind the title, fading to black);
 // nil for none.
 void SGRHomeSetPageTint(UIColor *color);

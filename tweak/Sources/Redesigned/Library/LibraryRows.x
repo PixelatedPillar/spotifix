@@ -15,6 +15,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 
 // What a row leaves between its artwork and its text (03.txt:36 and :39: the artwork ends at 64, the text
@@ -142,9 +143,12 @@ static void hairline(UIView *cell, UIView *thumb) {
 static void style(UIView *cell) {
     UIView *thumb = SGRFindByIdentifier(cell, @"Artwork.Row.Library", &kThumbKey);
     UIView *art = thumb ?: SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey);
-    roundCorners(art, thumb ? SGRRadiusThumb : SGRRadiusCover);
-    hairline(cell, thumb);
-    actionGlass(cell, actionThumb(cell, thumb) ? thumb : nil);
+    // Focus uses spacing between rows and keeps circular artist portraits intact.
+    roundCorners(art, SGRFocus() ? (thumb ? 5 : 8) : (thumb ? SGRRadiusThumb : SGRRadiusCover));
+    if (!SGRFocus()) {
+        hairline(cell, thumb);
+        actionGlass(cell, actionThumb(cell, thumb) ? thumb : nil);
+    }
     [SGRExtraCovers() libraryRow:cell artwork:thumb];
 
     // The first cell that held an artwork, so the line says what was found rather than what had not loaded yet.

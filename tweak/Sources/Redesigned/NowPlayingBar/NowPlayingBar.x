@@ -3,6 +3,10 @@
 // a capsule with shuffle, repeat, lyrics and queue too ("the iPad capsule"). Spotify's own labels, buttons and
 // gestures stay in place.
 //
+// In the Focus layout (Redesigned/Kit/SGRFocus.h) the phone's card is flat instead ("the Focus card"): its corners
+// 8 pt, the playing cover's colour in the glass's place, the cover a small square and the progress line along its
+// foot, at Spotify's own width above the flat tab row (Redesigned/Navbar/TabBarFocus.h). The iPad capsule keeps its glass.
+//
 // The full screen player morphs the bar's own card and artwork into the cover art. The bar was
 // written to hand itself back to Spotify for that animation, from NowPlaying_ViewPageImpl's
 // Show/CloseFullscreenAnimatedTransitioning, but Spotify 9.1.78 never runs the player through those,
@@ -27,6 +31,8 @@
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Kit/SGRFocus.h"
+#import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Settings/SGMarquee.h"
 #import "NowPlayingBar.h"
@@ -70,6 +76,69 @@ static __weak UIViewController *sg_container;
 static __weak UIView *sg_inline;
 // The card is the iPad capsule (SGRPlayerIPadRegular; "the iPad capsule" below).
 static BOOL sg_capsule;
+
+#pragma mark - the Focus card
+
+// The Focus layout's card: flat, its corners kFocusCardRadius, the cover's Spotify's own 4 pt whatever the Player
+// page's Artwork shape says, as the layout is drawn with a small square cover. The fill is the playing cover's colour
+// lifted kFocusFillLift toward white, so the card reads against the black page under a dark cover too.
+static const CGFloat kFocusCardRadius = 8, kFocusArtworkRadius = 4, kFocusFillLift = 0.08;
+// The progress line lies along the card's foot, this high, between its corners.
+static const CGFloat kFocusProgressHeight = 2;
+static char kFocusFillKey;
+
+// The phone's card only: the iPad capsule keeps its glass and its shape.
+static BOOL focusCard(void) {
+    return SGRFocus() && !sg_capsule;
+}
+
+// The corners of a card `height` high that is neither the capsule nor in the legacy row, whose round ends are the
+// callers' own.
+static CGFloat cardRadius(CGFloat height) {
+    return MIN(focusCard() ? kFocusCardRadius : kCardRadius, height / 2);
+}
+
+// The playing cover's colour as Home and the Library follow it (SGRPlayingColour.h), its class found by name: the
+// bar's harnesses build without the palette. Nil until the playing cover has been read.
+static UIColor *playingTint(void) {
+    Class palette = NSClassFromString(@"SGRPalette");
+    return [palette respondsToSelector:@selector(playingColour)] ? [palette playingColour] : nil;
+}
+
+static UIColor *focusFillColour(void) {
+    UIColor *tint = playingTint() ?: SGRElevated(UIColor.blackColor);
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    if (![tint getRed:&r green:&g blue:&b alpha:&a]) return tint;
+    return [UIColor colorWithRed:r + (1 - r) * kFocusFillLift green:g + (1 - g) * kFocusFillLift blue:b + (1 - b) * kFocusFillLift alpha:1];
+}
+
+// The fill stands where the glass pane would, first in the container's view. An image view with no image: Spotify's
+// paint in the bar is stripped and kept clear (SGStripBackgrounds, SGRRepaint.x) except on what keeps its colour,
+// which an image view does (SGKeepsColor), so the fill stays wherever the container's view stands in the bar's tree.
+@interface SGRFocusCardFill : UIImageView
+@end
+
+@implementation SGRFocusCardFill
+@end
+
+static UIView *focusFill(UIView *host) {
+    UIView *fill = objc_getAssociatedObject(host, &kFocusFillKey);
+    if (!fill) {
+        fill = [SGRFocusCardFill new];
+        fill.userInteractionEnabled = NO;
+        fill.accessibilityElementsHidden = YES;
+        objc_setAssociatedObject(host, &kFocusFillKey, fill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (fill.superview != host) [host insertSubview:fill atIndex:0];
+    return fill;
+}
+
+static void dropFocusFill(UIView *host) {
+    UIView *fill = objc_getAssociatedObject(host, &kFocusFillKey);
+    if (!fill) return;
+    [fill removeFromSuperview];
+    objc_setAssociatedObject(host, &kFocusFillKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 
 #pragma mark - the press
 
@@ -144,7 +213,7 @@ CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     settleCard();
     UIView *glass = sg_cardGlass;
     if (!glass.superview || !glass.window || !host) return CGRectNull;
-    if (radius) *radius = sg_capsule || (SGBelowiOS26() && sg_inline) ? glass.bounds.size.height / 2 : MIN(kCardRadius, glass.bounds.size.height / 2);
+    if (radius) *radius = sg_capsule || (SGBelowiOS26() && sg_inline) ? glass.bounds.size.height / 2 : cardRadius(glass.bounds.size.height);
     return [host convertRect:glass.bounds fromView:glass];
 }
 
@@ -270,6 +339,7 @@ static CGFloat capsuleSquareRadius(CGFloat radius, CGFloat inset) {
 
 // The cover's corners for the Player page's Artwork shape (SGRKeyBarArtworkShape), on a card `cardHeight` high.
 static CGFloat artworkRadius(CGFloat width, CGFloat cardHeight) {
+    if (focusCard()) return MIN(kFocusArtworkRadius, width / 2);
     if (SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle) != SGRBarArtworkShapeRoundedSquare) return width / 2;
     return sg_capsule ? capsuleSquareRadius(cardHeight / 2, (cardHeight - width) / 2) : kArtworkSquareRadius;
 }
@@ -407,6 +477,8 @@ static void placeUnnamedProgress(UIView *card, BOOL legacy) {
     CGSize cardSize = card.bounds.size;
     CGRect target = sg_capsule ? CGRectMake(cardSize.height, cardSize.height - 6, MAX(0, cardSize.width - 2 * cardSize.height), 2)
                                : CGRectMake(52, cardSize.height - 6, MAX(0, cardSize.width - 160), 2);
+    // The Focus card's line lies along its foot, as Spotify's own does, between the corners.
+    if (focusCard()) target = CGRectMake(kFocusCardRadius, cardSize.height - kFocusProgressHeight, MAX(0, cardSize.width - 2 * kFocusCardRadius), kFocusProgressHeight);
     if (legacy && progress.superview) target = [progress.superview convertRect:target fromView:card];
     // Let the native progress view keep its own timing, fill color and seek handling.
     if (progress && !progress.layer.cornerRadius) progress.layer.cornerRadius = target.size.height / 2;
@@ -439,7 +511,7 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
     CGFloat height = strip.bounds.size.height;
     CGRect frame = CGRectMake(card.origin.x, above ? CGRectGetMinY(card) - height : CGRectGetMaxY(card), card.size.width, height);
     pane.frame = CGRectInset(frame, 0, kStripInset);
-    SGShapeGlass(pane, MIN(kCardRadius, pane.bounds.size.height / 2), NO);
+    SGShapeGlass(pane, cardRadius(pane.bounds.size.height), NO);
     if (!paneShown(pane)) SGRAnimate(SGRMotionRespond, ^{ SGRShowGlass(pane, YES); }, nil);
 }
 
@@ -848,7 +920,7 @@ static BOOL barIsActiveForView(UIView *view) {
     if (!isfinite(CGRectGetMidX(frame)) || !isfinite(CGRectGetMaxY(frame)) || width <= 0 || stroke <= 0 ||
         CGRectGetHeight(frame) < 20 || CGRectGetWidth(frame) < 40) return NO;
     const CGFloat clearance = 1;
-    CGFloat inset = MAX(8, SGRTabProgressInset(MIN(kCardRadius, CGRectGetHeight(frame)/2), clearance));
+    CGFloat inset = MAX(8, SGRTabProgressInset(cardRadius(CGRectGetHeight(frame)), clearance));
     CGFloat visible = MIN(width, MAX(1, CGRectGetWidth(frame) - 2*inset));
     CGAffineTransform transform = CGAffineTransformMake(visible/width, 0, 0, 1,
         CGRectGetMidX(frame)-t.position.x, CGRectGetMaxY(frame)-clearance-stroke/2-t.position.y);
@@ -1591,6 +1663,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (container.isViewLoaded && SGRBarInSheet(container.view)) {
         UIView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
         if (pane) [pane removeFromSuperview];
+        dropFocusFill(container.view);
         return;
     }
     if (!barIsActiveForView(container.viewIfLoaded)) {
@@ -1665,7 +1738,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     static char durationKey;
     UIView *duration = legacy ? SGRFindByIdentifier(bar, @"now-playing-bar-duration", &durationKey) : nil;
     BOOL roundCard = capsule || compact;
-    CGFloat radius = roundCard ? frame.size.height / 2 : MIN(kCardRadius, frame.size.height / 2);
+    CGFloat radius = roundCard ? frame.size.height / 2 : cardRadius(frame.size.height);
     if (card) {
         roundView(card, radius);
         restyleCardContent(card);
@@ -1675,15 +1748,32 @@ static void styleNowPlayingBar(UIViewController *container) {
     }
 
     UIView *previousGlass = objc_getAssociatedObject(container.view, &kGlassKey);
-    UIView *glass = SGGlassFor(container.view, &kGlassKey);
-    BOOL fresh = glass != previousGlass && [glass isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26();
-    if (fresh) ((UIVisualEffectView *)glass).effect = SGRGlassEffect();
-    // Dark whatever the system is set to: the bar is outside the navigation stacks Spotify makes dark, and
-    // took the system's light glass on a phone in light mode (TabBar.x).
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    BOOL flat = focusCard();
+    UIView *glass = nil;
+    BOOL fresh = NO;
+    if (flat) {
+        // The Focus card has no glass: a pane made before the card turned flat (an iPad's window narrowed from the
+        // capsule's width) goes, and the fill takes its place and its part, the card every reader of sg_cardGlass means.
+        if (previousGlass) {
+            [previousGlass removeFromSuperview];
+            objc_setAssociatedObject(container.view, &kGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        glass = focusFill(container.view);
+        UIColor *colour = focusFillColour();
+        if (![glass.backgroundColor isEqual:colour]) glass.backgroundColor = colour;
+    } else {
+        dropFocusFill(container.view);
+        glass = SGGlassFor(container.view, &kGlassKey);
+        fresh = glass != previousGlass && [glass isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26();
+        if (fresh) ((UIVisualEffectView *)glass).effect = SGRGlassEffect();
+        // Dark whatever the system is set to: the bar is outside the navigation stacks Spotify makes dark, and
+        // took the system's light glass on a phone in light mode (TabBar.x).
+        if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    }
     sg_cardGlass = glass;
     glass.frame = frame;
-    SGShapeGlass(glass, radius, roundCard);
+    if (flat) roundView(glass, radius);
+    else SGShapeGlass(glass, radius, roundCard);
     if (fresh) addBarShade((UIVisualEffectView *)glass);
     if (duration && !sg_durationFollower) sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:duration glass:glass];
@@ -1836,6 +1926,19 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     // Posted on the main thread.
     [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) { showPlayerOptions(); }];
+    // The Focus card's fill follows the playing cover's colour, in a fade; a bar out of sight takes it on its next pass.
+    if (SGRFocus()) {
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(NSNotification *note) {
+            UIView *fill = sg_cardGlass;
+            if (![fill isKindOfClass:SGRFocusCardFill.class]) return;
+            if (!barIsActiveForView(fill)) {
+                sg_barNeedsStyle = YES;
+                return;
+            }
+            SGRAnimate(SGRMotionFade, ^{ fill.backgroundColor = focusFillColour(); }, nil);
+        }];
+    }
     SGRequireClasses(@[
         @"_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController",
         @"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController",

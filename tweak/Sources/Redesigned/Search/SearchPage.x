@@ -20,6 +20,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
 #import "Redesigned/Kit/SGRPass.h"
+#import "Redesigned/Kit/SGRFocus.h"
 
 // Layout passes without the header before that is logged.
 static const NSUInteger kMissesLogged = 60;
@@ -130,7 +131,7 @@ static void layoutHeader(UIStackView *row) {
     }
     [row layoutIfNeeded];
     BOOL codes = placeCamera(camera, face);
-    if (SGBelowiOS26() && face) {
+    if (!SGRFocus() && SGBelowiOS26() && face) {
         static char faceGlass;
         if (!codes) SGRGlassInside(face, &faceGlass, SGRGlassCircleSize);
         else {
@@ -142,7 +143,7 @@ static void layoutHeader(UIStackView *row) {
             }
         }
     }
-    UIView *pane = SGRGlassGroupPill(row, codes ? @[camera, face] : @[], &kGroupKey, kGroupHeight, kGroupPad);
+    UIView *pane = SGRGlassGroupPill(row, codes && !SGRFocus() ? @[camera, face] : @[], &kGroupKey, kGroupHeight, kGroupPad);
     followFade(row, pane);
 
     UILabel *title = SGRLargeTitleIn(row, &kTitleKey);
@@ -150,7 +151,7 @@ static void layoutHeader(UIStackView *row) {
         title.text = text;
         title.accessibilityLabel = text;
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
+    UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
     CGFloat trailing = codes ? CGRectGetMinX(camera.frame) - kGroupPad - SGRGrid

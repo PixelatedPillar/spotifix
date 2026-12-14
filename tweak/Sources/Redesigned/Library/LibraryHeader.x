@@ -67,6 +67,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Library.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRPass.h"
 
 // Spotify's own inset for the header's controls: a 48pt button flush against the header's trailing edge has its
@@ -193,7 +194,7 @@ static void layoutTitle(UIView *header, UIView *spotifyTitle, CGFloat leading, C
         title.text = text;
         title.accessibilityLabel = text;
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
+    UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
     CGFloat height = ceil(font.lineHeight);
@@ -225,7 +226,7 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     UIView *host = trailing.firstObject.superview;
     BOOL shared = trailing.count > 1;
     for (UIView *control in trailing) shared = shared && control.superview == host;
-    SGRGlassGroupPill(host, shared ? trailing : @[], &kGroupKey, kGroupHeight, kGroupPad);
+    SGRGlassGroupPill(host, shared && !SGRFocus() ? trailing : @[], &kGroupKey, kGroupHeight, kGroupPad);
     UIView *plus = SGRFindByIdentifier(header, @"YourLibraryHeader.plus", &kPlusKey);
     SGRSystemMenuWatchCreate(plus);
     if (SGBelowiOS26()) SGRWatchLegacyLibraryCreateDropdown(plus);
@@ -261,7 +262,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
     UIView *more = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.contextMenu", &kMenuKey);
     UIView *plus = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.plus", &kFolderPlusKey);
     BOOL paired = [placed containsObject:more] && [placed containsObject:plus] && more.superview == plus.superview;
-    SGRGlassGroupPill(more.superview ?: plus.superview, paired ? @[more, plus] : @[], &kFolderGroupKey, kGroupHeight, kGroupPad);
+    SGRGlassGroupPill(more.superview ?: plus.superview, paired && !SGRFocus() ? @[more, plus] : @[], &kFolderGroupKey, kGroupHeight, kGroupPad);
     if (back) [placed insertObject:back atIndex:0];
     CGRect rowFrame = SGFrameIn(placed.firstObject, header);
     CGFloat leading = back ? endFromLeading(header, rowFrame) + SGRGrid : SGRSideMargin;

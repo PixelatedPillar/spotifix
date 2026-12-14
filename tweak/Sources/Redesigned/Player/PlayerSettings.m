@@ -52,6 +52,7 @@
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Player.h"
+#import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerCoverCD.h"
 #import "PlayerBackgroundSheet.h"
 #import "PlayerLyricLine.h"
@@ -331,9 +332,9 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     [_canvas addSubview:_remaining];
 
     _shuffle = glyphView(@"shuffle", kSideGlyph, UIImageSymbolWeightSemibold);
-    _previous = glyphView(@"backward.fill", kSkipGlyph, UIImageSymbolWeightRegular);
-    _play = glyphView(@"play.fill", kPlayGlyph, UIImageSymbolWeightRegular);
-    _next = glyphView(@"forward.fill", kSkipGlyph, UIImageSymbolWeightRegular);
+    _previous = glyphView(SGRTransportSkipSymbol(NO), kSkipGlyph, UIImageSymbolWeightRegular);
+    _play = glyphView(SGRTransportPlaySymbol(YES), SGRFocus() ? 34 : kPlayGlyph, UIImageSymbolWeightRegular);
+    _next = glyphView(SGRTransportSkipSymbol(YES), kSkipGlyph, UIImageSymbolWeightRegular);
     _repeat = glyphView(@"repeat", kSideGlyph, UIImageSymbolWeightSemibold);
     for (UIView *glyph in @[_shuffle, _previous, _play, _next, _repeat]) [_canvas addSubview:glyph];
 
@@ -455,7 +456,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     UITraitCollection *traits = self.traitCollection;
     if ([_fontsFor isEqualToString:traits.preferredContentSizeCategory]) return;
     _fontsFor = traits.preferredContentSizeCategory;
-    _title.font = cardFont(UIFontTextStyleHeadline, 17, UIFontWeightSemibold, 22, traits);
+    _title.font = cardFont(UIFontTextStyleHeadline, 17, SGRFocus() ? UIFontWeightBold : UIFontWeightSemibold, 22, traits);
     _artist.font = cardFont(UIFontTextStyleSubheadline, 15, UIFontWeightRegular, 19, traits);
     _context.font = cardFont(UIFontTextStyleCaption1, 12, UIFontWeightSemibold, 15, traits);
     _chipLabel.font = cardFont(UIFontTextStyleCaption2, 11, UIFontWeightSemibold, 14, traits);
@@ -511,7 +512,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _elapsed.text = timeText(timed ? state.position : 0);
     _remaining.text = timed ? [@"-" stringByAppendingString:timeText(state.duration - state.position)] : @"-:--";
     _paused = !shown.current || state.isPaused;
-    setGlyph(_play, _paused ? @"play.fill" : @"pause.fill");
+    setGlyph(_play, SGRTransportPlaySymbol(_paused));
     [self holdField];
     if (shown.current) {
         // The playing track's cover once the Kit has it; until then the last one stays, as in the player.
@@ -753,7 +754,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     if (t >= kCoverParkedAbove) {
         CGFloat shrink = (t - kCoverParkedAbove) / (1 - kCoverParkedAbove);
         _cover.frame = mixRect(parked, bigCover, shrink);
-        _cover.layer.cornerRadius = mix(SGRRadiusThumb, SGRRadiusArtwork, shrink);
+        _cover.layer.cornerRadius = mix(SGRRadiusThumb, (SGRFocus() ? 8.0 : SGRRadiusArtwork), shrink);
         words = 1;
     } else {
         _cover.frame = t >= kCoverParkedBelow ? parked : mixRect(smallCover, parked, t / kCoverParkedBelow);
@@ -1344,7 +1345,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                  SGL(@"settings.player.queue_style.subtitle", @"Choose how the queue opens after restart. The two-column iPad player always shows it in the side column."),
                                                  SGRKeyPlayerQueueStyle,
                                                  @[SGL(@"settings.player.queue_style.spotify", @"Spotify"), SGL(@"settings.player.queue_style.music", @"Apple Music")],
-                                                 SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
+                                                 SGRFocus() ? SGRPlayerQueueStyleMusic : SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
     queueStyle.choiceNotes = @[SGL(@"settings.player.queue_style.spotify_note", @"Spotify's own queue screen opens over the player, where songs can be reordered and removed."),
                                SGL(@"settings.player.queue_style.music_note", @"The queue opens inside the player under a small cover, with shuffle, repeat, sleep timer and AutoMix above it, as in Apple Music. Drag a song's grip to move it. Tap the button again to bring the cover back. AutoMix controls global transitions; per-playlist Mix stays in the playlist's ⋯ menu.")];
     // On until switched off, as the Music app's header has only the grabber over the cover.

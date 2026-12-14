@@ -9,6 +9,12 @@
 //
 // Under Reduce Transparency, or before iOS 26, the card is the color alone.
 //
+// In the Focus layout (Kit/SGRFocus.h) the card is flat instead, whatever the glass switch says: Spotify's own color,
+// which stays its fill layer's and so darkens under a press as Spotify has it, no glass and no gradient over it, cut at
+// the cover radius like every other corner of that layout. The title is larger and bold, two grid steps in from the
+// top leading corner, and never breaks a word: it stands beside the turned cover when it fits there, runs over it when
+// it does not, and only then steps down in size. The cover's own corners are rounded a little.
+//
 // Tree (trees/clean/search/01.txt:332-339): Control<Box> id=Components.UI.CategoryCardBrowse 177x108 >
 // Encore.Box 177x108 clips > UIView r=4 clips (the Box's content view) > Encore.ImageView (the cover, turned 25 degrees
 // at the trailing edge) and SPTEncoreLabel {8, 8} 120x18 (the title). The color is in no view: Box's layoutSubviews sets
@@ -17,6 +23,7 @@
 // 2026-09-17). So the color is read off that layer, and the layer is hidden rather than cleared, since Spotify fills it again.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Search.h"
 
 // The tint the glass takes of the card's color, and how dark the far corner of the color under it gets.
@@ -26,8 +33,13 @@ static const CGFloat kFarBrightness = 0.55;
 static const CGFloat kTitleInset = 12;
 static const NSInteger kTitleLines = 2;
 static const CGFloat kPressScale = 0.96;
+// The Focus layout's card: where its title's top leading corner is, the turned cover's own corner, and the sizes the
+// title steps down through, as shares of its font's, when it does not fit at the card's full width.
+static const CGFloat kFocusTitleInset = 16;
+static const CGFloat kFocusCoverRadius = 4;
+static const CGFloat kFocusTitleSteps[] = {1, 0.9, 0.8, 0.75};
 
-static char kPartsKey, kRoundedKey, kTitleKey, kTitleWatchedKey;
+static char kPartsKey, kRoundedKey, kTitleKey, kTitleWatchedKey, kFitKey, kFitFontKey, kFitWidthKey;
 
 @interface UIView (SGREncoreBox)
 - (BOOL)isHighlighted;
@@ -162,6 +174,52 @@ static UILabel *spotifyTitleIn(UIView *content, UIView **holder) {
     return nil;
 }
 
+// The widest word of the text in the font, by the text's own word boundaries: a language written without spaces breaks
+// between any two of its words, so none of them is wide.
+static CGFloat widestWord(NSString *text, UIFont *font) {
+    __block CGFloat widest = 0;
+    [text enumerateSubstringsInRange:NSMakeRange(0, text.length) options:NSStringEnumerationByWords
+                          usingBlock:^(NSString *word, NSRange range, NSRange enclosing, BOOL *stop) {
+        widest = MAX(widest, [word sizeWithAttributes:@{NSFontAttributeName: font}].width);
+    }];
+    return ceil(widest);
+}
+
+// Whether the text stands in the width on kTitleLines lines with no word broken.
+static BOOL titleFits(NSString *text, UIFont *font, CGFloat width) {
+    if (width <= 0 || widestWord(text, font) > width) return NO;
+    CGRect box = [text boundingRectWithSize:CGSizeMake(width, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
+                                 attributes:@{NSFontAttributeName: font} context:nil];
+    return ceil(box.size.height) <= ceil(font.lineHeight * kTitleLines) + 1;
+}
+
+// The Focus title's font and, in `width`, how wide it stands: at its full size beside the cover (`narrow`, as wide as
+// Spotify's label) when it fits there, else across the card (`full`) at the largest step that fits, and at the smallest
+// one cut short when none does. Worked out once per text and pair of widths, kept on the label.
+static UIFont *focusTitleFont(UILabel *mine, NSString *text, CGFloat narrow, CGFloat full, CGFloat *width) {
+    UIFont *base = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryLarge);
+    NSString *key = [NSString stringWithFormat:@"%@\n%.1f %.1f %.2f", text ?: @"", narrow, full, base.pointSize];
+    UIFont *kept = objc_getAssociatedObject(mine, &kFitFontKey);
+    if (kept && [objc_getAssociatedObject(mine, &kFitKey) isEqualToString:key]) {
+        *width = [objc_getAssociatedObject(mine, &kFitWidthKey) doubleValue];
+        return kept;
+    }
+    UIFont *font = base;
+    *width = narrow;
+    if (text.length && !titleFits(text, base, narrow)) {
+        *width = full;
+        size_t steps = sizeof(kFocusTitleSteps) / sizeof(kFocusTitleSteps[0]);
+        for (size_t i = 0; i < steps; i++) {
+            font = kFocusTitleSteps[i] == 1 ? base : [base fontWithSize:round(base.pointSize * kFocusTitleSteps[i])];
+            if (titleFits(text, font, full)) break;
+        }
+    }
+    objc_setAssociatedObject(mine, &kFitKey, key, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    objc_setAssociatedObject(mine, &kFitFontKey, font, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(mine, &kFitWidthKey, @(*width), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return font;
+}
+
 static void placeTitle(UIView *content) {
     UIView *holder = nil;
     UILabel *theirs = spotifyTitleIn(content, &holder);
@@ -175,7 +233,11 @@ static void placeTitle(UIView *content) {
         mine.numberOfLines = kTitleLines;
         mine.lineBreakMode = NSLineBreakByTruncatingTail;
         mine.userInteractionEnabled = NO;
-        mine.accessibilityElementsHidden = YES;
+        if (SGRFocus()) {
+            // Longer names can cross the bright, rotated artwork.
+            mine.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.38];
+            mine.shadowOffset = CGSizeMake(0, 1);
+        }
         objc_setAssociatedObject(content, &kTitleKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (mine.superview != content) [content addSubview:mine];
@@ -186,32 +248,74 @@ static void placeTitle(UIView *content) {
         __weak UIView *weakContent = content;
         SGRObserveText(theirs, ^(UILabel *label) { if (weakContent) placeTitle(weakContent); });
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+    BOOL focus = SGRFocus();
+    CGFloat inset = focus ? kFocusTitleInset : kTitleInset;
+    CGFloat full = MAX(0, content.bounds.size.width - 2 * inset);
+    CGFloat width = MIN(holder.bounds.size.width, full);
+    UIFont *font = focus ? focusTitleFont(mine, theirs.text, width, full, &width)
+                         : SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
     if (![mine.font isEqual:font]) mine.font = font;
     if (![mine.text ?: @"" isEqualToString:theirs.text ?: @""]) mine.text = theirs.text;
     if (theirs.textColor && ![mine.textColor isEqual:theirs.textColor]) mine.textColor = theirs.textColor;
+    // UIKit skips the transparent original. Mirror standalone labels only; a card that
+    // presents itself to VoiceOver keeps its own label, action and focus target.
+    BOOL standalone = focus && theirs.isAccessibilityElement && !holder.isAccessibilityElement &&
+                      !content.isAccessibilityElement && !content.superview.isAccessibilityElement &&
+                      !content.superview.superview.isAccessibilityElement;
+    mine.isAccessibilityElement = standalone;
+    mine.accessibilityElementsHidden = !standalone;
+    if (standalone) mine.accessibilityLabel = theirs.accessibilityLabel ?: theirs.text;
     if (theirs.alpha != 0) theirs.alpha = 0;
-    CGFloat width = MIN(holder.bounds.size.width, content.bounds.size.width - 2 * kTitleInset);
     CGFloat height = ceil([mine sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
+    // Focus: no taller than the card leaves inside its insets, so a short card cuts the last line rather than lose it.
+    if (focus) height = MIN(height, MAX(0, content.bounds.size.height - 2 * inset));
     BOOL rtl = content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     mine.textAlignment = NSTextAlignmentNatural;
-    CGRect frame = CGRectMake(rtl ? content.bounds.size.width - kTitleInset - width : kTitleInset, kTitleInset, width, height);
+    CGRect frame = CGRectMake(rtl ? content.bounds.size.width - inset - width : inset, inset, width, height);
     if (!CGRectEqualToRect(mine.frame, frame)) mine.frame = frame;
 }
 
-static void roundCover(UIView *content) {
+static void roundCover(UIView *content, CGFloat radius) {
     for (UIView *sub in content.subviews) {
         if (![sub.accessibilityIdentifier isEqualToString:@"Encore.ImageView"]) continue;
         for (UIView *image in sub.subviews) {
             if (![image isKindOfClass:UIImageView.class]) continue;
-            roundCorners(image, SGRRadiusThumb);
+            roundCorners(image, radius);
             if (!image.layer.masksToBounds) image.layer.masksToBounds = YES;
         }
     }
 }
 
+static void watchTitle(UIView *content) {
+    if (objc_getAssociatedObject(content, &kTitleWatchedKey)) return;
+    objc_setAssociatedObject(content, &kTitleWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRObserveLayout(content, ^(UIView *view) { placeTitle(view); });
+}
+
+// The Focus layout's card. The color is Spotify's fill layer, left alone, so nothing here waits for it: only the
+// corners, the title and the cover are the redesign's. The Box cuts the card, as on glass, since Spotify puts its own
+// 4pt back on the content view between passes.
+static void styleFocus(UIView *box) {
+    UIView *content = contentOf(box);
+    if (!content) {
+        SGLogOnce(&sg_loggedMessages, @"a category card without its content view, left as Spotify's", kLogFormat);
+        return;
+    }
+    roundCorners(box, SGRRadiusCover);
+    if (!box.layer.masksToBounds) box.layer.masksToBounds = YES;
+    roundCorners(content, SGRRadiusCover);
+    placeTitle(content);
+    watchTitle(content);
+    roundCover(content, kFocusCoverRadius);
+    SGLogOnce(&sg_loggedMessages, @"category cards flat on their color, the Focus layout", kLogFormat);
+}
+
 static void style(UIView *box) {
     if (!isCategoryCard(box)) return;
+    if (SGRFocus()) {
+        styleFocus(box);
+        return;
+    }
     UIView *content = contentOf(box);
     CAShapeLayer *fill = fillLayerOf(box);
     if (!content || !fill) {
@@ -242,11 +346,8 @@ static void style(UIView *box) {
         SGShapeGlass(parts.glass, SGRRadiusCard, NO);
     }
     placeTitle(content);
-    if (!objc_getAssociatedObject(content, &kTitleWatchedKey)) {
-        objc_setAssociatedObject(content, &kTitleWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        SGRObserveLayout(content, ^(UIView *view) { placeTitle(view); });
-    }
-    roundCover(content);
+    watchTitle(content);
+    roundCover(content, SGRRadiusThumb);
     SGLogOnce(&sg_loggedMessages, parts.glass ? @"category cards on tinted glass" : @"category cards on their color, no glass", kLogFormat);
 }
 
@@ -269,8 +370,8 @@ static void style(UIView *box) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    // Switched off (SGRKeySearchGlassCards), the cards are Spotify's own.
-    if (!SGEnabled(SGRKeySearchGlassCards)) return;
+    // Switched off (SGRKeySearchGlassCards), the cards are Spotify's own; the Focus layout's are flat either way.
+    if (!SGRFocus() && !SGEnabled(SGRKeySearchGlassCards)) return;
     %init;
     SGRequireClasses(@[@"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore3Box"]);
 }

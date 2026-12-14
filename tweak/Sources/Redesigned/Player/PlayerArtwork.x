@@ -23,6 +23,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerCoverCD.h"
 #import "PlayerCoverSlot.h"
 #import "PlayerMix.h"
@@ -740,6 +741,7 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
 }
 
 CGFloat SGRPlayerCoverScale(void) {
+    if (SGRFocus()) return 1;
     SPTPlayerState *state = SGPlayerState();
     if (!state.isPaused) return 1;
     return SGRReduceMotion() ? 1 : kPausedScale;
@@ -1421,7 +1423,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
             for (UIView *image in proxy.subviews)
                 if ([image.accessibilityIdentifier isEqualToString:@"Encore.ImageView"]) fillParts(image);
         }
-        cover.layer.cornerRadius = SGRRadiusArtwork;
+        cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
         cover.layer.cornerCurve = kCACornerCurveContinuous;
         cover.clipsToBounds = YES;
         SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
@@ -1496,7 +1498,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     }
     SGRPlayerMotionCoverLaidOut(); // The square clip reads the final cover bounds.
 
-    cover.layer.cornerRadius = SGRRadiusArtwork;
+    cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
     cover.layer.cornerCurve = kCACornerCurveContinuous;
     cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
@@ -1522,7 +1524,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     SGRPlayerMixCoverLaidOut();
 
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRRadiusArtwork, SGRPlayerCoverScale()); });
+    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), (SGRFocus() ? 8.0 : SGRRadiusArtwork), SGRPlayerCoverScale()); });
 }
 %end
 

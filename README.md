@@ -27,10 +27,24 @@ Open Spotify’s **Settings → Spotifix** and play a playlist with at least two
 
 ### Make it yours
 
-- With **Redesigned UI** on, open **Home layout** just below it. Pick **Showcase** for wide
-  record sleeves and two rows of four shortcuts, or **Classic** for the original two columns.
-  Keep **Home look** and **Top picks** enabled in **Home** and restart Spotify. Other shortcut
-  counts keep their usual layout.
+With **Redesigned UI** on, open **App layout** just below it. Choose a layout and restart Spotify.
+
+| Layout | What changes |
+| --- | --- |
+| **Classic** | The default glass layout with square Top picks and two columns of shortcuts. |
+| **Showcase** | Wide record sleeves on Home. Eight shortcuts fit into two rows of four. |
+| **Focus** | Quick filters and compact album stacks on Home, flatter Search and Library pages, a cover-tinted mini-player and a dark player with an inline queue. |
+
+Focus draws on [Juxtopposed’s Spotify redesign](https://youtu.be/suhEIUapSJQ). It keeps your Spotify
+tabs. On iPhone they share one row and stay visible while scrolling. Wider iPad layouts keep their
+existing bar. Your saved player background and queue choices take priority over the Focus defaults.
+
+Keep **Home look** and **Top picks** enabled in **Home** for the full layout. In Focus, tap **⋯**
+beside a shelf and choose **Pin a shelf** to move it to the top. Use **Unpin shelf** to go back to
+Spotify’s order. The filter menu beside your avatar also lets you switch shelves. The inline filters
+follow the categories Spotify provides for your account.
+
+### Personal touches
 
 - Open **Your Library** and tap the pencil on a folder cover to choose, replace or remove its photo.
   Spotifix saves a square thumbnail on this device. It stays out of Spotify sync and device backups.

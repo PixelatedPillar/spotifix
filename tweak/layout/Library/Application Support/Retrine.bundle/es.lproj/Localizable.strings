@@ -1028,10 +1028,15 @@
 "settings.home.keep_title.title" = "Título se queda en el pergamino";
 "settings.home.layout.classic" = "Clásico";
 "settings.home.layout.classic_note" = "Destacados cuadrados y dos columnas de accesos directos.";
-"settings.home.layout.footer" = "Requiere el diseño de Inicio. Activa los destacados para ver las carátulas. Reinicia Spotify para aplicar los cambios.";
+"settings.home.layout.focus" = "Enfoque";
+"settings.home.layout.focus_note" = "Filas compactas, filtros rápidos y un reproductor oscuro más sencillo.";
+"settings.home.layout.footer" = "Reinicia Spotify para aplicar los cambios. Activa el diseño de Inicio y los destacados para ver todas las funciones. En Enfoque, fija una fila desde el menú de filtros.";
+"settings.home.layout.pin" = "Fijar una fila";
+"settings.home.layout.shelf_menu" = "Opciones de %@";
 "settings.home.layout.showcase" = "Escaparate";
 "settings.home.layout.showcase_note" = "Carátulas panorámicas y cuatro accesos directos por fila.";
-"settings.home.layout.title" = "Diseño de Inicio";
+"settings.home.layout.title" = "Diseño de la app";
+"settings.home.layout.unpin" = "Desfijar fila";
 "settings.home.library.denser_rows.title" = "Remos de Denser";
 "settings.home.library.header" = "Biblioteca";
 "settings.home.library.library_pro.title" = "Biblioteca Pro";

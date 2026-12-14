@@ -1028,10 +1028,15 @@
 "settings.home.keep_title.title" = "Заголовок остается на свитке";
 "settings.home.layout.classic" = "Классика";
 "settings.home.layout.classic_note" = "Квадратные рекомендации и два столбца ярлыков.";
-"settings.home.layout.footer" = "Включите оформление главной страницы. Для обложек включите рекомендации. Перезапустите Spotify, чтобы применить изменения.";
+"settings.home.layout.focus" = "Фокус";
+"settings.home.layout.focus_note" = "Компактные подборки, быстрые фильтры и лаконичный тёмный плеер.";
+"settings.home.layout.footer" = "Перезапустите Spotify. Для всех функций включите оформление главной страницы и рекомендации. В режиме «Фокус» можно закрепить подборку в меню фильтров.";
+"settings.home.layout.pin" = "Закрепить подборку";
+"settings.home.layout.shelf_menu" = "Параметры подборки «%@»";
 "settings.home.layout.showcase" = "Витрина";
 "settings.home.layout.showcase_note" = "Широкие обложки пластинок и четыре ярлыка в ряд.";
-"settings.home.layout.title" = "Вид главной страницы";
+"settings.home.layout.title" = "Вид приложения";
+"settings.home.layout.unpin" = "Открепить подборку";
 "settings.home.library.denser_rows.title" = "Денсерные ряды";
 "settings.home.library.header" = "Медиатека";
 "settings.home.library.library_pro.title" = "Библиотека Pro Pro";

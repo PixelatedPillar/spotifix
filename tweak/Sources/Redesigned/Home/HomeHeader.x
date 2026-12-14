@@ -25,12 +25,13 @@
 #import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
 static const NSUInteger kTitleTries = 8;
 
-static char kTitleKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
+static char kTitleKey, kFocusFiltersKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
 // The title row's pill: a glass capsule around the filter button and the avatar, 44pt tall, as the reference has
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
@@ -101,6 +102,7 @@ static NSString *tabName(UIWindow *window) {
 
 // The header's views, found once: the page lays out again as it appears, and the walk names classes.
 static __weak UIView *sg_header;
+static __weak UIScrollView *sg_feed;
 static __weak UIStackView *sg_stack;
 static __weak UIView *sg_scrim;
 static UIControl *connectButton(UIView *window);
@@ -259,6 +261,10 @@ static NSArray<UIMenuElement *> *menuElements(void) {
                                             image:[UIImage systemImageNamed:@"rectangle.stack"] identifier:nil handler:^(UIAction *a) {
             if (weakShowAll) SGRActivate(weakShowAll);
         }]];
+    }
+    if (SGRFocus() && SGEnabled(SGRKeyHomeTopPicks)) {
+        UIMenu *pin = [sg_feed isKindOfClass:UICollectionView.class] ? SGRHomePinMenu((UICollectionView *)sg_feed) : nil;
+        if (pin) [more addObject:pin];
     }
     if (more.count) [elements addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:more]];
     return elements;
@@ -1072,11 +1078,13 @@ static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
     CGFloat midY = face ? CGRectGetMidY(faceFrame) : CGRectGetMidY(untransformed(stack));
     CGRect pill = CGRectMake(round(maxX - width), round(midY - kPillHeight / 2), width, kPillHeight);
     place(glass, pill);
+    if (SGRFocus() && !glass.hidden) glass.hidden = YES;
     place(buttons, pill);
     CGRect filter = CGRectMake(kPillPad, 0, kPillButton, kPillHeight);
     if (!CGRectEqualToRect(buttons.filter.frame, filter)) buttons.filter.frame = filter;
     // The glass sits in its holder beside the buttons, so it is told the Filter button it backs (touch response). The
     // button and the avatar are one group, which the Filter menu takes away while it is up.
+    if (SGRFocus()) return CGRectGetMinX(pill);
     UIView *shape = SGRGlassGroupPillInside(glass, face ? @[buttons.filter, face] : @[buttons.filter], &kPillGlassKey, pill.size);
     SGRGlassBacks(shape, buttons.filter);
     layoutFriday(glass, pill.size);
@@ -1131,6 +1139,7 @@ static void layoutTint(UIView *page) {
     if (!tint) {
         tint = [SGRHomeTintView new];
         tint.userInteractionEnabled = NO;
+        if (SGRFocus()) tint.alpha = 0.20;
         CAGradientLayer *wash = (CAGradientLayer *)tint.layer;
         wash.type = kCAGradientLayerRadial;
         wash.startPoint = CGPointMake(0.12, 0.08);
@@ -1298,6 +1307,7 @@ static void followScroll(UIScrollView *scroll) {
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, faded));
     BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds || (alpha > 0.5) != sg_glassShown;
     rise(title, up, alpha);
+    if (SGRFocus()) rise(objc_getAssociatedObject(sg_header, &kFocusFiltersKey), up, alpha);
     UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
     riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
     fadeRing(glass, alpha);
@@ -1316,7 +1326,6 @@ static void followScroll(UIScrollView *scroll) {
 @end
 
 static char kFollowerKey, kEdgeKey;
-static __weak UIScrollView *sg_feed;
 static __weak UIView *sg_pageView;
 
 // A list followed before keeps its observer; only the list followed now moves the title.
@@ -1426,15 +1435,130 @@ static void reconcileHome(UIView *root) {
 
 static void layoutHeader(UIViewController *page);
 
-// The title row around the avatar where the stack has laid it out. With the Home look off, the avatar stands alone in
-// the stack and the title ends before it; it rises and fades with the title either way.
+// Focus keeps Spotify's filter controls in charge of selection. The visible buttons follow
+// the current chips instead of guessing which categories a particular account has.
+@interface SGRFocusFilter : UIButton
+@property (nonatomic, weak) UIControl *source;
+@property (nonatomic, strong) UIView *fill;
+@end
+
+@implementation SGRFocusFilter
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    // An image view retains its fill when the page clears Spotify's background views.
+    _fill = [UIImageView new];
+    _fill.userInteractionEnabled = NO;
+    _fill.layer.cornerRadius = 8;
+    _fill.layer.cornerCurve = kCACornerCurveContinuous;
+    [self insertSubview:_fill atIndex:0];
+    [self setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    [self setTitleColor:UIColor.blackColor forState:UIControlStateSelected];
+    [self setTitleColor:SGRSecondary() forState:UIControlStateDisabled];
+    self.titleLabel.adjustsFontSizeToFitWidth = YES;
+    self.titleLabel.minimumScaleFactor = 0.82;
+    [self addTarget:self action:@selector(chooseFilter) forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+- (void)chooseFilter {
+    UIControl *chip = self.source;
+    if (!chip || !sg_stack || ![chip isDescendantOfView:sg_stack]) return;
+    UIView *root = homeRoot(chip);
+    SGRActivate(chip);
+    [root setNeedsLayout];
+    [sg_header setNeedsLayout];
+}
+@end
+
+@interface SGRFocusFilters : UIScrollView
+@property (nonatomic, copy) NSArray<SGRFocusFilter *> *choices;
+@property (nonatomic, weak) UIControl *active;
+@end
+@implementation SGRFocusFilters
+@end
+
+static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGFloat y, CGFloat width) {
+    SGRFocusFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
+    NSMutableArray<UIControl *> *available = [NSMutableArray array];
+    BOOL hidePodcasts = SGHidden(SGRKeyHomeHidePodcasts);
+    for (UIControl *chip in chips(stack)) {
+        if (!chip.accessibilityLabel.length || (hidePodcasts && isPodcastChip(chip))) continue;
+        [available addObject:chip];
+    }
+    if (available.count < 2 || width < 112) {
+        strip.hidden = YES;
+        return NO;
+    }
+    if (!strip) {
+        strip = [SGRFocusFilters new];
+        strip.showsHorizontalScrollIndicator = NO;
+        strip.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        strip.scrollsToTop = NO;
+        strip.alpha = title.alpha;
+        strip.transform = title.transform;
+        objc_setAssociatedObject(header, &kFocusFiltersKey, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (strip.superview != header) [header addSubview:strip];
+    strip.hidden = NO;
+    BOOL resized = strip.bounds.size.width != width || strip.bounds.size.height != 44;
+    // Preserve horizontal scroll position when the header follows the feed.
+    if (resized) strip.bounds = (CGRect){strip.bounds.origin, CGSizeMake(width, 44)};
+    CGPoint center = CGPointMake(SGRSideMargin + width / 2, y);
+    if (!CGPointEqualToPoint(strip.center, center)) strip.center = center;
+    if (strip.choices.count != available.count) {
+        for (UIButton *old in strip.choices) [old removeFromSuperview];
+        NSMutableArray *buttons = [NSMutableArray array];
+        for (NSUInteger i = 0; i < available.count; i++) {
+            SGRFocusFilter *button = [[SGRFocusFilter alloc] initWithFrame:CGRectZero];
+            [strip addSubview:button];
+            [buttons addObject:button];
+        }
+        strip.choices = buttons;
+        resized = YES;
+    }
+    UIControl *active = selectedChip(stack, available, NULL);
+    if (!active) {
+        for (UIControl *chip in available) {
+            if ([chip.accessibilityIdentifier isEqualToString:kDefaultChip]) { active = chip; break; }
+        }
+    }
+    UIFont *font = SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge);
+    CGFloat x = 0;
+    CGRect reveal = CGRectNull;
+    for (NSUInteger i = 0; i < available.count; i++) {
+        UIControl *source = available[i];
+        SGRFocusFilter *button = strip.choices[i];
+        BOOL selected = source == active;
+        NSString *label = source.accessibilityLabel;
+        button.source = source;
+        if (button.enabled != source.enabled) button.enabled = source.enabled;
+        if (button.selected != selected) button.selected = selected;
+        if (![button.currentTitle isEqualToString:label]) [button setTitle:label forState:UIControlStateNormal];
+        if (![button.titleLabel.font isEqual:font]) button.titleLabel.font = font;
+        button.fill.backgroundColor = selected ? UIColor.whiteColor : [UIColor colorWithWhite:0.13 alpha:1];
+        CGFloat w = MIN(width, MAX(48, ceil([label sizeWithAttributes:@{NSFontAttributeName:font}].width) + 24));
+        CGRect frame = CGRectMake(x, 0, w, 44);
+        if (!CGRectEqualToRect(button.frame, frame)) button.frame = frame;
+        button.fill.frame = CGRectMake(0, 5, w, 34);
+        if (selected) reveal = frame;
+        x += w + 6;
+    }
+    CGSize content = CGSizeMake(x - 6, 44);
+    if (!CGSizeEqualToSize(strip.contentSize, content)) strip.contentSize = content;
+    if ((resized || strip.active != active) && !CGRectIsNull(reveal)) [strip scrollRectToVisible:reveal animated:NO];
+    strip.active = active;
+    return YES;
+}
+
+// Both the title and the inline filters occupy the space before the avatar and its controls.
 static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *title) {
     CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin + SGRGrid;
     if (SGRHomeLook()) pillLeading = layoutPill(header, stack, face);
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(title.font.lineHeight);
     CGFloat y = CGRectGetMidY(untransformed(stack));
-    place(title, CGRectMake(SGRSideMargin, round(y - height / 2), MAX(0, trailing - SGRSideMargin), height));
+    CGFloat width = MAX(0, trailing - SGRSideMargin);
+    place(title, CGRectMake(SGRSideMargin, round(y - height / 2), width, height));
+    if (SGRFocus() && SGRHomeLook()) title.hidden = placeFilters(header, stack, title, y, width);
 }
 
 static UIView *faceIn(UIStackView *stack) {

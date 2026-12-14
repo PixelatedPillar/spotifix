@@ -89,6 +89,32 @@ static UIStackView *chipStack(void) {
     return stack;
 }
 
+static void checkFocusFilters(void) {
+    UIStackView *stack = chipStack();
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 330, 48)];
+    [header addSubview:stack];
+    UILabel *title = [UILabel new];
+    UIControl *music = (UIControl *)stack.arrangedSubviews[1];
+    music.selected = YES;
+    setHidePodcasts(NO);
+    CHECK(placeFilters(header, stack, title, 24, 170));
+    SGRFocusFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
+    CHECK(strip.choices.count == 4 && strip.active == music);
+    CHECK(strip.contentSize.width > strip.bounds.size.width);
+    SGRFocusFilter *button = strip.choices[1];
+    CHECK(button.source == music && button.selected && button.bounds.size.height == 44);
+    CHECK([button.currentTitle isEqualToString:music.accessibilityLabel]);
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    CHECK(sg_musicFired == 1 && sg_podcastsFired == 0);
+    CHECK(placeFilters(header, stack, title, 24, 220));
+    CHECK(strip.choices[1] == button);
+    setHidePodcasts(YES);
+    CHECK(placeFilters(header, stack, title, 24, 220));
+    CHECK(strip.choices.count == 2 && strip.choices[1].source == music);
+    CHECK(!placeFilters(header, stack, title, 24, 84) && strip.hidden);
+    setHidePodcasts(NO);
+}
+
 static void checkMenu(void) {
     chipStack();
     setHidePodcasts(NO);
@@ -270,6 +296,7 @@ static void checkFriday(void) {
 }
 
 static void run(void) {
+    checkFocusFilters();
     checkMenu();
     checkLeaving();
     checkLive();

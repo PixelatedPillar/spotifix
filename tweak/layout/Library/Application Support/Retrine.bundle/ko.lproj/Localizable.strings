@@ -1111,10 +1111,15 @@
 "settings.home.keep_title.title" = "스크롤할 때 제목 고정";
 "settings.home.layout.classic" = "클래식";
 "settings.home.layout.classic_note" = "정사각형 추천 카드와 두 열의 바로가기를 표시합니다.";
-"settings.home.layout.footer" = "홈 스타일을 켜세요. 레코드 커버를 보려면 추천 항목을 켜세요. 적용하려면 Spotify를 다시 시작하세요.";
+"settings.home.layout.focus" = "포커스";
+"settings.home.layout.focus_note" = "간결한 목록, 빠른 필터와 어두운 미니멀 플레이어를 사용합니다.";
+"settings.home.layout.footer" = "적용하려면 Spotify를 다시 시작하세요. 홈 스타일과 추천 항목을 켜면 홈의 모든 기능을 사용할 수 있습니다. 포커스에서는 필터 메뉴에서 목록을 고정할 수 있습니다.";
+"settings.home.layout.pin" = "목록 고정";
+"settings.home.layout.shelf_menu" = "%@ 옵션";
 "settings.home.layout.showcase" = "쇼케이스";
 "settings.home.layout.showcase_note" = "넓은 레코드 커버와 한 줄에 네 개의 바로가기를 표시합니다.";
-"settings.home.layout.title" = "홈 레이아웃";
+"settings.home.layout.title" = "앱 레이아웃";
+"settings.home.layout.unpin" = "목록 고정 해제";
 "settings.home.library.denser_rows.title" = "더 조밀한 행";
 "settings.home.library.header" = "라이브러리";
 "settings.home.library.library_pro.title" = "Library Pro";

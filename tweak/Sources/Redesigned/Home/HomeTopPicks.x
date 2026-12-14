@@ -1,4 +1,4 @@
-// Top picks presents the first shelf as square covers in Classic or wide sleeves in Showcase.
+// Top picks presents square covers in Classic, wide sleeves in Showcase and compact stacks in Focus.
 // Leave enough of the next cover in view to suggest horizontal scrolling.
 //
 // A shelf is a Home_CarouselKit.TouchCancellingCollectionView in a cell of the page's list (HomeSections.x), a
@@ -23,6 +23,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Redesigned/Kit/SGRFocus.h"
 
 static const CGFloat kCardShare = 0.54, kSmallest = 80, kHeading = 40, kHeadroom = 12;
 // Spotify's widest ordinary shelf card is 153pt. Keep even a compact Top Picks card distinguishable.
@@ -31,13 +32,41 @@ static const CGFloat kMat = 6, kCaption = 58, kFooterInset = 14, kFooterGap = 2;
 static char kLargeKey, kNaturalKey, kWrappedKey, kGrowKey, kAskedKey, kListKey, kOffsetKey, kHeldKey, kShowAllKey, kHeadingKey, kServedKey;
 static __weak UICollectionView *sg_largeShelf;
 static _Thread_local BOOL sg_enlarging;
-// The list section the shortcuts grid is in, from its measuring; NSNotFound until one is.
-static NSInteger sg_gridSection = NSNotFound;
+// Spotify retains separate lists for Home filters. Their shortcut grids and pinned
+// shelves can have entirely different positions even with the same section count.
+static NSUInteger sg_pinRevision;
+@interface SGRHomeShelfPositions : NSObject
+@property (nonatomic) NSUInteger revision;
+@property (nonatomic) NSInteger gridSection, topIndex;
+@property (nonatomic, strong) NSArray *topFeed, *overruled;
+@property (nonatomic, copy) NSString *overruledFrom;
+@end
+@implementation SGRHomeShelfPositions
+@end
+
+static SGRHomeShelfPositions *positionsFor(UICollectionView *list) {
+    static char key;
+    SGRHomeShelfPositions *positions = objc_getAssociatedObject(list, &key);
+    if (!positions) {
+        positions = [SGRHomeShelfPositions new];
+        positions.gridSection = NSNotFound;
+        positions.topIndex = NSIntegerMax;
+        if (list) objc_setAssociatedObject(list, &key, positions, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // A pin chosen on one filter also changes the source for every retained filter.
+    if (positions.revision != sg_pinRevision) {
+        positions.revision = sg_pinRevision;
+        positions.topIndex = NSIntegerMax;
+        positions.topFeed = positions.overruled = nil;
+        positions.overruledFrom = nil;
+    }
+    return positions;
+}
+
 static _Thread_local CGFloat sg_containerWidth;
 // Spotify's card in the running provider: the narrowest size kSmallest or more wide, and how much taller the
 // large one is than it. 0 until a card is made.
 static _Thread_local CGFloat sg_cardWidth, sg_cardGrow;
-static NSInteger sg_topIndex = NSIntegerMax;
 // SGRKeyHomeTopPicksHeading, read at launch.
 static BOOL sg_showHeading;
 
@@ -49,6 +78,7 @@ static BOOL sg_showHeading;
 @end
 
 static CGFloat targetWidth(void) {
+    if (SGRFocus()) return MIN(192, MAX(128, round(sg_containerWidth * 0.385)));
     if (SGRHomeShowcase()) return MIN(440, MAX(252, round(sg_containerWidth * 0.86)));
     return MIN(kMaxCard, MAX(kLargeCard, round(sg_containerWidth * kCardShare)));
 }
@@ -125,6 +155,7 @@ static _Thread_local BOOL sg_unmoved;   // reading the layout's own frames, not 
 // cache goes as the layout prepares again); NO while there is no swap to make. The sections and items asked for
 // are checked against what the list has now: the feed can have changed under the indexes the measuring left.
 static void topLost(UICollectionView *list);
+static NSArray *feed(UICollectionView *list);
 static __weak UICollectionViewLayout *sg_blocksLayout;
 static BOOL sg_blocksKnown, sg_blocksSwap;
 static CGRect sg_blocksGrid, sg_blocksShelf;
@@ -144,29 +175,43 @@ static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, 
     sg_blocksLayout = layout;
     sg_blocksKnown = YES;
     sg_blocksSwap = NO;
-    NSInteger shelfSection = sg_topIndex == NSIntegerMax ? NSNotFound : sg_topIndex / 10000, shelfItem = sg_topIndex % 10000;
-    sg_blocksGridSection = sg_gridSection;
-    sg_blocksShelfSection = shelfSection;
-    if (sg_gridSection == NSNotFound || shelfSection == NSNotFound || sg_gridSection >= shelfSection) return NO;
     UICollectionView *list = layout.collectionView;
+    if (!list) return NO;
+    SGRHomeShelfPositions *positions = positionsFor(list);
+    NSInteger shelfSection = positions.topIndex == NSIntegerMax ? NSNotFound : positions.topIndex / 10000, shelfItem = positions.topIndex % 10000;
+    if (shelfSection == NSNotFound) return NO;
     NSInteger sections = list.numberOfSections;
-    if (sg_gridSection >= sections || [list numberOfItemsInSection:sg_gridSection] < 1) {
-        sg_gridSection = NSNotFound;
-        return NO;
+    NSInteger anchor = positions.gridSection;
+    if (anchor == NSNotFound || anchor >= sections || [list numberOfItemsInSection:anchor] < 1) {
+        positions.gridSection = anchor = NSNotFound;
     }
+    // Some filters have no shortcuts. A pinned shelf still moves ahead of the other
+    // visible shelves, without moving unrelated controls above the first shelf.
+    if (SGRFocus() && (anchor == NSNotFound || SGHidden(SGRKeyHomeHideShortcuts)) && SGRHomeTopPicksFrom()) {
+        anchor = NSNotFound;
+        NSArray *names = feed(list);
+        for (NSInteger i = 0; i < shelfSection && i < (NSInteger)names.count; i++) {
+            id name = names[i];
+            if (![name isKindOfClass:NSString.class] || SGRHomeShelfHidden(name)) continue;
+            if ([list numberOfItemsInSection:i] > 0) { anchor = i; break; }
+        }
+    }
+    if (anchor == NSNotFound || anchor >= shelfSection) return NO;
+    sg_blocksGridSection = anchor;
+    sg_blocksShelfSection = shelfSection;
     if (shelfSection >= sections || shelfItem >= [list numberOfItemsInSection:shelfSection]) {
         // The feed changed under the index (a filter, a reload): the shelves on screen are measured again for a new top.
         topLost(list);
         return NO;
     }
     sg_unmoved = YES;
-    UICollectionViewLayoutAttributes *a = [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:sg_gridSection]];
+    UICollectionViewLayoutAttributes *a = [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:anchor]];
     UICollectionViewLayoutAttributes *b = [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:shelfItem inSection:shelfSection]];
     CGFloat last = CGRectGetMaxY(a.frame);
     if (a && b) {
         for (UICollectionViewLayoutAttributes *between in [layout layoutAttributesForElementsInRect:CGRectUnion(a.frame, b.frame)]) {
             NSInteger section = between.indexPath.section;
-            if (section >= sg_gridSection && section < shelfSection) last = MAX(last, CGRectGetMaxY(between.frame));
+            if (section >= anchor && section < shelfSection) last = MAX(last, CGRectGetMaxY(between.frame));
         }
     }
     sg_unmoved = NO;
@@ -259,14 +304,15 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
         // A square inset by kMat starts at kMat and ends at width - kMat.
         if (sized) {
             // Keep the shelf and its parent in step, even when only the card width needs to grow.
-            if (SGRHomeShowcase()) sg_cardGrow = MAX(1, round(targetWidth() * 0.62) - height.dimension);
+            if (SGRFocus()) sg_cardGrow = MAX(1, targetWidth() + 60 - height.dimension);
+            else if (SGRHomeShowcase()) sg_cardGrow = MAX(1, round(targetWidth() * 0.62) - height.dimension);
             else sg_cardGrow = MAX(0, targetWidth() - kMat + kCaption - height.dimension);
         }
     }
     if (!sg_enlarging || !sized || sg_cardGrow <= 0) return %orig;
     CGFloat scale = targetWidth() / sg_cardWidth;
     NSCollectionLayoutDimension *wider = [NSCollectionLayoutDimension absoluteDimension:round(width.dimension * scale)];
-    NSCollectionLayoutDimension *taller = (height.isAbsolute || SGRHomeShowcase()) ? [NSCollectionLayoutDimension absoluteDimension:height.dimension + sg_cardGrow]
+    NSCollectionLayoutDimension *taller = (height.isAbsolute || SGRHomeShowcase() || SGRFocus()) ? [NSCollectionLayoutDimension absoluteDimension:height.dimension + sg_cardGrow]
                                                             : [NSCollectionLayoutDimension estimatedDimension:height.dimension + sg_cardGrow];
     return %orig(wider, taller);
 }
@@ -283,18 +329,14 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
 // Spotify's feed comes again with a new count nearly always (30 to 31 at launch, 18, 20, 21 through a refresh on
 // 9.1.90); one that keeps the count is caught by the first heading read off a cell that disagrees with it.
 static NSArray *sg_feed;
+static __weak UICollectionView *sg_feedOwner;
 static NSInteger sg_feedSections = -1;
-// The model the top was taken from, while no heading has borne it out; and the model a heading read off the top's
-// own cell contradicted, with the Cards from it was for: that answer is not taken again, or the top would be lost
-// and found on every pass.
-static NSArray *sg_topFeed, *sg_overruled;
-static NSString *sg_overruledFrom;
-
 // One identity per section of the list from the model, nil when the model can't be read or does not match the
 // list's sections (a snapshot the list has not taken yet).
 static NSArray *feed(UICollectionView *list) {
     NSInteger sections = list.numberOfSections;
-    if (sg_feed && sg_feedSections == sections) return sg_feed;
+    if (sg_feed && sg_feedOwner == list && sg_feedSections == sections) return sg_feed;
+    sg_feedOwner = list;
     CFTimeInterval began = SGRHomeProbeBegin();
     NSArray *headings = [SGRHomeFeed headingsOf:list.delegate];
     NSMutableArray *identities = [NSMutableArray arrayWithCapacity:headings.count];
@@ -317,7 +359,7 @@ static NSString *feedIdentity(UICollectionView *list, NSInteger section) {
 // A heading read off a shelf's cell that is not what the model last said of its section: the model moved on under
 // the same section count, and is read again.
 static void feedRead(UICollectionView *list, NSInteger section, NSString *onScreen) {
-    if (!sg_feed || sg_feedSections != list.numberOfSections || section >= (NSInteger)sg_feed.count) return;
+    if (sg_feedOwner != list || !sg_feed || sg_feedSections != list.numberOfSections || section >= (NSInteger)sg_feed.count) return;
     id entry = sg_feed[section];
     if ([entry isKindOfClass:NSString.class] && [entry isEqualToString:onScreen]) return;
     SGLog(@"redesign home: the feed's model moved on under section %ld (\"%@\" on screen, %@ in the model)", (long)section, onScreen, entry);
@@ -327,14 +369,15 @@ static void feedRead(UICollectionView *list, NSInteger section, NSString *onScre
 // With no top yet and Cards from naming a shelf, the top is that shelf's section in the model, measured or not: the
 // swap brings its cell on screen, and its measuring draws it large.
 static void topFromFeed(UICollectionView *list) {
+    SGRHomeShelfPositions *positions = positionsFor(list);
     NSString *from = SGRHomeTopPicksFrom();
-    if (sg_topIndex != NSIntegerMax || !from || SGRHomeShelfHidden(from)) return;
+    if (positions.topIndex != NSIntegerMax || !from || SGRHomeShelfHidden(from)) return;
     NSArray *identities = feed(list);
     if (!identities) return;
     NSUInteger section = [identities indexOfObject:from];
-    if (section == NSNotFound || ([identities isEqualToArray:sg_overruled] && [from isEqualToString:sg_overruledFrom])) return;
-    sg_topIndex = (NSInteger)section * 10000;
-    sg_topFeed = identities;
+    if (section == NSNotFound || ([identities isEqualToArray:positions.overruled] && [from isEqualToString:positions.overruledFrom])) return;
+    positions.topIndex = (NSInteger)section * 10000;
+    positions.topFeed = identities;
     sg_blocksKnown = NO;
     // Mid-measure here: the list lays out again once this pass is over, so the swap shows now and not on a scroll.
     __weak UICollectionView *weakList = list;
@@ -344,8 +387,9 @@ static void topFromFeed(UICollectionView *list) {
 // The top shelf is no longer one (hidden, not the one Cards from names, or gone with the feed): the page's color goes,
 // and every shelf on screen is measured again, so the next one takes the place now rather than on the next scroll.
 static void topLost(UICollectionView *list) {
-    sg_topIndex = NSIntegerMax;
-    sg_topFeed = nil;
+    SGRHomeShelfPositions *positions = positionsFor(list);
+    positions.topIndex = NSIntegerMax;
+    positions.topFeed = nil;
     sg_blocksKnown = NO;
     sg_largeShelf = nil;
     SGRHomeSetPageTint(nil);
@@ -380,6 +424,7 @@ static void dropLarge(UICollectionView *shelf) {
     NSInteger index = attributes.indexPath.section * 10000 + attributes.indexPath.item;
     UIView *list = ((UIView *)self).superview;
     while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+    SGRHomeShelfPositions *positions = positionsFor((UICollectionView *)list);
     UICollectionViewLayout *listLayout = ((UICollectionView *)list).collectionViewLayout;
     if (listLayout && !objc_getAssociatedObject(listLayout, &kListKey)) objc_setAssociatedObject(listLayout, &kListKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // The heading on screen, read before the measuring sizes the cell; nil while the shelf has none to read, when
@@ -392,7 +437,7 @@ static void dropLarge(UICollectionView *shelf) {
     if (shelf && [root isKindOfClass:shelf]) {
         UICollectionViewLayout *layout = ((UICollectionView *)root).collectionViewLayout;
         BOOL marked = objc_getAssociatedObject(layout, &kLargeKey) != nil;
-        if (marked && index != sg_topIndex) dropLarge((UICollectionView *)root);
+        if (marked && index != positions.topIndex) dropLarge((UICollectionView *)root);
         onScreen = SGRHomeShelfIdentity(root);
         if (list && onScreen) feedRead((UICollectionView *)list, attributes.indexPath.section, onScreen);
         // The same name before and after the heading comes in, so the sizes and the mark stay with the shelf.
@@ -408,32 +453,37 @@ static void dropLarge(UICollectionView *shelf) {
     if (list) topFromFeed((UICollectionView *)list);
     if (!shelf || ![root isKindOfClass:shelf] || result.size.height <= kHeading) {
         // The top's place holds something else now (the feed came again): the next shelf measured takes it.
-        if (index == sg_topIndex) topLost((UICollectionView *)list);
+        if (index == positions.topIndex) topLost((UICollectionView *)list);
         // The shortcuts grid is the one bare list Home has (HomeSections.x); a section of anything else in its place
         // (no shortcuts) leaves the order alone.
         BOOL grid = [root isKindOfClass:UICollectionView.class] && !(shelf && [root isKindOfClass:shelf]) && !root.accessibilityIdentifier.length
                     && result.size.height > 0;
-        if (grid) sg_gridSection = attributes.indexPath.section;
-        else if (attributes.indexPath.section == sg_gridSection) sg_gridSection = NSNotFound;
+        if (grid) positions.gridSection = attributes.indexPath.section;
+        else if (attributes.indexPath.section == positions.gridSection) positions.gridSection = NSNotFound;
         sg_blocksKnown = NO;
         return result;
     }
     UICollectionViewLayout *layout = ((UICollectionView *)root).collectionViewLayout;
     // The shelf drawn large: the one Cards from names, else the one nearest the top; never one switched off.
     NSString *identity = onScreen ?: feedIdentity((UICollectionView *)list, attributes.indexPath.section), *from = SGRHomeTopPicksFrom();
+    // A pin on another filter should not take this filter's first shelf away.
+    if (SGRFocus() && from && list) {
+        NSArray *identities = feed((UICollectionView *)list);
+        if (SGRHomeShelfHidden(from) || (identities && ![identities containsObject:from])) from = nil;
+    }
     BOOL candidate = !SGRHomeShelfHidden(identity) && (!from || [identity isEqualToString:from]);
     // The heading bears the model's top out, or reads otherwise: then that model's answer is not taken again.
-    if (onScreen && index == sg_topIndex && sg_topFeed) {
+    if (onScreen && index == positions.topIndex && positions.topFeed) {
         if (!candidate) {
-            sg_overruled = sg_topFeed;
-            sg_overruledFrom = from;
+            positions.overruled = positions.topFeed;
+            positions.overruledFrom = from;
             SGLog(@"redesign home: top picks from the model read \"%@\" on screen, not \"%@\": going by headings until the feed changes", onScreen, from);
         }
-        sg_topFeed = nil;
+        positions.topFeed = nil;
     }
-    if (candidate && index < sg_topIndex) sg_topIndex = index;
-    else if (!candidate && index == sg_topIndex) topLost((UICollectionView *)list);
-    BOOL large = index == sg_topIndex, was = objc_getAssociatedObject(layout, &kLargeKey) != nil;
+    if (candidate && index < positions.topIndex) positions.topIndex = index;
+    else if (!candidate && index == positions.topIndex) topLost((UICollectionView *)list);
+    BOOL large = index == positions.topIndex, was = objc_getAssociatedObject(layout, &kLargeKey) != nil;
     if (large) sg_largeShelf = (UICollectionView *)root;
     // The shelf's height as Spotify sizes it, from a measuring before it was large.
     if (!was) objc_setAssociatedObject(layout, &kNaturalKey, @(result.size.height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -545,6 +595,44 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
     return control;
 }
 
+// Use the same shelf identities as Home > Cards from. Keep the page's list, scroll position,
+// and section model intact. Remeasure only the visible shelves after changing the pin.
+void SGRHomePinShelf(UICollectionView *list, NSString *identity) {
+    if (!list.window) return;
+    if (identity.length) [NSUserDefaults.standardUserDefaults setObject:identity forKey:SGRKeyHomeTopPicksFrom];
+    else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
+    sg_pinRevision++;
+    sg_feed = nil;
+    topLost(list);
+    topFromFeed(list);
+    [list.collectionViewLayout invalidateLayout];
+}
+
+UIMenu *SGRHomePinMenu(UICollectionView *list) {
+    __weak UICollectionView *weakList = list;
+    sg_feed = nil; // Read the live menu, including filters that reuse the same section count.
+    NSArray *identities = feed(list);
+    NSString *current = SGRHomeTopPicksFrom();
+    NSMutableArray<UIAction *> *items = [NSMutableArray array];
+    UIAction *automatic = [UIAction actionWithTitle:SGL(@"settings.home.shelf.first", @"First shelf")
+        image:[UIImage systemImageNamed:@"arrow.up.to.line"] identifier:nil handler:^(UIAction *action) {
+            SGRHomePinShelf(weakList, nil);
+        }];
+    automatic.state = current.length ? UIMenuElementStateOff : UIMenuElementStateOn;
+    [items addObject:automatic];
+    for (NSString *identity in SGRHomeShelvesSeen()) {
+        if (SGRHomeShelfHidden(identity) || (identities && ![identities containsObject:identity])) continue;
+        UIAction *choice = [UIAction actionWithTitle:identity image:nil identifier:nil handler:^(UIAction *action) {
+            SGRHomePinShelf(weakList, identity);
+        }];
+        choice.state = [identity isEqualToString:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [items addObject:choice];
+    }
+    if (!current.length && items.count < 2) return nil;
+    return [UIMenu menuWithTitle:SGL(@"settings.home.layout.pin", @"Pin a shelf") image:[UIImage systemImageNamed:@"pin"]
+                     identifier:nil options:0 children:items];
+}
+
 #pragma mark - the large card
 
 static char kPartsKey, kCoverKey, kShownKey;
@@ -553,6 +641,7 @@ static char kPartsKey, kCoverKey, kShownKey;
 @property (nonatomic, strong) UIView *surface;
 @property (nonatomic, strong) UIImageView *cover;
 @property (nonatomic, strong) CAGradientLayer *shade;
+@property (nonatomic, strong) CALayer *stackMask;
 @property (nonatomic, strong) UILabel *lead, *second, *eyebrow, *position;
 @property (nonatomic, strong) CAGradientLayer *record;
 @property (nonatomic, strong) CAShapeLayer *grooves;
@@ -723,6 +812,35 @@ static void layoutSleeve(UIView *card, SGRLargeCardParts *parts) {
     parts.second.frame = CGRectMake(x, CGRectGetMaxY(parts.lead.frame) + 4, textWidth, MAX(0, detail - 4));
 }
 
+// Two offset edges behind the original square distinguish a collection from a lone cover.
+// One masked surface lets both edges and the narrow lower lip follow the existing palette.
+static void focusStack(SGRLargeCardParts *parts, CGFloat side) {
+    if (!parts.stackMask) {
+        parts.stackMask = [CALayer layer];
+        for (NSInteger i = 0; i < 3; i++) {
+            CALayer *sheet = [CALayer layer];
+            sheet.backgroundColor = UIColor.whiteColor.CGColor;
+            sheet.cornerRadius = 8;
+            sheet.cornerCurve = kCACornerCurveContinuous;
+            [parts.stackMask addSublayer:sheet];
+        }
+        parts.surface.layer.mask = parts.stackMask;
+        parts.shade.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.42].CGColor,
+                               (id)[UIColor colorWithWhite:1 alpha:0.09].CGColor,
+                               (id)[UIColor colorWithWhite:1 alpha:0.25].CGColor];
+        parts.shade.locations = @[@0, @0.04, @1];
+    }
+    if (parts.stackMask.bounds.size.width == side) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    parts.stackMask.frame = CGRectMake(0, 0, side, side + 11);
+    for (NSInteger i = 0; i < 3; i++) {
+        CGFloat inset = (2 - i) * 6;
+        parts.stackMask.sublayers[i].frame = CGRectMake(inset, i * 4, side - 2 * inset, side + (i == 2 ? 3 : 0));
+    }
+    [CATransaction commit];
+}
+
 static BOOL styleLargeCard(UIView *card);
 BOOL SGRHomeStyleLargeCard(UIView *card) {
     CFTimeInterval began = SGRHomeProbeBegin();
@@ -737,8 +855,8 @@ static BOOL styleLargeCard(UIView *card) {
     for (UIView *sub in holder.subviews) {
         if ([sub isKindOfClass:UIImageView.class]) cover = (UIImageView *)sub;
     }
-    // In the large shelf, not just wide: a shortcut tile is 200pt on a 440pt phone.
-    if (!SGRHomeInTopPicks(card) || card.bounds.size.width < kLargeCard || !cover) {
+    // Confirm shelf membership first. Compact covers and shortcut tiles can have the same width.
+    if (!SGRHomeInTopPicks(card) || card.bounds.size.width < (SGRFocus() ? 120 : kLargeCard) || !cover) {
         if (parts) restore(card, parts);
         return NO;
     }
@@ -761,7 +879,7 @@ static BOOL styleLargeCard(UIView *card) {
         parts.cover = [UIImageView new];
         parts.cover.contentMode = UIViewContentModeScaleAspectFit;
         parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
-        parts.cover.layer.cornerRadius = SGRRadiusCard - kMat;
+        parts.cover.layer.cornerRadius = SGRFocus() ? 8 : SGRRadiusCard - kMat;
         parts.cover.clipsToBounds = YES;
         parts.cover.userInteractionEnabled = NO;
         if (SGRHomeShowcase()) prepareSleeve(parts);
@@ -781,7 +899,8 @@ static BOOL styleLargeCard(UIView *card) {
         tintCard(strongCard, view);
     });
     CALayer *layer = card.layer;
-    if (layer.cornerRadius != SGRRadiusCard) layer.cornerRadius = SGRRadiusCard;
+    CGFloat radius = SGRFocus() ? 0 : SGRRadiusCard;
+    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // Spotify still handles input and loading through its own view.
@@ -800,6 +919,11 @@ static BOOL styleLargeCard(UIView *card) {
     }
     CGFloat side = card.bounds.size.width - 2 * kMat;
     CGRect square = CGRectMake(kMat, kMat, side, side);
+    if (SGRFocus()) {
+        side = card.bounds.size.width;
+        focusStack(parts, side);
+        square = CGRectMake(0, 8, side, side);
+    }
     if (!parts.record && !CGRectEqualToRect(parts.cover.frame, square)) parts.cover.frame = square;
 
     NSArray<UILabel *> *theirs = spotifyLabels(card, parts);
@@ -836,11 +960,11 @@ static BOOL styleLargeCard(UIView *card) {
     // Center the lines in the actual space below the art. The native card can be taller than our estimate.
     // A two-line UILabel centers a short line by itself.
     CGFloat top = CGRectGetMaxY(square), available = MAX(0, card.bounds.size.height - top);
-    CGFloat x = kFooterInset, width = MAX(0, card.bounds.size.width - x * 2);
+    CGFloat x = SGRFocus() ? 0 : kFooterInset, width = MAX(0, card.bounds.size.width - x * 2);
     CGFloat secondHeight = second.length ? ceil(parts.second.font.lineHeight) : 0;
     CGFloat detail = second.length ? secondHeight + kFooterGap : 0;
     CGFloat leadHeight = MIN(MAX(0, available - detail), ceil(parts.lead.font.lineHeight * lineCount));
-    CGFloat y = top + floor(MAX(0, available - leadHeight - detail) / 2);
+    CGFloat y = top + (SGRFocus() ? MIN(8, MAX(0, available - leadHeight - detail)) : floor(MAX(0, available - leadHeight - detail) / 2));
     CGRect leadFrame = CGRectMake(x, y, width, leadHeight);
     CGRect secondFrame = CGRectMake(x, CGRectGetMaxY(leadFrame) + kFooterGap, width, secondHeight);
     if (!CGRectEqualToRect(parts.lead.frame, leadFrame)) parts.lead.frame = leadFrame;
@@ -864,7 +988,7 @@ SGModRow *SGRHomeTopPicksRow(void) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGRHomeLook() || !SGEnabled(SGRKeyHomeTopPicks)) return;
-    sg_showHeading = SGHidden(SGRKeyHomeTopPicksHeading);
+    sg_showHeading = SGFlag(SGRKeyHomeTopPicksHeading, SGRFocus());
     %init;
     if (!sg_showHeading) %init(SGRTopPicksHeadingAside);
 }

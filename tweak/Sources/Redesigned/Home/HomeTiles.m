@@ -9,6 +9,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Redesigned/Kit/SGRFocus.h"
 
 // The cover's rounded corners follow the inside of the 14pt tile with a constant 5pt gap.
 const CGFloat SGRHomeTileRadius = 14;
@@ -34,6 +35,7 @@ static const CGFloat kGlassSurfaceAlpha = 0.72;
 
 static UIColor *surfaceColor(UIColor *color) {
     color = color ?: untinted();
+    if (SGRFocus()) return [color colorWithAlphaComponent:0.42];
     return SGRHomeShortcutGlass() ? [color colorWithAlphaComponent:kGlassSurfaceAlpha] : color;
 }
 
@@ -75,7 +77,11 @@ static SGRTileParts *partsOf(UIView *tile) {
     light.locations = @[@0, @0.35, @1];
     light.borderWidth = 0.5;
     light.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
-    light.cornerRadius = SGRHomeTileRadius;
+    if (SGRFocus()) {
+        light.colors = nil;
+        light.borderWidth = 0;
+    }
+    light.cornerRadius = SGRFocus() ? 8 : SGRHomeTileRadius;
     light.cornerCurve = kCACornerCurveContinuous;
     return self;
 }
@@ -108,7 +114,7 @@ static void inset(UIView *square) {
     if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
     CALayer *layer = square.layer;
     // The radius is drawn scaled with the square.
-    CGFloat radius = (SGRHomeShortcutGlass() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
+    CGFloat radius = (SGRHomeShortcutGlass() && !SGRFocus() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
@@ -151,7 +157,7 @@ static void retitle(UIView *tile, UIView *square, UIView *surface) {
         objc_setAssociatedObject(tile, &kMineKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
-        scaledFontForFont:[UIFont systemFontOfSize:14 weight:UIFontWeightSemibold] maximumPointSize:15];
+        scaledFontForFont:[UIFont systemFontOfSize:SGRFocus() ? 13 : 14 weight:UIFontWeightSemibold] maximumPointSize:15];
     if (![mine.font isEqual:font]) mine.font = font;
     NSString *text = ((UILabel *)theirs).text;
     if (text ? ![mine.text isEqualToString:text] : mine.text != nil) mine.text = text;

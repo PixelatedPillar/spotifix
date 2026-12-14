@@ -42,6 +42,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Headers/SPTPlayer.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 
 static char kOriginalKey, kRoleKey, kWantsHiddenKey, kMarkKey, kSpacingKey, kMarginsKey, kTitleHoldKey, kAddKey;
 // Spotify's add button, whose slot in the title row PlayerMenu.m gives the ⋯, or leaves to the star.
@@ -245,7 +246,8 @@ static void placeRow(void);
 static UIFont *shownFont(BOOL title, UIFont *given) {
     BOOL lyrics = SGRPlayerPageOpen() && !SGRPlayerTwoColumns();
     UIFontTextStyle style = lyrics ? (title ? UIFontTextStyleHeadline : UIFontTextStyleSubheadline) : UIFontTextStyleTitle3;
-    UIFontWeight weight = title ? UIFontWeightSemibold : UIFontWeightRegular;
+    if (SGRFocus() && !lyrics && !title) style = UIFontTextStyleSubheadline;
+    UIFontWeight weight = title ? (SGRFocus() && !lyrics ? UIFontWeightBold : UIFontWeightSemibold) : UIFontWeightRegular;
     UIFont *system = SGCategoryCappedFont(style, weight, UIContentSizeCategoryExtraExtraExtraLarge);
     NSString *family = given.familyName;
     if (SGAppFontDrawn() != SGAppFontSpotify || !family.length) return system;

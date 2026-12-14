@@ -137,7 +137,7 @@ BOOL SGRHomeLook(void) {
 
 BOOL SGRHomeShowcase(void) {
     static int state = -1;
-    if (state < 0) state = SGRHomeLook() && SGInt(SGRKeyHomeLayout, 0) == 1;
+    if (state < 0) state = SGRHomeLook() && SGInt(SGRKeyHomeLayout, SGRLayoutClassic) == SGRLayoutShowcase;
     return state == 1;
 }
 

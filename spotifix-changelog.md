@@ -9,7 +9,9 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
-* Choose Showcase under Home layout for wide record sleeves and four shortcuts per row. Classic remains the default.
+* Choose Focus in App layout for quick Home filters, compact shelves, a flatter tab bar and a dark player. Restart Spotify to apply.
+* In Focus, tap the three dots beside a Home shelf to pin it at the top or remove the pin.
+* Choose Showcase under App layout for wide record sleeves and four shortcuts per row. Classic remains the default.
 * Home has smaller Top Picks, softer shortcuts and a clearer mini-player. A record sleeve marks Spotifix settings.
 * Tap the pencil on a Library folder to choose a photo. Photos stay on this device.
 * Choose Burgundy in Appearance for berry highlights and deep wine colors in Redesigned UI.

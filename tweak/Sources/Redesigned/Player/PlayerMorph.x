@@ -14,6 +14,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerCoverCD.h"
 
 static const CGFloat kScreenRadiusFallback = 55;
@@ -298,7 +299,7 @@ static CGFloat screenRadius(void) {
                 to = CGRectOffset(to, -sheet.origin.x, -sheet.origin.y);
                 self->_cover.frame = CGRectOffset(lerpRect(from, to, t), sheet.origin.x, sheet.origin.y);
                 // The cover's corners are drawn under its paused shrink too.
-                self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, SGRRadiusArtwork * SGRPlayerCoverScale() * scale, t);
+                self->_cover.layer.cornerRadius = lerp(self->_barArtworkRadius, (SGRFocus() ? 8.0 : SGRRadiusArtwork) * SGRPlayerCoverScale() * scale, t);
                 // Over a clip or lyric stage the player's cover is hidden: the flown one fades out on the
                 // way there instead of landing on an empty slot.
                 self->_cover.alpha = SGRPlayerCoverHidden() ? 1 - ramp(0.6, 1, t) : 1;
@@ -362,7 +363,7 @@ static CGFloat screenRadius(void) {
     _dim.alpha = 0.30 * (1 - p);
     _cover.frame = lerpRect(_musicCoverFrame, _barArtwork, p);
     [self placeDiscFromBar:_barArtwork to:_musicDiscFrame progress:1-p alpha:1-ramp(0.65, 0.95, p)];
-    _cover.layer.cornerRadius = lerp(SGRRadiusArtwork * SGRPlayerCoverScale(), _barArtworkRadius, p);
+    _cover.layer.cornerRadius = lerp((SGRFocus() ? 8.0 : SGRRadiusArtwork) * SGRPlayerCoverScale(), _barArtworkRadius, p);
     _cover.alpha = SGRPlayerCoverHidden() ? ramp(0, 0.4, p) : 1;
 }
 

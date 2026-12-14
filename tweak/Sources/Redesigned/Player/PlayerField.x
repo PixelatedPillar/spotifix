@@ -22,6 +22,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
@@ -130,7 +131,10 @@ SGRArtworkField *SGRPlayerField(void) {
 %end
 
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
-    NSInteger kind = SGInt(SGRKeyPlayerBackground, SGEnabled(SGRKeyPlayerMotion) ? SGRPlayerBackgroundColours : SGRPlayerBackgroundStill);
+    // Focus changes the initial choice only. A photo, visualiser or artwork chosen by the listener wins.
+    NSInteger fallback = SGRFocus() ? SGRPlayerBackgroundBlack :
+        (SGEnabled(SGRKeyPlayerMotion) ? SGRPlayerBackgroundColours : SGRPlayerBackgroundStill);
+    NSInteger kind = SGInt(SGRKeyPlayerBackground, fallback);
     return kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto ? kind : SGRPlayerBackgroundColours;
 }
 

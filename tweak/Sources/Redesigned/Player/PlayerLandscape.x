@@ -22,6 +22,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
+#import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerCoverCD.h"
 
 static const CGFloat kSide = 32, kCoverGap = 16, kControlSide = 44, kColumnShare = 0.38;
@@ -122,7 +123,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     SGAlbumCoverMarkOwnedImageView(_cover);
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = SGRRadiusArtwork;
+    _cover.layer.cornerRadius = (SGRFocus() ? 8.0 : SGRRadiusArtwork);
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     [self.view addSubview:_cover];
     _track = SGURIString(SGPlayerState().track.URI);
@@ -140,10 +141,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _close = controlButton(@"arrow.down.right.and.arrow.up.left", 17, @"Exit full screen", @selector(turnBack), self);
     [self.view addSubview:_close];
 
-    _play = controlButton(@"pause.fill", 30, @"Pause", @selector(togglePlay), self);
+    _play = controlButton(SGRTransportPlaySymbol(NO), SGRFocus() ? 34 : 30, @"Pause", @selector(togglePlay), self);
     _controls = [[UIStackView alloc] initWithArrangedSubviews:@[
-        controlButton(@"backward.fill", 24, @"Previous track", @selector(previous), self), _play,
-        controlButton(@"forward.fill", 24, @"Next track", @selector(next), self),
+        controlButton(SGRTransportSkipSymbol(NO), 24, @"Previous track", @selector(previous), self), _play,
+        controlButton(SGRTransportSkipSymbol(YES), 24, @"Next track", @selector(next), self),
     ]];
     _controls.distribution = UIStackViewDistributionEqualSpacing;
     _controls.alignment = UIStackViewAlignmentCenter;
@@ -347,8 +348,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     }
     [self updateBare:NO];
     [self updateTitleForState:state];
-    [_play setImage:[UIImage systemImageNamed:state.isPaused ? @"play.fill" : @"pause.fill" withConfiguration:
-        [UIImageSymbolConfiguration configurationWithPointSize:30 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
+    [_play setImage:[UIImage systemImageNamed:SGRTransportPlaySymbol(state.isPaused) withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:SGRFocus() ? 34 : 30 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
     _play.accessibilityLabel = state.isPaused ? SGL(@"settings.player.landscape.play", @"Play") : SGL(@"settings.player.landscape.pause", @"Pause");
     _field.motionHeld = state.isPaused;
     // A pause brings the controls back and keeps them; playing again, from here or anywhere, starts the

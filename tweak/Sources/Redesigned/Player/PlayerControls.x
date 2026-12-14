@@ -31,6 +31,7 @@
 #import "Shared/SGMediaClock.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import "Player.h"
+#import "Redesigned/Player/PlayerTransport.h"
 #import "PlayerMix.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
 
@@ -326,10 +327,6 @@ static BOOL spinnerShowing(UIButton *button) {
     return NO;
 }
 
-static NSString *symbolFor(BOOL paused) {
-    return paused ? @"play.fill" : @"pause.fill";
-}
-
 static void refreshPlayGlyph(BOOL animated) {
     if (!controlsActive()) return;
     SGRGlyphView *glyph = sg_playGlyph;
@@ -339,7 +336,7 @@ static void refreshPlayGlyph(BOOL animated) {
     glyph.alpha = !held && spinnerShowing(sg_playButton) ? 0 : 1;
     if (held) {
         sg_tappedUntil = 0;
-        [glyph setSymbol:symbolFor(YES) animated:animated];
+        [glyph setSymbol:SGRTransportPlaySymbol(YES) animated:animated];
         return;
     }
     CFTimeInterval now = CACurrentMediaTime();
@@ -347,7 +344,7 @@ static void refreshPlayGlyph(BOOL animated) {
         if (state.isPaused != sg_tappedPaused) return;
         sg_tappedUntil = 0;
     }
-    [glyph setSymbol:symbolFor(state.isPaused) animated:animated];
+    [glyph setSymbol:SGRTransportPlaySymbol(state.isPaused) animated:animated];
 }
 
 // The player's state reaches the glyph a beat after the tap (the request goes through the player core
@@ -356,9 +353,9 @@ static void refreshPlayGlyph(BOOL animated) {
 static void playTapped(void) {
     SGRGlyphView *glyph = sg_playGlyph;
     if (!glyph || glyph.alpha == 0 || SGKeepPausedHolding()) return;
-    sg_tappedPaused = ![glyph.symbol isEqualToString:@"play.fill"];
+    sg_tappedPaused = ![glyph.symbol isEqualToString:SGRTransportPlaySymbol(YES)];
     sg_tappedUntil = CACurrentMediaTime() + kTapTrust;
-    [glyph setSymbol:symbolFor(sg_tappedPaused) animated:YES];
+    [glyph setSymbol:SGRTransportPlaySymbol(sg_tappedPaused) animated:YES];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kTapTrust * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ refreshPlayGlyph(YES); });
 }
 
@@ -398,7 +395,13 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
 
     // Inside the button, over the disc it replaces, so it follows the button's own press.
     CGFloat points = playPointSize(host);
-    SGRGlyphView *glyph = transportGlyph(play, symbolFor(SGKeepPausedHolding() || state.isPaused), points);
+    if (SGRFocus()) {
+        // Use the same glyph instance for press, buffering and the play/pause transition.
+        // The circular SF Symbol fills the original button without enlarging its hit area.
+        CGFloat limit = MIN(button.bounds.size.width, button.bounds.size.height);
+        points = MIN(points + 4, limit >= 2 ? floor(limit * 0.85) : 48);
+    }
+    SGRGlyphView *glyph = transportGlyph(play, SGRTransportPlaySymbol(SGKeepPausedHolding() || state.isPaused), points);
     SGRPlayerPlaceGlyph(glyph, button, 0);
     SGRPressGlyph(play, glyph, button, round(1.6 * points), SGRPressScale);
     sg_playView = play;
@@ -419,8 +422,8 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     if (deferLayout(host)) return;
     UIStackView *row = (UIStackView *)SGFindRemembered(host, &kRowKey, ^BOOL(UIView *v) { return SGIsRow(v); });
     [row layoutIfNeeded];
-    skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill", SGRPressNudgeBack);
-    skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill", SGRPressNudgeForward);
+    skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, SGRTransportSkipSymbol(NO), SGRPressNudgeBack);
+    skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, SGRTransportSkipSymbol(YES), SGRPressNudgeForward);
     SGRPlayerPlayGlyphIn(host);
     BOOL endsEmpty = shuffleAndRepeatGone(host, row);
     if (row) spreadSkips(host, row, endsEmpty);
@@ -786,7 +789,7 @@ UIColor *SGRPlayerBarTrack(void) {
 static const CGFloat kBarFillAdd = 0.44, kVolumeFillAdd = 0.55, kBarTrackAdd = 0.175;
 
 UIColor *SGRPlayerBarFillOver(UIView *view, BOOL lit, BOOL volume) {
-    if (lit) return SGRPlayerBarFill(YES);
+    if (lit || (SGRFocus() && !volume)) return SGRPlayerBarFill(YES);
     CGFloat floorAlpha = CGColorGetAlpha(SGRPlayerBarFill(NO).CGColor);
     return SGRInkPlainColor(view, floorAlpha, volume ? kVolumeFillAdd : kBarFillAdd);
 }

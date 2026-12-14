@@ -21,6 +21,7 @@
 #import "Shared/AutoMix/AutoMixPreview.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Player.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerMix.h"
 #import "PlayerQueue.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
@@ -79,7 +80,9 @@ static BOOL sg_djQueue;
 __attribute__((constructor)) static void readQueueStyle(void) {
     if (!SGRedesignedUI()) return;
     sg_djQueue = SGSpotifyDJFeatures();
-    if (SGInt(SGRKeyPlayerQueueStyle, SGRPlayerQueueStyleSpotify) == SGRPlayerQueueStyleMusic) sg_queueStyle = SGRPlayerQueueStyleMusic;
+    // The inline queue leaves transport and scrubbing available while browsing Up Next.
+    NSInteger fallback = SGRFocus() ? SGRPlayerQueueStyleMusic : SGRPlayerQueueStyleSpotify;
+    if (SGInt(SGRKeyPlayerQueueStyle, fallback) == SGRPlayerQueueStyleMusic) sg_queueStyle = SGRPlayerQueueStyleMusic;
 }
 
 SGRPlayerQueueStyleKind SGRPlayerQueueStyle(void) {

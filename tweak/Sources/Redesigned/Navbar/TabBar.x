@@ -9,6 +9,10 @@
 // page is up (SGRNavbarLitTab), which Spotify does not know of. Navbar.x composes the
 // hidden row, so its order, hidden tabs and tabs of the mod's own carry over. Always on in the redesign.
 //
+// In the Focus layout (Redesigned/Kit/SGRFocus.h) a compact width's bar is flat instead: the same system bar holds the
+// items and the selection, and a row of the mod's own draws them in the place of UIKit's glass (TabBarFocus.h, see
+// "the Focus row"). A regular width keeps the glass bar.
+//
 // Tree (trees/home.txt): NavigationUI_TabBarImpl.TabBarView > TabBarCompactView > UIStackView of
 //   ElementContentView<TabBarItemElement>, each with an SPTEncoreIconView and an SPTEncoreLabel.
 #import "Core/SGCore.h"
@@ -22,6 +26,8 @@
 #import "BarGeometry.h"
 #import "TabBarRoom.h"
 #import "TabBarLegacy.h"
+#import "TabBarFocus.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Navigation/TabItems.h"
 #import <objc/message.h>
 
@@ -55,6 +61,8 @@ static BOOL sg_minimized, sg_keepApart;
 // The item last shown selected, so a tap on it can be told from a tap that changes the tab.
 @property (nonatomic, weak) UITabBarItem *shown;
 @property (nonatomic, strong) SGRLegacyPlatterView *legacy;
+// The Focus layout's flat row, drawn in the place of UIKit's views and of the legacy platter; nil outside it.
+@property (nonatomic, strong) SGRFocusTabRow *focus;
 @end
 
 static void syncBar(UIView *stockBar, SGRTabItemPass *pass);
@@ -62,6 +70,16 @@ static void noteGlassRow(void);
 static BOOL isTabButton(UIView *view);
 static BOOL isLitCopy(UIView *view, UIView *host);
 static UIView *platterOf(UIView *bar);
+
+#pragma mark - the Focus row
+
+// Whether `stockBar` wears the Focus layout's flat row: Focus on, and not a regular width, whose bar stands beside the
+// iPad's now playing capsule and keeps its glass. A bar made in one form is made anew when this changes (syncBar).
+// The flat row is as high as Spotify's own, so no room is made under it; it holds every tab, the split ones in
+// their place in the row, and it does not minimize, the card staying above it at Spotify's own width.
+static BOOL focusBar(UIView *stockBar) {
+    return SGRFocus() && stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
+}
 
 #pragma mark - reading Spotify's items
 
@@ -542,11 +560,14 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 @implementation SGRSystemTabBar
 
 - (CGSize)sizeThatFits:(CGSize)size {
+    if (self.focus) return CGSizeMake(size.width, SGRFocusTabRowHeightPt + self.safeAreaInsets.bottom);
     if (self.legacy) return CGSizeMake(size.width, SGRBarApartItemWidthPt + MAX(SGRBarPlatterInsetPt, self.safeAreaInsets.bottom));
     return [super sizeThatFits:size];
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    // Focus fills the row, including the outer edges beyond UIKit's hidden platter.
+    if (self.focus) return [self.focus pointInside:[self convertPoint:point toView:self.focus] withEvent:event];
     if (self.legacy) return [self.legacy pointInside:[self convertPoint:point toView:self.legacy] withEvent:event];
     return [super pointInside:point withEvent:event];
 }
@@ -555,6 +576,11 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 // the listener's glass (SGRGlass.h).
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (self.focus) {
+        [self.focus layoutForBar:self];
+        noteGlassRow();
+        return;
+    }
     if (self.legacy) {
         [self.legacy layoutForBar:self];
         noteGlassRow();
@@ -601,6 +627,7 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 // The item under a touch: that of the tab button nearest it, outside the copy UIKit draws lit under the selection's
 // bubble.
 - (UITabBarItem *)itemAt:(CGPoint)point {
+    if (self.focus) return [self.focus itemAt:[self convertPoint:point toView:self.focus]];
     if (self.legacy) return [self.legacy itemAt:[self convertPoint:point toView:self.legacy]];
     __block UIView *nearest = nil;
     __block CGFloat best = CGFLOAT_MAX;
@@ -617,7 +644,9 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 // UIView asks itself this for its own recognizers too, so only the hold is answered here.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
     if (recognizer != self.hold) return [super gestureRecognizerShouldBegin:recognizer];
-    NSUInteger index = [self.items indexOfObject:[self itemAt:[recognizer locationInView:self]]];
+    UITabBarItem *item = [self itemAt:[recognizer locationInView:self]];
+    if (!item.enabled) return NO;
+    NSUInteger index = [self.items indexOfObject:item];
     return index < self.sources.count && isHome(self.sources[index], self.stockBar);
 }
 
@@ -781,7 +810,10 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.delegate = bar;
     bar.stockBar = stockBar;
-    if (SGBelowiOS26()) {
+    if (focusBar(stockBar)) {
+        bar.focus = [SGRFocusTabRow new];
+        [bar addSubview:bar.focus];
+    } else if (SGBelowiOS26()) {
         bar.legacy = [SGRLegacyPlatterView new];
         [bar addSubview:bar.legacy];
     }
@@ -1013,6 +1045,22 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         for (UIView *v in stockGradients) mirrorGradient(v);
     }
     SGRSystemTabBar *bar = objc_getAssociatedObject(stockBar, &kBarKey);
+    if (bar && (bar.focus != nil) != focusBar(stockBar)) {
+        // Focus came or went, or the width turned regular or compact under it: the bars are made anew in the other
+        // form, expanded, and the room the glass bar had is given back for the new bar to be measured without it.
+        retryMissingGlyphs(bar, nil, NO);
+        ++sg_barChange;
+        handOver();
+        sg_minimized = sg_keepApart = NO;
+        sg_rowApartCount = 0;
+        [objc_getAssociatedObject(stockBar, &kHostKey) removeFromSuperview];
+        objc_setAssociatedObject(stockBar, &kBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(stockBar, &kApartBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(stockBar, &kHostKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGRReleaseTabBarRoom(containerOf(stockBar));
+        if (generation != sg_syncGeneration) return;
+        bar = nil;
+    }
     if (!bar) {
         bar = makeBar(stockBar);
         objc_setAssociatedObject(stockBar, &kBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1061,6 +1109,11 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
     NSMutableArray<UIView *> *main = [NSMutableArray array], *apart = [NSMutableArray array];
     for (UIView *source in sources) [(SGRTabIsApart(source) ? apart : main) addObject:source];
     if (bar.legacy) SGRLimitDetachedPresentation(main, apart);
+    // The flat row has no second bar: a split tab keeps its place in the one row.
+    if (bar.focus) {
+        main = [sources mutableCopy];
+        [apart removeAllObjects];
+    }
     UIView *trailing = sg_minimized ? trailingTab(sources, apart, pass) : nil;
     if (!main.count) {
         main = [sources mutableCopy];
@@ -1120,6 +1173,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
     if (apart.count) selectActive(apartBar, active);
     [bar.legacy layoutForBar:bar];
     if (apart.count) [apartBar.legacy layoutForBar:apartBar];
+    [bar.focus layoutForBar:bar];
     // An icon view Spotify has not built yet is looked for again shortly, not on the next touch.
     retryMissingGlyphs(bar, sources, missing);
     if (host.superview != stockBar) [stockBar addSubview:host];
@@ -1499,6 +1553,8 @@ static void setMinimized(BOOL minimized, BOOL animated) {
     UIView *stockBar = sg_stockBar;
     if (minimized && !objc_getAssociatedObject(stockBar, &kStockAppearanceKey)) return;
     if (minimized && tabItems(stockBar).count < kMinimumMinimizedTabs) minimized = NO;
+    // The Focus layout's flat row stays whole.
+    if (minimized && focusBar(stockBar)) minimized = NO;
     if (minimized == sg_minimized) return;
     // Spotify's regular width bar is not the glass one's row of tabs; it stays as it is.
     if (minimized && (!stockBar.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact)) return;
@@ -1650,6 +1706,8 @@ CGRect SGRTabBarGlassRow(UIView *view) {
     UIView *stockBar = sg_stockBar;
     UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
     if (!view || !host.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;
+    // The flat row has no platter to stand as wide as: the card keeps Spotify's own edges.
+    if (focusBar(stockBar)) return CGRectNull;
     CGRect row = CGRectInset(host.bounds, SGRBarPlatterInsetPt, 0);
     if (CGRectIsNull(row) || CGRectIsEmpty(row)) return CGRectNull;
     return [host convertRect:row toView:view];
