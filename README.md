@@ -93,13 +93,17 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 Open **Spotifix → DJ → Ask Echo** or **Ask Echo for a playlist** on the DJ sheet. You can leave
 the DJ off. Try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
 first three, make the rest faster”. Echo aims for 15 tracks by default and accepts 3–20.
-Tap a suggestion to fill the message field, then edit it or send it as written. The share button
+Swipe across the suggestions and tap one to fill the message field. Edit it or send it as written. The share button
 exports the draft as text. Echo asks before discarding an unsaved draft.
 
-- Echo uses **DJ → Brain**. Drafting requires Apple Intelligence or your own Claude API key.
-  **On iPhone** keeps generation on the device. With a key, Automatic can fall back to Claude
-  and Claude mode uses it directly. These requests can incur API charges. Each request includes
-  up to four recent messages and Echo’s previous draft.
+- In **DJ → Brain**, choose **OpenAI (ChatGPT)**, then **OpenAI API key → Paste key** on
+  the DJ screen. Use an [OpenAI API key](https://platform.openai.com/api-keys). API usage is
+  [billed separately from ChatGPT](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform).
+  Echo uses GPT-5.4 mini for DJ picks, sets, introductions, vibes, optional transition planning and playlist drafts.
+- **On iPhone** uses Apple Intelligence for drafting. **Automatic** can fall back to Claude
+  if you added a Claude key. Selecting **Claude** or **OpenAI (ChatGPT)** uses only that provider
+  for cloud requests. A playlist request includes up to four recent messages and Echo’s previous draft.
+  To remove a key, select its provider and tap the key row, then **Remove key**.
 - **Match tracks on Spotify** uses a separate Spotify developer app. In the
   [Spotify dashboard](https://developer.spotify.com/dashboard), register
   `spotifix-echo://callback` as a redirect URI and allow your Spotify account access to the app.
@@ -210,7 +214,7 @@ third-party analytics requests. Spotify’s own listening events still go throug
 Use **DJ → What the DJ has learned → Forget** to clear learned preferences.
 Artist exclusions have their own list under **Not for now**.
 
-**Optional services.** With a Claude key, requests to Anthropic can include track names, artists,
+**Optional services.** Requests to Anthropic or OpenAI can include track names, artists,
 listening preferences and musical details such as tempo and key. With an ElevenLabs key, the
 service receives the lines to speak, including song and artist names. The DJ stores these keys
 in the iOS Keychain. Provider charges may apply.

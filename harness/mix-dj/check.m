@@ -1,9 +1,57 @@
 #import "../harness-fail.h"
 #import "Shared/MixDJ/MixDJPlaybackIdentity.h"
 #import "Shared/MixDJ/EchoPlaylist.h"
+#import "Shared/MixDJ/MixDJOpenAI.h"
+
+static NSDictionary *response(NSArray *content) {
+    return @{@"status": @"completed", @"output": @[
+        @{@"type": @"reasoning"},
+        @{@"type": @"message", @"role": @"assistant", @"content": content}
+    ]};
+}
+
+static void checkOpenAI(void) {
+    // Local fixtures only. Never read an account key or send a request.
+    NSString *key = [@"sk-proj-" stringByPaddingToLength:40 withString:@"x" startingAtIndex:0];
+    NSString *other = [@"sk-ant-" stringByAppendingString:key];
+    HARNESS_CHECK(SGMixDJValidOpenAIKey(key));
+    HARNESS_CHECK(!SGMixDJValidOpenAIKey([key stringByAppendingString:@"\r\n"]));
+    HARNESS_CHECK(!SGMixDJValidOpenAIKey([@"sk-admin-" stringByAppendingString:key]));
+    HARNESS_CHECK(!SGMixDJValidOpenAIKey(other));
+    HARNESS_CHECK(!SGMixDJValidOpenAIKey(@""));
+    NSDictionary *schema = @{@"type": @"object", @"properties": @{@"pick": @{@"type": @"integer"}},
+                             @"required": @[@"pick"], @"additionalProperties": @NO};
+    HARNESS_CHECK(!SGMixDJOpenAIRequest(@"Choose", schema, @"Mix", other));
+    NSURLRequest *request = SGMixDJOpenAIRequest(@"Choose", schema, @"Mix", key);
+    HARNESS_CHECK([request.URL.absoluteString isEqual:@"https://api.openai.com/v1/responses"]);
+    HARNESS_CHECK([request.HTTPMethod isEqual:@"POST"]);
+    HARNESS_CHECK([[request valueForHTTPHeaderField:@"Authorization"] isEqual:[@"Bearer " stringByAppendingString:key]]);
+    HARNESS_CHECK(![request valueForHTTPHeaderField:@"x-api-key"]);
+    HARNESS_CHECK(![[[NSString alloc] initWithData:request.HTTPBody encoding:NSUTF8StringEncoding] containsString:key]);
+    NSDictionary *body = [NSJSONSerialization JSONObjectWithData:request.HTTPBody options:0 error:nil];
+    HARNESS_CHECK([body[@"store"] isEqual:@NO] && [body[@"model"] isEqual:SGMixDJOpenAIModelID]);
+    HARNESS_CHECK([body[@"input"] isEqual:@"Mix"] && [body[@"instructions"] isEqual:@"Choose"]);
+    NSDictionary *format = body[@"text"][@"format"];
+    HARNESS_CHECK([format[@"type"] isEqual:@"json_schema"] && [format[@"strict"] boolValue]);
+    HARNESS_CHECK([format[@"schema"] isEqual:schema]);
+
+    NSString *error = nil;
+    NSDictionary *valid = response(@[@{@"type": @"output_text", @"text": @"{\"pick\":"},
+                                     @{@"type": @"output_text", @"text": @"2}"}]);
+    HARNESS_CHECK([SGMixDJOpenAIAnswer(valid, &error)[@"pick"] isEqual:@2] && !error);
+    NSMutableDictionary *partial = [valid mutableCopy];
+    partial[@"status"] = @"incomplete";
+    for (id invalid in @[partial, NSNull.null, @{}, response(@[]), response(@[NSNull.null]),
+                         response(@[@{@"type": @"output_text", @"text": @"[]"}]),
+                         response(@[@{@"type": @"output_text", @"text": @"{bad"}]),
+                         response(@[@{@"type": @"refusal", @"refusal": key}])]) {
+        HARNESS_CHECK(!SGMixDJOpenAIAnswer(invalid, &error) && error.length && ![error containsString:key]);
+    }
+}
 
 int main(void) {
     @autoreleasepool {
+        checkOpenAI();
         NSDictionary *draft = SGEchoDraft(@{@"name": @"Focus", @"reply": @"Here is a mix.", @"songs": @[
             @" PinkPantheress | Break It Off ", @"pinkpantheress|break it off", @"bad", NSNull.null,
             @"Sade | Kiss of Life", @"Björk | Jóga", @"https://example.org | URL"]});

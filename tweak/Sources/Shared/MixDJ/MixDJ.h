@@ -2,7 +2,7 @@
 // In Suggestions only, picks stay on the sheet until Play next is tapped. By default the DJ queues them automatically.
 // Each suggestion comes from the current song's own mix (the playlist Spotify's "Go to song
 // radio" opens, asked of spclient's inspiredby-mix), leaning toward the vibe: one of the user's Made For You mixes,
-// one Claude made from their listening (MixDJVibes.h), or none to follow the songs wherever they go. With a Claude API key the pick is Claude's, else the DJ's own score.
+// one made from their listening (MixDJVibes.h), or none to follow the songs wherever they go.
 // The pick goes first in Spotify's queue (the queue's Play next, else Add to queue), ahead of the mix's own songs but
 // never ahead of a song queued by hand, and the DJ checks Spotify plays it next.
 // Either look; the sheet is opened from the redesigned player's ⋯ menu and from Mod Settings > DJ.
@@ -21,11 +21,11 @@
 #define SGKeyMixDJSuperseded @"spotifyglass.mixdj.superseded"  // of those, the copies a nudge replaced, for the DJ to skip: [{uri, uid, ids, ban}]
 #define SGKeyMixDJOnPlayer @"spotifyglass.mixdj.onPlayer"  // on until switched off: the DJ's glyph on the redesigned player
 #define SGKeyMixDJCovers @"spotifyglass.mixdj.covers"     // what playlists' own pages said: {uri: {name, image}}
-#define SGKeyMixDJTransitions @"spotifyglass.mixdj.transitions"  // off until switched on: Claude plans AutoMix's handover in place of its chooser (MixDJTransitions.h)
+#define SGKeyMixDJTransitions @"spotifyglass.mixdj.transitions"  // off until switched on: the cloud model plans AutoMix's handover in place of its chooser (MixDJTransitions.h)
 
 typedef NS_ENUM(NSInteger, SGMixDJStage) {
     SGMixDJStageIdle,      // off, or nothing it can pick for (a podcast, Spotify's own DJ, a song on repeat)
-    SGMixDJStagePicking,   // asking for the song's mix, the songs' details, Claude
+    SGMixDJStagePicking,   // asking for the song's mix, the songs' details, the model
     SGMixDJStageReady,     // waiting for the listener in Suggestions only, otherwise queued a few seconds in
     SGMixDJStageQueued,    // in Spotify's queue, next
     SGMixDJStageWaiting,   // a song queued by hand comes next; the DJ picks again after it
@@ -65,7 +65,7 @@ BOOL SGMixDJCanMixItUp(void);
 // queue is picked again at once (a set has its rest chosen again on the iPhone), one queued already that goes against it
 // is replaced by one put ahead of it unless something of the listener's is in the way, and a brain's answer awaited is
 // chosen again as it lands, all with no new request; a new set is planned only when the songs at hand are used up.
-// Claude is told the nudge as a sentence in each prompt. A vibe chosen ends the leanings; a ban stays. Every nudge
+// The model is told the nudge as a sentence in each prompt. A vibe chosen ends the leanings; a ban stays. Every nudge
 // gives a tap, a note (the sheet's card, or one under the Dynamic Island) and a VoiceOver announcement, and the DJ
 // says a short fixed line ("coming up" only when the very next song answers it). NO when the nudge was not taken (a
 // double tap, or nothing to steer).
@@ -104,14 +104,14 @@ void SGMixDJUndoBan(void);
 void SGMixDJLiftBan(NSString *artistID);
 
 // What the DJ is doing for the song playing, for the sheet. `title`, `artist` and `line` are the pick's, nil before
-// one; `status` says the stage in words. `byClaude` says who picked it.
-SGMixDJStage SGMixDJCurrent(NSString **title, NSString **artist, NSString **line, NSString **status, BOOL *byClaude);
-// Who picked the pick when `byClaude` says a brain did: "Apple Intelligence" or Claude's model; nil otherwise.
+// one; `status` says the stage in words. `byBrain` says who picked it.
+SGMixDJStage SGMixDJCurrent(NSString **title, NSString **artist, NSString **line, NSString **status, BOOL *byBrain);
+// Who picked the pick when `byBrain` says a brain did: "Apple Intelligence" or the cloud model; nil otherwise.
 NSString *SGMixDJPickedBy(void);
 // Why the pick was picked, as short tags for the card ("your Discover Weekly · same tempo"); nil when nothing is known.
 NSString *SGMixDJPickWhy(void);
 NSString *SGMixDJMenuSubtitle(void);   // under the player menu's item
-// The songs of the set after the pick (Claude's or the DJ's own), "Title · Artist" each; empty when no set is playing.
+// The songs of the set after the pick (cloud or local), "Title · Artist" each; empty when no set is playing.
 NSArray<NSString *> *SGMixDJSetAhead(void);
 NSString *SGMixDJSummary(void);        // beside Mod Settings' row
 
@@ -124,14 +124,17 @@ NSDictionary *SGMixDJVibeSound(NSString *uri);
 NSArray<NSDictionary *> *SGMixDJKnownMixes(void);
 void SGMixDJLoadMixes(void (^done)(NSArray<NSDictionary *> *mixes, NSString *error));
 
-// Claude: the key is kept in the Keychain of this iPhone only, never in the settings or a backup.
+// The selected provider has a separate device-only Keychain entry.
 BOOL SGMixDJHasKey(void);
-// Whether something can answer the single pick and the DJ of a mood: a Claude key, or Apple Intelligence on this iPhone
-// while the brain is not Claude (MixDJClaude.h). Sets still need the key.
+// Whether the chosen brain can make picks and drafts.
 BOOL SGMixDJHasBrain(void);
 void SGMixDJAskForKey(void (^changed)(void));
 NSArray<NSString *> *SGMixDJModels(void);   // names, in SGKeyMixDJModel's order
 NSString *SGMixDJModelName(void);
+
+// Buttons in the DJ sheet and Ask Echo must give a drag back to their scroll view.
+@interface SGMixDJScrollView : UIScrollView
+@end
 
 void SGMixDJShowSheet(void);
 UIViewController *SGMixDJSettingsPage(void);

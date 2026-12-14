@@ -777,6 +777,7 @@
 "settings.cover_viewer.share" = "Partager";
 
 "settings.echo.chat" = "Demander à Echo";
+"settings.echo.claude_setup" = "Ajoutez votre clé API Claude pour créer un brouillon de playlist.";
 "settings.echo.client" = "Saisissez l’ID client public de votre appli Spotify pour développeurs. Enregistrez %@ comme URI de redirection. Les noms des artistes et les titres seront envoyés à Spotify.";
 "settings.echo.connect" = "Connecter Spotify";
 "settings.echo.connecting" = "En attente de Spotify…";
@@ -801,6 +802,8 @@
 "settings.echo.missing" = "%@ · Introuvable";
 "settings.echo.network" = "Spotify n’a pas confirmé la requête. Vérifiez la connexion et votre bibliothèque avant de réessayer.";
 "settings.echo.none" = "Aucune correspondance exacte. Essayez un autre brouillon ou partagez cette liste.";
+"settings.echo.openai_privacy" = "Echo envoie vos demandes et vos brouillons à OpenAI.";
+"settings.echo.openai_setup" = "Ajoutez votre clé API OpenAI pour créer un brouillon de playlist.";
 "settings.echo.partial" = "Playlist créée. Spotify n’a pas confirmé l’ajout des titres. Vérifiez votre bibliothèque.";
 "settings.echo.privacy" = "Echo peut envoyer vos demandes et brouillons à Claude.";
 "settings.echo.progress" = "Vérifié %ld sur %ld";
@@ -1990,20 +1993,20 @@
 
 "settings.mixdj.automatic" = "Apple Intelligence sur cet iPhone d'abord, Claude quand il ne peut pas bien répondre et une clé est ajoutée.";
 "settings.mixdj.brain" = "Moteur du DJ";
-"settings.mixdj.brain_hint" = "Apple Intelligence a besoin d'un iPhone 15 Pro ou plus tard avec Apple Intelligent sur. Rien ne laisse le téléphone. Claude planifie des ensembles entiers (Opus, Sonnet) et fait des vibrations ; Apple Intelligence choisit une chanson à la fois.";
+"settings.mixdj.brain_hint" = "Choisissez OpenAI ou Claude, puis ajoutez sa clé API sur l’écran du DJ. Le mode automatique n’utilise jamais OpenAI.";
 "settings.mixdj.budget" = "Ce qui reste, partagé uniformément au cours des jours jusqu'à ce que votre plan se réinitialise.";
 "settings.mixdj.calmer" = "Plus calme";
 "settings.mixdj.calmer_hint" = "Le DJ privilégiera des morceaux plus doux et lents pour les 10 prochains choix.";
 "settings.mixdj.claude_key" = "Clé API Claude";
-"settings.mixdj.claude_only" = "Claude seulement, comme avant. Il a besoin d'une clé.";
+"settings.mixdj.claude_only" = "Utilise votre clé API Claude pour les sélections du DJ, les sets et Ask Echo.";
 "settings.mixdj.clear" = "Effacer";
 "settings.mixdj.clear_hint" = "Le DJ les refait, avec tes crédits, la prochaine fois qu'il les dit.";
 "settings.mixdj.clear_title" = "Effacer les lignes sauvegardées ?";
 "settings.mixdj.clips" = "Répliques enregistrées";
 "settings.mixdj.clips_hint" = "Clips conservés sur cet iPhone : une ligne dit encore une fois ne coûte pas de crédits. Touchez pour dégager.";
 "settings.mixdj.cost" = "Une nouvelle ligne est d'environ 60 crédits. Une ligne que le DJ a dit avant de jouer depuis le téléphone et ne coûte aucune.";
-"settings.mixdj.create_hint" = "Claude crée des ambiances à partir de vos titres préférés et du titre en cours. Une clé API Claude est nécessaire.";
-"settings.mixdj.created" = "Fait par Claude de ce que vous jouez. Ajoutez une clé pour en faire de nouveaux.";
+"settings.mixdj.create_hint" = "Avec une clé API, Echo peut créer des ambiances à partir de votre historique d’écoute.";
+"settings.mixdj.created" = "Créées à partir de votre historique d’écoute. Ajoutez une clé API pour en créer d’autres.";
 "settings.mixdj.eleven" = "Clé ElevenLabs";
 "settings.mixdj.eleven_hint" = "Une voix qui ressemble à une personne, pas à un ordinateur.";
 "settings.mixdj.eleven_key" = "Clé API ElevenLabs";
@@ -2027,6 +2030,7 @@
 "settings.mixdj.hand_queue" = "Le titre que vous avez ajouté passe en premier. Le DJ fera ensuite un nouveau choix.";
 "settings.mixdj.how" = "Le DJ tient compte de l’ambiance, du tempo et de la tonalité. Vos titres sont prioritaires. Changer de mode ne modifie pas la file d’attente.";
 "settings.mixdj.intro" = "Choisissez une ambiance ou laissez le DJ s’inspirer du titre en cours.";
+"settings.mixdj.key_error" = "Impossible de mettre à jour le trousseau de cet iPhone. Réessayez.";
 "settings.mixdj.learned" = "Ce que le DJ a appris";
 "settings.mixdj.limit" = "Limite quotidienne";
 "settings.mixdj.limit_hint" = "Une fois que les crédits d'aujourd'hui l'atteignent, de nouvelles lignes utilisent la voix de l'iPhone jusqu'à minuit. Les lignes déjà enregistrées jouent encore.";
@@ -2043,8 +2047,12 @@
 "settings.mixdj.ondevice" = "Apple Intelligence seulement, chanson par chanson. Claude fait toujours des vibes et des transitions quand on lui demande.";
 "settings.mixdj.open" = "Ouvrir le DJ…";
 "settings.mixdj.open_hint" = "Ouvre le DJ. Appuyez longuement pour accéder aux commandes rapides.";
+"settings.mixdj.openai_invalid" = "Copiez une clé API OpenAI commençant par sk- et réessayez.";
+"settings.mixdj.openai_key" = "Clé API OpenAI";
+"settings.mixdj.openai_note" = "GPT-5.4 mini utilise vos crédits API OpenAI. Les abonnements ChatGPT n’incluent pas l’utilisation de l’API.";
+"settings.mixdj.openai_only" = "GPT-5.4 mini pour les sélections du DJ, les sets et Ask Echo. Nécessite votre clé API OpenAI.";
+"settings.mixdj.openai_paste" = "Copiez votre clé API OpenAI, puis touchez « Coller la clé ». Elle reste dans le trousseau de cet iPhone. Echo envoie les informations des titres, vos demandes et vos brouillons à OpenAI. L’API est facturée séparément de ChatGPT.";
 "settings.mixdj.opening" = "Ouverture du mix du titre…";
-"settings.mixdj.optional" = "Claude (facultatif)";
 "settings.mixdj.paste_key" = "Coller la clé";
 "settings.mixdj.pending" = "Si vous ne choisissez pas ce titre, votre playlist continue.";
 "settings.mixdj.pick" = "Choisir une ambiance";
@@ -2062,14 +2070,14 @@
 "settings.mixdj.reload" = "Rechargez vos mélanges";
 "settings.mixdj.remove_key" = "Supprimer la clé";
 "settings.mixdj.replan" = "Replanifier";
-"settings.mixdj.replan_hint" = "Claude planifie chaque paire de chansons une fois et la garde. Oubliez-les de planifier à nouveau.";
+"settings.mixdj.replan_hint" = "Effacez les transitions enregistrées pour les recalculer.";
 "settings.mixdj.replan_title" = "Planifiez-vous encore des transitions ?";
 "settings.mixdj.restore_hint" = "Le DJ peut les choisir à nouveau dans la prochaine chanson qu'il choisit.";
 "settings.mixdj.restore_title" = "Laisser un artiste revenir ?";
 "settings.mixdj.review" = "Voir la suggestion";
-"settings.mixdj.reviewing" = "Claude traverse ce que vous avez joué…";
+"settings.mixdj.reviewing" = "Echo analyse vos écoutes récentes…";
 "settings.mixdj.settings" = "Réglages du DJ";
-"settings.mixdj.settings_hint" = "Interventions, voix, Claude et autres réglages du DJ.";
+"settings.mixdj.settings_hint" = "Voix, moteur et autres réglages du DJ.";
 "settings.mixdj.show" = "Afficher sur le lecteur";
 "settings.mixdj.show_hint" = "Affiche le bouton DJ à côté des paroles, sous les commandes du lecteur.";
 "settings.mixdj.shuffle" = "Changer de mix";
@@ -2080,7 +2088,7 @@
 "settings.mixdj.steer_later" = "Le titre en attente reste en place. Le DJ en tiendra compte pour sa prochaine suggestion.";
 "settings.mixdj.suggested_title" = "Suggestion : %@";
 "settings.mixdj.suggestion" = "Suggestion du DJ";
-"settings.mixdj.suggestions" = "Claude s’inspire de vos écoutes et du titre en cours pour créer des ambiances absentes de vos mix. La première reprend le genre du titre actuel.";
+"settings.mixdj.suggestions" = "Echo s’inspire de vos titres préférés pour créer de nouvelles ambiances. La première suit le titre en cours.";
 "settings.mixdj.suggestions_hint" = "Votre playlist continue. Touchez « Lire ensuite » pour ajouter uniquement le titre proposé par le DJ.";
 "settings.mixdj.suggestions_only" = "Suggestions uniquement";
 "settings.mixdj.talk" = "Interventions";
@@ -2089,7 +2097,7 @@
 "settings.mixdj.talk_mode" = "Voix : %@";
 "settings.mixdj.the_dj" = "DJ";
 "settings.mixdj.transitions" = "Planifier les transitions";
-"settings.mixdj.transitions_hint" = "Claude choisit l'endroit où chaque chanson se remet et comment elle sonne, en lieu et place du choix de style Spotify d'AutoMix. Une demande par nouvelle paire.";
+"settings.mixdj.transitions_hint" = "Laissez le modèle en ligne planifier les transitions AutoMix. Une requête API par nouvelle paire de titres.";
 "settings.mixdj.turn_off" = "Désactiver le DJ";
 "settings.mixdj.turn_on" = "Activer le DJ";
 "settings.mixdj.undo" = "Annuler";

@@ -1,18 +1,12 @@
-// The DJ's Claude: one Messages API request per pick, on the user's own key, kept in this iPhone's Keychain only
-// (kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, so neither a backup nor another device has it). The answer is
-// held to {pick, line} by output_config.format; effort is low, a choice among a list being a light task (medium for a
-// transition). Opus and Sonnet 5.5 send a refusal on to the server's default fallback; Haiku has none. Nothing but song
-// names, artists, tempos, keys and the songs' sections (their times, loudness, tempo and key) is sent.
-//
-// The single pick and the DJ of a mood can be answered on the iPhone instead (MixDJOnDevice.swift, Apple
-// Intelligence), as SGKeyMixDJBrain says: Automatic asks the iPhone first and Claude (with a key) when its answer
-// fails a check, it declines, the prompt is too long or the system limits it; On iPhone never asks Claude for them.
-// A set, vibes and a transition are Claude's alone.
+// Automatic uses the on-device model where possible and Claude when configured.
+// OpenAI is opt-in. All cloud jobs use the selected provider and its own device-only
+// Keychain entry. Neither cloud service is a fallback for the other.
 #import "Core/SGGlass.h"
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "MixDJ.h"
 #import "MixDJClaude.h"
+#import "MixDJOpenAI.h"
 #import "EchoPlaylist.h"
 #import "MixDJOnDevice.h"
 #import "Shared/AutoMix/SGAutoMixPlan.h"
@@ -30,34 +24,50 @@ static const SGMixDJModel kModels[] = {
     {@"claude-sonnet-5-5", @"Claude Sonnet 5.5", YES, YES},
     {@"claude-haiku-5-5", @"Claude Haiku 5.5", NO, NO},
 };
-// The hold on Claude requests (see "when Claude can't answer" below), declared here for the key's alert.
-typedef NS_ENUM(NSInteger, SGClaudeHold) {
-    SGClaudeHoldNone,
-    SGClaudeHoldCredits,
-    SGClaudeHoldBilling,
-    SGClaudeHoldKey,
-    SGClaudeHoldBusy,
-    SGClaudeHoldModel,   // the key may not use one model (403): only that model is held (sg_modelHolds)
+static const SGMixDJModel kOpenAI = {SGMixDJOpenAIModelID, @"GPT-5.4 mini", NO, YES};
+
+typedef NS_ENUM(NSInteger, SGCloudHold) {
+    SGCloudHoldNone,
+    SGCloudHoldCredits,
+    SGCloudHoldBilling,
+    SGCloudHoldKey,
+    SGCloudHoldBusy,
+    SGCloudHoldModel,   // the key may not use one model (403): only that model is held
 };
-// The hold on every model (credits, billing, the key, busy); never SGClaudeHoldModel.
-static SGClaudeHold sg_hold;
-static NSDate *sg_holdUntil;
-// Model holds: each model the key may not use (a 403), until when. Only requests to that model wait, whatever job they
-// are for (the chosen model's picks, sets and vibes; Haiku's transitions and DJs of a mood), so choosing another model
-// asks that one and a hold on Haiku stays while transitions still use it. They are for the key sg_modelHoldKey.
-static NSMutableDictionary<NSString *, NSDate *> *sg_modelHolds;
-static NSUInteger sg_modelHoldKey;
-static NSUInteger sg_busyStreak;
-// How a request the hold stopped fails, for the log; never shown (SGMixDJClaudeHeldError).
+// Backoff belongs to one provider. Switching brains must not transfer or
+// bypass a rate limit, or apply a rejected key to a different account.
+@interface SGMixDJCloudState : NSObject
+@property(nonatomic) SGCloudHold hold;
+@property(nonatomic, strong) NSDate *holdUntil;
+@property(nonatomic) NSUInteger holdKey, modelHoldKey, busyStreak;
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSDate *> *modelHolds;
+@end
+@implementation SGMixDJCloudState
+@end
+
+static SGMixDJCloudState *sg_states[2];
+static SGMixDJCloudState *providerState(void) {
+    NSUInteger index = SGMixDJUsesOpenAI() ? 1 : 0;
+    if (!sg_states[index]) sg_states[index] = [SGMixDJCloudState new];
+    return sg_states[index];
+}
+
+// How a request the hold stopped fails, for the log; never shown (SGMixDJCloudHeldError).
 static NSString *const kNotAsked = @"not asked: ";
+static NSString *const kChanged = @"not asked: DJ settings changed";
 // How the request whose answer started (or renewed) a hold fails: the same, it is the hold's to say.
 static NSString *const kHeldBy = @"held: ";
 
 static const NSInteger kModelCount = sizeof(kModels) / sizeof(kModels[0]);
 
 static const SGMixDJModel *chosenModel(void) {
+    if (SGMixDJUsesOpenAI()) return &kOpenAI;
     NSInteger index = SGInt(SGKeyMixDJModel, 0);
     return &kModels[index >= 0 && index < kModelCount ? index : 0];
+}
+
+static const SGMixDJModel *helperModel(void) {
+    return SGMixDJUsesOpenAI() ? &kOpenAI : &kModels[kModelCount - 1];
 }
 
 NSArray<NSString *> *SGMixDJModels(void) {
@@ -72,13 +82,17 @@ NSString *SGMixDJModelName(void) {
 
 #pragma mark - the key
 
-static NSDictionary *keyQuery(void) {
+NSString *SGMixDJKeyTitle(void) {
+    return SGMixDJUsesOpenAI() ? SGL(@"settings.mixdj.openai_key", @"OpenAI API key") : SGL(@"settings.mixdj.claude_key", @"Claude API key");
+}
+
+static NSDictionary *keyQuery(BOOL openAI) {
     return @{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-             (__bridge id)kSecAttrService: kService, (__bridge id)kSecAttrAccount: kAccount};
+             (__bridge id)kSecAttrService: openAI ? @"Spotifix.DJ.OpenAI" : kService, (__bridge id)kSecAttrAccount: kAccount};
 }
 
 static NSString *storedKey(void) {
-    NSMutableDictionary *query = [keyQuery() mutableCopy];
+    NSMutableDictionary *query = [keyQuery(SGMixDJUsesOpenAI()) mutableCopy];
     query[(__bridge id)kSecReturnData] = @YES;
     query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
     CFTypeRef data = NULL;
@@ -87,14 +101,26 @@ static NSString *storedKey(void) {
     return value.length ? value : nil;
 }
 
-static void storeKey(NSString *value) {
-    SecItemDelete((__bridge CFDictionaryRef)keyQuery());
-    if (!value.length) return;
-    NSMutableDictionary *item = [keyQuery() mutableCopy];
-    item[(__bridge id)kSecValueData] = [value dataUsingEncoding:NSUTF8StringEncoding];
-    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
-    if (status != errSecSuccess) SGMixDJNote([NSString stringWithFormat:@"the Claude key could not be kept (%d)", (int)status]);
+static BOOL storeKey(BOOL openAI, NSString *value) {
+    NSDictionary *query = keyQuery(openAI);
+    OSStatus status;
+    if (!value.length) {
+        status = SecItemDelete((__bridge CFDictionaryRef)query);
+        if (status == errSecItemNotFound) status = errSecSuccess;
+    } else {
+        NSDictionary *attrs = @{(__bridge id)kSecValueData: [value dataUsingEncoding:NSUTF8StringEncoding],
+                                (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
+        status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attrs);
+        if (status == errSecItemNotFound) {
+            NSMutableDictionary *item = [query mutableCopy];
+            [item addEntriesFromDictionary:attrs];
+            status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+        }
+    }
+    if (status != errSecSuccess) return NO;
+    sg_states[openAI ? 1 : 0] = nil;
+    SGMixDJBrainChanged();
+    return YES;
 }
 
 BOOL SGMixDJHasKey(void) {
@@ -110,10 +136,14 @@ static void tell(NSString *title, NSString *message) {
 }
 
 void SGMixDJAskForKey(void (^changed)(void)) {
-    BOOL stored = SGMixDJHasKey();
-    NSString *message = @"Copy your API key from the Claude Console, then tap Paste key. It stays in this iPhone's Keychain. "
-                        @"Each pick sends Claude the names of the songs it chooses from, and is billed to that key.";
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mixdj.claude_key", @"Claude API key") message:message
+    BOOL openAI = SGMixDJUsesOpenAI(), stored = SGMixDJHasKey();
+    NSString *title = SGMixDJKeyTitle();
+    NSString *message = openAI
+        ? SGL(@"settings.mixdj.openai_paste", @"Copy your OpenAI API key, then tap Paste key. It stays in this iPhone’s Keychain. Echo sends song details, requests and drafts to OpenAI. API usage is billed separately from ChatGPT.")
+        : @"Copy your API key from the Claude Console, then tap Paste key. It stays in this iPhone's Keychain. "
+           @"Each pick sends Claude the names of the songs it chooses from, and is billed to that key.";
+    NSString *keyError = SGL(@"settings.mixdj.key_error", @"Couldn’t update this iPhone’s Keychain. Please try again.");
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
     alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mixdj.paste_key", @"Paste key") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
@@ -122,24 +152,27 @@ void SGMixDJAskForKey(void (^changed)(void)) {
         [around addCharactersInString:@"\"'“”‘’"];
         UIPasteboard *board = UIPasteboard.generalPasteboard;
         NSString *key = [board.string stringByTrimmingCharactersInSet:around];
-        if (![key hasPrefix:@"sk-ant-"] || [key rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound) {
-            tell(@"No key on the clipboard", @"Copy the API key (it starts with sk-ant-), then tap Paste key again.");
+        BOOL valid = openAI ? SGMixDJValidOpenAIKey(key) :
+            [key hasPrefix:@"sk-ant-"] && [key rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location == NSNotFound;
+        if (!valid) {
+            tell(title, openAI ? SGL(@"settings.mixdj.openai_invalid", @"Copy an OpenAI API key starting with sk- and try again.") :
+                 @"Copy the API key (it starts with sk-ant-), then tap Paste key again.");
             return;
         }
-        storeKey(key);
-        sg_hold = SGClaudeHoldNone;
-        sg_holdUntil = nil;
-        [sg_modelHolds removeAllObjects];
-        sg_busyStreak = 0;
+        if (!storeKey(openAI, key)) {
+            tell(title, keyError);
+            return;
+        }
         // Left on the clipboard, Universal Clipboard would hand the key on to the user's other devices.
         board.items = @[];
-        SGMixDJNote(@"a Claude key was added");
         if (changed) changed();
     }]];
     if (stored) {
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mixdj.remove_key", @"Remove key") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-            storeKey(nil);
-            SGMixDJNote(@"the Claude key was removed");
+            if (!storeKey(openAI, nil)) {
+                tell(title, keyError);
+                return;
+            }
             if (changed) changed();
         }]];
     }
@@ -287,7 +320,7 @@ static NSArray<NSString *> *effectNames(void) {
 }
 
 static NSDictionary *transitionSchema(void) {
-    // Claude is not offered cut: AutoMix cuts only where the tempos leave nothing else, and then eases it in
+    // The model is not offered cut: AutoMix cuts only where the tempos leave nothing else, and then eases it in
     // (SGAutoMixPlanStyle). volumeNames() keeps it, so each name's index stays its enum value.
     NSArray<NSString *> *volumes = [volumeNames() filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != 'cut'"]];
     return @{@"type": @"object",
@@ -353,18 +386,19 @@ static NSString *errorText(id reply) {
 
 static NSString *errorType(id reply) {
     id error = [reply isKindOfClass:NSDictionary.class] ? reply[@"error"] : nil;
-    id type = [error isKindOfClass:NSDictionary.class] ? error[@"type"] : nil;
+    if (![error isKindOfClass:NSDictionary.class]) return nil;
+    if ([error[@"code"] isEqual:@"insufficient_quota"]) return @"insufficient_quota";
+    id type = error[@"type"];
     return [type isKindOfClass:NSString.class] ? type : nil;
 }
 
-#pragma mark - when Claude can't answer
+#pragma mark - provider backoff
 
 // An answer that says no request will do for a while stops them all, so the DJ goes straight to its own picks, sets,
 // lines and vibes rather than waiting on each request to fail: out of credits or a billing problem for an hour, a key
-// Anthropic does not accept until the key changes, and a rate limit or overload for a short backoff (the server's
+// the provider does not accept until the key changes, and a rate limit or overload for a short backoff (the server's
 // retry-after, else 30 s doubling to 5 min). Main queue.
 // The key the hold is for (a hash, never the key): a key held as not accepted is held until another is added.
-static NSUInteger sg_holdKey;
 static const NSTimeInterval kCreditsHold = 3600, kBusyFirst = 30, kBusyMost = 300;
 
 static NSUInteger keyHash(NSString *key) {
@@ -378,6 +412,7 @@ static NSString *clockText(NSDate *date) {
 }
 
 static NSString *modelNamed(NSString *modelID) {
+    if ([kOpenAI.model isEqualToString:modelID]) return kOpenAI.name;
     for (NSInteger i = 0; i < kModelCount; i++) if ([kModels[i].model isEqualToString:modelID]) return kModels[i].name;
     return @"this model";
 }
@@ -390,154 +425,161 @@ static void postChanged(void) {
 
 // The hold on every model, cleared once it is over or the key it was for is gone. The sheet and settings hear of it as
 // it clears (on main, after the caller is done).
-static SGClaudeHold currentHold(void) {
-    if (sg_hold == SGClaudeHoldNone) return SGClaudeHoldNone;
-    BOOL over = sg_hold == SGClaudeHoldKey ? keyHash(storedKey() ?: @"") != sg_holdKey : sg_holdUntil.timeIntervalSinceNow <= 0;
+static SGCloudHold currentHold(void) {
+    SGMixDJCloudState *state = providerState();
+    if (state.hold == SGCloudHoldNone) return SGCloudHoldNone;
+    BOOL over = state.hold == SGCloudHoldKey ? keyHash(storedKey() ?: @"") != state.holdKey : state.holdUntil.timeIntervalSinceNow <= 0;
     if (over) {
-        if (sg_hold != SGClaudeHoldBusy) SGMixDJNote(@"Claude is asked again");
-        sg_hold = SGClaudeHoldNone;
-        sg_holdUntil = nil;
+        if (state.hold != SGCloudHoldBusy) SGMixDJNote(@"Cloud requests have resumed");
+        state.hold = SGCloudHoldNone;
+        state.holdUntil = nil;
         postChanged();
     }
-    return sg_hold;
+    return state.hold;
 }
 
 // Whether `model` is held on its own (the key may not use it), the holds that are over or for another key cleared first.
 static BOOL modelHeld(NSString *model) {
-    if (!sg_modelHolds.count) return NO;
-    BOOL keyGone = keyHash(storedKey() ?: @"") != sg_modelHoldKey;
+    SGMixDJCloudState *state = providerState();
+    if (!state.modelHolds.count) return NO;
+    BOOL keyGone = keyHash(storedKey() ?: @"") != state.modelHoldKey;
     NSMutableArray<NSString *> *over = [NSMutableArray array];
-    [sg_modelHolds enumerateKeysAndObjectsUsingBlock:^(NSString *held, NSDate *until, BOOL *stop) {
+    [state.modelHolds enumerateKeysAndObjectsUsingBlock:^(NSString *held, NSDate *until, BOOL *stop) {
         if (keyGone || until.timeIntervalSinceNow <= 0) [over addObject:held];
     }];
     if (over.count) {
-        [sg_modelHolds removeObjectsForKeys:over];
-        for (NSString *held in over) SGMixDJNote([NSString stringWithFormat:@"Claude: %@ is asked again", modelNamed(held)]);
+        [state.modelHolds removeObjectsForKeys:over];
+        for (NSString *held in over) SGMixDJNote([NSString stringWithFormat:@"%@ is asked again", modelNamed(held)]);
         postChanged();
     }
-    return sg_modelHolds[model] != nil;
+    return state.modelHolds[model] != nil;
 }
 
 // Whether a request to `model` is held now: by a hold on every model or by its own.
 static BOOL heldFor(const SGMixDJModel *model) {
-    return currentHold() != SGClaudeHoldNone || modelHeld(model->model);
+    return currentHold() != SGCloudHoldNone || modelHeld(model->model);
 }
 
 // The hold that matters to what the DJ does now: one on every model, else the chosen model's own. A hold on Haiku alone
 // while another model is chosen is not said: only transitions and the DJ of a mood wait, and the DJ does those itself.
-static SGClaudeHold holdNow(void) {
-    SGClaudeHold hold = currentHold();
-    return hold != SGClaudeHoldNone ? hold : modelHeld(chosenModel()->model) ? SGClaudeHoldModel : SGClaudeHoldNone;
+static SGCloudHold holdNow(void) {
+    SGCloudHold hold = currentHold();
+    return hold != SGCloudHoldNone ? hold : modelHeld(chosenModel()->model) ? SGCloudHoldModel : SGCloudHoldNone;
 }
 
-// Said as when the DJ asks again, never as when credits come back: Anthropic does not say that.
-NSString *SGMixDJClaudeProblem(void) {
-    switch (holdNow()) {
-        case SGClaudeHoldNone: return nil;
-        case SGClaudeHoldCredits: return [NSString stringWithFormat:@"Claude is out of credits. The DJ tries again at %@", clockText(sg_holdUntil)];
-        case SGClaudeHoldBilling: return [NSString stringWithFormat:@"Claude has a billing problem. The DJ tries again at %@", clockText(sg_holdUntil)];
-        case SGClaudeHoldKey: return @"Claude doesn't accept this key. Change it in DJ settings";
-        case SGClaudeHoldBusy: return @"Claude is busy. The DJ tries again in a moment";
-        case SGClaudeHoldModel: return [NSString stringWithFormat:@"This key can't use %@. Choose another model in DJ settings", chosenModel()->name];
+static NSString *cloudProblem(BOOL manual) {
+    NSString *provider = SGMixDJUsesOpenAI() ? @"OpenAI" : @"Claude";
+    SGCloudHold kind = holdNow();
+    switch (kind) {
+        case SGCloudHoldNone: return nil;
+        case SGCloudHoldCredits:
+        case SGCloudHoldBilling: {
+            NSString *reason = kind == SGCloudHoldCredits ? @"is out of API credits" : @"has a billing problem";
+            NSString *retry = manual ? @"Try again after" : @"The DJ tries again at";
+            return [NSString stringWithFormat:@"%@ %@. %@ %@", provider, reason, retry, clockText(providerState().holdUntil)];
+        }
+        case SGCloudHoldKey: return [NSString stringWithFormat:@"Check your %@ API key in DJ settings", provider];
+        case SGCloudHoldBusy: return [NSString stringWithFormat:@"%@ is busy. Try again in a moment", provider];
+        case SGCloudHoldModel:
+            if (SGMixDJUsesOpenAI()) return [NSString stringWithFormat:@"Check your OpenAI project's access to %@", kOpenAI.name];
+            return [NSString stringWithFormat:@"This key can't use %@. Choose another model in DJ settings", chosenModel()->name];
     }
     return nil;
 }
 
-NSString *SGMixDJClaudeTryAgain(void) {
-    switch (holdNow()) {
-        case SGClaudeHoldNone: return nil;
-        case SGClaudeHoldCredits: return [NSString stringWithFormat:@"Claude is out of credits. Try again after %@.", clockText(sg_holdUntil)];
-        case SGClaudeHoldBilling: return [NSString stringWithFormat:@"Claude has a billing problem. Try again after %@.", clockText(sg_holdUntil)];
-        case SGClaudeHoldKey: return @"Check your Claude key in DJ settings.";
-        case SGClaudeHoldBusy: return @"Claude is busy. Try again in a moment.";
-        case SGClaudeHoldModel: return @"Check your Claude model in DJ settings.";
-    }
-    return nil;
+NSString *SGMixDJCloudProblem(void) {
+    return cloudProblem(NO);
 }
 
-BOOL SGMixDJClaudePaused(void) {
+NSString *SGMixDJCloudTryAgain(void) {
+    return [cloudProblem(YES) stringByAppendingString:@"."];
+}
+
+BOOL SGMixDJCloudPaused(void) {
     return heldFor(chosenModel());
 }
 
-BOOL SGMixDJClaudeTransitionsPaused(void) {
-    return heldFor(&kModels[kModelCount - 1]);
+BOOL SGMixDJCloudTransitionsPaused(void) {
+    return heldFor(helperModel());
 }
 
-BOOL SGMixDJClaudeBriefHold(void) {
-    return currentHold() == SGClaudeHoldBusy;
+BOOL SGMixDJCloudBriefHold(void) {
+    return currentHold() == SGCloudHoldBusy;
 }
 
-BOOL SGMixDJClaudeModelHold(void) {
-    return holdNow() == SGClaudeHoldModel;
+BOOL SGMixDJCloudModelHold(void) {
+    return holdNow() == SGCloudHoldModel;
 }
 
-BOOL SGMixDJClaudeHeldError(NSString *error) {
+BOOL SGMixDJCloudHeldError(NSString *error) {
     return [error isKindOfClass:NSString.class] && ([error hasPrefix:kNotAsked] || [error hasPrefix:kHeldBy]);
 }
 
 // Which hold an error answer calls for, from its status and the error's type (and, for a 400, its message: Anthropic
 // says "credit balance is too low" as an invalid request). Billing only on 402, billing_error or such a 400; a 403 or
 // permission_error is the key not allowed this model, which holds that model alone.
-static SGClaudeHold holdFor(NSInteger status, NSString *type, NSString *message) {
+static SGCloudHold holdFor(NSInteger status, NSString *type, NSString *message) {
     NSString *says = message.lowercaseString ?: @"";
-    if (status == 401 || [type isEqualToString:@"authentication_error"]) return SGClaudeHoldKey;
-    if (status == 402 || [type isEqualToString:@"billing_error"]) return [says containsString:@"credit"] ? SGClaudeHoldCredits : SGClaudeHoldBilling;
-    if (status == 400 && ([says containsString:@"credit balance"] || [says containsString:@"out of credits"])) return SGClaudeHoldCredits;
-    if (status == 400 && [says containsString:@"billing"]) return SGClaudeHoldBilling;
-    if (status == 403 || [type isEqualToString:@"permission_error"]) return SGClaudeHoldModel;
+    if ([type isEqualToString:@"insufficient_quota"]) return SGCloudHoldCredits;
+    if (status == 401 || [type isEqualToString:@"authentication_error"]) return SGCloudHoldKey;
+    if (status == 402 || [type isEqualToString:@"billing_error"]) return [says containsString:@"credit"] ? SGCloudHoldCredits : SGCloudHoldBilling;
+    if (status == 400 && ([says containsString:@"credit balance"] || [says containsString:@"out of credits"])) return SGCloudHoldCredits;
+    if (status == 400 && [says containsString:@"billing"]) return SGCloudHoldBilling;
+    if (status == 403 || [type isEqualToString:@"permission_error"]) return SGCloudHoldModel;
     if (status == 429 || status == 529 || [type isEqualToString:@"rate_limit_error"] || [type isEqualToString:@"overloaded_error"])
-        return SGClaudeHoldBusy;
-    return SGClaudeHoldNone;
+        return SGCloudHoldBusy;
+    return SGCloudHoldNone;
 }
 
-// Holds Claude after an answer like that, once per hold in the log, and tells the sheet and settings.
-static void hold(SGClaudeHold kind, const SGMixDJModel *model, NSString *key, NSTimeInterval retryAfter) {
-    if (kind == SGClaudeHoldNone) return;
+// Holds the selected provider after an answer like that, once per hold in the log, and tells the sheet and settings.
+static void hold(SGCloudHold kind, const SGMixDJModel *model, NSString *key, NSTimeInterval retryAfter) {
+    SGMixDJCloudState *state = providerState();
+    if (kind == SGCloudHoldNone) return;
     // A model the key may not use: that model alone, for an hour (or until another key), beside any other hold. Asked
     // again only then, so a 403 is one request an hour, whichever job asked and whatever model is chosen meanwhile.
-    if (kind == SGClaudeHoldModel) {
+    if (kind == SGCloudHoldModel) {
         NSUInteger hash = keyHash(key ?: @"");
-        if (!sg_modelHolds || hash != sg_modelHoldKey) sg_modelHolds = [NSMutableDictionary dictionary];
-        sg_modelHoldKey = hash;
-        BOOL fresh = !sg_modelHolds[model->model];
+        if (!state.modelHolds || hash != state.modelHoldKey) state.modelHolds = [NSMutableDictionary dictionary];
+        state.modelHoldKey = hash;
+        BOOL fresh = !state.modelHolds[model->model];
         NSDate *until = [NSDate dateWithTimeIntervalSinceNow:kCreditsHold];
-        sg_modelHolds[model->model] = until;
+        state.modelHolds[model->model] = until;
         if (fresh) {
             BOOL chosen = model == chosenModel();
-            SGMixDJNote([NSString stringWithFormat:@"Claude: the key may not use %@; it is not asked until %@ or another key is added. %@",
+            SGMixDJNote([NSString stringWithFormat:@"The key may not use %@; it is not asked until %@ or another key is added. %@",
                          model->name, clockText(until), chosen ? @"The DJ carries on with its own picks, sets, lines and vibes."
                                                                : @"Transitions and the DJ of a mood are the DJ's own meanwhile."]);
         }
         [NSNotificationCenter.defaultCenter postNotificationName:SGMixDJChangedNotification object:nil];
         NSString *held = model->model;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kCreditsHold + 0.5) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            modelHeld(held);
+            if (providerState() == state) modelHeld(held);
         });
         return;
     }
     NSTimeInterval wait = kCreditsHold;
-    if (kind == SGClaudeHoldBusy) {
-        wait = retryAfter > 0 ? MIN(MAX(retryAfter, 5), kBusyMost) : MIN(kBusyFirst * pow(2, sg_busyStreak), kBusyMost);
-        sg_busyStreak++;
+    if (kind == SGCloudHoldBusy) {
+        wait = retryAfter > 0 ? MIN(MAX(retryAfter, 5), kBusyMost) : MIN(kBusyFirst * pow(2, state.busyStreak), kBusyMost);
+        state.busyStreak++;
     }
     // A longer hold already on stays (a busy answer from a request sent before credits ran out).
-    if (currentHold() != SGClaudeHoldNone && sg_hold != SGClaudeHoldBusy && kind == SGClaudeHoldBusy) return;
-    BOOL fresh = sg_hold != kind;
-    sg_hold = kind;
-    sg_holdUntil = [NSDate dateWithTimeIntervalSinceNow:wait];
-    sg_holdKey = keyHash(key ?: @"");
+    if (currentHold() != SGCloudHoldNone && state.hold != SGCloudHoldBusy && kind == SGCloudHoldBusy) return;
+    BOOL fresh = state.hold != kind;
+    state.hold = kind;
+    state.holdUntil = [NSDate dateWithTimeIntervalSinceNow:wait];
+    state.holdKey = keyHash(key ?: @"");
     if (fresh) {
-        NSString *what = kind == SGClaudeHoldKey ? @"Anthropic did not accept the key; no requests until it is changed"
-                       : kind == SGClaudeHoldBusy ? [NSString stringWithFormat:@"rate limited or overloaded; no requests for %.0f s", wait]
-                       : [NSString stringWithFormat:@"%@; no requests until %@", kind == SGClaudeHoldCredits ? @"out of credits" : @"a billing problem",
-                                                    clockText(sg_holdUntil)];
-        SGMixDJNote([NSString stringWithFormat:@"Claude: %@. The DJ carries on with its own picks, sets, lines and vibes.", what]);
+        NSString *what = kind == SGCloudHoldKey ? @"The provider did not accept the key; no requests until it is changed"
+                       : kind == SGCloudHoldBusy ? [NSString stringWithFormat:@"rate limited or overloaded; no requests for %.0f s", wait]
+                       : [NSString stringWithFormat:@"%@; no requests until %@", kind == SGCloudHoldCredits ? @"out of credits" : @"a billing problem",
+                                                    clockText(state.holdUntil)];
+        SGMixDJNote([NSString stringWithFormat:@"Cloud model: %@. The DJ carries on with its own picks, sets, lines and vibes.", what]);
     }
     [NSNotificationCenter.defaultCenter postNotificationName:SGMixDJChangedNotification object:nil];
     // The sheet and settings hear of its end too (currentHold clears it and says so). The key hold ends with the key.
-    if (kind != SGClaudeHoldKey) {
+    if (kind != SGCloudHoldKey) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((wait + 0.5) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            currentHold();
+            if (providerState() == state) currentHold();
         });
     }
 }
@@ -548,32 +590,76 @@ static NSString *cleanLine(id said) {
     return line.length ? line : nil;
 }
 
+// A redirect must never forward an API key or the listener's request to a different endpoint.
+@interface SGMixDJSessionDelegate : NSObject <NSURLSessionTaskDelegate>
+@end
+@implementation SGMixDJSessionDelegate
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
+    completionHandler(nil);
+}
+@end
+
+static NSURLSession *cloudSession(void) {
+    static NSURLSession *session;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        configuration.URLCache = nil;
+        configuration.HTTPCookieStorage = nil;
+        configuration.URLCredentialStorage = nil;
+        session = [NSURLSession sessionWithConfiguration:configuration delegate:[SGMixDJSessionDelegate new] delegateQueue:nil];
+    });
+    return session;
+}
+
 // The answer's JSON (the text blocks joined), or nil and why not. Main queue. `effort` is low for everything but a
 // transition, whose numbers take some working out.
 static void send(const SGMixDJModel *model, NSString *system, NSDictionary *schema, NSString *prompt, NSString *key, BOOL fallback,
                  NSString *effort, void (^done)(NSDictionary *answer, NSString *error)) {
-    // Held (out of credits, the key not accepted, busy, this model not allowed): no request, the caller's own path at once.
-    if (heldFor(model)) {
-        NSString *problem = SGMixDJClaudeProblem();
-        dispatch_async(dispatch_get_main_queue(), ^{ done(nil, [kNotAsked stringByAppendingString:problem ?: @"Claude is held"]); });
+    BOOL openAI = model == &kOpenAI;
+    SGMixDJBrain brain = SGMixDJBrainSetting();
+    SGMixDJCloudState *state = providerState();
+    if (openAI != SGMixDJUsesOpenAI() || (!openAI && ![key hasPrefix:@"sk-ant-"])) {
+        done(nil, kChanged);
         return;
     }
-    [[NSURLSession.sharedSession dataTaskWithRequest:request(model, system, schema, prompt, key, fallback, effort) completionHandler:^(NSData *data, NSURLResponse *response, NSError *failure) {
+    // Held (out of credits, the key not accepted, busy, this model not allowed): no request, the caller's own path at once.
+    if (heldFor(model)) {
+        NSString *problem = SGMixDJCloudProblem();
+        dispatch_async(dispatch_get_main_queue(), ^{ done(nil, [kNotAsked stringByAppendingString:problem ?: @"Cloud requests paused"]); });
+        return;
+    }
+    NSURLRequest *http = openAI ? SGMixDJOpenAIRequest(system, schema, prompt, key)
+                                : request(model, system, schema, prompt, key, fallback, effort);
+    if (!http) {
+        done(nil, @"invalid DJ request");
+        return;
+    }
+    [[cloudSession() dataTaskWithRequest:http completionHandler:^(NSData *data, NSURLResponse *response, NSError *failure) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
         id reply = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSString *says = errorText(reply), *type = errorType(reply);
         // A server or an account that does not take the fallback parameter: asked again without it.
-        if (status == 400 && fallback && [says localizedCaseInsensitiveContainsString:@"fallback"]) {
-            dispatch_async(dispatch_get_main_queue(), ^{ send(model, system, schema, prompt, key, NO, effort, done); });
+        if (!openAI && status == 400 && fallback && [says localizedCaseInsensitiveContainsString:@"fallback"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (brain != SGMixDJBrainSetting() || state != providerState()) done(nil, kChanged);
+                else send(model, system, schema, prompt, key, NO, effort, done);
+            });
             return;
         }
-        SGClaudeHold kind = status == 200 ? SGClaudeHoldNone : holdFor(status, type, says);
+        SGCloudHold kind = status == 200 ? SGCloudHoldNone : holdFor(status, type, says);
+        if (openAI && status == 404) kind = SGCloudHoldModel;
+        if (openAI && status >= 500) kind = SGCloudHoldBusy;
         NSString *retryHeader = [response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"retry-after"] : nil;
         NSTimeInterval retryAfter = [retryHeader isKindOfClass:NSString.class] ? retryHeader.doubleValue : 0;
         NSDictionary *answer;
         NSString *why;
         if (status != 200 || ![reply isKindOfClass:NSDictionary.class]) {
-            why = failure ? failure.localizedDescription : [NSString stringWithFormat:@"status %ld%@", (long)status, says ? [@": " stringByAppendingString:says] : @""];
+            // Authentication errors may echo part of a credential.
+            why = failure ? @"network error" : [NSString stringWithFormat:@"status %ld", (long)status];
+        } else if (openAI) {
+            answer = SGMixDJOpenAIAnswer(reply, &why);
         } else if ([reply[@"stop_reason"] isEqual:@"refusal"]) {
             why = @"Claude declined";
         } else if ([reply[@"stop_reason"] isEqual:@"max_tokens"]) {
@@ -587,16 +673,17 @@ static void send(const SGMixDJModel *model, NSString *system, NSDictionary *sche
             }
             id parsed = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] ?: NSData.data options:0 error:nil];
             if ([parsed isKindOfClass:NSDictionary.class]) answer = parsed;
-            else why = [NSString stringWithFormat:@"an answer that is not JSON: %@", text.length > 120 ? [text substringToIndex:120] : text];
-            id usage = reply[@"usage"];
-            if ([usage isKindOfClass:NSDictionary.class])
-                SGMixDJNote([NSString stringWithFormat:@"Claude (%@): %@ tokens in, %@ out", reply[@"model"], usage[@"input_tokens"], usage[@"output_tokens"]]);
+            else why = @"invalid JSON answer";
         }
-        // The answer that holds Claude fails as a held request does: the hold says it, once, and a caller's own lockout
+        // The answer that starts a hold fails as a held request does: the hold says it, once, and a caller's own lockout
         // for failures (sets for ten minutes) is not for a hold.
-        if (kind != SGClaudeHoldNone && why) why = [kHeldBy stringByAppendingString:why];
+        if (kind != SGCloudHoldNone && why) why = [kHeldBy stringByAppendingString:why];
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (status == 200) sg_busyStreak = 0;
+            if (brain != SGMixDJBrainSetting() || state != providerState()) {
+                done(nil, kChanged);
+                return;
+            }
+            if (status == 200) state.busyStreak = 0;
             hold(kind, model, key, retryAfter);
             done(answer, why);
         });
@@ -615,12 +702,21 @@ static NSString *const kOnDevice = @"Apple Intelligence";
 static const NSTimeInterval kDeviceWait = 20, kDeviceSkip = 600;
 
 NSArray<NSString *> *SGMixDJBrainChoices(void) {
-    return @[@"Automatic", @"On iPhone", @"Claude"];
+    return @[@"Automatic", @"On iPhone", @"Claude", @"OpenAI (ChatGPT)"];
 }
 
 SGMixDJBrain SGMixDJBrainSetting(void) {
     NSInteger index = SGInt(SGKeyMixDJBrain, SGMixDJBrainAutomatic);
-    return index >= SGMixDJBrainAutomatic && index <= SGMixDJBrainClaude ? (SGMixDJBrain)index : SGMixDJBrainAutomatic;
+    return index >= SGMixDJBrainAutomatic && index <= SGMixDJBrainOpenAI ? (SGMixDJBrain)index : SGMixDJBrainAutomatic;
+}
+
+BOOL SGMixDJUsesOpenAI(void) {
+    return SGMixDJBrainSetting() == SGMixDJBrainOpenAI;
+}
+
+BOOL SGMixDJCloudOnly(void) {
+    SGMixDJBrain brain = SGMixDJBrainSetting();
+    return brain == SGMixDJBrainClaude || brain == SGMixDJBrainOpenAI;
 }
 
 NSString *SGMixDJOnDeviceUnavailable(void) {
@@ -629,14 +725,14 @@ NSString *SGMixDJOnDeviceUnavailable(void) {
 
 BOOL SGMixDJHasBrain(void) {
     SGMixDJBrain brain = SGMixDJBrainSetting();
-    BOOL device = brain != SGMixDJBrainClaude && !SGMixDJOnDeviceUnavailable();
+    BOOL device = !SGMixDJCloudOnly() && !SGMixDJOnDeviceUnavailable();
     // On iPhone never asks Claude, so a key alone is no brain there.
     if (brain == SGMixDJBrainDevice) return device;
     return SGMixDJHasKey() || device;
 }
 
 void SGMixDJPrewarmBrain(void) {
-    if (SGMixDJBrainSetting() != SGMixDJBrainClaude) [SGMixDJOnDevice prewarm];
+    if (!SGMixDJCloudOnly()) [SGMixDJOnDevice prewarm];
 }
 
 // After the iPhone's model declined, was too long or was limited, it is left alone for a while. Main.
@@ -645,7 +741,7 @@ static NSString *sg_deviceSkipWhy;
 
 // Why the iPhone's model is not asked now, or nil to ask it.
 static NSString *deviceHeld(void) {
-    if (SGMixDJBrainSetting() == SGMixDJBrainClaude) return @"the brain is set to Claude";
+    if (SGMixDJCloudOnly()) return @"cloud model selected";
     NSString *reason = SGMixDJOnDeviceUnavailable();
     if (reason) return reason;
     NSTimeInterval left = sg_deviceSkipUntil.timeIntervalSinceNow;
@@ -657,20 +753,23 @@ NSString *SGMixDJPickBrainName(void) {
     return deviceHeld() && SGMixDJHasKey() && SGMixDJBrainSetting() != SGMixDJBrainDevice ? SGMixDJModelName() : kOnDevice;
 }
 
-// One request routed by the brain setting: to the iPhone's model first unless the setting is Claude or it cannot answer
-// now, then to Claude `model` (with a key, unless the setting is On iPhone). The iPhone's answer must pass `check`
-// (nil when it will do, else why not) as well as the caller's own checks, which Claude's answer meets alone. `done` gets
-// the answer and who gave it (kOnDevice or the model's name), or nil and why not. `what` names the call in the log. Main.
+// Capture the chosen brain and account before starting. Only Automatic may
+// fall back from a failed device check to the original Claude account.
 static void ask(NSString *what, const SGMixDJModel *model, NSString *system, NSDictionary *schema, NSString *deviceSystem,
                 NSDictionary *deviceSchema, NSInteger deviceTokens, NSString *prompt, BOOL fallback,
                 NSString *(^check)(NSDictionary *answer), void (^done)(NSDictionary *answer, NSString *brain, NSString *error)) {
     SGMixDJBrain brain = SGMixDJBrainSetting();
     NSString *key = brain == SGMixDJBrainDevice ? nil : storedKey();
-    // Claude, after the iPhone's model when `after` says why it gave way.
-    void (^claude)(NSString *after) = ^(NSString *after) {
+    SGMixDJCloudState *state = providerState();
+    // Cloud fallback after the iPhone's model when `after` says why it gave way.
+    void (^cloud)(NSString *after) = ^(NSString *after) {
+        if (brain != SGMixDJBrainSetting() || state != providerState()) {
+            done(nil, nil, kChanged);
+            return;
+        }
         if (!key) {
             NSString *why = brain == SGMixDJBrainDevice ? (after ?: @"no answer on the iPhone")
-                                                    : after ? [after stringByAppendingString:@"; no Claude key"] : @"no key";
+                                                    : after ? [after stringByAppendingString:@"; no DJ API key"] : @"no key";
             SGMixDJNote([NSString stringWithFormat:@"%@: no brain answered (%@)", what, why]);
             done(nil, nil, why);
             return;
@@ -683,7 +782,7 @@ static void ask(NSString *what, const SGMixDJModel *model, NSString *system, NSD
     };
     NSString *held = deviceHeld();
     if (held) {
-        claude(brain == SGMixDJBrainClaude ? nil : [@"Apple Intelligence: " stringByAppendingString:held]);
+        cloud(SGMixDJCloudOnly() ? nil : [@"Apple Intelligence: " stringByAppendingString:held]);
         return;
     }
     CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
@@ -691,6 +790,10 @@ static void ask(NSString *what, const SGMixDJModel *model, NSString *system, NSD
     void (^answered)(NSDictionary *, NSString *) = ^(NSDictionary *answer, NSString *error) {
         if (over) return;
         over = YES;
+        if (brain != SGMixDJBrainSetting()) {
+            done(nil, nil, kChanged);
+            return;
+        }
         NSString *why = error ?: answer ? check(answer) : @"failed: no answer";
         double took = CFAbsoluteTimeGetCurrent() - started;
         if (!why) {
@@ -703,7 +806,7 @@ static void ask(NSString *what, const SGMixDJModel *model, NSString *system, NSD
             sg_deviceSkipWhy = why;
             SGMixDJNote([NSString stringWithFormat:@"Apple Intelligence %@; it is left alone for %.0f minutes", why, kDeviceSkip / 60]);
         }
-        claude([NSString stringWithFormat:@"Apple Intelligence after %.1f s: %@", took, why]);
+        cloud([NSString stringWithFormat:@"Apple Intelligence after %.1f s: %@", took, why]);
     };
     [SGMixDJOnDevice respondWithInstructions:deviceSystem prompt:prompt schema:deviceSchema maxTokens:deviceTokens done:answered];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kDeviceWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -786,7 +889,7 @@ void SGMixDJAskPick(NSString *prompt, NSArray<NSString *> *titles,
     });
 }
 
-void SGMixDJAskClaudeSet(NSString *prompt, NSUInteger count,
+void SGMixDJAskCloudSet(NSString *prompt, NSUInteger count,
                          void (^done)(NSArray<NSNumber *> *picks, NSArray<NSString *> *lines, NSString *intro, NSString *error)) {
     NSString *key = storedKey();
     if (!key) {
@@ -842,13 +945,12 @@ void SGMixDJAskPersona(NSString *prompt, void (^done)(NSDictionary *persona, NSS
         if (usable < 4) return @"too few segues";
         return nil;
     };
-    // Eight segues exactly, held by the schema on the iPhone (Claude is told in words).
+    // Eight segues exactly, held by the schema on the iPhone (cloud models are told in words).
     NSMutableDictionary *deviceSchema = [personaSchema() mutableCopy];
     NSMutableDictionary *properties = [deviceSchema[@"properties"] mutableCopy];
     properties[@"segues"] = @{@"type": @"array", @"items": @{@"type": @"string"}, @"minItems": @8, @"maxItems": @8};
     deviceSchema[@"properties"] = properties;
-    const SGMixDJModel *haiku = &kModels[kModelCount - 1];
-    ask(@"the DJ of the mood", haiku, kPersonaSystem, personaSchema(), kPersonaSystem, deviceSchema, 480, prompt, NO, check,
+    ask(@"the DJ of the mood", helperModel(), kPersonaSystem, personaSchema(), kPersonaSystem, deviceSchema, 480, prompt, NO, check,
         ^(NSDictionary *answer, NSString *brain, NSString *error) {
         id line = answer[@"line"];
         if ([line isKindOfClass:NSString.class] && [line length] > 240) {
@@ -879,14 +981,13 @@ static int choiceOf(id value, NSArray<NSString *> *names) {
     return index == NSNotFound ? 0 : (int)index;
 }
 
-void SGMixDJAskClaudeTransition(NSString *prompt, void (^done)(SGAutoMixPair pair, NSString *why, NSString *error)) {
+void SGMixDJAskCloudTransition(NSString *prompt, void (^done)(SGAutoMixPair pair, NSString *why, NSString *error)) {
     NSString *key = storedKey();
     if (!key) {
         done(SGAutoMixPairAutomatic(), nil, @"no key");
         return;
     }
-    const SGMixDJModel *haiku = &kModels[kModelCount - 1];
-    send(haiku, kTransitionSystem, transitionSchema(), prompt, key, NO, @"medium", ^(NSDictionary *answer, NSString *error) {
+    send(helperModel(), kTransitionSystem, transitionSchema(), prompt, key, NO, @"medium", ^(NSDictionary *answer, NSString *error) {
         if (!answer) {
             done(SGAutoMixPairAutomatic(), nil, error ?: @"no answer");
             return;
@@ -906,7 +1007,7 @@ static NSString *trimmed(id text, NSUInteger longest) {
     return clean.length ? clean : nil;
 }
 
-void SGMixDJAskClaudeVibes(NSString *prompt, NSUInteger count, void (^done)(NSArray<NSDictionary *> *vibes, NSString *error)) {
+void SGMixDJAskCloudVibes(NSString *prompt, NSUInteger count, void (^done)(NSArray<NSDictionary *> *vibes, NSString *error)) {
     NSString *key = storedKey();
     if (!key) {
         done(nil, @"no key");

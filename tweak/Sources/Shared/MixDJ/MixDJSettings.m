@@ -1,5 +1,5 @@
 // Mod Settings > DJ (App/ModSettings.x links it, under either look): the switch, the vibe (in the DJ's sheet), the
-// note as a pick starts, Claude's key, model and transitions, and the log.
+// note as a pick starts, cloud keys, models and transitions, and the log.
 #import "Core/SGGlass.h"
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
@@ -18,13 +18,12 @@
 UIViewController *SGMixDJSettingsPage(void) {
     __block __weak SGModPage *weakPage;
     // Two rows' notes say what was last read: the credits row the month, the forecast and any problem; the brain row why
-    // Apple Intelligence can't answer; Claude's key and model rows why Claude is on hold (SGMixDJClaudeProblem). Set again
+    // Apple Intelligence can't answer; key and model rows explain any provider hold (SGMixDJCloudProblem). Set again
     // before each reload.
     __block __weak SGModRow *weakCredits, *weakBrain, *weakKey, *weakModel, *weakLearned;
     NSString *creditsNote = @"Used today, of today's limit. As credits run low the DJ keeps its lines shorter. Tap to check again.";
-    NSString *brainNote = @"Who picks each song and names each vibe's DJ.";
-    NSString *keyNote = @"Optional. Claude can choose with the DJ, plan sets, write lines and make vibes. The DJ does all of it on "
-                        @"its own without one.";
+    NSString *brainNote = @"Choose a model for DJ picks, introductions and Ask Echo.";
+    NSString *keyNote = @"Optional. Echo can use Claude to plan sets, write introductions and make vibes.";
     NSString *modelNote = @"Opus and Sonnet plan sets; Haiku picks song by song.";
     void (^noteRows)(void) = ^{
         NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithObject:creditsNote];
@@ -33,14 +32,16 @@ UIViewController *SGMixDJSettingsPage(void) {
         if (SGMixDJElevenProblem()) [parts addObject:[SGMixDJElevenProblem() stringByAppendingString:@"."]];
         weakCredits.subtitle = [parts componentsJoinedByString:@"\n"];
         weakLearned.subtitle = SGMixDJTasteLearned();
-        NSString *unavailable = SGMixDJBrainSetting() == SGMixDJBrainClaude ? nil : SGMixDJOnDeviceUnavailable();
+        NSString *unavailable = SGMixDJCloudOnly() ? nil : SGMixDJOnDeviceUnavailable();
         weakBrain.subtitle = unavailable ? [NSString stringWithFormat:@"%@\n%@.", brainNote, unavailable] : brainNote;
-        // Claude on hold (out of credits, the key not accepted, busy), and what the DJ does meanwhile: said once, under the
+        // Cloud model on hold (out of credits, the key not accepted, busy), and what the DJ does meanwhile: said once, under the
         // key, or under the model when it is the model the key may not use.
-        NSString *problem = SGMixDJHasKey() ? SGMixDJClaudeProblem() : nil;
+        NSString *problem = SGMixDJHasKey() ? SGMixDJCloudProblem() : nil;
         NSString *held = problem ? [problem stringByAppendingString:@". Until then the DJ carries on with its own picks, sets and lines."] : nil;
-        BOOL onModel = held && SGMixDJClaudeModelHold();
-        weakKey.subtitle = held && !onModel ? [NSString stringWithFormat:@"%@\n%@", keyNote, held] : keyNote;
+        BOOL onModel = held && !SGMixDJUsesOpenAI() && SGMixDJCloudModelHold();
+        weakKey.title = SGMixDJKeyTitle();
+        NSString *note = SGMixDJUsesOpenAI() ? SGL(@"settings.mixdj.openai_note", @"GPT-5.4 mini uses your OpenAI API credits. ChatGPT subscriptions don’t include API usage.") : keyNote;
+        weakKey.subtitle = held && !onModel ? [NSString stringWithFormat:@"%@\n%@", note, held] : note;
         weakModel.subtitle = onModel ? [NSString stringWithFormat:@"%@\n%@", modelNote, held] : modelNote;
     };
     // The model row shows only with a key, so a key added or removed asks the rows again.
@@ -187,25 +188,24 @@ UIViewController *SGMixDJSettingsPage(void) {
     saved.visible = ^BOOL { return SGMixDJElevenHasKey(); };
     SGWithTile(saved, @"tray.full.fill", SGColorRGB(0x8E8E93));
 
-    // Shown only when it offers a choice: with a key, or Apple Intelligence on this iPhone. Without either, none of its
-    // choices would do anything.
+    // This is also how a listener without Apple Intelligence or a key selects a provider.
     SGModRow *brain = SGChoiceRow(SGL(@"settings.mixdj.brain", @"Brain"), brainNote, SGKeyMixDJBrain, SGMixDJBrainChoices(), SGMixDJBrainAutomatic);
     brain.choiceNotes = @[SGL(@"settings.mixdj.automatic", @"Apple Intelligence on this iPhone first, Claude when it can't answer well and a key is added."),
                           SGL(@"settings.mixdj.ondevice", @"Apple Intelligence only, song by song. Claude still makes vibes and transitions when asked."),
-                          SGL(@"settings.mixdj.claude_only", @"Claude only, as before. Needs a key.")];
-    brain.choiceFooter = SGL(@"settings.mixdj.brain_hint", @"Apple Intelligence needs an iPhone 15 Pro or later with Apple Intelligence on. Nothing it is given leaves the "
-                         @"phone. Claude plans whole sets (Opus, Sonnet) and makes vibes; Apple Intelligence picks one song at a time.");
+                          SGL(@"settings.mixdj.claude_only", @"Uses your Claude API key for DJ picks, sets and Ask Echo."),
+                          SGL(@"settings.mixdj.openai_only", @"GPT-5.4 mini for DJ picks, sets and Ask Echo. Requires your OpenAI API key.")];
+    brain.choiceFooter = SGL(@"settings.mixdj.brain_hint", @"Choose OpenAI or Claude, then add its API key on the DJ screen. Automatic never uses OpenAI.");
     brain.chosen = ^(NSInteger index) {
+        SGMixDJBrainChanged();
         SGMixDJPrewarmBrain();
         reload();
     };
-    brain.visible = ^BOOL { return SGMixDJHasKey() || !SGMixDJOnDeviceUnavailable(); };
     SGWithTile(brain, @"brain.head.profile", UIColor.systemIndigoColor);
     SGWithNew(brain, @"djBrain");
     weakBrain = brain;
 
-    SGModRow *key = SGStatActionRow(SGL(@"settings.mixdj.claude_key", @"Claude API key"), keyNote,
-                                    ^NSString *{ return !SGMixDJHasKey() ? @"None" : SGMixDJClaudePaused() ? @"On hold" : @"Added"; },
+    SGModRow *key = SGStatActionRow(SGMixDJKeyTitle(), keyNote,
+                                    ^NSString *{ return !SGMixDJHasKey() ? @"None" : SGMixDJCloudPaused() ? @"On hold" : @"Added"; },
                                     ^{ SGMixDJAskForKey(reload); });
     SGWithTile(key, @"key.fill", SGColorRGB(0xD97757));
     weakKey = key;
@@ -217,14 +217,14 @@ UIViewController *SGMixDJSettingsPage(void) {
     model.choiceNotes = @[SGL(@"settings.mixdj.plan_hint", @"Plans 15 songs at a time, ordered to blend. One request an hour or so."),
                           @"Plans 15 songs at a time, a little less careful, for less.",
                           @"Picks one song at a time. The quickest and cheapest per request."];
-    model.visible = ^BOOL { return SGMixDJHasKey(); };
+    model.visible = ^BOOL { return !SGMixDJUsesOpenAI() && SGMixDJHasKey(); };
     // Another model is asked in place of one the key may not use (its hold stays on it).
-    model.chosen = ^(NSInteger index) { reload(); };
+    model.chosen = ^(NSInteger index) { SGMixDJBrainChanged(); reload(); };
     SGWithTile(model, @"cpu", SGColorRGB(0x8E8E93));
     noteRows();
     // A hold starting or ending, or an artist left out or let back (from the player or the sheet), while the page is open:
     // its rows say so (only then, so nothing else reloads under a tap).
-    __block NSString *heldShown = SGMixDJHasKey() ? SGMixDJClaudeProblem() : nil;
+    __block NSString *heldShown = SGMixDJHasKey() ? SGMixDJCloudProblem() : nil;
     __block NSUInteger bansShown = SGMixDJTasteBans().count;
     __block id heldToken = [NSNotificationCenter.defaultCenter addObserverForName:SGMixDJChangedNotification object:nil queue:nil
                                                                         usingBlock:^(NSNotification *note) {
@@ -235,7 +235,7 @@ UIViewController *SGMixDJSettingsPage(void) {
                 return;
             }
             [weakHeader refresh];
-            NSString *held = SGMixDJHasKey() ? SGMixDJClaudeProblem() : nil;
+            NSString *held = SGMixDJHasKey() ? SGMixDJCloudProblem() : nil;
             NSUInteger bans = SGMixDJTasteBans().count;
             if ((held == heldShown || [held isEqualToString:heldShown]) && bans == bansShown) return;
             heldShown = held;
@@ -246,16 +246,15 @@ UIViewController *SGMixDJSettingsPage(void) {
 
     // Planned only while AutoMix is on too (MixDJTransitions.h), and off until switched on: AutoMix's own chooser plans
     // them Spotify's way without it. The switch shows with a key, as the model does.
-    SGModRow *transitions = SGOptionRow(SGL(@"settings.mixdj.transitions", @"Plan transitions"), SGL(@"settings.mixdj.transitions_hint", @"Claude chooses where each song hands over and how it sounds, in "
-                                        @"place of AutoMix's own Spotify-style choice. A request per new pair."), SGKeyMixDJTransitions);
+    SGModRow *transitions = SGOptionRow(SGL(@"settings.mixdj.transitions", @"Plan transitions"), SGL(@"settings.mixdj.transitions_hint", @"Let the cloud model plan AutoMix transitions. Uses one API request per new song pair."), SGKeyMixDJTransitions);
     transitions.visible = ^BOOL { return SGMixDJHasKey(); };
     transitions.changed = ^(BOOL on) { reload(); };
     SGWithTile(transitions, @"arrow.triangle.merge", SGBrandUltraviolet());
     SGWithNew(transitions, @"djPlanTransitions");
 
     // Each pair of songs is planned once and kept (SGAutoMixPairs.h), so a pair heard again costs no request; this
-    // has Claude plan them afresh, as after a change to how it plans.
-    SGModRow *replan = SGStatActionRow(SGL(@"settings.mixdj.replan", @"Plan again"), SGL(@"settings.mixdj.replan_hint", @"Claude plans each pair of songs once and keeps it. Forget them to plan afresh."),
+    // has Echo plan them afresh, as after a change to how it plans.
+    SGModRow *replan = SGStatActionRow(SGL(@"settings.mixdj.replan", @"Plan again"), SGL(@"settings.mixdj.replan_hint", @"Clear saved transitions to plan them again."),
         ^NSString *{
             NSUInteger count = SGAutoMixPairPlannedCount();
             return count ? [NSString stringWithFormat:@"%lu kept", (unsigned long)count] : @"None";
@@ -263,14 +262,14 @@ UIViewController *SGMixDJSettingsPage(void) {
             NSUInteger count = SGAutoMixPairPlannedCount();
             if (!count) return;
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mixdj.replan_title", @"Plan transitions again?")
-                message:[NSString stringWithFormat:@"Claude forgets the %lu transition%@ it planned, and plans each again, with a request, the next time the DJ queues it.",
+                message:[NSString stringWithFormat:@"Echo forgets the %lu transition%@ it planned, and plans each again, with a request, the next time the DJ queues it.",
                          (unsigned long)count, count == 1 ? @"" : @"s"]
                 preferredStyle:UIAlertControllerStyleAlert];
             alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
             [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
             [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mixdj.replan", @"Plan again") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
                 SGAutoMixPairForgetPlanned();
-                SGMixDJNote(@"transitions: Claude's plans forgotten, each planned again");
+                SGMixDJNote(@"transitions: Echo's plans forgotten, each planned again");
                 reload();
             }]];
             SGPresentDark(alert);
@@ -286,32 +285,16 @@ UIViewController *SGMixDJSettingsPage(void) {
     SGWithTile(log, @"doc.on.doc.fill", UIColor.systemGrayColor);
 
     NSString *how = SGL(@"settings.mixdj.how", @"The DJ uses your vibe, tempo and key to find a match. Songs you queue yourself come first. Switching modes leaves your queue intact.");
-    NSString *claude = @"Without a key, the DJ does everything on this iPhone: it picks by tempo, key and your taste, plans sets "
-                       @"that build and ease, names each vibe's DJ and writes what it says. Nothing leaves the phone.\n\n"
-                       @"With a key, Claude Opus or Sonnet plans the next 15 songs in one request, ordered so each blends into "
-                       @"the next; Haiku picks one song per request. Requests go to Anthropic on your key, with the names, "
-                       @"artists, tempos and keys of the songs it chooses from. AutoMix plans each transition itself, the way "
-                       @"Spotify's Automix does, from both songs' maps. Turn on Plan transitions to have Haiku "
-                       @"choose where each song hands over to the DJ's pick, from both songs' sections (their times, loudness, tempo "
-                       @"and key), unless you set that transition yourself. Each pair is planned once and kept, so songs heard together "
-                       @"again cost no request; Plan again forgets them. Ask Echo can send your messages and drafts to Claude. The key stays in this "
-                       @"iPhone's Keychain. On an iPhone with Apple Intelligence, it picks one song at a time and names each "
-                       @"vibe's DJ with nothing sent anywhere (Brain). Whenever Claude or Apple Intelligence can't answer, the DJ "
-                       @"carries on with its own picks, sets and lines.";
-    NSString *talkNote = @"Every vibe has its own DJ, named to suit it, who says when the mood changes and introduces "
-                         @"songs as they start. The music dips while the DJ talks. With a Claude key, Claude Haiku names the "
-                         @"DJ and writes its mood lines, and the model picking songs writes the rest. With an ElevenLabs "
-                         @"key the DJ speaks in a voice that sounds like a person, and each line uses your ElevenLabs credits "
-                         @"(about one per letter): Mood changes or Every few songs keeps a free plan going all month. The "
-                         @"lines, which name songs and artists, are sent to ElevenLabs. Without a key the voice is your iPhone's. "
-                         @"Without a Claude key the DJ writes its own lines from what it knows about each song: where it came "
-                         @"from, how it blends, and how often you play the artist.";
+    NSString *brainFooter = @"Echo can mix locally without a key. Cloud requests may include your listening preferences, song names, "
+                            @"artists, tempo, key and song sections. Ask Echo includes your requests and drafts. "
+                            @"Your API keys stay in this iPhone’s Keychain. If the model is unavailable, the DJ keeps mixing locally.";
+    NSString *talkNote = @"The DJ introduces songs and mood changes. Music dips while the DJ talks. "
+                         @"By default your iPhone reads each line. With an ElevenLabs key, each line, including song and artist names, "
+                         @"goes to ElevenLabs and uses your voice credits.";
     SGModPage *page = [[SGModPage alloc] initWithTitle:SGL(@"menu.dj", @"DJ") intro:nil sections:@[
         SGNotedSection(nil, @[toggle, chat, suggestions, review, vibe, learned, bans, onPlayer, sayWhy], how),
         SGNotedSection(SGL(@"settings.mixdj.voice", @"Voice"), @[talk, voice, eleven, credits, dailyLimit, saved], talkNote),
-        // Built each time the page opens, so the title follows the key.
-        SGNotedSection(SGMixDJHasKey() || !SGMixDJOnDeviceUnavailable() ? SGL(@"settings.mixdj.brain", @"Brain") : SGL(@"settings.mixdj.optional", @"Claude (optional)"),
-                       @[brain, key, model, transitions, replan], claude),
+        SGNotedSection(SGL(@"settings.mixdj.brain", @"Brain"), @[brain, key, model, transitions, replan], brainFooter),
         SGNotedSection(nil, @[log], nil),
     ] footer:nil];
     page.banner = header;

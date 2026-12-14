@@ -78,7 +78,7 @@ static const NSTimeInterval kQueueAfter = 12, kQueueBefore = 45, kSoundWait = 8,
 // at most), and the most weighed. How many have their tempo and key asked (those known already cost nothing), and how
 // many Claude chooses from.
 static const NSUInteger kHistory = 150, kMixSongs = 80, kVibeSongs = 60, kListSongs = 60, kDailySongs = 40, kPoolMost = 240;
-static const NSUInteger kSounded = 20, kForClaude = 5;
+static const NSUInteger kSounded = 20, kForBrain = 5;
 // A set: the candidates Claude chooses from, how many have their tempo and key asked, and how long it is at most.
 static const NSUInteger kForSet = 24, kSoundedForSet = 28, kSetLength = 15;
 // Spotify's own AI DJ plays from this playlist; its songs are its own business.
@@ -126,7 +126,7 @@ NSString *SGMixDJLog(void) {
     NSString *lines = [sg_log componentsJoinedByString:@"\n"];
     [sg_logLock unlock];
     NSString *head = [NSString stringWithFormat:@"Spotifix DJ %@ · %@ · vibe %@ · %@ · brain %@ (%@)\n", @(SG_VERSION), SGMixDJOn() ? @"on" : @"off",
-                      SGMixDJVibeName() ?: @"none", SGMixDJHasKey() ? SGMixDJModelName() : @"no Claude key",
+                      SGMixDJVibeName() ?: @"none", SGMixDJHasKey() ? SGMixDJModelName() : @"no DJ API key",
                       SGMixDJBrainChoices()[SGMixDJBrainSetting()], SGMixDJOnDeviceUnavailable() ?: @"Apple Intelligence ready"];
     return [head stringByAppendingString:lines ?: @"(nothing yet)"];
 }
@@ -369,14 +369,14 @@ NSObject *SGMixDJSuggestion(void) {
     return SGMixDJOn() && SGMixDJSuggestionsOnly() && sg_stage == SGMixDJStageReady ? sg_pickIdentity : nil;
 }
 
-SGMixDJStage SGMixDJCurrent(NSString **title, NSString **artist, NSString **line, NSString **status, BOOL *byClaude) {
+SGMixDJStage SGMixDJCurrent(NSString **title, NSString **artist, NSString **line, NSString **status, BOOL *byBrain) {
     if (title) *title = sg_pick[@"title"];
     if (artist) *artist = sg_pick[@"artist"];
     if (line) *line = sg_pick[@"line"];
     if (status) *status = SGMixDJOn() ? sg_status : SGL(@"settings.root.status.dj_off", @"The DJ is off.");
     if (status && SGMixDJSuggestion())
         *status = SGL(@"settings.mixdj.pending", @"Your playlist keeps playing unless you choose this song.");
-    if (byClaude) *byClaude = [sg_pick[@"claude"] boolValue];
+    if (byBrain) *byBrain = [sg_pick[@"claude"] boolValue];
     return SGMixDJOn() ? sg_stage : SGMixDJStageIdle;
 }
 
@@ -966,8 +966,16 @@ static NSArray<NSString *> *sg_set;
 static NSDictionary<NSString *, NSString *> *sg_setLines, *sg_setSegues, *sg_setWhy;
 static NSDictionary<NSString *, NSDictionary *> *sg_setInfo;
 static NSString *sg_setVibe, *sg_setBrain;
-// A set Claude could not plan is not asked for again for a while; the DJ plans its own meanwhile.
-static NSDate *sg_claudeFailedAt;
+// A set the cloud model could not plan is not asked for again for a while; the DJ plans its own meanwhile.
+static NSDate *sg_cloudFailedAt;
+
+// Leave the current song and any queued music alone. Plan the next set with the new brain.
+void SGMixDJBrainChanged(void) {
+    sg_set = nil;
+    sg_cloudFailedAt = nil;
+    changed();
+}
+
 // Where the set has got to: the place of its song made the pick last, when, and in which context. A song off the set
 // that comes next (the listener skipped a song of it or its pick, or Spotify's own next played) goes on from there.
 static NSUInteger sg_setAt = NSNotFound;
@@ -989,24 +997,24 @@ static void applyPending(NSUInteger generation);
 // How long a set waits to be gone on with: longer and the listener has moved on.
 static const NSTimeInterval kSetKept = 30 * 60;
 
-// Opus or Sonnet plan sets with a key, unless the brain is On iPhone.
-static BOOL claudeSets(void) {
+// Set-capable cloud models plan ahead unless the brain is On iPhone.
+static BOOL cloudSets(void) {
     return SGMixDJHasKey() && SGMixDJPlansSets() && SGMixDJBrainSetting() != SGMixDJBrainDevice;
 }
 
-// Not while Claude is on hold (SGMixDJClaudePaused): the DJ plans its own sets until it is asked again.
-static BOOL claudeSetsNow(void) {
-    return claudeSets() && !SGMixDJClaudePaused() && (!sg_claudeFailedAt || -sg_claudeFailedAt.timeIntervalSinceNow > 600);
+// Not while Claude is on hold (SGMixDJCloudPaused): the DJ plans its own sets until it is asked again.
+static BOOL cloudSetsNow(void) {
+    return cloudSets() && !SGMixDJCloudPaused() && (!sg_cloudFailedAt || -sg_cloudFailedAt.timeIntervalSinceNow > 600);
 }
 
 // The DJ plans its own sets when nothing else picks (no key, no Apple Intelligence), and in place of Claude's while it is
 // on hold and for the ten minutes after Claude could not plan one. Haiku and Apple Intelligence pick one song at a time, as before.
 static BOOL localSets(void) {
-    return !SGMixDJHasBrain() || (claudeSets() && !claudeSetsNow());
+    return !SGMixDJHasBrain() || (cloudSets() && !cloudSetsNow());
 }
 
 static BOOL planningSets(void) {
-    return claudeSetsNow() || localSets();
+    return cloudSetsNow() || localSets();
 }
 
 NSArray<NSString *> *SGMixDJSetAhead(void) {
@@ -1524,18 +1532,18 @@ static void writeSetLines(SGMixDJGathered *g, NSArray<NSString *> *set, NSSet<NS
     }
 }
 
-// One song: the brain's choice among the best kForClaude (Haiku's, or Apple Intelligence's on the iPhone), or the DJ's
+// One song: the brain's choice among the best kForBrain (Haiku's, or Apple Intelligence's on the iPhone), or the DJ's
 // own best. With a key and Opus or Sonnet, a song their set left out gets the DJ's own, unless the brain is On iPhone.
 static void pickOne(NSUInteger generation, SGMixDJGathered *g, NSString *status) {
     NSString *best = g.ranked.firstObject;
-    BOOL setsInstead = claudeSets();
+    BOOL setsInstead = cloudSets();
     // Claude alone would answer and it is on hold: the DJ's own ranking, with nothing said of it (the card says the hold).
-    BOOL claudeOnly = SGMixDJBrainSetting() == SGMixDJBrainClaude || SGMixDJOnDeviceUnavailable();
-    if (!SGMixDJHasBrain() || setsInstead || (claudeOnly && SGMixDJHasKey() && SGMixDJClaudePaused())) {
+    BOOL cloudOnly = SGMixDJCloudOnly() || SGMixDJOnDeviceUnavailable();
+    if (!SGMixDJHasBrain() || setsInstead || (cloudOnly && SGMixDJHasKey() && SGMixDJCloudPaused())) {
         finishLocal(generation, g, best, [@"the DJ's ranking: " stringByAppendingString:whyOf(g, best)], status);
         return;
     }
-    NSArray<NSString *> *shortlist = [g.ranked subarrayWithRange:NSMakeRange(0, MIN(g.ranked.count, kForClaude))];
+    NSArray<NSString *> *shortlist = [g.ranked subarrayWithRange:NSMakeRange(0, MIN(g.ranked.count, kForBrain))];
     NSMutableArray<NSString *> *titles = [NSMutableArray array];
     for (NSString *uri in shortlist) [titles addObject:[g.info[uri][@"title"] isKindOfClass:NSString.class] ? g.info[uri][@"title"] : @""];
     setStage(SGMixDJStagePicking, [NSString stringWithFormat:@"Asking %@…", SGMixDJPickBrainName()]);
@@ -1550,7 +1558,7 @@ static void pickOne(NSUInteger generation, SGMixDJGathered *g, NSString *status)
             SGMixDJNote([NSString stringWithFormat:@"fallback: %@ did not pick (%@); the DJ's ranking picks and the DJ writes the line",
                          brain ?: @"no brain", error]);
             finishLocal(generation, g, best, [@"the DJ's ranking: " stringByAppendingString:whyOf(g, best)],
-                        SGMixDJClaudeHeldError(error) ? status
+                        SGMixDJCloudHeldError(error) ? status
                             : [NSString stringWithFormat:@"%@ couldn't pick this time (%@), so the DJ did.", brain ?: @"The DJ's brain", error]);
             applyPending(generation);
             return;
@@ -1716,21 +1724,21 @@ static void planSet(NSUInteger generation, SGMixDJGathered *g) {
     setStage(SGMixDJStagePicking, [NSString stringWithFormat:@"%@ is planning a set…", SGMixDJModelName()]);
     NSString *vibe = SGMixDJVibeURI() ?: @"";
     sg_askingFor = generation;
-    SGMixDJAskClaudeSet(prompt, shortlist.count, ^(NSArray<NSNumber *> *picks, NSArray<NSString *> *lines, NSString *intro, NSString *error) {
+    SGMixDJAskCloudSet(prompt, shortlist.count, ^(NSArray<NSNumber *> *picks, NSArray<NSString *> *lines, NSString *intro, NSString *error) {
         if (sg_askingFor == generation) sg_askingFor = 0;
         if (generation != sg_generation) return;
         if (!picks) {
-            // Held, meanwhile or by this answer: the DJ plans its own until the hold ends (claudeSetsNow), not for ten
+            // Held, meanwhile or by this answer: the DJ plans its own until the hold ends (cloudSetsNow), not for ten
             // minutes, and the card says the hold once.
-            if (SGMixDJClaudeHeldError(error)) {
-                SGMixDJNote([NSString stringWithFormat:@"fallback: Claude did not plan a set (%@); the DJ plans its own while it is on hold", error]);
+            if (SGMixDJCloudHeldError(error)) {
+                SGMixDJNote([NSString stringWithFormat:@"fallback: the cloud model did not plan a set (%@); the DJ plans its own while it is on hold", error]);
                 planLocalSet(generation, g, nil);
                 applyPending(generation);
                 return;
             }
-            sg_claudeFailedAt = NSDate.date;
-            SGMixDJNote([NSString stringWithFormat:@"fallback: Claude did not plan a set (%@); the DJ plans its own for ten minutes", error]);
-            planLocalSet(generation, g, [NSString stringWithFormat:@"Claude couldn't plan a set (%@), so the DJ did.", error]);
+            sg_cloudFailedAt = NSDate.date;
+            SGMixDJNote([NSString stringWithFormat:@"fallback: the cloud model did not plan a set (%@); the DJ plans its own for ten minutes", error]);
+            planLocalSet(generation, g, [NSString stringWithFormat:@"The cloud model couldn't plan a set (%@), so the DJ did.", error]);
             applyPending(generation);
             return;
         }
@@ -1748,7 +1756,7 @@ static void planSet(NSUInteger generation, SGMixDJGathered *g) {
         NSMutableSet<NSString *> *lineless = [NSMutableSet set];
         for (NSString *uri in set) if (![setLines[uri] length]) [lineless addObject:uri];
         NSMutableDictionary<NSString *, NSString *> *setSegues = [NSMutableDictionary dictionary], *setWhy = [NSMutableDictionary dictionary];
-        if (lineless.count) SGMixDJNote([NSString stringWithFormat:@"fallback: Claude's set left %lu of %lu songs without a line; the DJ writes them",
+        if (lineless.count) SGMixDJNote([NSString stringWithFormat:@"fallback: the cloud model's set left %lu of %lu songs without a line; the DJ writes them",
                                          (unsigned long)lineless.count, (unsigned long)set.count]);
         writeSetLines(g, set, lineless, setLines, setSegues, setWhy, NSNotFound, nil);
         sg_set = set;
@@ -1766,7 +1774,7 @@ static void planSet(NSUInteger generation, SGMixDJGathered *g) {
             [named addObject:sound ? [NSString stringWithFormat:@"%@ (%.0f %@)", describe(g.info[uri]), [sound[@"tempo"] doubleValue], camelotName(sound) ?: @"?"]
                                    : describe(g.info[uri])];
         }
-        SGMixDJNote([NSString stringWithFormat:@"set: Claude chose %lu of %lu; in the DJ's order by tempo, key and energy: %@", (unsigned long)set.count,
+        SGMixDJNote([NSString stringWithFormat:@"set: the cloud model chose %lu of %lu; in the DJ's order by tempo, key and energy: %@", (unsigned long)set.count,
                      (unsigned long)shortlist.count, [named componentsJoinedByString:@" → "]]);
         finishPick(generation, g.info[set.firstObject], set.firstObject, setLines[set.firstObject], setSegues[set.firstObject],
                    setWhy[set.firstObject], SGMixDJModelName(),
@@ -1833,7 +1841,7 @@ static BOOL continueSet(NSUInteger generation, SPTPlayerState *state, NSString *
         return NO;
     }
     SGMixDJNote([NSString stringWithFormat:@"set: %@ is off the set (a skip, or Spotify's own next); the set goes on from song %lu of %lu, "
-                 @"no new set planned%@", uri, (unsigned long)was + 1, (unsigned long)sg_set.count, sg_setBrain ? @" (a Claude request saved)" : @""]);
+                 @"no new set planned%@", uri, (unsigned long)was + 1, (unsigned long)sg_set.count, sg_setBrain ? @" (a cloud request saved)" : @""]);
     return YES;
 }
 
@@ -1945,7 +1953,7 @@ static void pickFor(SPTPlayerState *state) {
         }
         gather(generation, uri, pool, from, radioPlace, sets ? kSoundedForSet : kSounded, sets ? kSoundWaitForSet : kSoundWait, ^(SGMixDJGathered *g) {
             if (!sets) pickOne(generation, g, nil);
-            else if (claudeSetsNow()) planSet(generation, g);
+            else if (cloudSetsNow()) planSet(generation, g);
             else planLocalSet(generation, g, nil);
         });
     });
@@ -2102,8 +2110,8 @@ static BOOL replanRest(NSUInteger keep, NSString *start, NSString *what, SGMixDJ
     NSMutableSet<NSString *> *own = [sg_setOwn mutableCopy] ?: [NSMutableSet set];
     NSMutableSet<NSString *> *missing = [NSMutableSet set];
     for (NSString *uri in rest) {
-        BOOL claudes = sg_setBrain && [sg_set containsObject:uri] && ![sg_setOwn containsObject:uri] && [lines[uri] length];
-        if (claudes) continue;
+        BOOL hasModelLine = sg_setBrain && [sg_set containsObject:uri] && ![sg_setOwn containsObject:uri] && [lines[uri] length];
+        if (hasModelLine) continue;
         [missing addObject:uri];
         [lines removeObjectForKey:uri];
         [segues removeObjectForKey:uri];
@@ -2120,7 +2128,7 @@ static BOOL replanRest(NSUInteger keep, NSString *start, NSString *what, SGMixDJ
     NSMutableArray<NSString *> *named = [NSMutableArray array];
     for (NSString *uri in rest) [named addObject:describe(g.info[uri])];
     SGMixDJNote([NSString stringWithFormat:@"steer: %@: the rest of the set chosen again on this iPhone from the %lu songs it was chosen from, "
-                 @"no Claude request; %lu of %lu answer it%@: %@", what, (unsigned long)g.ranked.count, (unsigned long)fit, (unsigned long)rest.count,
+                 @"no cloud request; %lu of %lu answer it%@: %@", what, (unsigned long)g.ranked.count, (unsigned long)fit, (unsigned long)rest.count,
                  *answered ? @"" : @" (too few to say it changed; it leans that way)", [named componentsJoinedByString:@" → "]]);
     return YES;
 }
@@ -2302,7 +2310,7 @@ static NSString *applySteer(SGMixDJSteer kind, NSString *what, BOOL *reached, BO
                 return outcome;
             }
             SGMixDJNote([NSString stringWithFormat:@"steer: %@: %@; %@", what, why,
-                         claudeSetsNow() ? @"Claude plans a new set, told it"
+                         cloudSetsNow() ? @"Echo will use this for the next set"
                          : SGMixDJHasBrain() && !planningSets() ? [NSString stringWithFormat:@"%@ picks again, told it", SGMixDJPickBrainName()]
                                                                 : @"the DJ gathers songs afresh on this iPhone"]);
             sg_set = nil;

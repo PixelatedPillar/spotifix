@@ -777,6 +777,7 @@
 "settings.cover_viewer.share" = "Поделиться";
 
 "settings.echo.chat" = "Спросить Echo";
+"settings.echo.claude_setup" = "Добавьте ключ API Claude, чтобы создать черновик плейлиста.";
 "settings.echo.client" = "Введите публичный идентификатор клиента вашего приложения Spotify. Укажите %@ как URI перенаправления. Для поиска в Spotify отправляются имена исполнителей и названия треков.";
 "settings.echo.connect" = "Подключить Spotify";
 "settings.echo.connecting" = "Ожидание ответа Spotify…";
@@ -801,6 +802,8 @@
 "settings.echo.missing" = "%@ · Не найдено";
 "settings.echo.network" = "Spotify не подтвердил запрос. Проверьте подключение и медиатеку перед повторной попыткой.";
 "settings.echo.none" = "Точных совпадений нет. Попробуйте новый вариант или поделитесь этим списком.";
+"settings.echo.openai_privacy" = "Echo отправляет ваши запросы и черновики в OpenAI.";
+"settings.echo.openai_setup" = "Добавьте ключ API OpenAI, чтобы создать черновик плейлиста.";
 "settings.echo.partial" = "Плейлист создан. Spotify не подтвердил добавление треков. Проверьте медиатеку.";
 "settings.echo.privacy" = "Echo может отправлять ваши запросы и черновики в Claude.";
 "settings.echo.progress" = "Проверено %ld из %ld";
@@ -1990,20 +1993,20 @@
 
 "settings.mixdj.automatic" = "Сначала Apple Intelligence на этом iPhone, затем Claude, когда он не может хорошо ответить, и добавляется ключ.";
 "settings.mixdj.brain" = "Модель DJ";
-"settings.mixdj.brain_hint" = "Apple Intelligence нуждается в iPhone 15 Pro или более поздней версии с включенным Apple Intelligence. Ничего из того, что ему дают, не покидает телефон. Claude планирует целые сеты (Opus, Sonnet) и делает вибрации; Apple Intelligence выбирает одну песню за раз.";
+"settings.mixdj.brain_hint" = "Выберите OpenAI или Claude и добавьте соответствующий ключ API на экране DJ. В автоматическом режиме OpenAI не используется.";
 "settings.mixdj.budget" = "То, что осталось, делится равномерно в течение нескольких дней, пока ваш план не будет сброшен.";
 "settings.mixdj.calmer" = "Спокойнее";
 "settings.mixdj.calmer_hint" = "В следующих 10 рекомендациях DJ отдаст предпочтение более тихим и медленным трекам.";
 "settings.mixdj.claude_key" = "Ключ API Claude";
-"settings.mixdj.claude_only" = "Только Claude, как и раньше. Нужен ключ.";
+"settings.mixdj.claude_only" = "Для подбора треков, сетов и Ask Echo используется ваш ключ API Claude.";
 "settings.mixdj.clear" = "Очистить";
 "settings.mixdj.clear_hint" = "Ди-джей делает их снова, с вашими титрами, в следующий раз, когда они говорят.";
 "settings.mixdj.clear_title" = "Чистые сохраненные линии?";
 "settings.mixdj.clips" = "Сохранённые реплики";
 "settings.mixdj.clips_hint" = "Клипы на этом iPhone сохранились: в строке сказано, что снова не стоит никаких кредитов. Нажмите, чтобы очистить.";
 "settings.mixdj.cost" = "Новая линия – около 60 кредитов. Линия, которую диджей сказал перед игрой с телефона, не стоит ничего.";
-"settings.mixdj.create_hint" = "Claude создаёт подборки по вашим любимым трекам и текущей песне. Нужен ключ API Claude.";
-"settings.mixdj.created" = "Сделано Claudeом из того, что ты играешь. Добавьте ключ, чтобы сделать новые.";
+"settings.mixdj.create_hint" = "С ключом API Echo может создавать подборки по вашей истории прослушиваний.";
+"settings.mixdj.created" = "Созданы по вашей истории прослушиваний. Добавьте ключ API, чтобы создать новые.";
 "settings.mixdj.eleven" = "Ключ ElevenLabs";
 "settings.mixdj.eleven_hint" = "Голос, который звучит как человек, а не как компьютер.";
 "settings.mixdj.eleven_key" = "Ключ API ElevenLabs";
@@ -2027,6 +2030,7 @@
 "settings.mixdj.hand_queue" = "Далее сыграет добавленный вами трек. После него DJ подберёт другой трек.";
 "settings.mixdj.how" = "DJ учитывает настроение, темп и тональность. Ваши треки играют в первую очередь. При смене режима очередь сохраняется.";
 "settings.mixdj.intro" = "Выберите настроение или позвольте диджею ориентироваться на текущий трек.";
+"settings.mixdj.key_error" = "Не удалось обновить Связку ключей на этом iPhone. Повторите попытку.";
 "settings.mixdj.learned" = "Что запомнил DJ";
 "settings.mixdj.limit" = "Дневной лимит";
 "settings.mixdj.limit_hint" = "Как только сегодняшние кредиты достигают его, новые линии используют голос iPhone до полуночи. Линии, уже сохраненные, продолжают играть.";
@@ -2043,8 +2047,12 @@
 "settings.mixdj.ondevice" = "Только Apple Intelligence, песня за песней. Claude все еще делает вибрации и переходы, когда его спрашивают.";
 "settings.mixdj.open" = "Открыть DJ…";
 "settings.mixdj.open_hint" = "Открывает DJ. Удерживайте для быстрого доступа к управлению.";
+"settings.mixdj.openai_invalid" = "Скопируйте ключ API OpenAI, который начинается с sk-, и повторите попытку.";
+"settings.mixdj.openai_key" = "Ключ API OpenAI";
+"settings.mixdj.openai_note" = "GPT-5.4 mini расходует ваши средства на счёте API OpenAI. Подписка ChatGPT не включает использование API.";
+"settings.mixdj.openai_only" = "GPT-5.4 mini для подбора треков, сетов и Ask Echo. Нужен ваш ключ API OpenAI.";
+"settings.mixdj.openai_paste" = "Скопируйте ключ API OpenAI и нажмите «Вставить ключ». Ключ хранится в Связке ключей этого iPhone. Echo отправляет данные треков, запросы и черновики в OpenAI. Использование API оплачивается отдельно от ChatGPT.";
 "settings.mixdj.opening" = "Открываем микс трека…";
-"settings.mixdj.optional" = "Claude (необязательно)";
 "settings.mixdj.paste_key" = "Вставить ключ";
 "settings.mixdj.pending" = "Если не выбрать этот трек, плейлист продолжит играть.";
 "settings.mixdj.pick" = "Выбрать настроение";
@@ -2062,14 +2070,14 @@
 "settings.mixdj.reload" = "Перезагрузите свои смеси";
 "settings.mixdj.remove_key" = "Удалить ключ";
 "settings.mixdj.replan" = "Перепланировать";
-"settings.mixdj.replan_hint" = "Claude планирует каждую пару песен один раз и сохраняет ее. Забудьте о том, чтобы планировать заново.";
+"settings.mixdj.replan_hint" = "Удалите сохранённые переходы, чтобы спланировать их заново.";
 "settings.mixdj.replan_title" = "Опять переходный план?";
 "settings.mixdj.restore_hint" = "Диджей может выбрать их из следующей песни, которую он выберет.";
 "settings.mixdj.restore_title" = "Отпустить артиста?";
 "settings.mixdj.review" = "Посмотреть рекомендацию";
-"settings.mixdj.reviewing" = "Claude проходит через то, что вы играли…";
+"settings.mixdj.reviewing" = "Echo анализирует недавно прослушанные треки…";
 "settings.mixdj.settings" = "Настройки DJ";
-"settings.mixdj.settings_hint" = "Реплики, голос, Claude и другие настройки DJ.";
+"settings.mixdj.settings_hint" = "Голос, модель и другие настройки DJ.";
 "settings.mixdj.show" = "Показывать в плеере";
 "settings.mixdj.show_hint" = "Кнопка DJ рядом с текстом песни под элементами управления плеером.";
 "settings.mixdj.shuffle" = "Сменить микс";
@@ -2080,7 +2088,7 @@
 "settings.mixdj.steer_later" = "Трек останется в очереди. DJ учтёт это при следующей рекомендации.";
 "settings.mixdj.suggested_title" = "Рекомендация: %@";
 "settings.mixdj.suggestion" = "Рекомендация DJ";
-"settings.mixdj.suggestions" = "Claude подбирает новые настроения по вашим любимым трекам и текущей песне. Первая подборка соответствует жанру текущего трека.";
+"settings.mixdj.suggestions" = "Echo создаёт подборки по вашим любимым трекам. Первая опирается на текущий трек.";
 "settings.mixdj.suggestions_hint" = "Плейлист продолжит играть. Нажмите «Играть следующим», чтобы добавить в очередь только предложенный трек.";
 "settings.mixdj.suggestions_only" = "Только рекомендации";
 "settings.mixdj.talk" = "Реплики";
@@ -2089,7 +2097,7 @@
 "settings.mixdj.talk_mode" = "Реплики: %@";
 "settings.mixdj.the_dj" = "DJ";
 "settings.mixdj.transitions" = "Планировать переходы";
-"settings.mixdj.transitions_hint" = "Claude выбирает, где каждая песня и как она звучит, вместо собственного выбора AutoMix в стиле Spotify. Запрос на новую пару.";
+"settings.mixdj.transitions_hint" = "Облачная модель планирует переходы AutoMix. Один запрос API на каждую новую пару треков.";
 "settings.mixdj.turn_off" = "Выключить DJ";
 "settings.mixdj.turn_on" = "Включить DJ";
 "settings.mixdj.undo" = "Отменить";

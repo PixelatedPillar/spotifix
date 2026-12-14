@@ -23,7 +23,7 @@
 // Spotify's sound while the DJ speaks (about 10 dB down), and how long a mood line waits for Claude before the
 // DJ says one of its own.
 static const float kDucked = 0.3f;
-static const NSTimeInterval kClaudeWait = 7;
+static const NSTimeInterval kCloudWait = 7;
 static const NSTimeInterval kDeviceMoodWait = 15;
 // The music's dip before the first word, its rise after the last and the breath between them: S-shaped moves
 // (SGPlayerRampGain), never a step. The old half-second slew rushed back up and was heard as the music jumping in.
@@ -1040,9 +1040,9 @@ void SGMixDJMoodChanged(NSString *uri, NSString *vibeName) {
     // A vibe first chosen while Claude is on hold, with only Claude to name its DJ: the iPhone's DJ the card and notices
     // show now is kept as chosen, Talk on or off, playing or paused, so Claude does not rename it once it is back.
     SGMixDJBrain brain = SGMixDJBrainSetting();
-    if (uri && !storedPersona(uri) && SGMixDJHasBrain() && SGMixDJClaudePaused() &&
-        (brain == SGMixDJBrainClaude || (brain == SGMixDJBrainAutomatic && SGMixDJOnDeviceUnavailable())))
-        keepLocalPersona(uri, vibeName, localPersona(uri, vibeName), @" while Claude is on hold");
+    if (uri && !storedPersona(uri) && SGMixDJHasBrain() && SGMixDJCloudPaused() &&
+        (SGMixDJCloudOnly() || (brain == SGMixDJBrainAutomatic && SGMixDJOnDeviceUnavailable())))
+        keepLocalPersona(uri, vibeName, localPersona(uri, vibeName), @" while the cloud model is on hold");
     if (SGMixDJTalkMode() == SGMixDJTalkOff) return;
     NSUInteger generation = ++sg_moodGeneration;
     sg_quietPicks = 0;
@@ -1084,8 +1084,8 @@ void SGMixDJMoodChanged(NSString *uri, NSString *vibeName) {
     __block BOOL spoken = NO;
     // The iPhone's model writes the DJ and its eight segues slower than Claude does: it is given longer before the DJ
     // says a line of its own.
-    BOOL onPhone = SGMixDJBrainSetting() != SGMixDJBrainClaude && !SGMixDJOnDeviceUnavailable();
-    NSTimeInterval wait = onPhone ? kDeviceMoodWait : kClaudeWait;
+    BOOL onPhone = !SGMixDJCloudOnly() && !SGMixDJOnDeviceUnavailable();
+    NSTimeInterval wait = onPhone ? kDeviceMoodWait : kCloudWait;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (spoken || generation != sg_moodGeneration) return;
         spoken = YES;
@@ -1099,7 +1099,7 @@ void SGMixDJMoodChanged(NSString *uri, NSString *vibeName) {
         if (![voice isKindOfClass:NSString.class]) voice = @"female";
         // Claude on hold: the iPhone's DJ speaks for the vibe now, and is kept, so Claude does not rename it once it is back
         // (told its name, it keeps it).
-        if (!known && !name && SGMixDJClaudeHeldError(error)) keepLocalPersona(uri, vibeName, persona, @" while Claude is on hold");
+        if (!known && !name && SGMixDJCloudHeldError(error)) keepLocalPersona(uri, vibeName, persona, @" while the cloud model is on hold");
         if (!known && name) {
             storePersona(uri, name, voice);
             keepSegues(uri, answer[@"segues"]);

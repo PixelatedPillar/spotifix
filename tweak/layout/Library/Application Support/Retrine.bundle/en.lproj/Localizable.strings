@@ -781,6 +781,7 @@
 "settings.cover_viewer.share" = "Share";
 
 "settings.echo.chat" = "Ask Echo";
+"settings.echo.claude_setup" = "Add your Claude API key to draft a playlist.";
 "settings.echo.client" = "Enter your Spotify developer app’s public client ID. Register %@ as its redirect URI. Matching sends artist and track names to Spotify.";
 "settings.echo.connect" = "Connect Spotify";
 "settings.echo.connecting" = "Waiting for Spotify…";
@@ -805,6 +806,8 @@
 "settings.echo.missing" = "%@ · No match";
 "settings.echo.network" = "Spotify didn’t confirm the request. Check your connection and Library before retrying.";
 "settings.echo.none" = "No exact matches. Try another draft or share this list.";
+"settings.echo.openai_privacy" = "Echo sends your requests and drafts to OpenAI.";
+"settings.echo.openai_setup" = "Add your OpenAI API key to draft a playlist.";
 "settings.echo.partial" = "Playlist created. Spotify didn’t confirm the tracks. Check your Library.";
 "settings.echo.privacy" = "Echo may send your requests and drafts to Claude.";
 "settings.echo.progress" = "Checked %ld of %ld";
@@ -1996,20 +1999,20 @@
 
 "settings.mixdj.automatic" = "Apple Intelligence on this iPhone first, Claude when it can't answer well and a key is added.";
 "settings.mixdj.brain" = "Brain";
-"settings.mixdj.brain_hint" = "Apple Intelligence needs an iPhone 15 Pro or later with Apple Intelligence on. Nothing it is given leaves the phone. Claude plans whole sets (Opus, Sonnet) and makes vibes; Apple Intelligence picks one song at a time.";
+"settings.mixdj.brain_hint" = "Choose OpenAI or Claude, then add its API key on the DJ screen. Automatic never uses OpenAI.";
 "settings.mixdj.budget" = "What is left, shared evenly over the days until your plan resets.";
 "settings.mixdj.calmer" = "Calmer";
 "settings.mixdj.calmer_hint" = "Favors quieter, slower songs for the next 10 picks.";
 "settings.mixdj.claude_key" = "Claude API key";
-"settings.mixdj.claude_only" = "Claude only, as before. Needs a key.";
+"settings.mixdj.claude_only" = "Uses your Claude API key for DJ picks, sets and Ask Echo.";
 "settings.mixdj.clear" = "Clear";
 "settings.mixdj.clear_hint" = "The DJ makes them again, with your credits, the next time it says them.";
 "settings.mixdj.clear_title" = "Clear saved lines?";
 "settings.mixdj.clips" = "Saved lines";
 "settings.mixdj.clips_hint" = "Clips kept on this iPhone: a line said again costs no credits. Tap to clear.";
 "settings.mixdj.cost" = "A new line is about 60 credits. A line the DJ has said before plays from the phone and costs none.";
-"settings.mixdj.create_hint" = "Claude makes vibes from the songs you play most and the one playing now. Needs a Claude API key.";
-"settings.mixdj.created" = "Made by Claude from what you play. Add a key to make new ones.";
+"settings.mixdj.create_hint" = "Echo can make vibes from your listening history with an API key.";
+"settings.mixdj.created" = "Made from your listening history. Add an API key to make new ones.";
 "settings.mixdj.eleven" = "ElevenLabs key";
 "settings.mixdj.eleven_hint" = "A voice that sounds like a person, not a computer.";
 "settings.mixdj.eleven_key" = "ElevenLabs API key";
@@ -2033,6 +2036,7 @@
 "settings.mixdj.hand_queue" = "A song you queued plays next. The DJ picks again after it.";
 "settings.mixdj.how" = "The DJ uses your vibe, tempo and key to find a match. Songs you queue yourself come first. Switching modes leaves your queue intact.";
 "settings.mixdj.intro" = "Pick a vibe or let the DJ follow the song you’re playing.";
+"settings.mixdj.key_error" = "Couldn’t update this iPhone’s Keychain. Please try again.";
 "settings.mixdj.learned" = "What the DJ has learned";
 "settings.mixdj.limit" = "Daily limit";
 "settings.mixdj.limit_hint" = "Once today's credits reach it, new lines use the iPhone's voice until midnight. Lines already saved still play.";
@@ -2049,8 +2053,12 @@
 "settings.mixdj.ondevice" = "Apple Intelligence only, song by song. Claude still makes vibes and transitions when asked.";
 "settings.mixdj.open" = "Open DJ…";
 "settings.mixdj.open_hint" = "Opens the DJ. Touch and hold for quick controls.";
+"settings.mixdj.openai_invalid" = "Copy an OpenAI API key starting with sk- and try again.";
+"settings.mixdj.openai_key" = "OpenAI API key";
+"settings.mixdj.openai_note" = "GPT-5.4 mini uses your OpenAI API credits. ChatGPT subscriptions don’t include API usage.";
+"settings.mixdj.openai_only" = "GPT-5.4 mini for DJ picks, sets and Ask Echo. Requires your OpenAI API key.";
+"settings.mixdj.openai_paste" = "Copy your OpenAI API key, then tap Paste key. It stays in this iPhone’s Keychain. Echo sends song details, requests and drafts to OpenAI. API usage is billed separately from ChatGPT.";
 "settings.mixdj.opening" = "Opening this song's mix…";
-"settings.mixdj.optional" = "Claude (optional)";
 "settings.mixdj.paste_key" = "Paste key";
 "settings.mixdj.pending" = "Your playlist keeps playing unless you choose this song.";
 "settings.mixdj.pick" = "Pick a vibe";
@@ -2068,14 +2076,14 @@
 "settings.mixdj.reload" = "Reload your mixes";
 "settings.mixdj.remove_key" = "Remove key";
 "settings.mixdj.replan" = "Plan again";
-"settings.mixdj.replan_hint" = "Claude plans each pair of songs once and keeps it. Forget them to plan afresh.";
+"settings.mixdj.replan_hint" = "Clear saved transitions to plan them again.";
 "settings.mixdj.replan_title" = "Plan transitions again?";
 "settings.mixdj.restore_hint" = "The DJ may pick them again from the next song it chooses.";
 "settings.mixdj.restore_title" = "Let an artist back?";
 "settings.mixdj.review" = "View suggestion";
-"settings.mixdj.reviewing" = "Claude is going through what you've been playing…";
+"settings.mixdj.reviewing" = "Echo is reviewing your recent songs…";
 "settings.mixdj.settings" = "DJ settings";
-"settings.mixdj.settings_hint" = "Talk, voice, Claude and the rest of the DJ's settings.";
+"settings.mixdj.settings_hint" = "Voice, brain and other DJ settings.";
 "settings.mixdj.show" = "Show on player";
 "settings.mixdj.show_hint" = "A DJ button beside Lyrics under the player's controls.";
 "settings.mixdj.shuffle" = "Mix it up";
@@ -2086,7 +2094,7 @@
 "settings.mixdj.steer_later" = "Your queued song stays. The DJ will use this for the next suggestion.";
 "settings.mixdj.suggested_title" = "Suggestion: %@";
 "settings.mixdj.suggestion" = "DJ suggestion";
-"settings.mixdj.suggestions" = "Claude looks at what you play most and what's on now, and makes vibes your mixes don't cover. The first follows the genre of the song playing.";
+"settings.mixdj.suggestions" = "Echo uses your favourite songs to make new vibes. The first follows what’s playing now.";
 "settings.mixdj.suggestions_hint" = "Keep your playlist playing. Tap Play next on a DJ suggestion to queue just that song.";
 "settings.mixdj.suggestions_only" = "Suggestions only";
 "settings.mixdj.talk" = "Talk";
@@ -2095,7 +2103,7 @@
 "settings.mixdj.talk_mode" = "Talk: %@";
 "settings.mixdj.the_dj" = "The DJ";
 "settings.mixdj.transitions" = "Plan transitions";
-"settings.mixdj.transitions_hint" = "Claude chooses where each song hands over and how it sounds, in place of AutoMix's own Spotify-style choice. A request per new pair.";
+"settings.mixdj.transitions_hint" = "Let the cloud model plan AutoMix transitions. Uses one API request per new song pair.";
 "settings.mixdj.turn_off" = "Turn DJ off";
 "settings.mixdj.turn_on" = "Turn DJ on";
 "settings.mixdj.undo" = "Undo";

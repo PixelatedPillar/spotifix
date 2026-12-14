@@ -217,7 +217,7 @@ static UIView *replyLine(NSString *text) {
     controls.layoutMarginsRelativeArrangement = YES;
     controls.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 16, 0, 16);
     [_dock addArrangedSubview:controls];
-    _setup = button(SGL(@"settings.mixdj.claude_key", @"Claude API key"), @"key", NO);
+    _setup = button(SGMixDJKeyTitle(), @"key", NO);
     [_setup addTarget:self action:@selector(configureBrain) forControlEvents:UIControlEventTouchUpInside];
     [controls addArrangedSubview:_setup];
     _action = button(nil, @"music.note.list", YES);
@@ -255,11 +255,15 @@ static UIView *replyLine(NSString *text) {
 }
 
 - (UIScrollView *)makeExamples {
-    UIScrollView *rail = [UIScrollView new];
-    rail.showsHorizontalScrollIndicator = NO;
+    // The whole row is buttons. Let a swipe start on any of them.
+    UIScrollView *rail = [SGMixDJScrollView new];
+    rail.canCancelContentTouches = YES;
     rail.delaysContentTouches = NO;
+    rail.showsHorizontalScrollIndicator = NO;
+    rail.alwaysBounceHorizontal = YES;
     rail.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     UIStackView *items = [UIStackView new];
+    items.axis = UILayoutConstraintAxisHorizontal;
     items.spacing = 8;
     items.translatesAutoresizingMaskIntoConstraints = NO;
     [rail addSubview:items];
@@ -411,8 +415,12 @@ static UIView *replyLine(NSString *text) {
     BOOL cloud = brain != SGMixDJBrainDevice && SGMixDJHasKey();
     _privacy = cloud ? SGL(@"settings.echo.privacy", @"Echo may send your requests and drafts to Claude.") :
         SGL(@"settings.echo.local", @"Apple Intelligence writes your draft on this iPhone.");
-    if (!_ready) {
-        _privacy = brain == SGMixDJBrainDevice ? SGL(@"settings.echo.device_setup", @"Turn on Apple Intelligence or change the brain in DJ settings.") :
+    if (brain == SGMixDJBrainOpenAI) {
+        _privacy = _ready ? SGL(@"settings.echo.openai_privacy", @"Echo sends your requests and drafts to OpenAI.") :
+            SGL(@"settings.echo.openai_setup", @"Add your OpenAI API key to draft a playlist.");
+    } else if (!_ready) {
+        _privacy = brain == SGMixDJBrainClaude ? SGL(@"settings.echo.claude_setup", @"Add your Claude API key to draft a playlist.") :
+            brain == SGMixDJBrainDevice ? SGL(@"settings.echo.device_setup", @"Turn on Apple Intelligence or change the brain in DJ settings.") :
             SGL(@"settings.echo.setup", @"Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.");
     }
     [_route setImage:[UIImage systemImageNamed:!_ready ? @"info.circle" : cloud ? @"cloud" : @"iphone"] forState:UIControlStateNormal];
@@ -655,7 +663,7 @@ static UIView *replyLine(NSString *text) {
         SGEchoChat *chat = weakSelf;
         if (!chat) return;
         if (!draft) {
-            [chat render:(SGMixDJBrainSetting() == SGMixDJBrainDevice ? nil : SGMixDJClaudeTryAgain()) ?: SGL(@"settings.echo.failed", @"Echo couldn’t make a list. Try naming an artist or check your DJ brain settings.")];
+            [chat render:(SGMixDJBrainSetting() == SGMixDJBrainDevice ? nil : SGMixDJCloudTryAgain()) ?: SGL(@"settings.echo.failed", @"Echo couldn’t make a list. Try naming an artist or check your DJ brain settings.")];
             return;
         }
         chat->_messages = history;

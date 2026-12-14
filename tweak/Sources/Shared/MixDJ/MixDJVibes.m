@@ -134,11 +134,11 @@ static NSString *quoted(NSString *text) {
 
 void SGMixDJMakeVibes(void (^done)(NSString *error)) {
     if (sg_making) {
-        done(@"Claude is already making them.");
+        done(@"Echo is already making them.");
         return;
     }
     if (!SGMixDJHasKey()) {
-        done(@"Add a Claude API key first.");
+        done(@"Add a DJ API key first.");
         return;
     }
     sg_making = YES;
@@ -196,7 +196,7 @@ void SGMixDJMakeVibes(void (^done)(NSString *error)) {
             if (heard.title.length) [named addObject:heard];
         }
         if (named.count < kFewest) {
-            finish(@"Play a few more songs first: Claude needs about a dozen of yours to make vibes from. Listening stats, in Spotifix settings, keeps them.");
+            finish(@"Play a few more songs first: Echo needs about a dozen of yours to make vibes from. Listening stats, in Spotifix settings, keeps them.");
             return;
         }
         NSMutableString *prompt = [NSMutableString string];
@@ -218,9 +218,9 @@ void SGMixDJMakeVibes(void (^done)(NSString *error)) {
                                  heard.artist.length ? quoted(heard.artist) : @"unknown artist", how];
         }];
         SGMixDJNote([NSString stringWithFormat:@"making vibes from %lu songs, %lu artists", (unsigned long)named.count, (unsigned long)artists.count]);
-        SGMixDJAskClaudeVibes(prompt, named.count, ^(NSArray<NSDictionary *> *answer, NSString *error) {
+        SGMixDJAskCloudVibes(prompt, named.count, ^(NSArray<NSDictionary *> *answer, NSString *error) {
             if (!answer) {
-                finish(error ?: @"Claude didn't answer. Try again in a moment.");
+                finish(error ?: @"Echo didn't answer. Try again in a moment.");
                 return;
             }
             NSMutableArray<NSDictionary *> *vibes = [NSMutableArray array];
@@ -234,7 +234,7 @@ void SGMixDJMakeVibes(void (^done)(NSString *error)) {
                 [vibes addObject:@{@"uri": uri, @"name": vibe[@"name"], @"detail": vibe[@"detail"], @"seeds": seeds}];
             }
             if (!vibes.count) {
-                finish(@"Claude's answer had no vibes in it. Try again in a moment.");
+                finish(@"Echo's answer had no vibes in it. Try again in a moment.");
                 return;
             }
             // The vibe playing stays offered, so its tile is still there to see and change.

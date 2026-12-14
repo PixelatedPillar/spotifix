@@ -387,12 +387,12 @@ void SGMixDJPlanTransition(NSString *fromURI, NSString *toURI, void (^done)(NSSt
         return;
     }
     if (!SGMixDJPlansTransitions()) {
-        planLocally(fromURI, toURI, fromID, toID, SGMixDJHasKey() ? @"Plan transitions is off" : @"no Claude key", done);
+        planLocally(fromURI, toURI, fromID, toID, SGMixDJHasKey() ? @"Plan transitions is off" : @"no DJ API key", done);
         return;
     }
     // Claude on hold: the DJ's own hint at once, not after waiting on maps for a request that would not be sent.
-    if (SGMixDJClaudeTransitionsPaused()) {
-        planLocally(fromURI, toURI, fromID, toID, @"Claude is on hold", done);
+    if (SGMixDJCloudTransitionsPaused()) {
+        planLocally(fromURI, toURI, fromID, toID, @"The cloud model is on hold", done);
         return;
     }
     NSString *key = [NSString stringWithFormat:@"%@>%@", fromID, toID];
@@ -402,8 +402,8 @@ void SGMixDJPlanTransition(NSString *fromURI, NSString *toURI, void (^done)(NSSt
     // forgets them all.
     if (SGAutoMixPairPlanned(fromID, toID, &pair)) {
         NSString *why = SGAutoMixPairPlannedWhy(fromID, toID);
-        SGMixDJNote([NSString stringWithFormat:@"transition into %@: Claude planned it before, kept", toURI]);
-        if (done) dispatch_async(dispatch_get_main_queue(), ^{ done([@"Claude's transition: " stringByAppendingString:why ?: @"planned before"]); });
+        SGMixDJNote([NSString stringWithFormat:@"transition into %@: the cloud model planned it before, kept", toURI]);
+        if (done) dispatch_async(dispatch_get_main_queue(), ^{ done([@"Cloud transition: " stringByAppendingString:why ?: @"planned before"]); });
         return;
     }
     [sg_asking addObject:key];
@@ -414,7 +414,7 @@ void SGMixDJPlanTransition(NSString *fromURI, NSString *toURI, void (^done)(NSSt
         if (!mapped) {
             [sg_asking removeObject:key];
             SGMixDJNote(@"transition: Spotify's analysis of both songs did not come; the DJ's own hint instead");
-            planLocally(fromURI, toURI, fromID, toID, @"no maps for Claude", done);
+            planLocally(fromURI, toURI, fromID, toID, @"no maps for the cloud model", done);
             return;
         }
         SGMixDJTrackInfo(@[fromURI, toURI], ^(NSDictionary<NSString *, NSDictionary *> *info) {
@@ -426,11 +426,11 @@ void SGMixDJPlanTransition(NSString *fromURI, NSString *toURI, void (^done)(NSSt
             NSString *prompt = promptFor(info[fromURI], info[toURI], fromID, toID, &a, &b, MAX(0, placeIn(fromURI)));
             NSString *aTitle = [info[fromURI][@"title"] isKindOfClass:NSString.class] ? info[fromURI][@"title"] : fromURI;
             NSString *bTitle = [info[toURI][@"title"] isKindOfClass:NSString.class] ? info[toURI][@"title"] : toURI;
-            SGMixDJAskClaudeTransition(prompt, ^(SGAutoMixPair answer, NSString *why, NSString *error) {
+            SGMixDJAskCloudTransition(prompt, ^(SGAutoMixPair answer, NSString *why, NSString *error) {
                 [sg_asking removeObject:key];
                 if (error) {
-                    SGMixDJNote([NSString stringWithFormat:@"transition %@ → %@: Claude gave none (%@); the DJ's own hint instead", aTitle, bTitle, error]);
-                    planLocally(fromURI, toURI, fromID, toID, @"Claude gave none", done);
+                    SGMixDJNote([NSString stringWithFormat:@"transition %@ → %@: the cloud model gave none (%@); the DJ's own hint instead", aTitle, bTitle, error]);
+                    planLocally(fromURI, toURI, fromID, toID, @"The cloud model gave none", done);
                     return;
                 }
                 SGAutoMixPair yours;
@@ -448,19 +448,19 @@ void SGMixDJPlanTransition(NSString *fromURI, NSString *toURI, void (^done)(NSSt
                 SGAutoMixPairSetPlanned(fromID, toID, &plan, why);
                 SGAutoMixPair kept;
                 if (!SGAutoMixPairPlanned(fromID, toID, &kept)) {
-                    SGMixDJNote([NSString stringWithFormat:@"transition %@ → %@: nothing of Claude's kept%@; AutoMix plans it", aTitle, bTitle, left]);
+                    SGMixDJNote([NSString stringWithFormat:@"transition %@ → %@: cloud plan unusable%@; AutoMix plans it", aTitle, bTitle, left]);
                     return;
                 }
                 SGMixDJNote([NSString stringWithFormat:@"transition %@ → %@: %@%@%@", aTitle, bTitle, summary,
                              why ? [@", because " stringByAppendingString:why] : @"", left]);
-                SGAutoMixNote([NSString stringWithFormat:@"Claude's transition from %@ into %@: %@", fromID, toID, summary]);
+                SGAutoMixNote([NSString stringWithFormat:@"The cloud model's transition from %@ into %@: %@", fromID, toID, summary]);
                 // Begun already, the gather keeps the exit it was timed from; the entry and the sound are read later.
                 SGAutoMixPhase phase = SGAutoMixEnginePhase();
                 if (plan.exit > 0 && place >= 0 && (phase == SGAutoMixGathering || phase == SGAutoMixHolding))
-                    SGAutoMixNote(@"the gather had begun, so the exit stays AutoMix's own; Claude's entry and sound still count");
+                    SGAutoMixNote(@"the gather had begun, so the exit stays AutoMix's own; the cloud model's entry and sound still count");
                 // The gather timed again from the new exit.
                 SGAutoMixMapsArrived();
-                if (done) done([@"Claude's transition: " stringByAppendingString:why ?: summary]);
+                if (done) done([@"Cloud transition: " stringByAppendingString:why ?: summary]);
             });
         });
     });

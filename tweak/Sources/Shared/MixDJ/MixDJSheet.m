@@ -337,9 +337,6 @@ static UIImage *sleeve(UIColor *tint) {
 #pragma mark - the sheet
 
 // Let a tile highlight immediately but give it back to the scroll view once a drag begins.
-@interface SGMixDJScrollView : UIScrollView
-@end
-
 @implementation SGMixDJScrollView
 - (BOOL)touchesShouldCancelInContentView:(UIView *)view {
     return [view isKindOfClass:UIControl.class] || [super touchesShouldCancelInContentView:view];
@@ -678,7 +675,7 @@ BOOL SGMixDJSheetShowing(void) {
         return styled;
     };
     self.make = [UIButton buttonWithConfiguration:make primaryAction:nil];
-    self.make.accessibilityHint = SGL(@"settings.mixdj.create_hint", @"Claude makes vibes from the songs you play most and the one playing now. Needs a Claude API key.");
+    self.make.accessibilityHint = SGL(@"settings.mixdj.create_hint", @"Echo can make vibes from your listening history with an API key.");
     [self.make addTarget:self action:@selector(makeVibes) forControlEvents:UIControlEventTouchUpInside];
     [self.scroll addSubview:self.make];
 
@@ -710,7 +707,7 @@ BOOL SGMixDJSheetShowing(void) {
     }
     self.settingsRow.isAccessibilityElement = YES;
     self.settingsRow.accessibilityTraits = UIAccessibilityTraitButton;
-    self.settingsRow.accessibilityHint = SGL(@"settings.mixdj.settings_hint", @"Talk, voice, Claude and the rest of the DJ's settings.");
+    self.settingsRow.accessibilityHint = SGL(@"settings.mixdj.settings_hint", @"Voice, brain and other DJ settings.");
     [self.scroll addSubview:self.settingsRow];
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(update) name:SGMixDJChangedNotification object:nil];
@@ -1090,10 +1087,10 @@ static NSString *talkShort(SGMixDJTalk mode) {
 // from the request (a status, "the answer was cut off") is put in one that says what happened and what to do.
 static NSString *makeErrorText(NSString *error) {
     if (!error.length || [error hasSuffix:@"."] || [error hasSuffix:@"…"]) return error;
-    return [NSString stringWithFormat:@"Claude couldn't make vibes (%@). Try again in a moment.", error];
+    return [NSString stringWithFormat:@"Echo couldn't make vibes (%@). Try again in a moment.", error];
 }
 
-// Claude makes vibes from the listener's listening; without a key (Add a Claude key), the key is asked for first.
+// Ask for the selected provider’s key before making vibes.
 - (void)makeVibes {
     if (!SGMixDJHasKey()) {
         [self askKey];
@@ -1105,7 +1102,7 @@ static NSString *makeErrorText(NSString *error) {
     __weak typeof(self) weak = self;
     SGMixDJMakeVibes(^(NSString *error) {
         // A request the hold stopped is not news: the note says the hold itself.
-        weak.makeError = SGMixDJClaudeHeldError(error) ? nil : makeErrorText(error);
+        weak.makeError = SGMixDJCloudHeldError(error) ? nil : makeErrorText(error);
         // Claude made none (out of credits, a refused key) and none are kept: the phone's own stand in.
         if (error && !SGMixDJMadeVibes().count) SGMixDJMakeLocalVibesAgain();
         [weak buildTiles];
@@ -1353,8 +1350,8 @@ static NSAttributedString *sayLine(NSString *line) {
     [self animateBars];
     [self showOnAir:NO];
     NSString *title, *artist, *line, *status;
-    BOOL byClaude = NO;
-    SGMixDJStage stage = SGMixDJCurrent(&title, &artist, &line, &status, &byClaude);
+    BOOL byBrain = NO;
+    SGMixDJStage stage = SGMixDJCurrent(&title, &artist, &line, &status, &byBrain);
     BOOL picked = title && (stage == SGMixDJStageReady || stage == SGMixDJStageQueued);
     NSObject *suggestion = SGMixDJSuggestion();
     BOOL suggestionChanged = self.suggestion != suggestion;
@@ -1379,15 +1376,15 @@ static NSAttributedString *sayLine(NSString *line) {
         // it is never said twice.
         BOOL hasLine = picked && line.length;
         self.cardLine.text = hasLine ? line : [status isEqualToString:cardTitle] ? nil : status;
-        NSString *who = byClaude ? [NSString stringWithFormat:SGL(@"settings.mixdj.picked_by", @"Picked by %@."), SGMixDJPickedBy() ?: SGMixDJModelName()]
+        NSString *who = byBrain ? [NSString stringWithFormat:SGL(@"settings.mixdj.picked_by", @"Picked by %@."), SGMixDJPickedBy() ?: SGMixDJModelName()]
                                  : SGMixDJPickWhy() ? [NSString stringWithFormat:SGL(@"settings.mixdj.picked_reason", @"Picked by DJ %@: %@."), dj, SGMixDJPickWhy()]
                                                     : [NSString stringWithFormat:SGL(@"settings.mixdj.picked_dj", @"Picked by DJ %@."), dj];
         NSString *by = picked ? (hasLine && status.length ? [NSString stringWithFormat:@"%@ %@", who, status] : who) : nil;
         // Claude held (out of credits, a refused key, a model the key may not use): said once, here, with who carries on
         // meanwhile; a pick Claude made before the hold says only the hold. A short busy hold clears itself unsaid.
-        NSString *held = key && !SGMixDJClaudeBriefHold() ? SGMixDJClaudeProblem() : nil;
+        NSString *held = key && !SGMixDJCloudBriefHold() ? SGMixDJCloudProblem() : nil;
         if (held) {
-            NSString *note = byClaude ? [held stringByAppendingString:@"."] : [NSString stringWithFormat:@"%@. DJ %@ carries on meanwhile.", held, dj];
+            NSString *note = byBrain ? [held stringByAppendingString:@"."] : [NSString stringWithFormat:@"%@. DJ %@ carries on meanwhile.", held, dj];
             by = by ? [NSString stringWithFormat:@"%@ %@", by, note] : note;
         }
         self.cardBy.text = by;
@@ -1432,23 +1429,22 @@ static NSAttributedString *sayLine(NSString *line) {
     for (SGMixDJTile *tile in self.madeTiles) tile.chosen = vibe && [tile.uri isEqualToString:vibe];
     BOOL making = SGMixDJMakingVibes(), madeAny = self.madeTiles.count > 0;
     // Claude on hold makes none: the button waits, and the note says why and what to do (wait, or check the key or model).
-    BOOL held = key && SGMixDJClaudePaused();
-    NSString *tryAgain = held ? SGMixDJClaudeTryAgain() : nil;
-    if (making) self.madeNote.text = SGL(@"settings.mixdj.reviewing", @"Claude is going through what you've been playing…");
+    BOOL held = key && SGMixDJCloudPaused();
+    NSString *tryAgain = held ? SGMixDJCloudTryAgain() : nil;
+    if (making) self.madeNote.text = SGL(@"settings.mixdj.reviewing", @"Echo is reviewing your recent songs…");
     else if (self.makeError) self.madeNote.text = self.makeError;
     else if (tryAgain)
         self.madeNote.text = madeAny && SGMixDJMadeVibesLocal() ? [@"Made on this iPhone from what you play. " stringByAppendingString:tryAgain]
                                                                  : tryAgain;
     else if (madeAny && SGMixDJMadeVibesLocal())
-        self.madeNote.text = key ? @"Made on this iPhone from what you play. Claude can make new ones."
+        self.madeNote.text = key ? @"Made on this iPhone from what you play. Echo can make new ones."
                                  : @"Made on this iPhone from what you play. Updated daily.";
-    else if (!key) self.madeNote.text = SGL(@"settings.mixdj.created", @"Made by Claude from what you play. Add a key to make new ones.");
-    else if (!madeAny) self.madeNote.text = SGL(@"settings.mixdj.suggestions", @"Claude looks at what you play most and what's on now, and makes vibes your mixes "
-                                            @"don't cover. The first follows the genre of the song playing.");
+    else if (!key) self.madeNote.text = SGL(@"settings.mixdj.created", @"Made from your listening history. Add an API key to make new ones.");
+    else if (!madeAny) self.madeNote.text = SGL(@"settings.mixdj.suggestions", @"Echo uses your favourite songs to make new vibes. The first follows what’s playing now.");
     else {
         NSDate *at = SGMixDJMadeVibesAt();
         NSString *when = at ? [NSDateFormatter localizedStringFromDate:at dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle] : nil;
-        self.madeNote.text = when ? [NSString stringWithFormat:@"Made by %@ on %@. The first follows the song that was playing.", SGMixDJModelName(), when]
+        self.madeNote.text = when ? [NSString stringWithFormat:@"Made on %@. The first follows the song that was playing.", when]
                                   : @"The first follows the song that was playing.";
     }
     // Without a key the section shows only when it has vibes made on this iPhone, and the key is a quiet grey button:
@@ -1456,7 +1452,7 @@ static NSAttributedString *sayLine(NSString *line) {
     BOOL showMade = key || madeAny;
     self.madeHeading.hidden = self.madeNote.hidden = self.make.hidden = !showMade;
     UIButtonConfiguration *make = self.make.configuration;
-    make.title = making ? @"Making your vibes…" : !key ? @"Add a Claude key" : madeAny ? @"Make new ones" : @"Make my vibes";
+    make.title = making ? @"Making your vibes…" : !key ? SGMixDJKeyTitle() : madeAny ? @"Make new ones" : @"Make my vibes";
     make.showsActivityIndicator = making;
     make.baseBackgroundColor = key ? SGBrandUltraviolet() : [UIColor colorWithWhite:1 alpha:0.16];
     self.make.configuration = make;
@@ -1474,7 +1470,7 @@ static NSAttributedString *sayLine(NSString *line) {
 
     SGMixDJBrain brain = SGMixDJBrainSetting();
     NSString *picks = key && brain != SGMixDJBrainDevice ? [NSString stringWithFormat:@"%@ picks", SGMixDJModelName()]
-                    : brain != SGMixDJBrainClaude && !SGMixDJOnDeviceUnavailable() ? @"Apple Intelligence picks"
+                    : !SGMixDJCloudOnly() && !SGMixDJOnDeviceUnavailable() ? @"Apple Intelligence picks"
                     : [NSString stringWithFormat:@"DJ %@ picks", dj];
     self.settingsDetail.text = SGMixDJTalkMode() == SGMixDJTalkOff ? [picks stringByAppendingString:@", talk off"]
                                                                    : [NSString stringWithFormat:@"%@, voice %@", picks, SGMixDJVoiceName()];
