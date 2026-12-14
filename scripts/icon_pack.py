@@ -46,22 +46,33 @@ def select_icons(root, pack, primary, staging):
             name = line.partition("#")[0].strip()
             if name:
                 omit.add(name.removesuffix(".png").casefold())
-    builtins = sorted(root.glob("*.png"))
-    unknown = omit - {"*"} - {path.stem.casefold() for path in builtins}
+    # Keep existing alternate IDs (and thus iOS selections) stable. New artwork
+    # uses a namespaced ID carrying the collection and its short display name.
+    builtins = [(path.stem, path) for path in sorted(root.glob("*.png"))]
+    for path in sorted((root / "Collections").glob("*/*.png")):
+        group = path.parent.name
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", group):
+            raise ValueError(f"Invalid icon collection: {group}")
+        builtins.append((f"SGIcon_{group}_{path.stem}", path))
+    unknown = omit - {"*"} - {name.casefold() for name, path in builtins}
     if unknown:
         raise ValueError("Unknown icons in omit.txt: " + ", ".join(sorted(unknown)))
     icons = {}
     seen = set()
     if primary and primary.is_file():
         seen.add(hashlib.sha256(primary.read_bytes()).digest())
-    for path in builtins:
-        if "*" in omit or path.stem.casefold() in omit:
+    names = set()
+    for name, path in builtins:
+        if "*" in omit or name.casefold() in omit:
             continue
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", path.stem):
             raise ValueError(f"Rename {path.name} or put it in Custom/")
+        if name.casefold() in names:
+            raise ValueError(f"Duplicate icon identifier: {name}")
+        names.add(name.casefold())
         digest = hashlib.sha256(path.read_bytes()).digest()
         if digest not in seen:
-            icons[path.stem] = path
+            icons[name] = path
             seen.add(digest)
 
     if pack is None:
@@ -70,7 +81,6 @@ def select_icons(root, pack, primary, staging):
             raise ValueError("Use either icons/Custom or icons/Custom.zip")
         pack = packs[0] if packs else None
     if pack is not None:
-        names = {k.casefold() for k in icons}
         total = count = 0
         for name, data in entries(pack):
             count += 1

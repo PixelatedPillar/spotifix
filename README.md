@@ -83,9 +83,10 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 - In **Appearance**, pick an accent and switch on **Tint backgrounds** for a soft fade on Home,
   Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
   glass tints take priority. The redesigned mini-player also picks up the colour on regular glass.
-- In **Appearance → App icon**, try Garnet, Orbit, Relay or Tide. Choose **Default** to return to
-  Disco Violet on a standard release build. Tap **Edit** to hide designs or bring them back.
-  Default and the current icon stay visible. [Build with your own folder or ZIP of PNGs](icons/README.md)
+- In **Appearance → App icon**, tap the collection name to browse 140 designs in 13 groups.
+  **Spotifix** includes Garnet, Orbit, Relay, Ribbon and Tide. Choose **Default** for the violet
+  disco globe on a standard build. **Edit** lets you hide icons or restore hidden collections.
+  [Build with your own folder or ZIP of PNGs](icons/README.md)
   to add icons, remove built-ins or replace the whole selection.
 
 ### Ask Echo for a playlist

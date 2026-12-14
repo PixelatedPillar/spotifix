@@ -362,6 +362,17 @@
 "settings.appicon.choice.default" = "Predeterminado";
 "settings.appicon.edit" = "Editar";
 "settings.appicon.error.alert.title" = "El icono no cambió";
+"settings.appicon.group.anniversary" = "20.º aniversario";
+"settings.appicon.group.art" = "Ilustraciones";
+"settings.appicon.group.characters" = "Personajes";
+"settings.appicon.group.colours" = "Colores";
+"settings.appicon.group.custom" = "Personalizados";
+"settings.appicon.group.daylight" = "Día y noche";
+"settings.appicon.group.finishes" = "Cristal y metal";
+"settings.appicon.group.minimal" = "Minimalistas";
+"settings.appicon.group.other" = "Otros";
+"settings.appicon.group.records" = "Discos";
+"settings.appicon.group.remixes" = "Remezclas";
 "settings.appicon.title" = "Icono de la app";
 
 "settings.appicon.visible" = "Elige los iconos visibles";

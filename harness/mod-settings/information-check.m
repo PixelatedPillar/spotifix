@@ -64,6 +64,19 @@ void SGCheckInformationAlerts(void) {
             });
         });
     }));
+    // Existing iOS alternate IDs stay in their collections alongside the new art.
+    NSArray<NSArray<NSString *> *> *collections = SGAppIconCollections(@[
+        @"SGIcon_Spotifix_Ribbon", @"Spotifix_Tide", @"Spotifix_Garnet", @"SGIcon_Finishes_Chrome",
+        @"Chrome", @"Custom_My_Icon", @"Disco_Gold", @"SGIcon_Anniversary_Chroma_Prism", @"Fixture"
+    ]);
+    HARNESS_CHECK(collections.count == 5);
+    HARNESS_CHECK([SGAppIconCollectionTitle(collections.firstObject) isEqual:@"Spotifix"]);
+    HARNESS_CHECK(([collections.firstObject isEqual:@[@"Spotifix_Garnet", @"SGIcon_Spotifix_Ribbon", @"Spotifix_Tide"]]));
+    HARNESS_CHECK([collections[1].firstObject isEqual:@"Custom_My_Icon"]);
+    HARNESS_CHECK(collections[2].count == 2 && collections[3].count == 2);
+    HARNESS_CHECK([collections.lastObject.firstObject isEqual:@"Fixture"]);
+    HARNESS_CHECK([SGAppIconLabel(@"SGIcon_Anniversary_Chroma_Prism") isEqual:@"Chroma Prism"]);
+    HARNESS_CHECK(![SGAppIconLabel(@"Chrome") isEqual:SGAppIconLabel(@"SGIcon_Finishes_Chrome")]);
     SGModRow *row = SGAppIconRow();
     HARNESS_CHECK(row.page != nil);
     UITableViewController *icons = (UITableViewController *)row.page();

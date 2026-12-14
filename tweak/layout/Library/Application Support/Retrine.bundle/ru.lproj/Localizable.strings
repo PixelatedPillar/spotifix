@@ -362,6 +362,17 @@
 "settings.appicon.choice.default" = "По умолчанию";
 "settings.appicon.edit" = "Изменить";
 "settings.appicon.error.alert.title" = "Икона не изменилась";
+"settings.appicon.group.anniversary" = "20-летие";
+"settings.appicon.group.art" = "Иллюстрации";
+"settings.appicon.group.characters" = "Персонажи";
+"settings.appicon.group.colours" = "Цвета";
+"settings.appicon.group.custom" = "Свои";
+"settings.appicon.group.daylight" = "День и ночь";
+"settings.appicon.group.finishes" = "Стекло и металл";
+"settings.appicon.group.minimal" = "Минимализм";
+"settings.appicon.group.other" = "Другие";
+"settings.appicon.group.records" = "Пластинки";
+"settings.appicon.group.remixes" = "Ремиксы";
 "settings.appicon.title" = "Значок приложения";
 
 "settings.appicon.visible" = "Видимые значки";

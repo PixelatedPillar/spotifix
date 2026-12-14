@@ -62,6 +62,26 @@ class IconPackTests(unittest.TestCase):
                 self.choose()
         self.assertEqual(list(self.stage.iterdir()), [])
 
+    def test_collections_preserve_ids_and_deduplicate(self):
+        group = self.root / "Collections" / "Finishes"
+        group.mkdir(parents=True)
+        (group / "BuiltIn.png").write_bytes(self.two)
+        (group / "Same.png").write_bytes(self.one)
+        icons, _ = self.choose()
+        self.assertEqual(list(icons), ["BuiltIn", "SGIcon_Finishes_BuiltIn"])
+        self.assertEqual(icons["SGIcon_Finishes_BuiltIn"], group / "BuiltIn.png")
+        (self.root / "omit.txt").write_text("SGIcon_Finishes_BuiltIn.png")
+        self.assertEqual(list(self.choose()[0]), ["BuiltIn"])
+        (self.root / "omit.txt").write_text("*")
+        self.assertEqual(self.choose(), ({}, True))
+
+    def test_collection_name_is_unambiguous(self):
+        group = self.root / "Collections" / "Two_Parts"
+        group.mkdir(parents=True)
+        (group / "Blue.png").write_bytes(self.two)
+        with self.assertRaisesRegex(ValueError, "collection"):
+            self.choose()
+
     def test_unknown_exclusion(self):
         (self.root / "omit.txt").write_text("BultIn.png")
         with self.assertRaises(ValueError):

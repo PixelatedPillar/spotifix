@@ -499,6 +499,17 @@
 
 "settings.appicon.choice.default" = "기본";
 "settings.appicon.error.alert.title" = "아이콘이 변경되지 않음";
+"settings.appicon.group.anniversary" = "20주년";
+"settings.appicon.group.art" = "일러스트";
+"settings.appicon.group.characters" = "캐릭터";
+"settings.appicon.group.colours" = "색상";
+"settings.appicon.group.custom" = "사용자 지정";
+"settings.appicon.group.daylight" = "낮과 밤";
+"settings.appicon.group.finishes" = "유리와 금속";
+"settings.appicon.group.minimal" = "미니멀";
+"settings.appicon.group.other" = "기타";
+"settings.appicon.group.records" = "레코드";
+"settings.appicon.group.remixes" = "리믹스";
 "settings.appicon.title" = "앱 아이콘";
 
 "settings.artist.accent_play.title" = "강조 색상 재생 버튼";

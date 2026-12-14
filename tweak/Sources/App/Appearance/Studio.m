@@ -242,6 +242,7 @@ static UILabel *caption(NSString *text) {
     [self addSubview:_image];
     _label = [UILabel new];
     _label.text = SGAppIconLabel(name);
+    _label.numberOfLines = 2;
     _label.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
     _label.textAlignment = NSTextAlignmentCenter;
     _label.adjustsFontSizeToFitWidth = YES;
@@ -275,7 +276,9 @@ static UILabel *caption(NSString *text) {
     _image.layer.cornerRadius = side * 0.225;
     _ring.frame = CGRectInset(_image.frame, -4.5, -4.5);
     _ring.layer.cornerRadius = _image.layer.cornerRadius + 4.5;
-    _label.frame = CGRectMake(0, CGRectGetMaxY(_ring.frame) + 4, self.bounds.size.width, 14);
+    CGFloat labelWidth = self.bounds.size.width - 4;
+    CGFloat height = MIN(28, ceil([_label sizeThatFits:CGSizeMake(labelWidth, CGFLOAT_MAX)].height));
+    _label.frame = CGRectMake(2, CGRectGetMaxY(_ring.frame) + 4, labelWidth, height);
     CGSize check = _check.image.size;
     _check.frame = CGRectMake(CGRectGetMaxX(_image.frame) - check.width + 4, top - 4, check.width, check.height);
     _check.layer.cornerRadius = check.width / 2;
@@ -452,6 +455,16 @@ static const CGFloat kPreviewHeight = 262;
 
 #pragma mark - the header
 
+// Let swipes start on a thumbnail, including while editing the collection.
+@interface SGStudioIconScroll : UIScrollView
+@end
+
+@implementation SGStudioIconScroll
+- (BOOL)touchesShouldCancelInContentView:(UIView *)view {
+    return [view isKindOfClass:SGStudioIconTile.class] || [super touchesShouldCancelInContentView:view];
+}
+@end
+
 @interface SGStudioHeader : UIView
 @property (nonatomic, copy) void (^changed)(void);
 @property (nonatomic, weak) UIViewController *owner;
@@ -462,7 +475,10 @@ static const CGFloat kPreviewHeight = 262;
 @implementation SGStudioHeader {
     SGStudioPreview *_preview;
     UILabel *_accentCaption, *_accentName, *_iconCaption;
-    UIButton *_editIcons;
+    UIButton *_editIcons, *_collectionButton;
+    NSArray<NSArray<NSString *> *> *_collections;
+    NSUInteger _collectionIndex;
+    BOOL _revealIcon;
     NSMutableSet<NSString *> *_hiddenIcons;
     BOOL _editingIcons;
     UIScrollView *_swatches, *_icons;
@@ -520,24 +536,97 @@ static const CGFloat kPreviewHeight = 262;
         _editIcons.contentHorizontalAlignment = UIControlContentHorizontalAlignmentTrailing;
         [_editIcons addTarget:self action:@selector(editIcons) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_editIcons];
-        _icons = [UIScrollView new];
+        _collections = SGAppIconCollections(names);
+        UIButtonConfiguration *style = UIButtonConfiguration.grayButtonConfiguration;
+        style.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+        style.background.backgroundInsets = NSDirectionalEdgeInsetsMake(7, 0, 7, 0);
+        style.baseForegroundColor = UIColor.whiteColor;
+        style.image = symbol(@"chevron.down", 10, UIImageSymbolWeightBold);
+        style.imagePlacement = NSDirectionalRectEdgeTrailing;
+        style.imagePadding = 6;
+        style.contentInsets = NSDirectionalEdgeInsetsMake(0, 12, 0, 12);
+        style.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attrs) {
+            NSMutableDictionary *text = [attrs mutableCopy];
+            text[NSFontAttributeName] = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+            return text;
+        };
+        _collectionButton = [UIButton buttonWithConfiguration:style primaryAction:nil];
+        _collectionButton.showsMenuAsPrimaryAction = YES;
+        _collectionButton.titleLabel.adjustsFontSizeToFitWidth = YES;
+        _collectionButton.titleLabel.minimumScaleFactor = 0.8;
+        [self addSubview:_collectionButton];
+        _icons = [SGStudioIconScroll new];
         _icons.showsHorizontalScrollIndicator = NO;
         _icons.alwaysBounceHorizontal = YES;
         _icons.clipsToBounds = NO;
         [self addSubview:_icons];
-        NSMutableArray<SGStudioIconTile *> *tiles = [NSMutableArray array];
-        NSMutableArray *all = [NSMutableArray arrayWithObject:NSNull.null];
-        [all addObjectsFromArray:names];
-        for (id name in all) {
-            SGStudioIconTile *tile = [[SGStudioIconTile alloc] initWithName:name == NSNull.null ? nil : name];
-            [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
-            [_icons addSubview:tile];
-            [tiles addObject:tile];
+        NSString *current = SGAppIconCurrent();
+        NSUInteger selected = 0;
+        for (NSUInteger i = 0; current && i < _collections.count; i++) {
+            if ([_collections[i] containsObject:current]) selected = i;
         }
-        _tiles = tiles;
+        [self loadCollection:selected];
     }
     [self refresh];
     return self;
+}
+
+// Only instantiate the selected collection. A large icon pack should not
+// decode every thumbnail when the Appearance page opens.
+- (void)loadCollection:(NSUInteger)index {
+    _collectionIndex = index;
+    _revealIcon = YES;
+    for (SGStudioIconTile *tile in _tiles) [tile removeFromSuperview];
+    NSMutableArray *tiles = [NSMutableArray array];
+    NSArray *names = _collections[index];
+    if (index == 0) names = [@[NSNull.null] arrayByAddingObjectsFromArray:names];
+    for (id name in names) {
+        SGStudioIconTile *tile = [[SGStudioIconTile alloc] initWithName:name == NSNull.null ? nil : name];
+        [tile addTarget:self action:@selector(tileTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [_icons addSubview:tile];
+        [tiles addObject:tile];
+    }
+    _tiles = tiles;
+    [_icons setContentOffset:CGPointZero animated:NO];
+}
+
+- (void)chooseCollection:(NSUInteger)index {
+    if (index == _collectionIndex) return;
+    tick();
+    [self loadCollection:index];
+    [self refresh];
+    [self layoutForWidth:self.bounds.size.width inset:CGRectGetMinX(_preview.frame)];
+}
+
+- (void)updateCollections:(NSString *)current {
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    UIAction *selected = nil;
+    __weak typeof(self) weakSelf = self;
+    for (NSUInteger i = 0; i < _collections.count; i++) {
+        NSArray *group = _collections[i];
+        NSUInteger count = i == 0 ? 1 : 0;  // Default is always available.
+        for (NSString *name in group) {
+            if (_editingIcons || [name isEqual:current] || ![_hiddenIcons containsObject:name]) count++;
+        }
+        if (!count) {
+            if (_collectionIndex == i) [self loadCollection:0];
+            continue;
+        }
+        NSString *title = [NSString stringWithFormat:@"%@ (%lu)", SGAppIconCollectionTitle(group), (unsigned long)count];
+        UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__unused UIAction *sender) {
+            [weakSelf chooseCollection:i];
+        }];
+        if (_collectionIndex == i) selected = action;
+        [actions addObject:action];
+    }
+    // The first collection is never filtered out. A fully hidden collection
+    // comes back in Edit so the listener can restore any of its icons.
+    (selected ?: actions.firstObject).state = UIMenuElementStateOn;
+    _collectionButton.menu = [UIMenu menuWithChildren:actions];
+    _collectionButton.hidden = actions.count < 2;
+    UIButtonConfiguration *style = _collectionButton.configuration;
+    style.title = SGAppIconCollectionTitle(_collections[_collectionIndex]);
+    _collectionButton.configuration = style;
 }
 
 - (void)refresh {
@@ -557,6 +646,7 @@ static const CGFloat kPreviewHeight = 262;
     [_preview showAccent:accent];
     NSString *current = SGAppIconCurrent();
     if (!_hasIcons) return;
+    [self updateCollections:current];
     NSUInteger visible = 0;
     for (SGStudioIconTile *tile in _tiles) {
         BOOL active = tile.name ? [tile.name isEqualToString:current] : current == nil;
@@ -592,19 +682,29 @@ static const CGFloat kPreviewHeight = 262;
 
     if (_hasIcons) {
         CGFloat editWidth = MIN(inner * 0.4, MAX(56, _editIcons.intrinsicContentSize.width + 8));
-        _iconCaption.frame = CGRectMake(inset + 4, y - 3, inner - editWidth - 8, 20);
+        CGFloat available = inner - editWidth - 12;
+        CGFloat menuWidth = _collectionButton.hidden ? 0 : MIN(available * 0.6, _collectionButton.intrinsicContentSize.width + 4);
+        CGFloat captionWidth = MIN(available - menuWidth - 8, _iconCaption.intrinsicContentSize.width + 1);
+        _iconCaption.frame = CGRectMake(inset + 4, y, captionWidth, 32);
         _iconCaption.adjustsFontSizeToFitWidth = YES;
-        _editIcons.frame = CGRectMake(inset + inner - editWidth, y - 15, editWidth, 44);
-        y += 30;
-        CGFloat tileWidth = 80, tileHeight = 96;
+        _collectionButton.frame = CGRectMake(inset + captionWidth + 12, y - 6, menuWidth, 44);
+        _editIcons.frame = CGRectMake(inset + inner - editWidth, y - 6, editWidth, 44);
+        y += 44;
+        CGFloat tileWidth = 84, tileHeight = 108;
         _icons.frame = CGRectMake(0, y, width, tileHeight);
+        CGRect selected = CGRectZero;
         NSUInteger count = 0;
         for (SGStudioIconTile *tile in _tiles) {
             if (tile.hidden) continue;
-            tile.frame = CGRectMake(inset - 9 + count * tileWidth, 0, tileWidth, tileHeight);
+            tile.frame = CGRectMake(inset - 11 + count * tileWidth, 0, tileWidth, tileHeight);
+            if (tile.chosen && !_editingIcons) selected = tile.frame;
             count++;
         }
-        _icons.contentSize = CGSizeMake(2 * inset - 18 + count * tileWidth, tileHeight);
+        _icons.contentSize = CGSizeMake(2 * inset - 22 + count * tileWidth, tileHeight);
+        if (_revealIcon && width > 0) {
+            _revealIcon = NO;
+            if (!CGRectIsEmpty(selected)) [_icons scrollRectToVisible:CGRectInset(selected, -5, 0) animated:NO];
+        }
         y += tileHeight + 6;
     }
     return y;
@@ -637,9 +737,9 @@ static const CGFloat kPreviewHeight = 262;
 
 - (void)editIcons {
     _editingIcons = !_editingIcons;
+    _revealIcon = !_editingIcons;
     [self refresh];
     [self layoutForWidth:self.bounds.size.width inset:CGRectGetMinX(_preview.frame)];
-    [_icons setContentOffset:CGPointZero animated:NO];
 }
 
 - (void)tileTapped:(SGStudioIconTile *)tile {

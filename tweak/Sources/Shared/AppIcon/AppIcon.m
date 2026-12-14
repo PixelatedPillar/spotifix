@@ -12,19 +12,76 @@ static NSDictionary *alternateIcons(void) {
     return ofClass(icons[@"CFBundleAlternateIcons"], NSDictionary.class);
 }
 
-// The names Info.plist declares, sorted, so the list reads the same each time.
-// Spotifix's own icon leads the list, as in Appearance's gallery (App/Appearance/Studio.m).
-NSArray<NSString *> *SGAppIconNames(void) {
-    NSMutableArray<NSString *> *names = [([alternateIcons().allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)] ?: @[]) mutableCopy];
-    for (NSString *icon in @[@"Spotifix_Tide", @"Spotifix_Relay", @"Spotifix_Orbit", @"Spotifix_Garnet", @"Disco_Violet"]) {
-        if (![names containsObject:icon]) continue;
-        [names removeObject:icon];
-        [names insertObject:icon atIndex:0];
+// An alternate's identifier is persisted by iOS. The original artwork keeps
+// its identifiers and joins the matching collections in newer builds.
+static NSString *collectionKey(NSString *name) {
+    if ([name hasPrefix:@"SGIcon_"]) {
+        NSArray *parts = [name componentsSeparatedByString:@"_"];
+        if (parts.count >= 3) return parts[1];
     }
-    return names;
+    if ([name hasPrefix:@"Spotifix_"]) return @"Spotifix";
+    if ([name hasPrefix:@"Custom_"]) return @"Custom";
+    if ([name hasPrefix:@"Disco_"] || [name isEqual:@"20th_Anniversary"]) return @"Anniversary";
+    if ([@[@"Spotify_Monochrome", @"Spotify_Midnight", @"Spotify_Inverted", @"Spotify_Liquid_Glass"] containsObject:name]) return @"Retrine";
+    if ([@[@"Neon", @"Chrome", @"Holo", @"Glass"] containsObject:name]) return @"Finishes";
+    if ([@[@"Mono_Light", @"Mono_Dark", @"Inverted"] containsObject:name]) return @"Minimal";
+    if ([@[@"Ocean", @"Sunset", @"Midnight"] containsObject:name]) return @"Daylight";
+    return @"Other";
+}
+
+NSArray<NSString *> *SGAppIconNames(void) {
+    return [alternateIcons().allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)] ?: @[];
+}
+
+NSArray<NSArray<NSString *> *> *SGAppIconCollections(NSArray<NSString *> *names) {
+    NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *groups = [NSMutableDictionary dictionary];
+    for (NSString *name in names) {
+        NSString *key = collectionKey(name);
+        if (!groups[key]) groups[key] = [NSMutableArray array];
+        [groups[key] addObject:name];
+    }
+    NSMutableArray *result = [NSMutableArray array];
+    NSArray *order = @[@"Spotifix", @"Custom", @"Spotify", @"Anniversary", @"Retrine", @"Apple", @"Colours",
+                       @"Minimal", @"Finishes", @"Daylight", @"Art", @"Characters", @"Records", @"Remixes", @"Other"];
+    // A custom build may introduce a collection not yet in the preferred order.
+    NSMutableOrderedSet *keys = [NSMutableOrderedSet orderedSetWithArray:order];
+    [keys addObjectsFromArray:[groups.allKeys sortedArrayUsingSelector:@selector(compare:)]];
+    for (NSString *key in keys) {
+        NSMutableArray *group = groups[key];
+        if (!group) continue;
+        [group sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+            return [SGAppIconLabel(a) localizedStandardCompare:SGAppIconLabel(b)];
+        }];
+        [result addObject:group];
+    }
+    return result;
+}
+
+NSString *SGAppIconCollectionTitle(NSArray<NSString *> *collection) {
+    NSString *key = collectionKey(collection.firstObject);
+    if ([key isEqual:@"Apple"]) return @"Apple Music";
+    if ([key isEqual:@"Custom"]) return SGL(@"settings.appicon.group.custom", @"Custom");
+    if ([key isEqual:@"Anniversary"]) return SGL(@"settings.appicon.group.anniversary", @"20th Anniversary");
+    if ([key isEqual:@"Colours"]) return SGL(@"settings.appicon.group.colours", @"Colours");
+    if ([key isEqual:@"Minimal"]) return SGL(@"settings.appicon.group.minimal", @"Minimal");
+    if ([key isEqual:@"Finishes"]) return SGL(@"settings.appicon.group.finishes", @"Glass & metal");
+    if ([key isEqual:@"Daylight"]) return SGL(@"settings.appicon.group.daylight", @"Day & night");
+    if ([key isEqual:@"Art"]) return SGL(@"settings.appicon.group.art", @"Illustrations");
+    if ([key isEqual:@"Characters"]) return SGL(@"settings.appicon.group.characters", @"Characters");
+    if ([key isEqual:@"Records"]) return SGL(@"settings.appicon.group.records", @"Records");
+    if ([key isEqual:@"Remixes"]) return SGL(@"settings.appicon.group.remixes", @"Remixes");
+    if ([key isEqual:@"Other"]) return SGL(@"settings.appicon.group.other", @"Other");
+    return key;
 }
 
 NSString *SGAppIconLabel(NSString *name) {
+    if ([name hasPrefix:@"SGIcon_"]) {
+        NSUInteger start = @"SGIcon_".length;
+        NSRange separator = [name rangeOfString:@"_" options:0 range:NSMakeRange(start, name.length - start)];
+        if (separator.location != NSNotFound) name = [name substringFromIndex:NSMaxRange(separator)];
+    } else if ([name isEqual:@"Chrome"]) return @"Silver Chrome";
+    else if ([name isEqual:@"20th_Anniversary"]) return @"Original";
+    else if ([name hasPrefix:@"Spotify_"] && [collectionKey(name) isEqual:@"Retrine"]) name = [name substringFromIndex:@"Spotify_".length];
     if ([name hasPrefix:@"Spotifix_"]) name = [name substringFromIndex:@"Spotifix_".length];
     if ([name hasPrefix:@"Custom_"]) name = [name substringFromIndex:@"Custom_".length];
     return name ? [name stringByReplacingOccurrencesOfString:@"_" withString:@" "] : SGL(@"settings.appicon.choice.default", @"Default");
@@ -107,13 +164,13 @@ void SGAppIconSet(NSString *icon, void (^done)(BOOL ok)) {
 @end
 
 @implementation SGAppIconPage {
-    NSArray<NSString *> *_names;
+    NSArray<NSArray<NSString *> *> *_groups;
 }
 
 - (instancetype)initWithNames:(NSArray<NSString *> *)names {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = SGL(@"settings.appicon.title", @"App icon");
-    _names = names;
+    _groups = SGAppIconCollections(names);
     return self;
 }
 
@@ -123,11 +180,20 @@ void SGAppIconSet(NSString *icon, void (^done)(BOOL ok)) {
 }
 
 - (NSString *)iconAt:(NSIndexPath *)path {
-    return path.row > 0 ? _names[(NSUInteger)path.row - 1] : nil;
+    if (!path.section && !path.row) return nil;
+    return _groups[path.section][path.row - (path.section == 0)];
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
+    return (NSInteger)_groups.count;
+}
+
+- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
+    return SGAppIconCollectionTitle(_groups[section]);
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return (NSInteger)_names.count + 1;
+    return (NSInteger)_groups[section].count + (section == 0);
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

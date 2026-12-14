@@ -366,6 +366,17 @@
 "settings.appicon.choice.default" = "Default";
 "settings.appicon.edit" = "Edit";
 "settings.appicon.error.alert.title" = "The icon did not change";
+"settings.appicon.group.anniversary" = "20th Anniversary";
+"settings.appicon.group.art" = "Illustrations";
+"settings.appicon.group.characters" = "Characters";
+"settings.appicon.group.colours" = "Colours";
+"settings.appicon.group.custom" = "Custom";
+"settings.appicon.group.daylight" = "Day & night";
+"settings.appicon.group.finishes" = "Glass & metal";
+"settings.appicon.group.minimal" = "Minimal";
+"settings.appicon.group.other" = "Other";
+"settings.appicon.group.records" = "Records";
+"settings.appicon.group.remixes" = "Remixes";
 "settings.appicon.title" = "App icon";
 "settings.appicon.visible" = "Choose visible icons";
 
