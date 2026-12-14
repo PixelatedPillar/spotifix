@@ -16,9 +16,9 @@
 // is whichever of the two the layout has, and the block is the one thing that is neither.
 //
 // Nothing is measured from what the header shows: -[SPTFreeTierPlaylistEncoreHeaderViewController update]
-// counts a stored fullHeaderHeight and pins headerViewHeightConstraint to it. So the redesign changes no
-// height: the cover's square is where the full bleed picture goes, and the block keeps its place, its size
-// and its fading as the header collapses.
+// counts a stored fullHeaderHeight and pins headerViewHeightConstraint to it. A full bleed picture
+// uses the square's original space. Focus reduces the space reserved for a static card at rest,
+// keeping the block and Spotify's own collapse, pull-to-search and cover gestures intact.
 //
 // What is in the block is the redesign's own (the Kit's SGRHeaderInfo), not Spotify's rearranged. Moving Spotify's
 // column and controls meant answering every layout pass of theirs -- stacks re-arranging, Auto Layout putting
@@ -33,6 +33,7 @@
 #import "Redesigned/Kit/SGRCoverViewer.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Playlist.h"
+#import "PlaylistFocus.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import <objc/message.h>
 
@@ -381,7 +382,7 @@ static void applyHero(UIView *layout, UIView *cover, UIView *plane, UIView *bloc
 
     hero.besideFrame = CGRectIsEmpty(beside) ? CGRectZero : [layout convertRect:beside toView:plane];
     CGRect frame = hero.besideFrame;
-    BOOL squareOnly = CGRectIsEmpty(frame) && !SGRPageFullCover(SGRKeyPlaylistFullCover) &&
+    BOOL squareOnly = CGRectIsEmpty(frame) && !SGRPlaylistFullCover() &&
         [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"];
     hero.autoresizingMask = CGRectIsEmpty(frame) ? UIViewAutoresizingFlexibleHeight : UIViewAutoresizingNone;
     if (CGRectIsEmpty(frame)) {
@@ -606,10 +607,18 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     CGFloat x = -[block convertPoint:CGPointZero toView:headerRoot].x;
     CGRect frame = CGRectMake(round(x), 0, headerRoot.bounds.size.width, block.bounds.size.height);
     showPlaylist(info, block, headerRoot, viewModelOf(headerVC));
+    if (SGRFocus() && block.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
+        !isCollectionArtist(headerRoot) && frame.size.width > 0) {
+        // Use the kit's circular transport when the measured lines leave space
+        // for it. The shorter capsule remains available to long descriptions.
+        CGFloat actions = info.roundPlay ? 64 : SGRActionHeight;
+        CGFloat lines = [info contentHeightForWidth:frame.size.width] - actions;
+        info.roundPlay = lines + 64 + SGRHeaderInfoBottom <= frame.size.height;
+    }
     // Spotify's block still reserves the hidden metadata. Fit the stacked Card to the
     // remaining lines without moving its top away from the square or enlarging a collapsed header.
     if ((!sg_creatorLine || !sg_description) && block.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone &&
-        !SGRPageFullCover(SGRKeyPlaylistFullCover) &&
+        !SGRPlaylistFullCover() &&
         SGRFindByIdentifier(block.superview, @"Components.Header.UI.ArtworkImage", &kCoverKey)) {
         frame.size.height = MIN(frame.size.height, [info contentHeightForWidth:frame.size.width] + SGRHeaderInfoBottom);
     }
@@ -751,6 +760,51 @@ static UIView *blockIn(UIView *layout, UIView *cover, UIView *fullbleed) {
     return block;
 }
 
+@interface UIViewController (SGRPlaylistHeaderSize)
+- (NSLayoutConstraint *)headerViewHeightConstraint;
+- (NSLayoutConstraint *)layoutGuideHeightConstraint;
+@end
+
+// Only take height from a settled square and never from its metadata or from
+// the toolbar above it. Both constraints must be for this same resting pass.
+// The target is derived from the cover still on screen, never a saved delta.
+static CGFloat cardReduction(CGFloat width, CGRect square, CGRect block, CGFloat contentHeight) {
+    CGFloat side = CGRectGetHeight(square);
+    if (width < 300 || width > 500 || fabs(CGRectGetWidth(square) - side) > 1 ||
+        CGRectGetMinY(square) <= 0 || CGRectGetHeight(block) < 1 ||
+        CGRectGetMinY(block) < CGRectGetMaxY(square) - 1) return 0;
+    CGFloat wanted = MIN(182, MAX(144, round(width * 0.43)));
+    // For long metadata the title may already extend above the native block.
+    // Never size the square from those partially measured frames.
+    CGFloat firstLine = CGRectGetMaxY(block) - contentHeight - SGRHeaderInfoBottom;
+    if (firstLine < CGRectGetMaxY(square) + 8) return 0;
+    return MAX(0, floor(side - wanted));
+}
+
+static void fitFocusCard(UIViewController *controller, UIView *layout, UIView *cover, UIView *block,
+                         SGRHeaderInfo *info, UIScrollView *list) {
+    if (!SGRFocus() || !list || !layout.window || list.dragging || list.decelerating ||
+        layout.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPhone ||
+        ![cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"] ||
+        cover.superview != layout || SGRPlaylistFullCover()) return;
+    CGFloat rest = SGRPlaylistRestingOffset(list);
+    if (!isfinite(rest) || fabs(list.contentOffset.y - rest) > 1 ||
+        fabs(layout.bounds.size.height + rest) > 2 ||
+        fabs(CGRectGetMaxY(block.frame) - layout.bounds.size.height) > 2) return;
+    CGFloat reduction = cardReduction(layout.bounds.size.width, cover.frame, block.frame,
+        [info contentHeightForWidth:info.bounds.size.width]);
+    if (reduction < 1 || ![controller respondsToSelector:@selector(headerViewHeightConstraint)] ||
+        ![controller respondsToSelector:@selector(layoutGuideHeightConstraint)]) return;
+    NSLayoutConstraint *height = [controller headerViewHeightConstraint];
+    NSLayoutConstraint *guide = [controller layoutGuideHeightConstraint];
+    if (!height.active || !guide.active || height == guide || guide.constant <= reduction ||
+        fabs(height.constant - controller.viewIfLoaded.bounds.size.height) > 1) return;
+    // The same constraints size the pinned header and reserve its space above
+    // track one. Changing both lets Spotify recompute the frames together.
+    height.constant -= reduction;
+    guide.constant -= reduction;
+}
+
 static void applyHeader(UIView *layout) {
     UIViewController *headerVC = SGRPlaylistHeaderOf(layout);
     UIView *headerRoot = headerVC.viewIfLoaded;
@@ -778,6 +832,7 @@ static void applyHeader(UIView *layout) {
              [v.accessibilityIdentifier isEqualToString:SGRCollectionArtistListIdentifier]);
     });
     BOOL tabletCover = cover && plane && layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    fitFocusCard(headerVC, layout, cover, block, info, scroll);
 
     // How far the page is pulled down past the top: the plane grows by that much and the block moves with it,
     // so nothing is measured then. Rest is the smallest the plane has been.

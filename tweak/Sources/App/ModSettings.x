@@ -5,6 +5,7 @@
 //   Element_List cells 402x56: 24pt icon at x 12, 13pt white title and 11pt gray subtitle at
 //   x 48, 12pt chevron on the right. A pushed page (trees/settings notifications opened.txt) is a
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
+#import "Redesigned/Kit/SGRFocus.h"
 #import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
@@ -456,7 +457,7 @@ static UIViewController *modSettingsPage(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _trackSlot = -1;
-    _icon = [[UIImageView alloc] initWithImage:SGBrandLogo(32)];
+    _icon = [[UIImageView alloc] initWithImage:(SGRFocus() ? SGBrandSleeve() : nil) ?: SGBrandLogo(32)];
     _icon.contentMode = UIViewContentModeScaleAspectFit;
     _title = [UILabel new];
     _title.text = SGL(@"settings.main.entry.title", @"Spotifix");

@@ -1,5 +1,5 @@
 // The redesign's Search page: what the Browse page collapses (SearchSections.x) and the category cards' glass
-// (SearchCards.x), each on until switched off and read at launch, and Spotify's camera in the header (SearchPage.x),
+// (SearchCards.x), read at launch, and Spotify's camera in the header (SearchPage.x),
 // off until switched on and read as the page lays out. It leads with a preview of the Browse page
 // (Kit/SGRPagePreview.h) that follows the first three. In the Focus layout (Kit/SGRFocus.h) the preview draws that
 // layout's flat field and flat cards, and the glass switch, which that layout does not read, is left out.
@@ -27,8 +27,8 @@ static const CGFloat kCategoryBar = 8, kCategoryBarShare = 0.45, kHeadingBar = 9
 static const CGFloat kSpotifyRadius = 4, kSpotifyTitleInset = 8, kGlassRadius = 12, kGlassTitleInset = 12;
 static const CGFloat kFarBrightness = 0.55, kRimAlpha = 0.3;
 // The Focus layout: the field a dark box rather than a capsule, and the cards flat in their color at the cover radius,
-// the title 16 in (SearchHeader.x, SearchCards.x).
-static const CGFloat kFocusTitleInset = 16;
+// the title 12 in with an upright cover (SearchHeader.x, SearchCards.x).
+static const CGFloat kFocusTitleInset = 12;
 
 static UIColor *darker(UIColor *color) {
     CGFloat h = 0, s = 0, b = 0, a = 0;
@@ -104,7 +104,7 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
         CGFloat cardWidth = (width - 2 * SGRPagePreviewMargin - (kCategoryColumns - 1) * gap) / kCategoryColumns;
         CGFloat radius = (focus ? SGRRadiusCover : onGlass ? kGlassRadius : kSpotifyRadius) * unit;
         CGFloat inset = (focus ? kFocusTitleInset : onGlass ? kGlassTitleInset : kSpotifyTitleInset) * unit;
-        CGFloat art = kCategoryArt * unit;
+        CGFloat art = focus ? MIN(cardWidth * 0.32, height * 0.48) : kCategoryArt * unit;
         [categories enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
             NSUInteger row = i / kCategoryColumns, column = i % kCategoryColumns;
             views[0].frame = CGRectMake(SGRPagePreviewMargin + column * (cardWidth + gap), top + row * (height + gap), cardWidth, height);
@@ -113,8 +113,9 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
             views[1].layer.cornerRadius = radius;
             views[1].alpha = onGlass;
             views[2].bounds = CGRectMake(0, 0, art, art);
-            views[2].center = CGPointMake(cardWidth - art * kCategoryArtIn.width, height - art * kCategoryArtIn.height);
-            views[2].transform = CGAffineTransformMakeRotation(kCategoryTurn);
+            views[2].center = focus ? CGPointMake(cardWidth - inset - art / 2, height - art / 2 - 4 * unit)
+                                    : CGPointMake(cardWidth - art * kCategoryArtIn.width, height - art * kCategoryArtIn.height);
+            views[2].transform = focus ? CGAffineTransformIdentity : CGAffineTransformMakeRotation(kCategoryTurn);
             views[3].frame = CGRectMake(inset, inset, cardWidth * kCategoryBarShare, kCategoryBar * unit);
         }];
         return top + kCategoryRows * height + (kCategoryRows - 1) * gap;
@@ -125,7 +126,7 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
     [card addTabBarShowing:SGRPreviewTabSearch];
 
     card.state = ^id<NSObject> {
-        return @[@(SGEnabled(SGRKeySearchHideWatchFeeds)), @(SGEnabled(SGRKeySearchHideOther)),
+        return @[@(SGFlag(SGRKeySearchHideWatchFeeds, !focus)), @(SGEnabled(SGRKeySearchHideOther)),
                  @(!focus && SGEnabled(SGRKeySearchGlassCards))];
     };
     card.apply = ^(SGRPagePreview *preview, NSArray<NSNumber *> *state) {
@@ -155,10 +156,12 @@ NSArray<SGModSection *> *SGRSearchSections(void) {
         SGSwitchRow(glassName, SGL(@"settings.search_tab.glass_cards.subtitle", @"Each card as Liquid Glass in its own color. Off, the cards are Spotify's own."),
                     SGRKeySearchGlassCards),
     ]);
+    SGModRow *videos = SGSwitchRow(videosName, SGL(@"settings.search_tab.hide.watch_feeds.subtitle", @"Playlists you can watch, Explore episodes for you"),
+                                   SGRKeySearchHideWatchFeeds);
+    videos.defaultOn = !SGRFocus();
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithArray:@[
         SGNotedSection(SGL(@"settings.search_tab.hide.header", @"Hide on Search"), @[
-            SGSwitchRow(videosName, SGL(@"settings.search_tab.hide.watch_feeds.subtitle", @"Playlists you can watch, Explore episodes for you"),
-                        SGRKeySearchHideWatchFeeds),
+            videos,
             SGSwitchRow(otherName, SGL(@"settings.search_tab.hide.other.subtitle", @"Promos and any other section Spotify sends"),
                         SGRKeySearchHideOther),
         ], SGL(@"settings.search_tab.hide.note", @"The category cards always stay.")),

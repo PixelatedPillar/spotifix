@@ -35,8 +35,23 @@ __attribute__((constructor(101))) static void sgr_creatorDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
 }
 
+static void checkFocusCard(void) {
+    // Resting playlist geometry mirrored in main.m. A second sizing pass on
+    // the fitted card, a collapsed header or a tall description must be inert.
+    CGRect cover = CGRectMake(80, 68, 243, 243);
+    CGRect block = CGRectMake(0, 327, 386, 178);
+    CGFloat delta = cardReduction(402, cover, block, 160);
+    HARNESS_CHECK(delta == 70);
+    HARNESS_CHECK(cardReduction(402, CGRectMake(115, 68, 173, 173), CGRectOffset(block, 0, -delta), 160) == 0);
+    HARNESS_CHECK(cardReduction(402, cover, block, 210) == 0);
+    HARNESS_CHECK(cardReduction(402, cover, CGRectOffset(block, 0, -300), 160) == 0);
+    HARNESS_CHECK(cardReduction(402, CGRectMake(0, 0, 402, 311), block, 160) == 0);
+    HARNESS_CHECK(cardReduction(844, cover, block, 160) == 0);
+}
+
 int main(int argc, char *argv[]) {
     @autoreleasepool {
+        checkFocusCard();
         expect(@"name with facepile initial", creatorWith(@"D", @"Darkk"), @"Darkk");
         expect(@"one letter name", creatorWith(@"X", @"X"), @"X");
         expect(@"one character name", creatorWith(@"林", @"林"), @"林");

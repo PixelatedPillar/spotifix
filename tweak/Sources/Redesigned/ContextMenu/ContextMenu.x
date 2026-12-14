@@ -26,6 +26,7 @@
 #import "Core/SGCore.h"
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "ContextMenu.h"
@@ -829,7 +830,74 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
     return result;
 }
 
+// Use stable submenu identifiers so a refresh from the live sheet can also
+// update an already open submenu, including the pre-iOS 26 dropdown.
+static UIMenu *focusSection(NSString *title, NSString *symbol, NSString *key, NSArray *items) {
+    UIImage *image = SGRShowMenuIcons() ? [UIImage systemImageNamed:symbol] : nil;
+    return [UIMenu menuWithTitle:title image:image identifier:key options:0 children:items];
+}
+
+// Keep the actual actions, including their enabled states, handlers and subtitles.
+// Recognise Spotify rows by number, with a title fallback for the timer. Keep
+// other rows in their original order and sections inside Song options.
+- (UIMenu *)focusSongMenuWithRows:(NSArray *)rows {
+    NSMutableArray *main = [NSMutableArray array], *lead = [NSMutableArray array];
+    NSMutableArray *song = [NSMutableArray array], *lyrics = [NSMutableArray array];
+    NSMutableArray *playback = [NSMutableArray array], *mix = [NSMutableArray array], *extras = [NSMutableArray array];
+    UIMenu *quick = [self quickRow];
+    if (quick) [main addObject:quick];
+
+    NSMutableDictionary *promoted = [NSMutableDictionary dictionary];
+    NSString *timer = SGL(@"settings.labs.sleep_timer.header", @"Sleep timer");
+    if (!rows) [song addObject:[self deferredRows]];
+    for (UIMenuElement *element in rows) {
+        if (![element isKindOfClass:UIMenu.class]) {
+            [song addObject:element]; // Spotify's unavailable message.
+            continue;
+        }
+        UIMenu *group = (UIMenu *)element;
+        NSMutableArray *rest = [NSMutableArray array];
+        for (UIAction *action in group.children) {
+            NSString *key = action.identifier;
+            NSString *slot = [key isEqual:@"18"] ? @"save" : [key isEqual:@"7"] ? @"hide" : nil;
+            if (slot && !promoted[slot] && (_groups || (!_failed && !_rowsExhausted)) && !(action.attributes & UIMenuElementAttributesDisabled)) {
+                promoted[slot] = action;
+            } else if (!promoted[@"sleep"] && ([key isEqual:@"44"] || [action.title caseInsensitiveCompare:timer] == NSOrderedSame)) {
+                promoted[@"sleep"] = action;
+            } else if ([key isEqual:@"28"]) {
+                [lyrics addObject:action];
+            } else {
+                [rest addObject:action];
+            }
+        }
+        if (rest.count) [song addObject:[group menuByReplacingChildren:rest]];
+    }
+    for (UIAction *action in _leadItems) if (!promoted[action.identifier]) promoted[action.identifier] = action;
+    for (NSString *key in @[@"save", @"hide", @"sleep", @"chapters"]) if (promoted[key]) [lead addObject:promoted[key]];
+    if (lead.count) [main addObject:inlineGroup(lead)];
+
+    for (UIMenuElement *item in _modItems) {
+        NSString *key = [item isKindOfClass:UIMenu.class] ? ((UIMenu *)item).identifier : ((UIAction *)item).identifier;
+        if ([key hasPrefix:@"lyrics"]) [lyrics addObject:item];
+        else if ([key isEqual:@"dj"] || [key isEqual:@"autoMixTransition"]) [mix addObject:item];
+        else if ([key isEqual:@"songCard"] || [key isEqual:@"blockSong"]) [extras addObject:item];
+        else [playback addObject:item];
+    }
+    if (extras.count) [song addObject:inlineGroup(extras)];
+    NSMutableArray *tools = [NSMutableArray array];
+    if (song.count) [tools addObject:focusSection(SGL(@"menu.song_options", @"Song options"), @"music.note", kMoreMenu, song)];
+    if (playback.count) [tools addObject:focusSection(SGL(@"settings.playback.rules", @"Playback"), @"play.circle",
+        @"com.retrine.systemmenu.playback", playback)];
+    if (lyrics.count) [tools addObject:focusSection(SGL(@"settings.main.lyrics.title", @"Lyrics"), @"quote.bubble",
+        @"com.retrine.systemmenu.lyrics", lyrics)];
+    if (tools.count) [main addObject:inlineGroup(tools)];
+    if (mix.count) [main addObject:inlineGroup(mix)];
+    return [UIMenu menuWithTitle:@"" image:nil identifier:kTopMenu options:0 children:main];
+}
+
 - (UIMenu *)playerMenuWithRows:(NSArray *)rows {
+    if (SGRFocus() && [self.kind isEqual:@"track"] && SGRPlayerMenuLayoutIsDefault(_layout))
+        return [self focusSongMenuWithRows:rows];
     NSMutableDictionary *slots = [NSMutableDictionary dictionary];
     for (UIAction *item in _leadItems) slots[item.identifier] = item;
     NSArray *spotify = rows ? [self arrangeRows:rows slots:slots] : @[[self deferredRows]];

@@ -1,5 +1,7 @@
 /* Retrine's Korean. Historical license and Pixie lookup keys remain stable. Follow existing terminology and tone. */
 
+"focus.tab.discover" = "둘러보기";
+"focus.tab.me" = "나";
 "folderphoto.cancel" = "취소";
 
 "folderphoto.choose" = "사진 선택";
@@ -34,6 +36,7 @@
 "menu.player" = "플레이어 메뉴";
 "menu.reset" = "기본값으로 재설정";
 "menu.section" = "메뉴";
+"menu.song_options" = "곡 옵션";
 "menu.spotify" = "Spotify 옵션";
 
 "settings.lyrics.load_failed" = "가사를 불러오지 못했어요 · 다시 시도";

@@ -48,6 +48,8 @@
 
 "dj.unavailable" = "Jeu DJ suivant non disponible";
 
+"focus.tab.discover" = "Découvrir";
+"focus.tab.me" = "Moi";
 "folderphoto.cancel" = "Annuler";
 
 "folderphoto.choose" = "Choisir une photo";
@@ -101,6 +103,7 @@
 
 "menu.section" = "Menus";
 
+"menu.song_options" = "Options du titre";
 "menu.spotify" = "Options Spotify";
 
 "player.audio_quality.about_kbps" = "Environ %ld kbps";

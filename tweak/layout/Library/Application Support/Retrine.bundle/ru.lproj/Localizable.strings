@@ -48,6 +48,8 @@
 
 "dj.unavailable" = "DJ Set недоступен";
 
+"focus.tab.discover" = "Обзор";
+"focus.tab.me" = "Я";
 "folderphoto.cancel" = "Отмена";
 
 "folderphoto.choose" = "Выбрать фото";
@@ -101,6 +103,7 @@
 
 "menu.section" = "Меню";
 
+"menu.song_options" = "Параметры трека";
 "menu.spotify" = "Параметры Spotify";
 
 "player.audio_quality.about_kbps" = "Около %ld кбит/с";

@@ -35,14 +35,25 @@ With **Redesigned UI** on, open **App layout** just below it. Choose a layout an
 | **Showcase** | Wide record sleeves on Home. Eight shortcuts fit into two rows of four. |
 | **Focus** | Quick filters and compact album stacks on Home, flatter Search and Library pages, a cover-tinted mini-player and a dark player with an inline queue. |
 
-Focus draws on [Juxtopposed’s Spotify redesign](https://youtu.be/suhEIUapSJQ). It keeps your Spotify
-tabs. On iPhone they share one row and stay visible while scrolling. Wider iPad layouts keep their
-existing bar. Your saved player background and queue choices take priority over the Focus defaults.
+#### Using Focus
 
-Keep **Home look** and **Top picks** enabled in **Home** for the full layout. In Focus, tap **⋯**
-beside a shelf and choose **Pin a shelf** to move it to the top. Use **Unpin shelf** to go back to
-Spotify’s order. The filter menu beside your avatar also lets you switch shelves. The inline filters
-follow the categories Spotify provides for your account.
+Focus draws on [Juxtopposed’s Spotify redesign](https://youtu.be/suhEIUapSJQ). On iPhone, the
+standard Home, Search, Your Library and Create bar gets two shortcut menus. **Discover** opens
+Made For You, New Releases, Browse and Concerts. **Me** includes **Create**, Liked Songs,
+Playlists, Your Episodes and Downloads. Availability depends on Spotify. A custom tab layout,
+other tab combinations and wider iPad layouts keep their own navigation.
+
+- **Home** — Keep **Home look** and **Top picks** on. Tap **⋯** beside a shelf to pin or unpin
+  it, or switch shelves from the filter menu beside your avatar. Swipe the filters if they
+  don’t all fit. Spotify determines which categories and discovery rows are available.
+- **Mini-player** — Hold the title or artwork for Queue, Lyrics and Next track. The Like button
+  replaces Next by default. You can change both under **Player**.
+- **Now Playing** — The heart uses Spotify’s save control. Open **⋯** for **Song options**,
+  **Playback** and **Lyrics**. The inline queue keeps shuffle and repeat in the player controls.
+- **Playlists** — Focus uses a compact square cover on iPhone. Choose the full cover in
+  **Playlist** if you prefer the larger artwork.
+
+Saved cover, player, queue and menu choices take priority over the defaults.
 
 ### Personal touches
 

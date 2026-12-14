@@ -177,11 +177,55 @@ static void settleCard(void) {
     pressCard(NO, NO);
 }
 
+// A hold on the title or cover exposes the queue, lyrics and next track. Keep
+// swipes available to Spotify and leave the Jam strip and button presses alone.
+@interface SGRFocusCardActions : NSObject <UIContextMenuInteractionDelegate>
+@end
+
+@implementation SGRFocusCardActions
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+                        configurationForMenuAtLocation:(CGPoint)point {
+    UIView *host = interaction.view;
+    if (!focusCard() || !host.window || SGRBarInSheet(host) || sg_cardGlass.superview != host ||
+        !CGRectContainsPoint(sg_cardGlass.frame, point)) return nil;
+    for (UIView *v = [host hitTest:point withEvent:nil]; v && v != host; v = v.superview)
+        if ([v isKindOfClass:UIControl.class] && v.bounds.size.width <= 80) return nil;
+    settleCard();
+    __weak UIView *weakHost = host;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
+        actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+            UIAction *queue = [UIAction actionWithTitle:SGL(@"settings.player.ipad.queue", @"Queue")
+                image:[UIImage systemImageNamed:@"list.bullet"] identifier:nil handler:^(UIAction *sender) {
+                    UIView *source = weakHost;
+                    if (source.window) SGRPlayerShowQueue(source, YES);
+                }];
+            UIAction *lyrics = [UIAction actionWithTitle:SGL(@"settings.main.lyrics.title", @"Lyrics")
+                image:[UIImage systemImageNamed:@"quote.bubble"] identifier:nil handler:^(UIAction *sender) {
+                    if (!weakHost.window) return;
+                    SGRPlayerShowLyricsOnOpen();
+                    SGOpenSpotifyURI([NSURL URLWithString:@"spotify:now-playing"]);
+                }];
+            UIAction *next = [UIAction actionWithTitle:SGL(@"settings.gestures.action.next", @"Next track")
+                image:[UIImage systemImageNamed:@"forward.end.fill"] identifier:nil handler:^(UIAction *sender) {
+                    if (weakHost.window) [(id<SPTPlayer>)SGPlayer() skipToNextTrackWithOptions:nil];
+                }];
+            UIMenu *menu = [UIMenu menuWithTitle:@"" children:@[queue, lyrics, next]];
+            if (@available(iOS 16.0, *)) menu.preferredElementSize = UIMenuElementSizeMedium;
+            return menu;
+        }];
+}
+@end
+
 // Touches on the card press it; the card's own buttons (play, devices, add) and the Jam strip do not. Spotify's
 // tap still opens the player and its swipes still turn the page: the watcher takes nothing from them.
 static void watchCard(UIView *host, CGRect card, CGFloat radius) {
     UIView *dim = objc_getAssociatedObject(host, &kDimKey);
     if (!dim) {
+        if (focusCard()) {
+            static SGRFocusCardActions *actions;
+            if (!actions) actions = [SGRFocusCardActions new];
+            [host addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:actions]];
+        }
         dim = [UIView new];
         dim.userInteractionEnabled = NO;
         dim.isAccessibilityElement = NO;
@@ -703,7 +747,7 @@ static UIStackView *buttonRow(UIView *bar, UIStackView **buttons, UIView **playI
 // capsule's buttons come after it. In the minimized row tuckExtras hides it with the device and add buttons.
 static void placeNextButton(UIView *bar) {
     SGRBarNextButton *next = objc_getAssociatedObject(bar, &kNextKey);
-    if (!SGEnabled(SGRKeyBarNextButton)) {
+    if (!SGFlag(SGRKeyBarNextButton, !SGRFocus())) {
         [next removeFromSuperview];
         return;
     }

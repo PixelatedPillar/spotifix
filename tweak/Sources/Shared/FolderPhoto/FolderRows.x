@@ -117,26 +117,64 @@ static void bindFolder(UICollectionViewCell *cell);
 }
 @end
 
+static BOOL folderMark(UIView *view) {
+    NSString *name = view.accessibilityIdentifier;
+    return [name isEqual:@"Shared.Library.UI.FolderIcon"] || [name isEqual:@"FolderArtwork.Container"] ||
+           SGClassEndsWith(view.class, @"FolderArtworkView");
+}
+
+static BOOL artworkName(NSString *name) {
+    return [name isEqual:@"Artwork.Row.Library"] || [name isEqual:@"Components.UI.RowLibrary.Artwork"] ||
+           [name isEqual:@"Components.UI.CardLibrary.Artwork"];
+}
+
+// The plain folder can expose only its small folder glyph inside a shared
+// artwork view. Start with a folder-specific marker, then walk up to the full
+// thumbnail. A generic artwork identifier, label or playlist count never
+// establishes that the cell represents a folder.
+static UIView *folderArtwork(UICollectionViewCell *cell) {
+    UIView *marker = SGFindRemembered(cell, &kFolder, ^BOOL(UIView *v) {
+        return ([v.accessibilityIdentifier isEqual:@"Folder.Row.Library"] || folderMark(v)) && SGShownUnder(v, cell);
+    });
+    if ([marker.accessibilityIdentifier isEqual:@"Folder.Row.Library"]) {
+        marker = SGFirstView(marker, ^BOOL(UIView *v) {
+            return (artworkName(v.accessibilityIdentifier) || folderMark(v)) && SGShownUnder(v, cell);
+        });
+    }
+    UIView *art = nil;
+    for (UIView *v = marker; v; v = v.superview) {
+        NSString *name = v.accessibilityIdentifier;
+        // A reused playlist or album row may still contain the old glyph.
+        if ([name hasSuffix:@".Row.Library"] && ![name isEqual:@"Folder.Row.Library"] && !artworkName(name)) return nil;
+        if (v == cell) break;
+        if (v.hidden || v.alpha <= 0.01) return nil;
+        if (v == cell.contentView) continue;
+        CGSize size = v.bounds.size;
+        if (size.width >= 40 && fabs(size.width - size.height) < 2 && (!art || artworkName(name))) art = v;
+    }
+    return art;
+}
+
 static void bindFolder(UICollectionViewCell *cell) {
     SGFolderPhotoButton *button = objc_getAssociatedObject(cell, &kBinding);
-    UIView *folder = SGFindRemembered(cell.contentView, &kFolder, ^BOOL(UIView *v) {
-        NSString *identifier = v.accessibilityIdentifier;
-        return [identifier isEqual:@"Folder.Row.Library"] || [identifier isEqual:@"FolderArtwork.Container"] ||
-               SGClassNamed(v.class, @"FolderArtworkView");
-    });
-    if (!folder) {
+    UIView *art = folderArtwork(cell);
+    if (!art) {
         if (button.superview) [button detach];
         return;
     }
-    BOOL row = [folder.accessibilityIdentifier isEqual:@"Folder.Row.Library"];
-    UIView *art = row ? SGFirstView(folder, ^BOOL(UIView *v) {
-        return [v.accessibilityIdentifier isEqual:@"Artwork.Row.Library"] ||
-               [v.accessibilityIdentifier isEqual:@"FolderArtwork.Container"] || SGClassNamed(v.class, @"FolderArtworkView");
-    }) : folder;
-    CGRect frame = art ? [art convertRect:art.bounds toView:cell.contentView] : CGRectZero;
+    UIView *host = [art isDescendantOfView:cell.contentView] ? cell.contentView : cell;
+    CGRect frame = [art convertRect:art.bounds toView:host];
     CGFloat side = MIN(frame.size.width, frame.size.height);
-    if (side < 40 || !SGShownUnder(art, cell)) { [button detach]; return; }
-    NSString *title = firstTitle(row ? folder : cell.contentView, art);
+    if (side < 40) { [button detach]; return; }
+    // Prefer the row's own labels over other text in a swipeable container.
+    UIView *scope = art.superview;
+    while (scope && scope != host) {
+        NSString *name = scope.accessibilityIdentifier;
+        if ([name isEqual:@"Folder.Row.Library"] || [name isEqual:@"Components.UI.RowLibrary"] ||
+            [name isEqual:@"Components.UI.CardLibrary"]) break;
+        scope = scope.superview;
+    }
+    NSString *title = firstTitle(scope ?: host, art);
     NSString *key = localKey(cell, title);
     if (!key) { [button detach]; return; }
     if (!button) {
@@ -169,8 +207,8 @@ static void bindFolder(UICollectionViewCell *cell) {
     CGRect target = CGRectMake(rtl ? CGRectGetMinX(frame) : CGRectGetMaxX(frame) - hit,
                                CGRectGetMaxY(frame) - hit, hit, hit);
     if (!CGRectEqualToRect(button.frame, target)) button.frame = target;
-    if (button.superview != cell.contentView) [cell.contentView addSubview:button];
-    else if (cell.contentView.subviews.lastObject != button) [cell.contentView bringSubviewToFront:button];
+    if (button.superview != host) [host addSubview:button];
+    else if (host.subviews.lastObject != button) [host bringSubviewToFront:button];
 }
 
 %hook _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer

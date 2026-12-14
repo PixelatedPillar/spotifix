@@ -61,6 +61,7 @@ static UIImage *mixGlyph(void) {
 
 @implementation SGRQueueToggle {
     UIImageView *_plate;
+    UILabel *_caption;
     SGRGlyphView *_glyph;
     NSArray *_drawn;
 }
@@ -75,6 +76,14 @@ static UIImage *mixGlyph(void) {
     _glyph.tintColor = SGRPrimary();
     [self addSubview:_plate];
     [self addSubview:_glyph];
+    if (SGRFocus()) {
+        _caption = [UILabel new];
+        _caption.text = title;
+        _caption.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        _caption.textAlignment = NSTextAlignmentNatural;
+        _caption.isAccessibilityElement = NO;
+        [self addSubview:_caption];
+    }
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = title;
     self.accessibilityTraits = UIAccessibilityTraitButton;
@@ -169,23 +178,37 @@ static UIImage *mixGlyph(void) {
     [_glyph sizeToFit];
     _glyph.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
     BOOL on = _on && self.enabled;
+    if (_caption) {
+        // Keep a glyph-only control in a narrow split or with long translations.
+        CGSize size = [_caption sizeThatFits:bounds.size];
+        CGFloat glyphWidth = _glyph.bounds.size.width, gap = 8;
+        CGFloat leading = floor((bounds.size.width - glyphWidth - gap - ceil(size.width)) / 2);
+        _caption.hidden = leading < 10 || size.height > bounds.size.height;
+        if (!_caption.hidden) {
+            BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+            _glyph.center = CGPointMake(rtl ? bounds.size.width - leading - glyphWidth / 2 : leading + glyphWidth / 2,
+                                        CGRectGetMidY(bounds));
+            _caption.frame = CGRectMake(rtl ? leading : leading + glyphWidth + gap, 0, ceil(size.width), bounds.size.height);
+            _caption.textColor = on ? UIColor.blackColor : SGRPrimary();
+        }
+    }
     UIColor *label = SGRPrimary();
     _glyph.tintColor = on ? UIColor.clearColor
                      : self.enabled ? label
                      : [label colorWithAlphaComponent:SGRIncreaseContrast() ? kToggleDisabledGlyphContrast : kToggleDisabledGlyph];
-    CGFloat alpha = on ? kToggleOnAlpha : kToggleOffAlpha;
-    NSArray *drawn = @[NSStringFromCGSize(bounds.size), _symbol ?: @"", @(on), @(alpha), @(self.traitCollection.displayScale)];
+    CGFloat alpha = on ? (SGRFocus() ? 0.90 : kToggleOnAlpha) : kToggleOffAlpha;
+    NSArray *drawn = @[NSStringFromCGPoint(_glyph.center), NSStringFromCGSize(bounds.size), _symbol ?: @"", @(on), @(alpha), @(self.traitCollection.displayScale)];
     if ([drawn isEqual:_drawn] || bounds.size.width < 1 || bounds.size.height < 1) return;
     _drawn = drawn;
     UIImage *glyph = on ? [_glyph.image imageWithTintColor:UIColor.blackColor renderingMode:UIImageRenderingModeAlwaysOriginal] : nil;
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat formatForTraitCollection:self.traitCollection];
     _plate.image = [[[UIGraphicsImageRenderer alloc] initWithSize:bounds.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [[label colorWithAlphaComponent:alpha] setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, bounds.size} cornerRadius:bounds.size.height / 2] fill];
+        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, bounds.size} cornerRadius:SGRFocus() ? MIN(9, bounds.size.height / 2) : bounds.size.height / 2] fill];
         if (!glyph) return;
         // drawInRect:blendMode:alpha:, not drawInRect:, which draws in the normal mode whatever the context's is.
         CGSize size = glyph.size;
-        [glyph drawInRect:CGRectMake((bounds.size.width - size.width) / 2, (bounds.size.height - size.height) / 2, size.width, size.height)
+        [glyph drawInRect:CGRectMake(self->_glyph.center.x - size.width / 2, (bounds.size.height - size.height) / 2, size.width, size.height)
                 blendMode:kCGBlendModeDestinationOut alpha:1];
     }];
 }
@@ -277,6 +300,12 @@ static BOOL mixToggleActive(void) {
         [weakSelf showOptions:YES];
     };
     _toggles = [[UIStackView alloc] initWithArrangedSubviews:@[_shuffle, _repeat, _sleep, _mix]];
+    // The transport remains visible below the inline queue. Retain the extra
+    // toggles only when the corresponding main control was explicitly hidden.
+    if (SGRFocus()) {
+        _shuffle.hidden = !SGHidden(SGRKeyPlayerHideShuffle);
+        _repeat.hidden = !SGHidden(SGRKeyPlayerHideRepeat);
+    }
     _toggles.axis = UILayoutConstraintAxisHorizontal;
     _toggles.distribution = UIStackViewDistributionFillEqually;
     _toggles.spacing = kToggleGap;

@@ -78,7 +78,7 @@ static BOOL sg_showHeading;
 @end
 
 static CGFloat targetWidth(void) {
-    if (SGRFocus()) return MIN(192, MAX(128, round(sg_containerWidth * 0.385)));
+    if (SGRFocus()) return MIN(192, MAX(128, round(sg_containerWidth * 0.36)));
     if (SGRHomeShowcase()) return MIN(440, MAX(252, round(sg_containerWidth * 0.86)));
     return MIN(kMaxCard, MAX(kLargeCard, round(sg_containerWidth * kCardShare)));
 }
@@ -304,7 +304,7 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
         // A square inset by kMat starts at kMat and ends at width - kMat.
         if (sized) {
             // Keep the shelf and its parent in step, even when only the card width needs to grow.
-            if (SGRFocus()) sg_cardGrow = MAX(1, targetWidth() + 60 - height.dimension);
+            if (SGRFocus()) sg_cardGrow = MAX(1, targetWidth() + 54 - height.dimension);
             else if (SGRHomeShowcase()) sg_cardGrow = MAX(1, round(targetWidth() * 0.62) - height.dimension);
             else sg_cardGrow = MAX(0, targetWidth() - kMat + kCaption - height.dimension);
         }
@@ -873,7 +873,8 @@ static BOOL styleLargeCard(UIView *card) {
                                (id)[UIColor colorWithWhite:0 alpha:0.34].CGColor];
         parts.shade.locations = @[@0, @0.68, @1];
         [parts.surface.layer addSublayer:parts.shade];
-        parts.lead = footerLabel(SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRPrimary());
+        UIFontTextStyle caption = SGRFocus() ? UIFontTextStyleFootnote : UIFontTextStyleSubheadline;
+        parts.lead = footerLabel(SGCategoryCappedFont(caption, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRPrimary());
         parts.second = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRSecondary());
         // Keep the entire source square, including mix numbers and titles printed near the edge.
         parts.cover = [UIImageView new];
@@ -964,6 +965,12 @@ static BOOL styleLargeCard(UIView *card) {
     CGFloat secondHeight = second.length ? ceil(parts.second.font.lineHeight) : 0;
     CGFloat detail = second.length ? secondHeight + kFooterGap : 0;
     CGFloat leadHeight = MIN(MAX(0, available - detail), ceil(parts.lead.font.lineHeight * lineCount));
+    if (SGRFocus()) {
+        // Keep one-line and two-line captions on the same first baseline. Single-line
+        // artist summaries already have the mix name printed on the cover.
+        if (!second.length) leadHeight = MIN(leadHeight, ceil([parts.lead sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height));
+        parts.lead.textColor = second.length ? SGRPrimary() : [UIColor colorWithWhite:0.80 alpha:1];
+    }
     CGFloat y = top + (SGRFocus() ? MIN(8, MAX(0, available - leadHeight - detail)) : floor(MAX(0, available - leadHeight - detail) / 2));
     CGRect leadFrame = CGRectMake(x, y, width, leadHeight);
     CGRect secondFrame = CGRectMake(x, CGRectGetMaxY(leadFrame) + kFooterGap, width, secondHeight);

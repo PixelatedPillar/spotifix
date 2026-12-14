@@ -38,6 +38,7 @@
 // (a 19x19 UIImageView glyph and a MarqueeLabel with the device name), a spacer, a hidden media trimmer,
 // ElementView > EncoreButton id=ShareButtonNowPlayingView 44x44, ElementView > Queue control
 // id=QueueButtonNowPlaying 47x32 (an 18x18 SPTEncoreIconView id=Encore.IconView glyph, out/rep/ptree.txt:1228-1279).
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPress.h"
@@ -134,6 +135,7 @@ static NSHashTable<SGRGlyphView *> *sg_standIns;
 // under Increase Contrast.
 static UIColor *footerRest(UIView *view) {
     CGFloat floorAlpha = SGRIncreaseContrast() ? CGColorGetAlpha(SGRSecondary().CGColor) : kFooterInkAdd;
+    if (SGRFocus()) floorAlpha = MAX(floorAlpha, SGRIncreaseContrast() ? 0.92 : 0.74);
     return SGRInkPlainColor(view, floorAlpha, kFooterInkAdd);
 }
 

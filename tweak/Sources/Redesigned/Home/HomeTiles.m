@@ -35,7 +35,7 @@ static const CGFloat kGlassSurfaceAlpha = 0.72;
 
 static UIColor *surfaceColor(UIColor *color) {
     color = color ?: untinted();
-    if (SGRFocus()) return [color colorWithAlphaComponent:0.42];
+    if (SGRFocus()) return [color colorWithAlphaComponent:0.60];
     return SGRHomeShortcutGlass() ? [color colorWithAlphaComponent:kGlassSurfaceAlpha] : color;
 }
 
@@ -109,12 +109,14 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
 static void inset(UIView *square) {
     CGFloat side = square.bounds.size.height;
     if (side <= kInset * 4) return;
-    CGFloat scale = (side - kInset * 2) / side;
+    // Focus tiles run art to the outer edge. The tile clips the outside corners,
+    // leaving a straight seam where the cover meets its matching colour.
+    CGFloat scale = SGRFocus() ? 1 : (side - kInset * 2) / side;
     CGAffineTransform shrink = CGAffineTransformMakeScale(scale, scale);
     if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
     CALayer *layer = square.layer;
     // The radius is drawn scaled with the square.
-    CGFloat radius = (SGRHomeShortcutGlass() && !SGRFocus() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
+    CGFloat radius = SGRFocus() ? 0 : (SGRHomeShortcutGlass() ? SGRHomeTileRadius - kInset : kCoverRadiusBefore) / scale;
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;

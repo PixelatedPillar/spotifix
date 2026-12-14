@@ -11,6 +11,7 @@
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/TabBarFocus.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Shared/Navigation/TabIcons.h"
 
@@ -1363,6 +1364,37 @@ void SGHarnessRunSearch(UIView *stockBar);
 @implementation SGHarnessApp
 @end
 
+// Directly exercise the compact row, including the two menu slots which must never
+// act like Home on a long press. Spotify's original item identities stay intact.
+static void checkFocusSlots(void) {
+    UITabBar *bar = [[UITabBar alloc] initWithFrame:CGRectMake(0, 0, 390, 83)];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSString *name in @[@"Home", @"Search", @"Library", @"Create"])
+        [items addObject:[[UITabBarItem alloc] initWithTitle:name image:nil tag:items.count]];
+    bar.items = items;
+    bar.selectedItem = items[0];
+    SGRFocusTabRow *row = [SGRFocusTabRow new];
+    [bar addSubview:row];
+    row.shortcuts = YES;
+    for (NSNumber *rtl in @[@NO, @YES]) {
+        row.semanticContentAttribute = rtl.boolValue ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        [row layoutForBar:bar];
+        HARNESS_CHECK(row.accessibilityElements.count == 5);
+        NSArray *order = @[items[0], NSNull.null, items[1], items[2], NSNull.null];
+        for (NSUInteger i = 0; i < order.count; i++) {
+            CGFloat x = (rtl.boolValue ? 4 - i : i) * 78 + 39;
+            UITabBarItem *item = [row itemAt:CGPointMake(x, 22)];
+            HARNESS_CHECK(item == (order[i] == NSNull.null ? nil : order[i]));
+        }
+        HARNESS_CHECK(![row itemAt:CGPointMake(195, 70)]);
+        HARNESS_CHECK(bar.selectedItem == items.firstObject);
+    }
+    row.shortcuts = NO;
+    row.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+    [row layoutForBar:bar];
+    HARNESS_CHECK([row itemAt:CGPointMake(360, 22)] == items.lastObject);
+}
+
 @interface SGHarnessScene : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -1423,6 +1455,7 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
 #endif
 
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    checkFocusSlots();
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 #ifdef HARNESS_COMPOSED

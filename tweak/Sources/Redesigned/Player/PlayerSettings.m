@@ -38,6 +38,7 @@
 // then the sections either look shares, the Buttons chips among them (SGRPlayerButtonsSection).
 //
 // Threading: main thread only.
+#import "Redesigned/Kit/SGRAddChoice.h"
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Settings/SGModPage.h"
@@ -479,15 +480,15 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 }
 
 - (void)reloadLook {
-    _context.alpha = SGEnabled(SGRKeyPlayerHideContext) ? 0 : 1;
-    _context.accessibilityElementsHidden = SGEnabled(SGRKeyPlayerHideContext);
+    _context.alpha = SGFlag(SGRKeyPlayerHideContext, !SGRFocus()) ? 0 : 1;
+    _context.accessibilityElementsHidden = SGFlag(SGRKeyPlayerHideContext, !SGRFocus());
     _hideShuffle = SGHidden(SGRKeyPlayerHideShuffle);
     _hideRepeat = SGHidden(SGRKeyPlayerHideRepeat);
     _hideVideo = SGVideoSwitchHiddenForLook(YES);
     _shuffle.alpha = _hideShuffle ? 0 : 1;
     _repeat.alpha = _hideRepeat ? 0 : 1;
     _chip.hidden = _hideVideo;
-    _starAdd = SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd));
+    _starAdd = SGRPreferredAddStyle();
     _star.hidden = _starAdd == SGRPlayerAddStyleOff;
     if (_starAdd != SGRPlayerAddStyleOff) setGlyph(_star, kAddGlyph[_starAdd]);
     [self setNeedsLayout];
@@ -1348,11 +1349,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                                  SGRFocus() ? SGRPlayerQueueStyleMusic : SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
     queueStyle.choiceNotes = @[SGL(@"settings.player.queue_style.spotify_note", @"Spotify's own queue screen opens over the player, where songs can be reordered and removed."),
                                SGL(@"settings.player.queue_style.music_note", @"The queue opens inside the player under a small cover, with shuffle, repeat, sleep timer and AutoMix above it, as in Apple Music. Drag a song's grip to move it. Tap the button again to bring the cover back. AutoMix controls global transitions; per-playlist Mix stays in the playlist's ⋯ menu.")];
-    // On until switched off, as the Music app's header has only the grabber over the cover.
+    // Focus keeps the original source title by default.
     SGModRow *hideContext = SGShownRow(SGL(@"settings.player.hide_context.title", @"Where it plays from"),
                                       SGL(@"settings.player.hide_context.subtitle", @"The artist, album or playlist name at the top of the player."),
                                       SGRKeyPlayerHideContext);
-    hideContext.defaultOn = YES; // the stored *hide* switch defaults on
+    hideContext.defaultOn = !SGRFocus();
     hideContext.changed = ^(BOOL on) {
         SGRPlayerLookChanged();
         [weakPlayerPage.preview reloadLook];
@@ -1366,7 +1367,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     NSArray<NSString *> *addStyles = @[SGL(@"settings.player.add_button.off", @"Off"), SGL(@"settings.player.add_button.star", @"Star"),
                                        SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart")];
     SGModRow *addButton = SGWithNew(SGMenuRow(SGL(@"settings.player.add_button.title", @"Add button"), addStyles,
-        ^NSString *{ return addStyles[(NSUInteger)SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd))]; },
+        ^NSString *{ return addStyles[(NSUInteger)SGRPreferredAddStyle()]; },
         ^(NSInteger i) {
             SGSetInt(SGRKeyPlayerAddStyle, i);
             [weakPlayerPage.preview reloadLook];

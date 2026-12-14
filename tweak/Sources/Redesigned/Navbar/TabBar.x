@@ -378,7 +378,7 @@ static NSString *stockSymbol(NSString *title) {
 // measure, every other its SF Symbol. Only Apple symbols draws that house; a tab of the mod's own given the house
 // symbol keeps the symbol.
 static UIImage *stockGlyph(NSString *symbol, BOOL active) {
-    if ([symbol isEqualToString:SGRNavbarPageSymbols()[@"spotify:home"]]) return musicHomeGlyph();
+    if (!SGRFocus() && [symbol isEqualToString:SGRNavbarPageSymbols()[@"spotify:home"]]) return musicHomeGlyph();
     return symbolGlyph(symbol, active);
 }
 
@@ -859,6 +859,19 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
     // Drawing a glyph can lay Spotify's row out and start a newer syncBar pass.
     NSArray<UITabBarItem *> *barItems = bar.items;
     if (generation != sg_syncGeneration || barItems.count != sources.count) return NO;
+    if (bar.focus) {
+        BOOL standard = sources.count == 4 && SGEnabled(SGRKeyNavbar) && !SGRNavbarLayout().count && !SGRNavbarSplit().count;
+        if (standard) {
+            NSArray *roles = @[@"house", @"magnifyingglass", @"books.vertical", @"plus"];
+            NSDictionary *uris = SGRNavbarStockURIs(), *symbols = SGRNavbarPageSymbols();
+            for (NSUInteger i = 0; i < sources.count; i++) {
+                NSString *name = sourceStockID(sources[i], SGRTabViewsFor(sources[i], pass).label);
+                NSString *uri = name ? uris[name] : nil;
+                if (!uri || ![symbols[uri] isEqual:roles[i]] || isOwnTab(sources[i])) { standard = NO; break; }
+            }
+        }
+        bar.focus.shortcuts = standard;
+    }
     BOOL missing = NO, drew = NO;
     for (NSUInteger i = 0; i < sources.count; i++) {
         UITabBarItem *item = barItems[i];

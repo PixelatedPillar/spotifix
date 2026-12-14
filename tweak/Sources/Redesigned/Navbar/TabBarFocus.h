@@ -9,6 +9,8 @@
 extern const CGFloat SGRFocusTabRowHeightPt;
 
 @interface SGRFocusTabRow : UIView
+// Enable the two shortcut menus only on the unmodified Home/Search/Library/Create row.
+@property (nonatomic) BOOL shortcuts;
 // Fills `bar` and draws its items, the selected one lit. Hides whatever else `bar` holds, as UIKit lays its own views
 // out again on every pass. Safe on every layout.
 - (void)layoutForBar:(UITabBar *)bar;

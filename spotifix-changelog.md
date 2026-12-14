@@ -9,6 +9,10 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 ### Features
 
+* Focus adds Discover and Me shortcut menus to the standard four-tab iPhone layout. Create is under Me.
+* Hold the Focus mini-player for Queue, Lyrics and Next track. The player has brighter controls and groups song options into shorter menus.
+* Focus fits Home filters to the available space, shows discovery rows in Search and uses smaller playlist covers by default.
+* The folder photo pencil recognises more Library layouts.
 * Choose Focus in App layout for quick Home filters, compact shelves, a flatter tab bar and a dark player. Restart Spotify to apply.
 * In Focus, tap the three dots beside a Home shelf to pin it at the top or remove the pin.
 * Choose Showcase under App layout for wide record sleeves and four shortcuts per row. Classic remains the default.

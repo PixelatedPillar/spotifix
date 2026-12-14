@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Playlist.h"
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 
 // Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
@@ -153,8 +154,9 @@ static BOOL applyRow(UIView *cell) {
     CGFloat leading = SGRSideMargin + 48 + kHairlineGap;
     UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
     if (art) {
-        if (art.layer.cornerRadius != SGRRadiusThumb) {
-            art.layer.cornerRadius = SGRRadiusThumb;
+        CGFloat radius = SGRFocus() ? 5 : SGRRadiusThumb;
+        if (art.layer.cornerRadius != radius) {
+            art.layer.cornerRadius = radius;
             art.layer.cornerCurve = kCACornerCurveContinuous;
             art.clipsToBounds = YES;
         }
@@ -169,7 +171,9 @@ static BOOL applyRow(UIView *cell) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
-    applyHairline(row, leading, rtl);
+    // Match the Library in Focus. Native row height, artwork hit areas, playing
+    // ink and the explicit/availability badges continue to belong to Spotify.
+    if (!SGRFocus()) applyHairline(row, leading, rtl);
     return YES;
 }
 

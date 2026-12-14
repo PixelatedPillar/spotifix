@@ -122,6 +122,34 @@ int main(void) {
         [cell layoutSubviews];
         HARNESS_CHECK(!button.superview && !overlay.superview && fill.superview == thumb);
         puts("PASS local folder photo, async refresh, reuse, grid, removal and original artwork");
+
+        // A plain folder can have only the small glyph inside a generic artwork.
+        // A playlist with the very same title must never get the photo or pencil.
+        row.accessibilityIdentifier = @"Components.UI.RowLibrary";
+        thumb.accessibilityIdentifier = @"Components.UI.RowLibrary.Artwork";
+        savedPhoto = [UIImage systemImageNamed:@"photo"];
+        [cell layoutSubviews];
+        HARNESS_CHECK(!button.superview && !overlay.superview);
+        UIView *icon = [[UIView alloc] initWithFrame:CGRectMake(17,17,30,30)];
+        icon.accessibilityIdentifier = @"Shared.Library.UI.FolderIcon";
+        [thumb addSubview:icon];
+        [cell layoutSubviews];
+        HARNESS_CHECK(button.superview == cell.contentView && overlay.superview == thumb && overlay.image == savedPhoto);
+        HARNESS_CHECK(CGRectEqualToRect(overlay.frame, thumb.bounds) && CGRectContainsRect(thumb.frame, button.frame));
+        row.accessibilityIdentifier = @"Playlist.Row.Library";
+        [cell layoutSubviews];
+        HARNESS_CHECK(!button.superview && !overlay.superview);
+        row.accessibilityIdentifier = @"Components.UI.RowLibrary";
+        icon.hidden = YES;
+        [cell layoutSubviews];
+        HARNESS_CHECK(!button.superview && !overlay.superview);
+        [icon removeFromSuperview];
+        row.accessibilityIdentifier = @"Folder.Row.Library";
+        [cell layoutSubviews];
+        HARNESS_CHECK(button.superview == cell.contentView && overlay.superview == thumb);
+        [cell prepareForReuse];
+        HARNESS_CHECK(!button.superview && !overlay.superview);
+        puts("PASS plain folder glyph, full thumbnail, hidden marker and conflicting playlist reuse");
     }
     return 0;
 }

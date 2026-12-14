@@ -350,7 +350,7 @@ static void setShownFont(UILabel *self, SEL _cmd, UIFont *font) {
 static const CGFloat kArtistInk = 0.48, kArtistInkLight = 0.9;
 static void setShownColor(UILabel *self, SEL _cmd, UIColor *color) {
     BOOL title = isTitle(self), contrast = UIAccessibilityDarkerSystemColorsEnabled(), plusL = YES;
-    UIColor *ink = title ? color : (contrast ? SGRSecondary() : SGRInkFor(self, kArtistInk, kArtistInkLight, &plusL));
+    UIColor *ink = title ? color : (contrast ? SGRSecondary() : SGRInkFor(self, SGRFocus() ? 0.72 : kArtistInk, kArtistInkLight, &plusL));
     ((void (*)(id, SEL, UIColor *))spotifys(self, _cmd))(self, _cmd, ink);
     if (!title) {
         NSString *filter = contrast || !plusL ? nil : @"plusL";

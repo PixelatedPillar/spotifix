@@ -1,5 +1,6 @@
 // The now playing bar's rows of the redesign, the Mini player section of the Player page
 // (Redesigned/Player/PlayerSettings.m puts them there).
+#import "Redesigned/Kit/SGRFocus.h"
 #import "Core/SGCore.h"
 #import "Core/SGFlagForce.h"
 #import "Settings/SGModPage.h"
@@ -8,7 +9,7 @@
 
 BOOL SGRBarAddHidden(void) {
     id shown = SGFlagOverride(SGRBarAddFlag);
-    return shown ? ![shown boolValue] : !SGFlag(SGKeyStock, NO);
+    return shown ? ![shown boolValue] : !SGRFocus() && !SGFlag(SGKeyStock, NO);
 }
 
 // After an override (the row's own or the All flags page's), so a stored choice wins; read once, as Spotify reads the
@@ -16,10 +17,8 @@ BOOL SGRBarAddHidden(void) {
 __attribute__((constructor)) static void registerAddForcer(void) {
     SGRegisterFlagForcer(NO, ^id(NSString *key) {
         if (![key isEqualToString:SGRBarAddFlag]) return nil;
-        static BOOL hidden;
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{ hidden = SGRedesignedUI() && SGRBarAddHidden(); });
-        return hidden ? @NO : nil;
+        if (!SGRedesignedUI() || SGFlag(SGKeyStock, NO)) return nil;
+        return SGRFocus() ? @YES : @NO;
     }, nil);
 }
 
@@ -40,6 +39,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
           SGL(@"settings.nowplayingbar.artists.none", @"None")], SGRBarArtistsAll);
     artists.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
     SGModRow *next = SGSwitchRow(SGL(@"settings.nowplayingbar.next_button.title", @"Next button"), SGL(@"settings.nowplayingbar.next_button.subtitle", @"After play on the full mini player"), SGRKeyBarNextButton);
+    next.defaultOn = !SGRFocus();
     next.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
     SGModRow *shape = SGChoiceRow(SGL(@"settings.nowplayingbar.artwork_shape.title", @"Artwork shape"), nil, SGRKeyBarArtworkShape,
                                   @[SGL(@"settings.nowplayingbar.artwork_shape.rounded_square", @"Rounded square"), SGL(@"settings.nowplayingbar.artwork_shape.circle", @"Circle")],
@@ -69,5 +69,8 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         shape,
         device, like,
     ]];
+    // The flat phone bar never collapses and uses the original square cover.
+    if (SGRFocus() && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone)
+        return @[artists, next, device, like];
     return rows;
 }

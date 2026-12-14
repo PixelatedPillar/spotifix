@@ -11,9 +11,8 @@
 //
 // In the Focus layout (Kit/SGRFocus.h) the card is flat instead, whatever the glass switch says: Spotify's own color,
 // which stays its fill layer's and so darkens under a press as Spotify has it, no glass and no gradient over it, cut at
-// the cover radius like every other corner of that layout. The title is larger and bold, two grid steps in from the
-// top leading corner, and never breaks a word: it stands beside the turned cover when it fits there, runs over it when
-// it does not, and only then steps down in size. The cover's own corners are rounded a little.
+// the cover radius. Short cards pair a title with an upright thumbnail. Taller cards use
+// a larger illustration below the title. Both use the original artwork as it loads.
 //
 // Tree (trees/clean/search/01.txt:332-339): Control<Box> id=Components.UI.CategoryCardBrowse 177x108 >
 // Encore.Box 177x108 clips > UIView r=4 clips (the Box's content view) > Encore.ImageView (the cover, turned 25 degrees
@@ -35,7 +34,7 @@ static const NSInteger kTitleLines = 2;
 static const CGFloat kPressScale = 0.96;
 // The Focus layout's card: where its title's top leading corner is, the turned cover's own corner, and the sizes the
 // title steps down through, as shares of its font's, when it does not fit at the card's full width.
-static const CGFloat kFocusTitleInset = 16;
+static const CGFloat kFocusTitleInset = 12;
 static const CGFloat kFocusCoverRadius = 4;
 static const CGFloat kFocusTitleSteps[] = {1, 0.9, 0.8, 0.75};
 
@@ -171,6 +170,15 @@ static UILabel *spotifyTitleIn(UIView *content, UIView **holder) {
             return (UILabel *)inner;
         }
     }
+    // A newer Browse card can supply the label directly or inside another stack.
+    if (SGRFocus()) {
+        UILabel *ours = objc_getAssociatedObject(content, &kTitleKey);
+        UILabel *title = (UILabel *)SGFirstView(content, ^BOOL(UIView *v) {
+            return v != ours && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length;
+        });
+        if (title && holder) *holder = title.superview;
+        return title;
+    }
     return nil;
 }
 
@@ -193,11 +201,10 @@ static BOOL titleFits(NSString *text, UIFont *font, CGFloat width) {
     return ceil(box.size.height) <= ceil(font.lineHeight * kTitleLines) + 1;
 }
 
-// The Focus title's font and, in `width`, how wide it stands: at its full size beside the cover (`narrow`, as wide as
-// Spotify's label) when it fits there, else across the card (`full`) at the largest step that fits, and at the smallest
-// one cut short when none does. Worked out once per text and pair of widths, kept on the label.
+// Fit the title beside the artwork, using the full width above the art on taller
+// cards if necessary. Cache the result by text, geometry and text size.
 static UIFont *focusTitleFont(UILabel *mine, NSString *text, CGFloat narrow, CGFloat full, CGFloat *width) {
-    UIFont *base = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryLarge);
+    UIFont *base = SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightBold, UIContentSizeCategoryExtraLarge);
     NSString *key = [NSString stringWithFormat:@"%@\n%.1f %.1f %.2f", text ?: @"", narrow, full, base.pointSize];
     UIFont *kept = objc_getAssociatedObject(mine, &kFitFontKey);
     if (kept && [objc_getAssociatedObject(mine, &kFitKey) isEqualToString:key]) {
@@ -220,6 +227,29 @@ static UIFont *focusTitleFont(UILabel *mine, NSString *text, CGFloat narrow, CGF
     return font;
 }
 
+static UIView *focusArtwork(UIView *content) {
+    if (content.bounds.size.width < 100 || content.bounds.size.height < 44) return nil;
+    for (UIView *art in content.subviews) {
+        if ([art.accessibilityIdentifier isEqualToString:@"Encore.ImageView"] && !art.hidden && art.bounds.size.width > 0) return art;
+    }
+    return nil;
+}
+
+// Keep the cover in its own view so Spotify handles asynchronous images and reuse.
+// Compute from center and bounds to avoid accumulating transforms on repeated passes.
+static void placeFocusCover(UIView *art, BOOL rtl, BOOL compact, CGFloat side, CGRect title) {
+    CGFloat width = art.superview.bounds.size.width, height = art.superview.bounds.size.height;
+    CGFloat original = MAX(art.bounds.size.width, art.bounds.size.height);
+    if (!compact && title.size.width > width - 2 * kFocusTitleInset - side - 8) {
+        side = MIN(side, height - CGRectGetMaxY(title) - 12);
+    }
+    CGFloat x = kFocusTitleInset + side / 2;
+    CGFloat y = compact ? height / 2 : height - side / 2 - 8;
+    CGAffineTransform position = CGAffineTransformMakeTranslation((rtl ? x : width - x) - art.center.x, y - art.center.y);
+    CGAffineTransform placed = CGAffineTransformScale(position, side / original, side / original);
+    if (!CGAffineTransformEqualToTransform(art.transform, placed)) art.transform = placed;
+}
+
 static void placeTitle(UIView *content) {
     UIView *holder = nil;
     UILabel *theirs = spotifyTitleIn(content, &holder);
@@ -233,11 +263,6 @@ static void placeTitle(UIView *content) {
         mine.numberOfLines = kTitleLines;
         mine.lineBreakMode = NSLineBreakByTruncatingTail;
         mine.userInteractionEnabled = NO;
-        if (SGRFocus()) {
-            // Longer names can cross the bright, rotated artwork.
-            mine.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.38];
-            mine.shadowOffset = CGSizeMake(0, 1);
-        }
         objc_setAssociatedObject(content, &kTitleKey, mine, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (mine.superview != content) [content addSubview:mine];
@@ -251,8 +276,13 @@ static void placeTitle(UIView *content) {
     BOOL focus = SGRFocus();
     CGFloat inset = focus ? kFocusTitleInset : kTitleInset;
     CGFloat full = MAX(0, content.bounds.size.width - 2 * inset);
-    CGFloat width = MIN(holder.bounds.size.width, full);
-    UIFont *font = focus ? focusTitleFont(mine, theirs.text, width, full, &width)
+    BOOL rtl = content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL compact = focus && content.bounds.size.height < 92;
+    UIView *artwork = focus ? focusArtwork(content) : nil;
+    CGFloat availableHeight = compact ? content.bounds.size.height - 20 : content.bounds.size.height * 0.48;
+    CGFloat art = artwork ? floor(MIN(content.bounds.size.width * 0.32, availableHeight)) : 0;
+    CGFloat width = focus ? MAX(0, full - (art ? art + 8 : 0)) : MIN(holder.bounds.size.width, full);
+    UIFont *font = focus ? focusTitleFont(mine, theirs.text, width, compact ? width : full, &width)
                          : SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
     if (![mine.font isEqual:font]) mine.font = font;
     if (![mine.text ?: @"" isEqualToString:theirs.text ?: @""]) mine.text = theirs.text;
@@ -267,12 +297,17 @@ static void placeTitle(UIView *content) {
     if (standalone) mine.accessibilityLabel = theirs.accessibilityLabel ?: theirs.text;
     if (theirs.alpha != 0) theirs.alpha = 0;
     CGFloat height = ceil([mine sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
-    // Focus: no taller than the card leaves inside its insets, so a short card cuts the last line rather than lose it.
-    if (focus) height = MIN(height, MAX(0, content.bounds.size.height - 2 * inset));
-    BOOL rtl = content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat y = inset;
+    if (compact) {
+        height = MIN(height, MAX(0, content.bounds.size.height - 8));
+        y = floor((content.bounds.size.height - height) / 2);
+    } else if (focus) {
+        height = MIN(height, MAX(0, content.bounds.size.height - 2 * inset));
+    }
     mine.textAlignment = NSTextAlignmentNatural;
-    CGRect frame = CGRectMake(rtl ? content.bounds.size.width - inset - width : inset, inset, width, height);
+    CGRect frame = CGRectMake(rtl ? content.bounds.size.width - inset - width : inset, y, width, height);
     if (!CGRectEqualToRect(mine.frame, frame)) mine.frame = frame;
+    if (artwork) placeFocusCover(artwork, rtl, compact, art, frame);
 }
 
 static void roundCover(UIView *content, CGFloat radius) {

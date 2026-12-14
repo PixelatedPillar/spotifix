@@ -14,14 +14,14 @@
 //
 // In the Focus layout (Kit/SGRFocus.h, read at launch) the page is flat: the Browse field a dark box and each card its
 // own solid color under a larger bold title, every corner at the cover radius (SearchHeader.x, SearchCards.x). What the
-// page lists, its header and its switches are the same in every layout.
+// page lists depends on the saved Hide choices. Focus keeps discovery carousels by default.
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 
-// Read at launch, each on until switched off (SearchSettings.m). SearchSections.x: the watch feed carousels collapse,
-// and every other kind but the category cards (promos, showcases, anything new) does.
+// Read at launch (SearchSettings.m). Hide watch feeds defaults to off in Focus.
+// Hide other sections (promos, showcases) defaults to on in every layout.
 #define SGRKeySearchHideWatchFeeds @"spotifyglass.redesign.search.hide.watchFeeds"
 #define SGRKeySearchHideOther @"spotifyglass.redesign.search.hide.other"
 // SearchCards.x: the category cards on tinted glass; off, they are Spotify's own. Not read in the Focus layout.

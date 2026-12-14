@@ -82,7 +82,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         CGFloat headingHeight = headingShown ? ceil(heading.font.lineHeight) + kHeadingGap * unit : 0;
         heading.frame = CGRectMake(SGRPagePreviewMargin, 0, width - 2 * SGRPagePreviewMargin, ceil(heading.font.lineHeight));
         heading.alpha = headingShown;
-        CGFloat side = compact ? width * 0.385 : kLargeCard * unit, footer = kLargeFooter * unit;
+        CGFloat side = compact ? width * 0.36 : kLargeCard * unit, footer = kLargeFooter * unit;
         if (showcase) {
             CGFloat span = (width - 2 * SGRPagePreviewMargin) * 0.93;
             CGFloat height = span * 0.62, art = span * 0.42;
@@ -145,12 +145,12 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
                 return;
             }
             views[0].frame = CGRectMake(SGRPagePreviewMargin + column * (tileWidth + gap), row * (height + gap), tileWidth, height);
-            views[0].layer.cornerRadius = (glass ? kPillRadius : kTileRadius) * unit;
+            views[0].layer.cornerRadius = (glass && !compact ? kPillRadius : kTileRadius) * unit;
             views[0].backgroundColor = glass ? SGRElevated(color) : SGRElevated(UIColor.blackColor);
-            CGFloat inset = glass ? 3 * unit : 0;
+            CGFloat inset = glass && !compact ? 3 * unit : 0;
             views[1].frame = CGRectInset(CGRectMake(0, 0, height, height), inset, inset);
             views[1].clipsToBounds = YES;
-            views[1].layer.cornerRadius = glass ? kPillRadius * unit - inset : 0;
+            views[1].layer.cornerRadius = glass && !compact ? kPillRadius * unit - inset : 0;
             CGFloat barHeight = (glass ? kBoldBar : kShortcutBar) * unit, x = height - inset + pad;
             views[2].frame = CGRectMake(x, (height - barHeight) / 2, (tileWidth - x) * kShortcutBarShare, barHeight);
             CGFloat glyph = kPlaying * unit;

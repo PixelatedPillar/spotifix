@@ -108,9 +108,36 @@ static void checkFocusFilters(void) {
     CHECK(sg_musicFired == 1 && sg_podcastsFired == 0);
     CHECK(placeFilters(header, stack, title, 24, 220));
     CHECK(strip.choices[1] == button);
+
+    // The phone's 265pt strip should fit all four English labels at the standard text size.
+    NSArray *titles = @[@"All", @"Music", @"Podcasts", @"Audiobooks"];
+    for (NSUInteger i = 0; i < titles.count; i++) stack.arrangedSubviews[i].accessibilityLabel = titles[i];
+    CHECK(placeFilters(header, stack, title, 24, 265));
+    CHECK(strip.contentSize.width <= 265 && strip.contentOffset.x == 0);
+    for (SGRFocusFilter *choice in strip.choices) {
+        CHECK(choice.bounds.size.width >= 44 && choice.bounds.size.height == 44);
+        CHECK(CGRectContainsRect(strip.bounds, choice.frame));
+    }
+
+    // Keep the selected chip clear of both fades during a resize or a language change.
+    music.selected = NO;
+    UIControl *books = (UIControl *)stack.arrangedSubviews[3];
+    books.selected = YES;
+    CHECK(placeFilters(header, stack, title, 24, 170));
+    [strip layoutIfNeeded];
+    CHECK(strip.layer.mask && strip.active == books);
+    CHECK(CGRectContainsRect(strip.bounds, strip.choices.lastObject.frame));
+    books.accessibilityLabel = @"Livres audio et autres contenus";
+    CHECK(placeFilters(header, stack, title, 24, 170));
+    CHECK(CGRectContainsRect(strip.bounds, strip.choices.lastObject.frame));
+    CHECK(CGRectGetMinX(strip.choices.lastObject.frame) >= CGRectGetMinX(strip.bounds) + kFilterFade);
+    books.selected = NO;
+    music.selected = YES;
     setHidePodcasts(YES);
     CHECK(placeFilters(header, stack, title, 24, 220));
     CHECK(strip.choices.count == 2 && strip.choices[1].source == music);
+    [strip layoutIfNeeded];
+    CHECK(strip.contentOffset.x == 0 && !strip.layer.mask);
     CHECK(!placeFilters(header, stack, title, 24, 84) && strip.hidden);
     setHidePodcasts(NO);
 }

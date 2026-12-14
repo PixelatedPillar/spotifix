@@ -13,6 +13,7 @@
 //
 // The player's button is the one inside the information unit's view, which answers to the unit as its next
 // responder (PlayerLyrics.x finds the units the same way).
+#import "Redesigned/Kit/SGRAddChoice.h"
 #import <dlfcn.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -32,7 +33,7 @@ SGRSavedMark SGRSavedMarkChosen(void) {
 SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) {
     static SGRPlayerAddStyle style;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ style = SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd)); });
+    dispatch_once(&once, ^{ style = SGRPreferredAddStyle(); });
     return style;
 }
 

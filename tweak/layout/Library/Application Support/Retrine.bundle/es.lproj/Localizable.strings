@@ -48,6 +48,8 @@
 
 "dj.unavailable" = "Next DJ Set no disponible";
 
+"focus.tab.discover" = "Descubrir";
+"focus.tab.me" = "Yo";
 "folderphoto.cancel" = "Cancelar";
 
 "folderphoto.choose" = "Elegir foto";
@@ -101,6 +103,7 @@
 
 "menu.section" = "Menús";
 
+"menu.song_options" = "Opciones de la canción";
 "menu.spotify" = "Opciones de Spotify";
 
 "player.audio_quality.about_kbps" = "Acerca de %ld kbps";

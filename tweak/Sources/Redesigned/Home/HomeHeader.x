@@ -1440,6 +1440,7 @@ static void layoutHeader(UIViewController *page);
 @interface SGRFocusFilter : UIButton
 @property (nonatomic, weak) UIControl *source;
 @property (nonatomic, strong) UIView *fill;
+@property (nonatomic) CGFloat minimumWidth;
 @end
 
 @implementation SGRFocusFilter
@@ -1473,7 +1474,37 @@ static void layoutHeader(UIViewController *page);
 @property (nonatomic, copy) NSArray<SGRFocusFilter *> *choices;
 @property (nonatomic, weak) UIControl *active;
 @end
+static const CGFloat kFilterFade = 12;
+
 @implementation SGRFocusFilters
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    // Mask only the edges with more choices beyond them. The mask follows the viewport
+    // while the buttons scroll underneath it.
+    CGFloat width = CGRectGetWidth(self.bounds);
+    if (self.contentSize.width <= width || width < 2 * kFilterFade) {
+        if (self.layer.mask) self.layer.mask = nil;
+        return;
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    CAGradientLayer *fade = (CAGradientLayer *)self.layer.mask;
+    if (!fade) {
+        fade = [CAGradientLayer layer];
+        fade.startPoint = CGPointMake(0, 0.5);
+        fade.endPoint = CGPointMake(1, 0.5);
+        self.layer.mask = fade;
+    }
+    id solid = (id)UIColor.blackColor.CGColor, clear = (id)UIColor.clearColor.CGColor;
+    fade.colors = @[(CGRectGetMinX(self.bounds) > 0 ? clear : solid), solid, solid,
+                    (CGRectGetMaxX(self.bounds) < self.contentSize.width ? clear : solid)];
+    if (fade.bounds.size.width != width) {
+        CGFloat edge = kFilterFade / width;
+        fade.locations = @[@0, @(edge), @(1 - edge), @1];
+    }
+    fade.frame = self.bounds;
+    [CATransaction commit];
+}
 @end
 
 static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGFloat y, CGFloat width) {
@@ -1521,9 +1552,10 @@ static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGF
             if ([chip.accessibilityIdentifier isEqualToString:kDefaultChip]) { active = chip; break; }
         }
     }
-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge);
-    CGFloat x = 0;
-    CGRect reveal = CGRectNull;
+    // Fit all four standard filters on a phone by tightening padding before scrolling.
+    // Longer translations and larger text keep their measured widths and 44pt tap targets.
+    UIFont *font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraExtraExtraLarge);
+    CGFloat gap = 4, needed = gap * (available.count - 1);
     for (NSUInteger i = 0; i < available.count; i++) {
         UIControl *source = available[i];
         SGRFocusFilter *button = strip.choices[i];
@@ -1532,19 +1564,39 @@ static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGF
         button.source = source;
         if (button.enabled != source.enabled) button.enabled = source.enabled;
         if (button.selected != selected) button.selected = selected;
-        if (![button.currentTitle isEqualToString:label]) [button setTitle:label forState:UIControlStateNormal];
-        if (![button.titleLabel.font isEqual:font]) button.titleLabel.font = font;
+        if (![button.currentTitle isEqualToString:label] || ![button.titleLabel.font isEqual:font]) {
+            [button setTitle:label forState:UIControlStateNormal];
+            button.titleLabel.font = font;
+            button.minimumWidth = MAX(44, ceil([label sizeWithAttributes:@{NSFontAttributeName:font}].width) + 10);
+        }
+        needed += button.minimumWidth;
         button.fill.backgroundColor = selected ? UIColor.whiteColor : [UIColor colorWithWhite:0.13 alpha:1];
-        CGFloat w = MIN(width, MAX(48, ceil([label sizeWithAttributes:@{NSFontAttributeName:font}].width) + 24));
-        CGRect frame = CGRectMake(x, 0, w, 44);
-        if (!CGRectEqualToRect(button.frame, frame)) button.frame = frame;
-        button.fill.frame = CGRectMake(0, 5, w, 34);
-        if (selected) reveal = frame;
-        x += w + 6;
     }
-    CGSize content = CGSizeMake(x - 6, 44);
-    if (!CGSizeEqualToSize(strip.contentSize, content)) strip.contentSize = content;
-    if ((resized || strip.active != active) && !CGRectIsNull(reveal)) [strip scrollRectToVisible:reveal animated:NO];
+    CGFloat extra = needed > width ? 8 : MIN(10, floor((width - needed) / available.count));
+    CGFloat x = 0, height = MAX(30, ceil(font.lineHeight) + 8);
+    CGRect reveal = CGRectNull;
+    for (SGRFocusFilter *button in strip.choices) {
+        CGFloat w = MIN(width - 2 * kFilterFade, button.minimumWidth + extra);
+        CGRect frame = CGRectMake(x, 0, w, 44);
+        if (!CGRectEqualToRect(button.frame, frame)) {
+            button.frame = frame;
+            resized = YES;
+        }
+        button.fill.frame = CGRectMake(0, floor((44 - height) / 2), w, height);
+        if (button.selected) reveal = frame;
+        x += w + gap;
+    }
+    CGSize content = CGSizeMake(x - gap, 44);
+    if (!CGSizeEqualToSize(strip.contentSize, content)) {
+        strip.contentSize = content;
+        [strip setNeedsLayout];
+    }
+    if (content.width <= width) {
+        if (strip.contentOffset.x != 0) strip.contentOffset = CGPointZero;
+    } else if ((resized || strip.active != active) && !CGRectIsNull(reveal)) {
+        CGRect safe = CGRectIntersection(CGRectInset(reveal, -kFilterFade, 0), (CGRect){CGPointZero, content});
+        [strip scrollRectToVisible:safe animated:NO];
+    }
     strip.active = active;
     return YES;
 }
