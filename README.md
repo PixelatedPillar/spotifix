@@ -74,6 +74,13 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 
 ### Personal touches
 
+- Turn on **Spotifix → Look & navigation → Optimized mode** to follow iOS Low Power Mode.
+  Spotifix pauses animated artwork, the visualiser and decorative motion while keeping playback
+  and lyrics running. Your visual settings return automatically when Low Power Mode ends.
+  This option is off by default.
+- In the redesigned **Spotifix → Screens → Player → Controls**, **Blur behind controls** is on by
+  default. It softens the background behind the song title and controls. Switch it off for a clear
+  background. Optimized mode and Reduce Transparency temporarily suppress the effect.
 - Open **Your Library** and tap the pencil on a folder cover to choose, replace or remove its photo.
   Spotifix saves a square thumbnail on this device. It stays out of Spotify sync and device backups.
   If Spotify doesn’t supply a folder ID, Spotifix matches the folder and parent names. Matching names

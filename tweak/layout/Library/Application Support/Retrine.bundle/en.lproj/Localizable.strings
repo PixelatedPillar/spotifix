@@ -1996,6 +1996,8 @@
 "settings.main.look.header" = "Look & navigation";
 "settings.main.look.summary" = "Appearance, layout, tabs and language";
 "settings.main.lyrics.title" = "Lyrics";
+"settings.main.optimized.detail" = "Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing.";
+"settings.main.optimized.title" = "Optimized mode";
 "settings.main.outside.header" = "Outside Spotify & devices";
 "settings.main.outside.summary" = "Lock screen, AirPods and vibrations";
 "settings.main.pip.title" = "Picture in Picture";
@@ -3128,6 +3130,8 @@
 "settings.player.connect_sheet_switcher.title" = "Connect sheet from the video switcher";
 "settings.player.controls.footer" = "Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. Follow the cover paints the like, shuffle and repeat in the color of the song playing. Music app icons and Color the device button apply immediately. Some other controls require restarting Spotify.";
 "settings.player.controls.header" = "Controls";
+"settings.player.controls_blur.subtitle" = "Soften the background behind the song title and playback controls to make them easier to read.";
+"settings.player.controls_blur.title" = "Blur behind controls";
 "settings.player.cover_cd.subtitle" = "Spinning CD beside the album cover";
 "settings.player.cover_cd.title" = "With CD";
 "settings.player.disable_canvas.title" = "Disable Canvas";
@@ -3447,6 +3451,7 @@
 "settings.search.lyrics.keywords" = "karaoke translation romanization furigana sync delay";
 "settings.search.mixdj.keywords" = "dj mix disco voice host talk next song vibe";
 "settings.search.none" = "No results. Try another word.";
+"settings.search.optimized.keywords" = "battery energy saver animations performance";
 "settings.search.pip.keywords" = "PiP floating lyrics video";
 "settings.search.placeholder" = "Search";
 "settings.search.plan_label.keywords" = "your plan spotify free premium side drawer badge background label account text color colour contrast hide";

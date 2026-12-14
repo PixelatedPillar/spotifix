@@ -71,6 +71,7 @@
 // clip found later or a skip takes it down.
 #import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
@@ -514,7 +515,7 @@ static BOOL motionAllowed(void) {
 // What Animated artwork is shown under: Animated chosen and Spotify's video not showing.
 // Video clips additionally require motionAllowed(); static full-screen stills do not.
 static BOOL animatedBackground(void) {
-    return SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing();
+    return SGRPlayerRenderedBackground() == SGRPlayerBackgroundAnimated && !videoShowing();
 }
 
 static BOOL clipWanted(void) {
@@ -748,6 +749,7 @@ BOOL SGRPlayerVisualiserFallbackWanted(void) {
 void SGRPlayerMotionLyricsChanged(void) {
     [sg_motion setBlurred:SGRPlayerPageOpen() animated:sg_motion.window != nil];
     SGRPlayerBackdropLyricsChanged();
+    SGRPlayerRefreshControlsBlur();
 }
 
 static void videoSurface(id unit, BOOL attached) {
@@ -931,19 +933,27 @@ static void lifecycleChanged(NSNotificationName name) {
     // Here rather than on the clip's view, which is gone while they hold it off: the track is walked again
     // as these conditions change. Power and thermal state can be reported off the main thread, which must not wait for main
     // (AGENTS.md), so the observer takes it where it is posted and hops.
-    __block BOOL allowed = motionAllowed();
+    // Optimization can change while iOS already holds motion off. In that case the full-screen
+    // still and the underlying field must change even though clip eligibility stays the same.
+    __block BOOL allowed = motionAllowed(), optimized = SGOptimizedModeActive();
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-                                      UIAccessibilityReduceMotionStatusDidChangeNotification]) {
+                                      UIAccessibilityReduceMotionStatusDidChangeNotification, SGOptimizedModeDidChange]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                BOOL nowAllowed = motionAllowed();
-                if (nowAllowed != allowed) {
+                BOOL nowAllowed = motionAllowed(), nowOptimized = SGOptimizedModeActive();
+                BOOL fieldChanged = nowOptimized != optimized;
+                if (nowAllowed != allowed || fieldChanged) {
                     allowed = nowAllowed;
-                    SGLog(@"redesign player: animated artwork %@", allowed ? @"allowed again, the clip looked up" : @"held off by Reduce Motion, Low Power Mode or serious heat, Fluid shows");
+                    optimized = nowOptimized;
+                    SGLog(@"redesign player: animated artwork %@", allowed ? @"allowed again, the clip looked up" : @"held off by Reduce Motion, Low Power Mode or serious heat");
                     [sg_follower restart];
                 }
                 // The stand-in can ignore heat, but not Low Power Mode or Reduce Motion.
                 SGRPlayerVisualiserUpdate();
+                if (fieldChanged) {
+                    SGRPlayerHoldField();
+                    SGRBackdropInkFollow(0);
+                }
             });
         }];
     }

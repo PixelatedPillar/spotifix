@@ -40,6 +40,7 @@
 // Threading: main thread only.
 #import "Redesigned/Kit/SGRAddChoice.h"
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -267,7 +268,6 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _background = [UIView new];
     [_canvas addSubview:_background];
     _field = [[SGRArtworkField alloc] initWithFrame:frame];
-    _field.showsBackdrop = YES;
     [_background addSubview:_field];
 
     _still = [UIImageView new];
@@ -367,6 +367,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     for (id observer in _observers) [center removeObserver:observer];
     _observers = nil;
     if (!active) {
+        SGRPlayerPlaceControlsBlur(_still, 0, 0);
         SGRPlayerMotionPreviewStop();
         SGRPlayerVisualiserPreviewStop();
         [_motion removeFromSuperview];
@@ -377,9 +378,17 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         return;
     }
     __weak SGRPlayerPreview *weakSelf = self;
+    __block BOOL optimized = SGOptimizedModeActive(), moving = noClipMotionAllowed();
     void (^background)(NSNotification *) = ^(NSNotification *note) {
         // Power and thermal changes can be posted off the main thread, which must not wait for main (AGENTS.md).
-        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf reloadBackgroundAnimated:YES]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // A single iOS power change may also post the optimization notification.
+            BOOL nowOptimized = SGOptimizedModeActive(), nowMoving = noClipMotionAllowed();
+            if (nowOptimized == optimized && nowMoving == moving) return;
+            optimized = nowOptimized;
+            moving = nowMoving;
+            [weakSelf reloadBackgroundAnimated:!optimized];
+        });
     };
     _observers = @[
         [center addObserverForName:SGAlbumCoverChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -397,6 +406,9 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         [center addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { [weakSelf artworkChanged]; }],
         [center addObserverForName:SGRVisualiserStyleDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { [weakSelf updateAccessibilityValue]; }],
         [center addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:nil usingBlock:background],
+        [center addObserverForName:SGOptimizedModeDidChange object:nil queue:nil usingBlock:background],
+        [center addObserverForName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil queue:nil
+                       usingBlock:^(NSNotification *note) { dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf setNeedsLayout]; }); }],
         [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:nil queue:nil usingBlock:background],
         [center addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil usingBlock:background],
     ];
@@ -563,6 +575,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 // SGRPlayerConfigureField draws for a song without a clip: Fluid under the full-screen cover or the Visualizer, whatever
 // Still or Colors was stored before them.
 - (SGRNoClip)demoShows {
+    if (SGOptimizedModeActive()) return SGRNoClipStill;
     if (noClipMotionAllowed()) return noClipStored();
     return SGRPlayerStillOn() || SGRPlayerAnimatedVisualiserOn() ? SGRNoClipFluid : (SGRNoClip)SGRPlayerNoClipBackground();
 }
@@ -609,9 +622,10 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 // is on screen, and one that comes for a track no longer shown, or after the card went off screen, is dropped.
 - (void)reloadBackgroundAnimated:(BOOL)animated {
     if (!_active) return;
-    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
     if (!self.demoAvailable) _demo = NO;   // another background ends the demo
     if (kind != SGRPlayerBackgroundAnimated || _demo) SGRPlayerMotionPreviewStop();
+    if (SGOptimizedModeActive()) SGRPlayerVisualiserPreviewStop();
     SGRNoClip shows = _demo ? [self demoShows] : SGRNoClipStill;
     NSString *track = _track;
     NSUInteger generation = _generation;
@@ -661,7 +675,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 
 - (void)updateAccessibilityValue {
     // Describe what the card actually contains, even while the player's background change is pending.
-    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
     NSString *name = SGRPlayerBackgroundFromArtwork(kind) ? SGRPlayerBackgroundNames()[(NSUInteger)kind]
                    : behindNames()[kind == SGRPlayerBackgroundBlack ? 1 : 2];
     NSString *value = kind == SGRPlayerBackgroundVisualiser
@@ -783,6 +797,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _chipLabel.frame = CGRectMake(labelX, 0, MAX(0, _chip.bounds.size.width - labelX - 8), chipHeight);
     _title.frame = mixRect(smallTitle, bigTitle, words);
     _artist.frame = mixRect(smallArtist, bigArtist, words);
+    if (_active) SGRPlayerPlaceControlsBlur(_still, CGRectGetMinY(_title.frame), h);
     _more.center = CGPointMake(w - p - kMoreSlot / 2, round((CGRectGetMinY(_title.frame) + CGRectGetMaxY(_artist.frame)) / 2));
     _star.center = CGPointMake(_more.center.x - kMoreSlot, _more.center.y);
 }
@@ -1329,6 +1344,13 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     backgrounds.selectedSegmentIndex = segmentOf(SGRPlayerBackground());
     backgrounds.accessibilityLabel = SGL(@"settings.player.background.a11y", @"Background");
     backgrounds.apportionsSegmentWidthsByContent = YES;
+    SGModRow *controlsBlur = SGSwitchRow(SGL(@"settings.player.controls_blur.title", @"Blur behind controls"),
+        SGL(@"settings.player.controls_blur.subtitle", @"Soften the background behind the song title and playback controls to make them easier to read."),
+        SGRKeyPlayerControlsBlur);
+    controlsBlur.changed = ^(BOOL on) {
+        SGRPlayerRefreshControlsBlur();
+        [weakPlayerPage.preview setNeedsLayout];
+    };
     // The header's glass and the footer's glyphs, followed by the open player at once.
     SGModRow *headerGlass = SGWithNew(SGSwitchRow(SGL(@"settings.player.header_glass.title", @"Header glass"),
                                                   SGL(@"settings.player.header_glass.subtitle", @"Glass circles behind the close and ⋯ buttons at the top of the AI DJ's player. The player itself has only a grabber there."),
@@ -1394,7 +1416,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
     [sections addObjectsFromArray:@[
-        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
+        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, controlsBlur, SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume),
                                       SGOptionRow(SGL(@"settings.player.follows_cover.title", @"Follow the cover"), nil, SGRKeyPlayerFollowsCover),
                                       SGWithNew(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
                                                   SGL(@"settings.player.lyric_line.subtitle", @"The line being sung, under the cover. Tap it to open the lyrics."),

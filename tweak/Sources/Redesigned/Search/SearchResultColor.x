@@ -22,7 +22,7 @@ static char kState, kRow;
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat height = self.bounds.size.height;
-    if (height) ((CAGradientLayer *)self.layer).endPoint = CGPointMake(0.5, kWashHeight / height);
+    if (height) ((CAGradientLayer *)self.layer).endPoint = CGPointMake(0.5, MIN(0.96, kWashHeight / height));
 }
 @end
 

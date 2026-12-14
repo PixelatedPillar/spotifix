@@ -174,7 +174,7 @@ static void layoutHeader(UIStackView *row) {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
     if (!view || !findParts(view)) return;
-    if (sg_list.superview == view) SGApplyPageWash(sg_list);
+    if (sg_list.superview == view) SGApplyPageWash(sg_list, sg_row.superview ?: sg_row);
     layoutHeader(sg_row);
     if (SGBelowiOS26()) {
         UIView *block = sg_row;

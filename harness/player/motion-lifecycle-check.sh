@@ -60,7 +60,9 @@ configure = one(r"^static SGRPlayerBackgroundKind noClipFieldKind\(void\) \{\n.*
                 field, "noClipFieldKind and SGRPlayerConfigureField")
 header = pathlib.Path(sys.argv[1]).with_name("Player.h").read_text()
 kinds = one(r"^typedef NS_ENUM\(NSInteger, SGRPlayerBackgroundKind\) \{\n.*?^\};\n", header, "SGRPlayerBackgroundKind")
+kinds += one(r"^static inline BOOL SGRPlayerBackgroundFromArtwork\(.*?^\}\n", header, "SGRPlayerBackgroundFromArtwork")
 (out / "kinds.inc").write_text(kinds)
+configure += one(r"^SGRPlayerBackgroundKind SGRPlayerRenderedBackground\(void\) \{\n.*?^\}\n", field, "SGRPlayerRenderedBackground")
 hold = one(r"^void SGRPlayerHoldField\(void\) \{\n.*?^\}\n", field, "SGRPlayerHoldField")
 (out / "field.inc").write_text((region + "\n" + "\n".join(hooks) + "\n" + configure + hold).replace(STATE, "harnessAppState"))
 
@@ -68,6 +70,9 @@ parts = []
 parts.append(one(r"^static BOOL sg_stageTakesCover;.*?^BOOL SGRPlayerCoverHidden\(void\) \{\n.*?^\}\n",
                  motion, "cover visibility policy"))
 for pattern, what in (
+        (r"^static BOOL animatedBackground\(void\) \{\n.*?^\}\n", "animatedBackground"),
+        (r"^static BOOL clipWanted\(void\) \{\n.*?^\}\n", "clipWanted"),
+        (r"^static BOOL stillWanted\(void\) \{\n.*?^\}\n", "stillWanted"),
         (r"^static BOOL seen\(UIView \*view\) \{\n.*?^\}\n", "seen"),
         (r"^static BOOL consumerVisible\(void\) \{\n.*?^\}\n", "consumerVisible"),
         (r"^static BOOL brieflyUnseen\(void\) \{\n.*?^\}\n", "brieflyUnseen"),
@@ -86,7 +91,8 @@ for name in ("UIApplicationWillResignActiveNotification", "UIApplicationDidBecom
              "UIApplicationDidEnterBackgroundNotification", "SGRPlayerVisibilityDidChangeNotification", "lifecycleChanged(note.name)"):
     if name not in loop:
         raise SystemExit(f"PlayerMotion.x: the lifecycle observers lack {name}")
-parts.append("static void motion_observe(void) {\n" + loop + "}\n")
+power = one(r"^    __block BOOL allowed = motionAllowed\(\).*?^    \}\n", motion, "motion eligibility observers")
+parts.append("static void motion_observe(void) {\n" + loop + power + "}\n")
 (out / "motion.inc").write_text("\n".join(parts).replace(STATE, "harnessAppState")
                                .replace("SGURIString(SGPlayerState().track.URI)", "harnessPlayingURI"))
 

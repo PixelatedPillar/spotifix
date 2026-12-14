@@ -414,7 +414,21 @@ static void checkPageWash(void) {
     CAGradientLayer *layer = (CAGradientLayer *)wash.layer;
     HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)layer.colors.firstObject, SGAccentWash(0.14).CGColor));
     HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)layer.colors.lastObject) == 0);
-    SGApplyPageWash(list);
+    // A header can shrink without changing the collection bounds. Both sizes
+    // must reach clear before the first opaque row, also after scrolling.
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 156)];
+    [list.superview addSubview:header];
+    header.frame = [list convertRect:(CGRect){list.bounds.origin, header.bounds.size} toView:list.superview];
+    SGApplyPageWash(list, header);
+    HARNESS_CHECK(fabs(layer.endPoint.y * wash.bounds.size.height - 156 * 0.96) < 0.5);
+    CGPoint start = list.contentOffset;
+    list.contentOffset = CGPointMake(start.x, start.y + 27);
+    header.frame = CGRectMake(header.frame.origin.x, header.frame.origin.y, 390, 102);
+    SGApplyPageWash(list, header);
+    HARNESS_CHECK(fabs(layer.endPoint.y * wash.bounds.size.height - 102 * 0.96) < 0.5);
+    list.contentOffset = start;
+    [header removeFromSuperview];
+    SGApplyPageWash(list, nil);
     HARNESS_CHECK(list.backgroundView == wash);
     [defaults setInteger:wine forKey:SGRKeyAccent];
     SGSetAccentWashEnabled(wine, NO);

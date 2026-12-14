@@ -2048,6 +2048,8 @@
 "settings.main.advanced.header" = "고급 및 정보";
 "settings.main.audio.header" = "오디오 및 재생";
 "settings.main.labs.title" = "실험실";
+"settings.main.optimized.title" = "최적화 모드";
+"settings.main.optimized.detail" = "iOS 저전력 모드가 켜지면 시각 효과를 일시 중지합니다. 음악 재생과 가사 동기화는 계속됩니다.";
 "settings.main.look.header" = "모양 및 탐색";
 "settings.main.listening_stats.title" = "감상 통계";
 "settings.main.live_activity.title" = "실시간 현황";
@@ -2939,6 +2941,8 @@
 "settings.player.connect_bottom_sheet.title" = "하단 시트 형태의 연결";
 "settings.player.connect_sheet_switcher.title" = "비디오 전환기에서 연결 시트 열기";
 "settings.player.controls.footer" = "음량 설정은 이 iPhone의 음량 슬라이더를 컨트롤 아래에 추가하고, 다른 기기에서 재생 중일 때는 스피커 음량 슬라이더를 추가합니다. '커버 색상 따르기'를 켜면 좋아요, 셔플, 반복 버튼이 재생 중인 노래의 색상으로 표시됩니다. '음악 앱 아이콘'과 '기기 버튼에 색상 표시'는 즉시 적용됩니다. 일부 다른 설정은 Spotify를 다시 시작해야 적용됩니다.";
+"settings.player.controls_blur.title" = "컨트롤 배경 흐리게";
+"settings.player.controls_blur.subtitle" = "노래 제목과 재생 컨트롤이 더 잘 보이도록 배경을 부드럽게 흐립니다.";
 "settings.player.controls.header" = "컨트롤";
 "settings.player.cover_cd.subtitle" = "앨범 커버 옆에 회전하는 CD를 표시합니다";
 "settings.player.cover_cd.title" = "CD와 함께";
@@ -3230,6 +3234,7 @@
 "settings.search.backup.keywords" = "내보내기 가져오기 백업 복원 초기화 키체인 진단 보고서";
 "settings.search.home.keywords" = "홈 페이지 그라데이션 그라디언트";
 "settings.search.labs.keywords" = "실험실 실험 플래그 labs flags";
+"settings.search.optimized.keywords" = "배터리 전원 절약 저전력 애니메이션 성능";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
 "settings.search.listening_stats.keywords" = "통계 감상 기록 최다 재생 순위 연속 재생 차트";
 "settings.search.live_activity.keywords" = "다이내믹 아일랜드 잠금 화면 애플워치 카플레이 카드 액티비티 dynamic island lock screen apple watch carplay";

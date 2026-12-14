@@ -17,6 +17,7 @@
 // The cover has two holders besides Spotify: the morph hides it for the cover it flies (SGRPlayerSetCoverHidden), and
 // AutoMix leases the cover slot above the pager during a mix. Native art shows once neither owner hides it.
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Gestures/GestureHold.h"
 #import "Shared/Haptics/Haptics.h"
@@ -1735,7 +1736,13 @@ static void checkSlotSelection(UIView *parent) {
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _paused = -1;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChanged:) name:SGOptimizedModeDidChange object:nil];
     return self;
+}
+
+- (void)motionChanged:(NSNotification *)note {
+    if (coverActive()) scaleEveryCover(NO);
+    else _paused = -1;  // Reapply the paused appearance when Control Center closes.
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state { bindPlayerHost(); SGRPlayerRefreshCoverSpin(); }

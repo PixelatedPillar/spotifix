@@ -1987,6 +1987,8 @@
 "settings.main.listening_stats.title" = "Статистика прослушивания";
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Экран блокировки";
+"settings.main.optimized.title" = "Режим оптимизации";
+"settings.main.optimized.detail" = "При включении энергосбережения в iOS визуальные эффекты приостанавливаются. Музыка и синхронные тексты продолжают работать.";
 "settings.main.look.header" = "Оформление и навигация";
 "settings.main.look.summary" = "Оформление, макет, вкладки и язык";
 "settings.main.lyrics.title" = "Тексты песен";
@@ -3121,6 +3123,8 @@
 "settings.player.connect_bottom_sheet.title" = "Соединение как нижний лист";
 "settings.player.connect_sheet_switcher.title" = "Подключите лист из видеокоммутатора";
 "settings.player.controls.footer" = "Volume ставит ползунок под контроль для этого iPhone или динамика, в то время как Spotify играет на другом устройстве. Следуйте за обложкой, рисуйте как, перетасовывайте и повторяйте в цвете проигрываемой песни. Иконки музыкального приложения и цвет кнопки устройства применяются немедленно. Некоторые другие элементы управления требуют перезапуска Spotify.";
+"settings.player.controls_blur.title" = "Размытие фона за кнопками";
+"settings.player.controls_blur.subtitle" = "Слегка размывает фон под названием трека и кнопками управления, чтобы они были лучше видны.";
 "settings.player.controls.header" = "Контроль";
 "settings.player.cover_cd.subtitle" = "Spinning CD рядом с обложкой альбома";
 "settings.player.cover_cd.title" = "С CD";
@@ -3434,6 +3438,7 @@
 "settings.search.backup.keywords" = "Экспортно-импортное резервное восстановление Reset Keychain";
 "settings.search.home.keywords" = "градиент домашней страницы";
 "settings.search.labs.keywords" = "Экспериментальные флаги";
+"settings.search.optimized.keywords" = "батарея аккумулятор энергосбережение анимация производительность";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
 "settings.search.listening_stats.keywords" = "Статистика История Top Songs Streaks";
 "settings.search.live_activity.keywords" = "Динамические островные блокировочные экраны Apple Watch Carplay Card";

@@ -22,6 +22,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -191,14 +192,33 @@ static NSUInteger searchPlacesChecks(void) {
     NSArray<SGModRow *> *primary = page.sections.firstObject.rows;
     check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
           [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
+    SGModRow *power = nil;
     for (SGModRow *link in page.sections.lastObject.rows) {
         check([link.searchIdentifier hasPrefix:@"category."] && link.subtitle.length, @"categories preview their settings");
         SGModPage *child = link.page ? (SGModPage *)link.page() : nil;
         check([child isKindOfClass:SGModPage.class] && [child.title isEqual:link.title] &&
               child.sections.firstObject.rows.count && child.tiles, @"each category opens a named page with its settings");
+        if ([link.title isEqual:headings.firstObject]) {
+            for (SGModRow *row in child.sections.firstObject.rows)
+                if ([row.key isEqual:SGKeyOptimizeLowPower]) power = row;
+        }
         [namedSections addObject:link.title];
     }
     check([namedSections isEqual:headings], @"six categories in navigation order");
+    check(power && !power.defaultOn && power.changed, @"optimized mode is optional and applies live");
+    if (power.changed) {
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        id old = [defaults objectForKey:power.key];
+        for (NSNumber *enabled in @[@NO, @YES, @NO]) {
+            SGSetEnabled(power.key, enabled.boolValue);
+            power.changed(enabled.boolValue);
+            check(SGOptimizedModeActive() == (enabled.boolValue && NSProcessInfo.processInfo.lowPowerModeEnabled),
+                  @"the power switch follows iOS only when enabled");
+        }
+        [defaults setObject:old forKey:power.key];
+        SGPrefsChanged();
+        power.changed([old boolValue]);
+    }
     // Search the visible language, but keep the stored place independent of it. Reindex the same open
     // page after a look switch, as live search does when settings change.
     BOOL savedLook = SGRedesignedUIStored();

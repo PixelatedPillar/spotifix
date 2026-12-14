@@ -6,6 +6,7 @@
 //   x 48, 12pt chevron on the right. A pushed page (trees/settings notifications opened.txt) is a
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
 #import <os/lock.h>
+#import "Core/SGPowerMode.h"
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
@@ -101,6 +102,16 @@ static inline BOOL isTrackedList(UICollectionView *list) {
 // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
 static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIViewController *(^page)(void)) {
     return SGWithTile(SGPageRow(title, page), symbol, color);
+}
+
+// iOS may notify on a background thread. All visual changes, including a switch
+// flipped while the phone is already conserving power, arrive on main together.
+static BOOL lastOptimized;
+static void refreshOptimizedMode(void) {
+    BOOL active = SGOptimizedModeActive();
+    if (lastOptimized == active) return;
+    lastOptimized = active;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGOptimizedModeDidChange object:nil];
 }
 
 // A page row of the main page as the search sees it: the words it is found by besides its title (SGModRow's
@@ -259,6 +270,13 @@ static UIViewController *modSettingsPage(void) {
           SGL(@"settings.mod.language.russian", @"Русский")], 0);
     language.choiceFooter = SGL(@"settings.mod.language.footer", @"Changes the Spotifix menu only. Restart Spotify to apply.");
     SGWithTile(language, @"globe", UIColor.systemBlueColor);
+
+    SGModRow *power = SGOptionRow(SGL(@"settings.main.optimized.title", @"Optimized mode"),
+        SGL(@"settings.main.optimized.detail", @"Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing."),
+        SGKeyOptimizeLowPower);
+    SGWithTile(power, @"battery.75percent", UIColor.systemYellowColor);
+    power.changed = ^(BOOL on) { refreshOptimizedMode(); };
+
     // The tile colors are the system palette's, in dark mode except where SGColorRGB gives a lighter or deeper shade.
     // None is a violet (hue 230 to 300) but the DJ's and AutoMix's, which are the brand's ultraviolet: one violet on the page.
     [sections addObject:category(@"look", SGL(@"settings.main.look.header", @"Look & navigation"),
@@ -268,6 +286,7 @@ static UIViewController *modSettingsPage(void) {
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
+        foundBy(power, SGKeyOptimizeLowPower, SGL(@"settings.search.optimized.keywords", @"battery energy saver animations performance")),
         foundBy(language, SGKeyLanguage, SGL(@"settings.search.language.keywords", @"language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык")),
         foundByLook(looked, pageRow(SGL(@"settings.main.tabbar.title", @"Tab bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
                 @"tabbar",
@@ -692,6 +711,12 @@ static void attachDrawerRow(UICollectionView *list) {
 %end
 
 %ctor {
+    lastOptimized = SGOptimizedModeActive();
+    for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, UIApplicationDidBecomeActiveNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{ refreshOptimizedMode(); });
+        }];
+    }
     SGWarmSigningProfile();
     sg_drawerList = SGFileprivateViewClass("_TtC23SideDrawer_ListPageImplP33_EC26843CE7F7B34D401C435D0D00839328SideDrawerListCollectionView", UICollectionView.class);
     %init;

@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "SGRTokens.h"
 #import "SGRAccent.h"
 
@@ -61,7 +62,7 @@ UIColor *SGRElevated(UIColor *field) {
 }
 
 BOOL SGRReduceMotion(void) {
-    return UIAccessibilityIsReduceMotionEnabled();
+    return UIAccessibilityIsReduceMotionEnabled() || SGOptimizedModeActive();
 }
 
 BOOL SGRReduceTransparency(void) {

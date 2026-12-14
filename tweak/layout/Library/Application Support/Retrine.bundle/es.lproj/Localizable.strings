@@ -1987,6 +1987,8 @@
 "settings.main.listening_stats.title" = "Estadísticas de escucha";
 "settings.main.live_activity.title" = "Actividad en directo";
 "settings.main.lock_screen.title" = "Pantalla de bloqueo";
+"settings.main.optimized.title" = "Modo optimizado";
+"settings.main.optimized.detail" = "Pausa los efectos visuales cuando iOS activa el modo de bajo consumo. La música y las letras sincronizadas siguen funcionando.";
 "settings.main.look.header" = "Apariencia y navegación";
 "settings.main.look.summary" = "Apariencia, diseño, pestañas e idioma";
 "settings.main.lyrics.title" = "Letras";
@@ -3121,6 +3123,8 @@
 "settings.player.connect_bottom_sheet.title" = "Conéctese como una hoja inferior";
 "settings.player.connect_sheet_switcher.title" = "Conexión de la hoja desde el conmutador de vídeo";
 "settings.player.controls.footer" = "Volume pone un deslizador debajo de los controles para este iPhone, o el altavoz mientras Spotify juega en otro dispositivo. Sigue la tapa pinta como, brillar y repetir en el color de la canción. Los iconos de la aplicación de música y Colorear el botón del dispositivo se aplican inmediatamente. Algunos otros controles requieren reiniciar Spotify.";
+"settings.player.controls_blur.title" = "Desenfoque tras los controles";
+"settings.player.controls_blur.subtitle" = "Suaviza el fondo detrás del título y los controles de reproducción para que se distingan mejor.";
 "settings.player.controls.header" = "Controles";
 "settings.player.cover_cd.subtitle" = "Spinning CD junto a la cubierta del álbum";
 "settings.player.cover_cd.title" = "Con CD";
@@ -3434,6 +3438,7 @@
 "settings.search.backup.keywords" = "exportación importación copia de seguridad restaurar reiniciar el informe de diagnóstico de llave";
 "settings.search.home.keywords" = "página principal gradiente";
 "settings.search.labs.keywords" = "experimentales banderas";
+"settings.search.optimized.keywords" = "batería energía ahorro animaciones rendimiento";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
 "settings.search.listening_stats.keywords" = "historia de las estadísticas las canciones más importantes gráficos";
 "settings.search.live_activity.keywords" = "dinámica isla bloqueada pantalla Apple ver actividad de la tarjeta de juego";

@@ -468,6 +468,19 @@ static BOOL sceneIsBackgrounded(id scene) {
         [self setNeedsLayout];
     }
 }
+- (void)setShowsBackdrop:(BOOL)showsBackdrop {
+    if (_showsBackdrop == showsBackdrop) return;
+    _showsBackdrop = showsBackdrop;
+    if (!showsBackdrop) {
+        [_backdrop removeAllAnimations];
+        _backdrop.hidden = YES;
+        _backdrop.contents = nil;
+    }
+    // Switching between a still bitmap and just the artwork color can leave both renderers off.
+    // In that case invalidate any pending palette and request the newly selected output here.
+    if (!_flows && !_fluid && _image) [self readPaletteAnimated:NO];
+}
+
 - (void)setFluid:(BOOL)fluid {
     if (fluid == _fluid) return;
     _fluid = fluid;

@@ -1304,7 +1304,7 @@ static void layoutTint(UIView *page) {
         CAGradientLayer *wash = (CAGradientLayer *)tint.layer;
         wash.type = kCAGradientLayerRadial;
         wash.startPoint = CGPointMake(0.12, 0.08);
-        wash.endPoint = CGPointMake(1.31, 1.04);
+        wash.endPoint = CGPointMake(1.31, 0.97);
         wash.locations = @[@0, @0.38, @0.78, @1];
         objc_setAssociatedObject(page, &kTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -1613,11 +1613,12 @@ static void reconcileHome(UIView *root) {
     UIView *unshown = nil;
     UIView *page = shownPage(root, &unshown);
     UICollectionView *list = feedListIn(page);
-    SGApplyPageWash(list);
     UIActivityIndicatorView *loading = objc_getAssociatedObject(root, &kLoadingKey);
     if (loading.superview && feedHasContent(root)) endLoading(root);
     UIView *header = objc_getAssociatedObject(root, &kHomeRootKey);
-    publishFilter(root, [header isDescendantOfView:root] ? stackIn(header) : nil, list);
+    if (![header isDescendantOfView:root]) header = nil;
+    SGApplyPageWash(list, header);
+    publishFilter(root, header ? stackIn(header) : nil, list);
     // A page with no list yet leaves the title to no list: the one before it no longer moves it.
     if (root == sg_pageView && list != sg_feed) {
         followFeed(list);

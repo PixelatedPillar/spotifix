@@ -1,4 +1,5 @@
 #import "SGRSurface.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGCore.h"
 #import <objc/message.h>
 
@@ -16,6 +17,8 @@ static char kPlate, kPane;
     self.layer.zPosition = -1;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(transparencyChanged:)
         name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(transparencyChanged:)
+        name:SGOptimizedModeDidChange object:nil];
     return self;
 }
 - (void)transparencyChanged:(NSNotification *)notification {
@@ -28,7 +31,7 @@ static char kPlate, kPane;
     UIView *pane = SGGlassFor(self, &kPane);
     if (!CGRectEqualToRect(pane.frame, self.bounds)) pane.frame = self.bounds;
     SGShapeGlass(pane, self.radius, NO);
-    BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
+    BOOL solid = UIAccessibilityIsReduceTransparencyEnabled() || SGOptimizedModeActive();
     pane.hidden = solid;
     self.backgroundColor = solid ? [UIColor colorWithWhite:0.16 alpha:1] : UIColor.clearColor;
 }

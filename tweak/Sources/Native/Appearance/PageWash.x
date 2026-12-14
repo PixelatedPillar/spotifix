@@ -10,7 +10,7 @@
     %orig;
     for (UIView *view in ((UIViewController *)self).viewIfLoaded.subviews) {
         if (![view isKindOfClass:UICollectionView.class]) continue;
-        SGApplyPageWash((UIScrollView *)view);
+        SGApplyPageWash((UIScrollView *)view, nil);
         break;
     }
 }
@@ -23,7 +23,7 @@ static void washLibrary(UIView *page) {
         return [view isKindOfClass:UICollectionView.class] &&
                [view.accessibilityIdentifier isEqualToString:@"YourLibraryContent.collectionView"];
     });
-    if (list) SGApplyPageWash((UIScrollView *)list);
+    if (list) SGApplyPageWash((UIScrollView *)list, nil);
 }
 
 %hook _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView
@@ -46,7 +46,7 @@ static void washLibrary(UIView *page) {
     for (UIView *view in ((UIViewController *)self).viewIfLoaded.subviews) {
         if ([view isKindOfClass:UICollectionView.class] &&
             [view.accessibilityIdentifier isEqualToString:@"BrowsePage.ContentScrollView"]) {
-            SGApplyPageWash((UIScrollView *)view);
+            SGApplyPageWash((UIScrollView *)view, nil);
             break;
         }
     }

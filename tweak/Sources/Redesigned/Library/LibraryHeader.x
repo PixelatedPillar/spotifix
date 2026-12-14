@@ -526,7 +526,7 @@ static void layoutRoot(UIView *page) {
     [(header.superview == page ? header : header.superview) layoutIfNeeded];
     SGRLibraryClearScrim(header);
     UIScrollView *list = SGRLibraryListIn(page);
-    SGApplyPageWash(list);
+    SGApplyPageWash(list, header);
 
     NSArray<UIView *> *trailing = placeRoot(header);
     if (!trailing.count) return;
@@ -555,7 +555,7 @@ static void layoutFolder(UIView *page) {
     if (!header) return;
     [header layoutIfNeeded];
     SGRLibraryClearScrim(header);
-    SGApplyPageWash(SGRLibraryListIn(page));
+    SGApplyPageWash(SGRLibraryListIn(page), header);
     if (SGBelowiOS26()) raiseList(page, header);
 
     NSArray<UIView *> *placed = placeFolder(header);

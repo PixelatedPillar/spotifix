@@ -9,7 +9,7 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/Player/PlayerState.h"
-#import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "harness-wait.h"
 
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
@@ -29,9 +29,13 @@ BOOL SGRPlayerTrackHasNoClip(void);
 void SGRPlayerHoldField(void);
 static BOOL fieldHeld(BOOL withoutClip) { return NO; }
 #include "kinds.inc"
+static BOOL harnessOptimized;
+#define SGOptimizedModeActive() (harnessOptimized)
+static SGRPlayerBackgroundKind backgroundChoice = SGRPlayerBackgroundAnimated;
+static SGRPlayerBackgroundKind SGRPlayerBackground(void) { return backgroundChoice; }
 static SGRPlayerBackgroundKind storedNoClip = SGRPlayerBackgroundColours;
 static BOOL stillOn, visualiserOn;
-static SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) { return SGRPlayerBackgroundAnimated; }
+static SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) { return backgroundChoice; }
 static SGRPlayerBackgroundKind SGRPlayerNoClipBackground(void) { return storedNoClip; }
 static BOOL SGRPlayerStillOn(void) { return stillOn; }
 static BOOL SGRPlayerAnimatedVisualiserOn(void) { return visualiserOn; }
@@ -50,7 +54,7 @@ static int redraws;
 @interface SGRArtworkField : UIView
 @property (nonatomic) BOOL offscreen, motionHeld;
 @property (nonatomic) BOOL artworkMoving, backdropCovered;
-@property (nonatomic) BOOL flows, fluid;
+@property (nonatomic) BOOL flows, fluid, showsBackdrop;
 @end
 @implementation SGRArtworkField
 - (UIWindow *)window { return inScreen ? (UIWindow *)screen : nil; }
@@ -138,14 +142,13 @@ static void clearForReplacement(BOOL animated, BOOL fieldClipFollows) {
 static NSString *sg_noClip, *sg_handoverTimedOut;
 static const NSTimeInterval kHandOver = 0.4;
 static int visualiserUpdates;
-static BOOL harnessAnimated = YES, harnessMotionAllowed = YES;
+static BOOL harnessMotionAllowed = YES;
 static BOOL holdPoster;
 static void (^pendingPoster)(UIImage *);
 static UIImage *harnessArtwork;
 static NSString *harnessArtworkURI, *harnessArtworkIdentity;
 static BOOL motionAllowed(void) { return harnessMotionAllowed; }
-static BOOL clipWanted(void) { return harnessAnimated && harnessMotionAllowed; }
-static BOOL stillWanted(void) { return harnessAnimated && stillOn; }
+static BOOL videoShowing(void) { return NO; }
 static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = harnessArtworkURI;
     if (identity) *identity = harnessArtworkIdentity;
@@ -670,6 +673,44 @@ static void motionHeldOffWithStill(void) {
     puts("motion lifecycle: motion hold-off preserves or substitutes static stills and blocks clip lookups");
 }
 
+static void optimizedBackground(void) {
+    seat();
+    harnessPlayingURI = harnessArtworkURI = kTrack;
+    harnessArtworkIdentity = @"id-power";
+    harnessArtwork = imageOf(600, 600);
+    stillOn = YES;
+    sg_follower.walks = YES;
+    harnessMotionAllowed = NO;
+    post(NSProcessInfoPowerStateDidChangeNotification);
+    HARNESS_AWAIT(sg_stillOf && sg_motion);
+
+    // Switching optimization during Low Power Mode changes the renderer even though clips stay off.
+    harnessOptimized = YES;
+    post(SGOptimizedModeDidChange);
+    HARNESS_AWAIT(!sg_motion && !sg_field.fluid && !sg_field.flows && !sg_field.showsBackdrop);
+    HARNESS_CHECK(!sg_follower.lookup && stillOn && backgroundChoice == SGRPlayerBackgroundAnimated);
+    for (NSInteger i = SGRPlayerBackgroundStill; i <= SGRPlayerBackgroundPhoto; i++) {
+        backgroundChoice = (SGRPlayerBackgroundKind)i;
+        SGRPlayerHoldField();
+        HARNESS_CHECK(!sg_field.fluid && !sg_field.flows && !sg_field.showsBackdrop);
+        HARNESS_CHECK(SGRPlayerRenderedBackground() == (i <= SGRPlayerBackgroundVisualiser ? SGRPlayerBackgroundStill : i));
+    }
+    backgroundChoice = SGRPlayerBackgroundAnimated;
+    harnessOptimized = NO;
+    post(SGOptimizedModeDidChange);
+    HARNESS_AWAIT(sg_stillOf && sg_motion && sg_field.fluid && sg_field.showsBackdrop);
+    HARNESS_CHECK(!sg_follower.lookup);
+    harnessMotionAllowed = YES;
+    post(NSProcessInfoPowerStateDidChangeNotification);
+    HARNESS_AWAIT(sg_follower.lookup);
+    sg_follower.walks = NO;
+    stillOn = NO;
+    harnessArtwork = nil;
+    harnessPlayingURI = harnessArtworkURI = harnessArtworkIdentity = nil;
+    forget();
+    puts("motion lifecycle: optimized mode suspends artwork effects and restores the selected background");
+}
+
 static void posterFailureFallsBackToStill(void) {
     seat();
     forget();
@@ -875,6 +916,7 @@ int main(void) { @autoreleasepool {
     fieldUnderStandIns();
     squareClipStillPreference();
     motionHeldOffWithStill();
+    optimizedBackground();
     posterFailureFallsBackToStill();
     stillSurvivesBackgroundAndHandover();
     transitionProducer();

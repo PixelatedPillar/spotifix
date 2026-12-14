@@ -4579,6 +4579,26 @@ static void installSettingsWorkProbes(void) {
     when(^BOOL { return SGRPlayerMotionShowing(); }, ^{ open(); });
     when(^BOOL { return settingsPresented && motionOn() != nil && card().window != nil; }, ^{
         playerBefore = playerNow();
+        SGModRow *blur = rowTitled(@"Blur behind controls");
+        HARNESS_CHECK(blur.defaultOn && [blur.key isEqual:SGRKeyPlayerControlsBlur] && SGEnabled(blur.key));
+        UIView *plane = SGRPlayerField().superview;
+        UIVisualEffectView *effect = (id)SGRFindByIdentifier(plane, @"spotifix.player.controlsBlur", NULL);
+        UIView *preview = SGRFindByIdentifier(card(), @"spotifix.player.controlsBlur", NULL);
+        UIView *title = SGRFindByIdentifier(self->_host, @"now-playing-title-label", NULL);
+        HARNESS_CHECK(effect.effect && !effect.userInteractionEnabled && effect.accessibilityElementsHidden && preview);
+        HARNESS_CHECK(effect.superview == plane && plane.subviews.lastObject == effect && motionView().superview == SGRPlayerField());
+        HARNESS_CHECK([effect.maskView.layer isKindOfClass:CAGradientLayer.class] && CGRectEqualToRect(effect.maskView.frame, effect.bounds));
+        HARNESS_CHECK(title && CGRectContainsRect(effect.frame, [title convertRect:title.bounds toView:plane]));
+        UIView *clip = motionView(), *sample = motionOn();
+        SGSetEnabled(blur.key, NO);
+        blur.changed(NO);
+        [card() layoutIfNeeded];
+        HARNESS_CHECK(!effect.superview && !preview.superview && motionView() == clip && motionOn() == sample);
+        SGSetEnabled(blur.key, YES);
+        blur.changed(YES);
+        [card() layoutIfNeeded];
+        HARNESS_CHECK(SGRFindByIdentifier(plane, @"spotifix.player.controlsBlur", NULL) &&
+                      SGRFindByIdentifier(card(), @"spotifix.player.controlsBlur", NULL) && motionView() == clip && motionOn() == sample);
         CGFloat height = card().frame.size.height;
         BOOL inTable = card().window && card().superview.superview == table() && fabs(cardTop() - barFoot() - 8) < 1;
         BOOL under = CGRectGetMinY([segments() convertRect:segments().bounds toView:self.window]) > CGRectGetMaxY([card() convertRect:card().bounds toView:self.window]);
@@ -9093,6 +9113,7 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
         [NSURLProtocol registerClass:SGRHarnessPictureServer.class];
     }
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerCoverCD];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerControlsBlur];
     if ([scenario() isEqual:@"cd"]) {
         harnessMotion = allowMotion;
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundFluid forKey:SGRKeyPlayerBackground];

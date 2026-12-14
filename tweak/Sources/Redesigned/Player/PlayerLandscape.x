@@ -14,6 +14,7 @@
 // turn while the window is up. Spotify's own windows never turn.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
@@ -108,6 +109,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self.view setNeedsLayout];
 }
 
+- (void)refreshFieldMode:(NSNotification *)note {
+    _field.fluid = !SGOptimizedModeActive();
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
@@ -115,8 +120,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // The player's own field behind the screen, so the colors carry over from the portrait player.
     _field = [[SGRArtworkField alloc] initWithFrame:self.view.bounds];
     _field.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _field.showsBackdrop = YES;
-    _field.fluid = YES;
+    [self refreshFieldMode:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFieldMode:) name:SGOptimizedModeDidChange object:nil];
     [self.view addSubview:_field];
 
     _cover = [UIImageView new];

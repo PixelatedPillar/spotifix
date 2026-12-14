@@ -144,6 +144,7 @@ typedef struct {
     NSTimer *_plainRelease;      // the one screen-awake deadline of a stationary sheet
     BOOL _holdingAwake;
     BOOL _pendingLayout, _pendingRestyle, _pendingLook, _pendingTranslations, _pendingExtras, _pendingCreditStyle;
+    BOOL _pendingPowerMode;
     CFTimeInterval _stirredAt;   // when something last set the page moving
     NSString *_track;
     NSArray<SGKaraokeLine *> *_lines;
@@ -253,6 +254,7 @@ typedef struct {
     _correctedRuns = [NSMapTable weakToStrongObjectsMapTable];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(awakeSettingChanged) name:SGRKeyLyricsKeepAwake object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(frameRateChanged) name:SGRKeyLyricsFullRate object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerModeChanged) name:SGOptimizedModeDidChange object:nil];
     _fade = [CAGradientLayer layer];
     _fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.whiteColor.CGColor,
                      (id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor, (id)UIColor.clearColor.CGColor];
@@ -970,15 +972,23 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     if (!_plain) [self performSelector:@selector(followSong) withObject:nil afterDelay:kBrowseHold];
 }
 
+- (void)resetBrowseOffset {
+    if (SGOptimizedModeActive()) {
+        _scroll.contentOffset = CGPointZero;
+        return;
+    }
+    [UIView animateWithDuration:0.7 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
+                        options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ self->_scroll.contentOffset = CGPointZero; } completion:nil];
+}
+
 - (void)followSong {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(followSong) object:nil];
     if (!_browsing || _renderingSuspended) return;
     _browsing = NO;
     _browseRevealed = nil;
     _sightArrangement = NSUIntegerMax;
-    [UIView animateWithDuration:0.7 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
-                        options:UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ self->_scroll.contentOffset = CGPointZero; } completion:nil];
+    [self resetBrowseOffset];
     NSUInteger arrangement = _arrangement;
     double now = [self clockMs];
     _syncingSung = YES;
@@ -1001,9 +1011,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
         _browsing = NO;
         _browseRevealed = nil;
         _sightArrangement = NSUIntegerMax;
-        [UIView animateWithDuration:0.7 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
-                            options:UIViewAnimationOptionAllowUserInteraction
-                         animations:^{ self->_scroll.contentOffset = CGPointZero; } completion:nil];
+        [self resetBrowseOffset];
         if (self.browsingEnded) self.browsingEnded();
     }
     if (!_tops) return;
@@ -1019,6 +1027,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
 
 - (void)reconcilePresentation {
     if (!SGViewForegroundActive(self) || _renderingSuspended) return;
+    if (_pendingPowerMode) [self powerModeChanged];
     BOOL hadPendingRestyle = _pendingRestyle;
     BOOL hadPendingTranslations = _pendingTranslations;
     BOOL hadPendingExtras = _pendingExtras;
@@ -1169,6 +1178,20 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     [self presentPendingTranslationAlert];
 }
 
+// Keep the clock, scroll position, VoiceOver focus and any open line menu. The same
+// rows can switch glyphs and filters without remeasuring the song.
+- (void)powerModeChanged {
+    _pendingPowerMode = _renderingSuspended || !SGViewForegroundActive(self);
+    if (_pendingPowerMode) return;
+    _link.preferredFrameRateRange = lyricsFrameRate();
+    _dotsLine = -1;
+    if (_dots.superview) [self placeBreak];
+    [UIView performWithoutAnimation:^{
+        for (SGRKaraokeLineView *row in self->_shown.allValues) [row refreshPowerMode];
+    }];
+    [self placeLinesAnimated:NO];
+}
+
 - (void)frameRateChanged {
     // Reinstall an open break's animations on the same timeline with the new range.
     _dotsLine = -1;
@@ -1176,7 +1199,7 @@ static SGKaraokeLine *correctedRun(SGKaraokeLine *line, NSString *text) {
     [self scheduleLink];
 }
 
-// Smooth lyrics asks for 80–120 Hz by default; switching it off asks for 30–60 Hz, preferring 60.
+// Smooth lyrics asks for 80–120 Hz, or 30–60 Hz with the switch off. Optimized mode caps both at 30.
 - (void)startLink {
     if (_renderingSuspended || _link || !SGViewForegroundActive(self)) return;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
@@ -1652,7 +1675,7 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
 - (void)showStyle:(SGRKaraokeStyle *)style tops:(NSArray<NSNumber *> *)tops rooms:(NSArray<NSNumber *> *)rooms gap:(CGFloat)gap {
     CGFloat viewportY;
     NSNumber *anchor = [self browseAnchorAt:&viewportY];
-    if (!_detached) {
+    if (!_detached && !SGOptimizedModeActive()) {
         CATransition *fade = [CATransition animation];
         fade.type = kCATransitionFade;
         fade.duration = kRestyleFade;
@@ -2659,6 +2682,7 @@ static char kTranslationCoverContext;
 // below, lit; the stack moves on to it once the line at the anchor is sung out.
 - (void)placeLinesAnimated:(BOOL)animated {
     [self stir];
+    if (animated && SGOptimizedModeActive()) animated = NO;
     if (!_tops.count) return;
     if (_browsing) {
         [self placeCreditAnimated:NO];

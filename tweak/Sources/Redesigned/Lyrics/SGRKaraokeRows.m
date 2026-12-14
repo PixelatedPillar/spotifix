@@ -84,13 +84,15 @@ static UILabel *wordLabel(NSString *text, UIFont *font, UIColor *color, CGRect f
 - (void)settle;   // land and unglow at once
 - (void)land;     // back down from its float
 - (void)unglow;   // the glow off
-- (void)applyDrawingStyle:(SGRLyricsDrawingStyle)style;
+- (void)refreshGlyphsOptimized:(BOOL)optimized;
 @end
 
 @implementation SGRKaraokeWordView {
     CAGradientLayer *_fill;
     CGFloat _filled, _lift, _glow;
     BOOL _rightToLeft;
+    UIView *_dim;
+    CGFloat _waiting, _sung, _textWidth;
     // A word that waves: its letters, dim and lit, each letter's middle as a share of the word's width,
     // and how high each is lifted now.
     NSArray<UILabel *> *_dimLetters, *_litLetters;
@@ -117,7 +119,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
 
 // `waiting` and `sung`: how bright the word is before and as it is sung, kDimAlpha and 1 for the lyrics' own.
 - (instancetype)initWithWord:(SGKaraokeWord *)word font:(UIFont *)font waiting:(CGFloat)waiting sung:(CGFloat)sung
-                 rightToLeft:(BOOL)rightToLeft {
+                 rightToLeft:(BOOL)rightToLeft drawingStyle:(SGRLyricsDrawingStyle)style optimized:(BOOL)optimized {
     CGSize size = [word.text sizeWithAttributes:@{NSFontAttributeName: font}];
     self = [super initWithFrame:CGRectMake(0, 0, ceil(size.width), ceil(font.lineHeight))];
     if (!self) return nil;
@@ -126,11 +128,52 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     _riseStart = word.start;
     _riseEnd = word.end;
     _rightToLeft = rightToLeft;
+    _waiting = waiting;
+    _sung = sung;
+    _textWidth = size.width;
+    _drawingStyle = style;
+    CGFloat width = self.bounds.size.width + 2 * kGlowReach + kFillEdge;
+    _fill = [CAGradientLayer layer];
+    _fill.colors = @[(id)UIColor.whiteColor.CGColor, (id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor];
+    _fill.locations = @[@0, @((width - kFillEdge) / width), @1];
+    _fill.startPoint = CGPointMake(rightToLeft ? 1 : 0, 0.5);
+    _fill.endPoint = CGPointMake(rightToLeft ? 0 : 1, 0.5);
+    _filled = NAN;
+    [self refreshGlyphsOptimized:optimized];
+    [self fillTo:-CGFLOAT_MAX];
+    return self;
+}
+
+// Keep the timed mask, word position and any furigana. Only a wave or a masked gradient
+// needs different glyphs when the power mode changes.
+- (void)refreshGlyphsOptimized:(BOOL)optimized {
+    SGKaraokeWord *word = _word;
+    UIFont *font = _font;
+    BOOL rightToLeft = _rightToLeft;
+    BOOL held = word.end - word.start >= kGlowFromMs && !rightToLeft;
+    BOOL gradient = _drawingStyle == SGRLyricsDrawingAurora || _drawingStyle == SGRLyricsDrawingShimmer;
+    BOOL hidden = !_lit || _lit.hidden;
+    CGFloat alpha = _lit ? _lit.alpha : 1;
+    if (_lit) {
+        [self settle];
+        if (!held && !gradient) return;
+        _lit.layer.mask = nil;
+        [_lit removeFromSuperview];
+        [_dim removeFromSuperview];
+        _ink = nil;
+        _inkMask = nil;
+        _dimLetters = _litLetters = nil;
+        free(_letterAt);
+        free(_letterLift);
+        _letterAt = _letterLift = NULL;
+    }
     // Only a word held long enough to glow waves, and only one written left to right: a script that joins
     // its letters, as Arabic does, cannot be set a letter at a time.
-    NSMutableArray<NSString *> *letters = [NSMutableArray array];
-    NSMutableArray<NSNumber *> *xs = [NSMutableArray array];
-    if (word.end - word.start >= kGlowFromMs && !rightToLeft && !SGRReduceMotion()) {
+    NSMutableArray<NSString *> *letters = nil;
+    NSMutableArray<NSNumber *> *xs = nil;
+    if (held && !optimized && !SGRReduceMotion()) {
+        letters = [NSMutableArray array];
+        xs = [NSMutableArray array];
         NSDictionary *attributes = @{NSFontAttributeName: font};
         [word.text enumerateSubstringsInRange:NSMakeRange(0, word.text.length) options:NSStringEnumerationByComposedCharacterSequences
                                    usingBlock:^(NSString *letter, NSRange range, NSRange enclosing, BOOL *stop) {
@@ -140,39 +183,32 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     }
     // The sung word is drawn over the waiting one, which stays under it: over `waiting` it reads as
     // over + waiting × (1 - over), so it is set to whatever makes that `sung`.
-    CGFloat over = sung >= 1 || waiting >= 1 ? 1 : MAX(0, (sung - waiting) / (1 - waiting));
+    CGFloat over = _sung >= 1 || _waiting >= 1 ? 1 : MAX(0, (_sung - _waiting) / (1 - _waiting));
     if (letters.count > 1) {
         NSMutableArray<UILabel *> *dim = [NSMutableArray array], *lit = [NSMutableArray array];
-        [self addSubview:lettersOf(letters, xs, font, [UIColor colorWithWhite:1 alpha:waiting], self.bounds.size, dim)];
+        _dim = lettersOf(letters, xs, font, [UIColor colorWithWhite:1 alpha:_waiting], self.bounds.size, dim);
         _lit = lettersOf(letters, xs, font, [UIColor colorWithWhite:1 alpha:over], self.bounds.size, lit);
         _dimLetters = dim;
         _litLetters = lit;
         _letterAt = calloc(letters.count, sizeof(CGFloat));
         _letterLift = calloc(letters.count, sizeof(CGFloat));
         for (NSUInteger i = 0; i < letters.count; i++) {
-            CGFloat next = i + 1 < xs.count ? xs[i + 1].doubleValue : size.width;
-            _letterAt[i] = (xs[i].doubleValue + next) / 2 / MAX(size.width, 1);
+            CGFloat next = i + 1 < xs.count ? xs[i + 1].doubleValue : _textWidth;
+            _letterAt[i] = (xs[i].doubleValue + next) / 2 / MAX(_textWidth, 1);
         }
         _waveHeight = font.pointSize * kWaveShare;
     } else {
-        [self addSubview:wordLabel(word.text, font, [UIColor colorWithWhite:1 alpha:waiting], self.bounds, rightToLeft)];
+        _dim = wordLabel(word.text, font, [UIColor colorWithWhite:1 alpha:_waiting], self.bounds, rightToLeft);
         _lit = wordLabel(word.text, font, [UIColor colorWithWhite:1 alpha:over], self.bounds, rightToLeft);
     }
+    [self insertSubview:_dim atIndex:0];
+    [self addSubview:_lit];
+    if (!optimized || !gradient) [self applyDrawingStyle:_drawingStyle];
     // Hidden until the line is sung: a masked layer is drawn offscreen every frame even when the
     // mask leaves nothing of it, and a song has hundreds of words waiting their turn.
-    _lit.hidden = YES;
-    [self addSubview:_lit];
-
-    CGFloat width = self.bounds.size.width + 2 * kGlowReach + kFillEdge;
-    _fill = [CAGradientLayer layer];
-    _fill.colors = @[(id)UIColor.whiteColor.CGColor, (id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor];
-    _fill.locations = @[@0, @((width - kFillEdge) / width), @1];
-    _fill.startPoint = CGPointMake(rightToLeft ? 1 : 0, 0.5);
-    _fill.endPoint = CGPointMake(rightToLeft ? 0 : 1, 0.5);
-    _lit.layer.mask = _fill;
-    _filled = NAN;
-    [self fillTo:-CGFLOAT_MAX];
-    return self;
+    _lit.hidden = hidden;
+    _lit.alpha = alpha;
+    if (_filled < self.bounds.size.width + kGlowReach + kFillEdge / 2) _lit.layer.mask = _fill;
 }
 
 - (void)dealloc {
@@ -210,10 +246,9 @@ static void colorGlyphs(UIView *view, UIColor *color, BOOL outline) {
 
 - (void)applyDrawingStyle:(SGRLyricsDrawingStyle)style {
     if (style == SGRLyricsDrawingAppleMusic) return;   // original layer tree and drawing, untouched
-    _drawingStyle = style;
     _styleAccent = SGRAccent();
     if (style == SGRLyricsDrawingOutline) {
-        for (UIView *view in self.subviews) if (view != _lit) colorGlyphs(view, nil, YES);
+        colorGlyphs(_dim, nil, YES);
         return;
     }
     if (style == SGRLyricsDrawingNeon) {
@@ -224,11 +259,7 @@ static void colorGlyphs(UIView *view, UIColor *color, BOOL outline) {
     // feathered karaoke sweep still masks the outer view, independently of the ink inside it.
     UIView *glyphs = _lit;
     [glyphs removeFromSuperview];
-    glyphs.layer.mask = nil;
-    glyphs.hidden = NO;
     _lit = [[UIView alloc] initWithFrame:self.bounds];
-    _lit.hidden = YES;
-    _lit.layer.mask = _filled >= self.bounds.size.width + kGlowReach + kFillEdge / 2 ? nil : _fill;
     [self addSubview:_lit];
     CGFloat pad = _font.pointSize * 0.3;
     _ink = [CAGradientLayer layer];
@@ -413,7 +444,8 @@ typedef struct {
 @interface SGRKaraokeSweep : NSObject
 @property (nonatomic, readonly) NSArray<SGRKaraokeWordView *> *words;
 - (instancetype)initWithWords:(NSArray<SGRKaraokeWordView *> *)words wholeFrom:(double)start;
-- (void)showTime:(double)ms;
+- (void)showTime:(double)ms optimized:(BOOL)optimized;
+- (double)nextMotionAt:(double)ms optimized:(BOOL)optimized;
 @end
 
 @implementation SGRKaraokeSweep {
@@ -488,20 +520,21 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
          + (3 * u2 - 2 * u3) * b.x + (u3 - u2) * h * b.slope;
 }
 
-- (void)showTime:(double)ms {
+- (void)showTime:(double)ms optimized:(BOOL)optimized {
     // A whole run is only ever shown while its line is sung, so it is lit throughout.
     CGFloat cursor = _whole ? CGFLOAT_MAX : [self cursorAt:ms];
     for (SGRKaraokeWordView *word in _words) {
         [word fillTo:cursor];
-        [word floatAt:ms];
+        if (!optimized) [word floatAt:ms];
     }
 }
 
-- (double)nextMotionAt:(double)ms {
+- (double)nextMotionAt:(double)ms optimized:(BOOL)optimized {
     double next = INFINITY;
     if (_knotCount > 1 && ms < _knots[_knotCount - 1].ms) {
         next = MAX(ms, _knots[0].ms);   // the cubic also moves *between* word clocks
     }
+    if (optimized) return next;   // only the sweep can move, so park the link between sweeps
     for (SGRKaraokeWordView *word in _words) {
         if (next == ms) break;
         next = MIN(next, [word nextMotionAt:ms]);
@@ -531,6 +564,7 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     // How bright the texts set apart are, waiting and sung, from the style.
     CGFloat _translationDim, _translationLit, _spokenDim, _spokenLit, _noteDim, _noteLit;
     BOOL _blurs;              // made to blur with its distance from what is sung
+    BOOL _optimized;
     NSUInteger _blurTurn;     // counts the blur's changes, so a sharpening cut short leaves the filter on
 }
 
@@ -577,8 +611,8 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     BOOL rightToLeft = SGRKaraokeReadsRightToLeft([[words valueForKey:@"text"] componentsJoinedByString:@""]);
     NSMutableArray<SGRKaraokeWordView *> *views = [NSMutableArray arrayWithCapacity:words.count];
     for (NSUInteger i = 0; i < words.count; i++) {
-        SGRKaraokeWordView *view = [[SGRKaraokeWordView alloc] initWithWord:words[i] font:font waiting:waiting sung:sung rightToLeft:rightToLeft];
-        [view applyDrawingStyle:drawingStyle];
+        SGRKaraokeWordView *view = [[SGRKaraokeWordView alloc] initWithWord:words[i] font:font waiting:waiting sung:sung
+                                                               rightToLeft:rightToLeft drawingStyle:drawingStyle optimized:_optimized];
         CGRect frame = frames[i].CGRectValue;
         view.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
         view.offset = offsets[i].doubleValue;
@@ -600,6 +634,7 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     self = [super initWithFrame:CGRectZero];
     if (!self) return nil;
     _line = line;
+    _optimized = SGOptimizedModeActive();
     self.isAccessibilityElement = under == nil;
     self.accessibilityLabel = SGKaraokeLineText(line);
     self.accessibilityTraits = UIAccessibilityTraitButton;
@@ -759,11 +794,25 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     return label;
 }
 
+- (void)refreshPowerMode {
+    BOOL optimized = SGOptimizedModeActive();
+    if (_optimized == optimized) return;
+    _optimized = optimized;
+    if (optimized) {
+        _blurTurn++;
+        _blur = 0;
+        [self.layer removeAnimationForKey:@"blur"];
+        self.layer.filters = nil;
+    }
+    for (SGRKaraokeWordView *word in _words) [word refreshGlyphsOptimized:optimized];
+    [_backing refreshPowerMode];
+}
+
 // Eases from wherever the blur is on screen, so a line coming into focus sharpens instead of snapping. The filter is on
 // the line only while it blurs: at a radius of 0 it drew the line offscreen for nothing on every frame, as it did for
 // the lines around what is sung and for every line while the page is browsed. It comes off once a sharpening ends.
 - (void)setBlur:(CGFloat)blur {
-    if (blur == _blur) return;
+    if (_optimized || blur == _blur) return;
     id shown = [self.layer.presentationLayer valueForKeyPath:kBlurPath];
     CGFloat from = [shown isKindOfClass:NSNumber.class] ? [shown doubleValue] : _blur;
     _blur = blur;
@@ -807,14 +856,15 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _backing.active = active;
     NSUInteger generation = ++_generation;
     if (_translation || _note || _furigana.count) {
-        [UIView animateWithDuration:active ? 0.3 : 0.5 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+        NSTimeInterval duration = _optimized ? 0 : (active ? 0.3 : 0.5);
+        [UIView animateWithDuration:duration delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
             self->_translation.alpha = active ? self->_translationLit : self->_translationDim;
             self->_note.alpha = active ? self->_noteLit : self->_noteDim;
             for (UILabel *reading in self->_furigana) reading.alpha = active ? kTranslationLit : kDimAlpha;
         } completion:nil];
     }
     if (active) {
-        NSMutableArray<SGRKaraokeWordView *> *whole = [NSMutableArray array];
+        NSMutableArray<SGRKaraokeWordView *> *whole = _optimized ? nil : [NSMutableArray array];
         for (SGRKaraokeWordView *word in _words) {
             // Stop the landing without interrupting the row's spring on the word's position.
             [word.layer removeAnimationForKey:@"transform"];
@@ -830,6 +880,10 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
         for (SGRKaraokeWordView *word in whole) word.lit.alpha = 0;
         [UIView animateWithDuration:kWholeFade delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
                          animations:^{ for (SGRKaraokeWordView *word in whole) word.lit.alpha = 1; } completion:nil];
+        return;
+    }
+    if (_optimized) {
+        for (SGRKaraokeWordView *word in _words) word.lit.hidden = YES;
         return;
     }
     // A sung line fades back to dim rather than dropping its fill at once, and its words sink back
@@ -854,14 +908,14 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
 }
 
 - (void)showTime:(double)ms {
-    for (SGRKaraokeSweep *sweep in _sweeps) [sweep showTime:ms];
+    for (SGRKaraokeSweep *sweep in _sweeps) [sweep showTime:ms optimized:_optimized];
     if (!_backingCollapsed) [_backing showTime:ms];
 }
 
 - (double)nextMotionAt:(double)ms {
     double next = INFINITY;
     for (SGRKaraokeSweep *sweep in _sweeps) {
-        next = MIN(next, [sweep nextMotionAt:ms]);
+        next = MIN(next, [sweep nextMotionAt:ms optimized:_optimized]);
         if (next == ms) return next;
     }
     return _backing && !_backingCollapsed ? MIN(next, [_backing nextMotionAt:ms]) : next;

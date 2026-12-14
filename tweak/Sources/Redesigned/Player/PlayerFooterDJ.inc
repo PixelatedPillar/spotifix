@@ -1,3 +1,5 @@
+#import "Core/SGPowerMode.h"
+
 #pragma mark - the DJ
 
 // Spotifix's own piece of PlayerFooter.x, not Retrine's: the Mix DJ's glyph (Shared/MixDJ) on the ordinary player's row.
@@ -160,18 +162,12 @@ static SGRGlyphButton *djGlyphIn(UIView *host, BOOL shown) {
         objc_setAssociatedObject(host, &kDJGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         static dispatch_once_t once;
         dispatch_once(&once, ^{
-            // Posted on main; queue nil all the same, as every observer here is.
-            [NSNotificationCenter.defaultCenter addObserverForName:SGMixDJChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-                dispatch_async(dispatch_get_main_queue(), ^{ markDJ(); });
-            }];
-            // The DJ starting and stopping talking (MixDJVoice.h), for the speaking indicator.
-            [NSNotificationCenter.defaultCenter addObserverForName:SGMixDJSpeakingNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-                dispatch_async(dispatch_get_main_queue(), ^{ markDJ(); });
-            }];
-            [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil
-                                                        usingBlock:^(NSNotification *note) {
-                dispatch_async(dispatch_get_main_queue(), ^{ markDJ(); });
-            }];
+            for (NSNotificationName name in @[SGMixDJChangedNotification, SGMixDJSpeakingNotification,
+                                              UIAccessibilityReduceMotionStatusDidChangeNotification, SGOptimizedModeDidChange]) {
+                [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                    dispatch_async(dispatch_get_main_queue(), ^{ markDJ(); });
+                }];
+            }
         });
     }
     if (glyph.superview != host) [host addSubview:glyph];

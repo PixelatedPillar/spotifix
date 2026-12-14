@@ -56,6 +56,8 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundPhoto,      // a photo of the user's own, darkened for the text over it (PlayerBackdrop.m)
 };
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
+// The player and its preview can temporarily use Still. Menus and preference changes read the choice above.
+SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void);
 void SGRSelectPlayerBackground(SGRPlayerBackgroundKind kind, UIViewController *host, dispatch_block_t changed);
 // Whether the kind is drawn from the artwork (Still to Visualizer), not black or a photo.
 static inline BOOL SGRPlayerBackgroundFromArtwork(SGRPlayerBackgroundKind kind) {
@@ -70,6 +72,10 @@ SGRPlayerBackgroundKind SGRPlayerNoClipBackground(void);
 void SGRSetPlayerNoClipBackground(SGRPlayerBackgroundKind kind);
 // The preview can simulate a missing clip independently of the playing track.
 void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip);
+// A feathered blur between the background and the foreground controls. The preview shares the same treatment.
+#define SGRKeyPlayerControlsBlur @"spotifyglass.redesign.player.controlsBlur"
+void SGRPlayerRefreshControlsBlur(void);
+void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bottom);
 // Entering or leaving Animated invalidates the current walk and its pending poster.
 void SGRPlayerBackgroundDidChange(void);
 // The names of the artwork's choices, Still to Visualizer, in order: the Player page's segments.

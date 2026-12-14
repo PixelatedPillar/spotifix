@@ -1987,6 +1987,8 @@
 "settings.main.listening_stats.title" = "Statistiques d’écoute";
 "settings.main.live_activity.title" = "Activité en direct";
 "settings.main.lock_screen.title" = "Écran verrouillé";
+"settings.main.optimized.title" = "Mode optimisé";
+"settings.main.optimized.detail" = "Suspend les effets visuels en mode économie d’énergie d’iOS. La musique et les paroles synchronisées continuent.";
 "settings.main.look.header" = "Apparence et navigation";
 "settings.main.look.summary" = "Apparence, disposition, onglets et langue";
 "settings.main.lyrics.title" = "Paroles";
@@ -3121,6 +3123,8 @@
 "settings.player.connect_bottom_sheet.title" = "Se connecter comme une feuille inférieure";
 "settings.player.connect_sheet_switcher.title" = "Connectez la feuille du commutateur vidéo";
 "settings.player.controls.footer" = "Volume met un curseur sous les commandes de cet iPhone, ou celui de l'enceinte pendant que Spotify joue sur un autre appareil. Suivez la couverture peinte comme, mélanger et répéter dans la couleur de la chanson en jouant. Icônes de l'application musicale et couleur, le bouton de l'appareil s'applique immédiatement. Certaines autres commandes nécessitent le redémarrage de Spotify.";
+"settings.player.controls_blur.title" = "Flou derrière les commandes";
+"settings.player.controls_blur.subtitle" = "Adoucit l’arrière-plan pour mieux distinguer le titre et les commandes de lecture.";
 "settings.player.controls.header" = "Contrôles";
 "settings.player.cover_cd.subtitle" = "Cd tournant à côté de la pochette de l'album";
 "settings.player.cover_cd.title" = "Avec CD";
@@ -3434,6 +3438,7 @@
 "settings.search.backup.keywords" = "export import backup restaurer réinitialiser le rapport de diagnostic de la chaîne clé";
 "settings.search.home.keywords" = "gradient de page d'accueil";
 "settings.search.labs.keywords" = "drapeaux d'expériences expérimentales";
+"settings.search.optimized.keywords" = "batterie énergie économie animations performances";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
 "settings.search.listening_stats.keywords" = "statistiques histoire des chansons top stries graphiques";
 "settings.search.live_activity.keywords" = "dynamique île verrou écran pomme montre carplay activité carte";

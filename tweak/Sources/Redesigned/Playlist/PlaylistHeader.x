@@ -37,9 +37,9 @@
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import <objc/message.h>
 
-// How much of the cover's height the dissolve into the field covers, and the scrim over the top of it that
+// The mask eases out just before the bottom of the cover. The separate top scrim
 // keeps the status bar and the back button legible on a bright picture.
-static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
+static const CGFloat kFadeStart = 0.46, kFadeEnd = 0.98, kTopScrim = 140, kTopScrimAlpha = 0.28;
 // A header whose cover square is smaller than this is one mid collapse or mid load, not one to measure
 // the hero from.
 static const CGFloat kMinHero = 120;
@@ -136,8 +136,16 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     [self.layer addSublayer:_scrim];
 
     _dissolve = [CAGradientLayer layer];
-    _dissolve.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor,
-                         (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor, (id)UIColor.clearColor.CGColor];
+    _dissolve.startPoint = CGPointMake(0.5, kFadeStart);
+    _dissolve.endPoint = CGPointMake(0.5, kFadeEnd);
+    // Fade the composited art, blur and dim together into the actual field under this part
+    // of the page. The same normalized stops work throughout a pull and its bounce.
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:13];
+    for (NSInteger i = 0; i <= 12; i++) {
+        CGFloat alpha = 1 - SGRHeroVeilRamp(i / 12.0);
+        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:alpha].CGColor];
+    }
+    _dissolve.colors = colors;
     self.layer.mask = _dissolve;
     if (SGRHeroScrollVeilOn()) {
         _veil = [[SGRHeroVeil alloc] initWithHero:self];
@@ -184,6 +192,7 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     _scrim.hidden = squareOnly;
     _veil.art = squareOnly ? @[] : @[_picture.layer];
     _veil.surface = squareOnly ? _cover : _surface;
+    _veil.keepsArtCoveringHero = !squareOnly && CGRectIsEmpty(_besideFrame);
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
@@ -222,9 +231,7 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     _surface.frame = bounds;
     _picture.frame = _surface.bounds;
     _scrim.frame = CGRectMake(0, 0, bounds.size.width, MIN(kTopScrim, bounds.size.height));
-    CGFloat height = MAX(1, bounds.size.height), fade = round(height * kDissolve);
     _dissolve.frame = bounds;
-    _dissolve.locations = @[@0, @((height - fade) / height), @((height - fade * 0.38) / height), @1];
     self.layer.mask = CGRectIsEmpty(_besideFrame) ? _dissolve : nil;
     _scrim.hidden = _squareOnly || !CGRectIsEmpty(_besideFrame);
     [_veil artDidLayOut];
@@ -885,6 +892,10 @@ static void applyHeader(UIView *layout) {
     SGRHeroVeil *veil = hero.veil;
     if (veil) {
         [veil followScroll:scroll];
+        // The playlist's search toolbar sits above the cover, hidden until a pull.
+        // Counting it as scroll would blur and displace the cover even at rest.
+        CGFloat offset = SGRPlaylistRestingOffset(scroll);
+        if (isfinite(offset)) veil.hiddenToolbarHeight = MAX(0, scroll.adjustedContentInset.top + offset);
         [veil update];
     }
 }
