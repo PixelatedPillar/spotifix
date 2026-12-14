@@ -66,6 +66,10 @@
 
 "folderphoto.title" = "Фото папки";
 
+"home.welcome.afternoon" = "Добрый день";
+"home.welcome.back" = "С возвращением";
+"home.welcome.evening" = "Добрый вечер";
+"home.welcome.morning" = "Доброе утро";
 "menu.automix_transition" = "Переход AutoMix";
 
 "menu.chapters" = "Главы";
@@ -91,6 +95,7 @@
 
 "menu.main" = "Главное меню";
 
+"menu.manage" = "Управление";
 "menu.more" = "Ещё";
 
 "menu.more_count" = "%lu в большем";
@@ -1284,6 +1289,8 @@
 "settings.labs.title" = "Лаборатория";
 "settings.labs.widget.header" = "Виджет домашнего экрана";
 
+"settings.layout.later" = "Позже можно изменить выбор в Spotifix → Вид приложения.";
+"settings.layout.reopen" = "Когда Spotify закроется, откройте его снова, чтобы применить этот макет.";
 "settings.library.compact.note" = "Папки держат свои чипсы. Всякий раз, когда меню не может достичь элементов управления Spotify, чипы остаются.";
 "settings.library.compact.subtitle" = "Скрывает фильтрующие чипы под названием. Меню рядом с ним сортирует, переключается между списком и сеткой и очищает фильтр через собственные элементы управления Spotify.";
 "settings.library.compact.title" = "Компактная библиотека";

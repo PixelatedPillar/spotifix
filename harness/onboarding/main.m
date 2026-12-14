@@ -1,7 +1,8 @@
 // The welcome tour and the What's new sheet on the simulator, over a plain screen standing in for Home:
 // Tour.m and WhatsNew.m as the tweak builds them, the notes being a CHANGELOG.md section build.sh wrote.
 //
-//   tour        the tour, as on a first launch (the default)
+//   tour        the manual welcome tour (the default)
+//   layout-check  the first Home layout picker and all four settings mark states
 //   old         the tour as below iOS 26: the redesign card untested, Legacy picked
 //   whatsnew    the What's new sheet
 //   pick        taps the other look's card once it appears, to see the note change
@@ -13,6 +14,9 @@
 #import "App/Onboarding/Onboarding.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGViewTree.h"
+#import "Core/SGBrand.h"
+#import "Redesigned/Kit/SGRLayout.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGModPage.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
@@ -102,6 +106,50 @@ static int checkInstallWarnings(void) {
     return result;
 }
 
+// Use the real picker and exercise each preview without restarting the harness.
+static void checkLayoutChoice(UIViewController *home) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    [prefs removeObjectForKey:SGRKeyHomeLayout];
+    [prefs setObject:@"fixture" forKey:SGKeyLayoutChoicePending];
+    HARNESS_CHECK(SGShowLayoutChoice(home));
+    HarnessWhen(@"first Home picker on screen", ^BOOL {
+        return home.presentedViewController.viewIfLoaded.window && ![prefs objectForKey:SGKeyLayoutChoicePending];
+    }, ^{
+        HARNESS_CHECK(SGOnboardingShowing() && !SGShowLayoutChoice(home));
+        UIViewController *picker = home.presentedViewController;
+        NSArray<UIControl *> *cards = [picker valueForKey:@"cards"];
+        UIButton *confirm = [picker valueForKey:@"confirm"];
+        HARNESS_CHECK(cards.count == 3 && cards[SGRLayoutClassic].selected);
+        NSString *start = confirm.configuration.attributedTitle.string;
+        NSMutableSet *previews = [NSMutableSet set];
+        for (UIControl *card in cards) {
+            UIImageView *thumbnail = (id)SGFirstView(card, ^BOOL(UIView *view) {
+                return [view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image.size.width == 104;
+            });
+            HARNESS_CHECK(thumbnail.image && card.accessibilityLabel.length && card.accessibilityValue.length);
+            [previews addObject:UIImagePNGRepresentation(thumbnail.image)];
+            [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+            for (UIControl *other in cards) HARNESS_CHECK(other.selected == (other == card));
+            HARNESS_CHECK([start isEqual:confirm.configuration.attributedTitle.string] == (card.tag == SGRLayoutClassic));
+            HARNESS_CHECK(![prefs objectForKey:SGRKeyHomeLayout]);
+        }
+        HARNESS_CHECK(previews.count == 3);
+        NSMutableSet *states = [NSMutableSet set];
+        for (int i = 0; i < 4; i++) {
+            [states addObject:UIImagePNGRepresentation(SGBrandStatusMark((i & 1) != 0, (i & 2) != 0))];
+        }
+        HARNESS_CHECK(states.count == 4);
+        [cards[SGRLayoutClassic] sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [confirm sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HarnessWhen(@"picker dismissed", ^BOOL { return !home.presentedViewController; }, ^{
+            HARNESS_CHECK([[prefs objectForKey:SGRKeyHomeLayout] isEqual:@(SGRLayoutClassic)]);
+            HARNESS_CHECK(![prefs objectForKey:SGKeyLayoutChoicePending]);
+            NSLog(@"PASS: first Home picker, previews and playback marks");
+            exit(0);
+        });
+    });
+}
+
 @interface Delegate : UIResponder <UIApplicationDelegate>
 @end
 @implementation Delegate
@@ -144,7 +192,8 @@ static int checkInstallWarnings(void) {
     BOOL whatsNew = [arguments containsObject:@"whatsnew"];
     HarnessWhen(@"active tour host", ^BOOL { return scene.activationState == UISceneActivationStateForegroundActive; }, ^{
         NSLog(@"harness: %lu changes in the notes", (unsigned long)SGWhatsNewChanges().count);
-        if (whatsNew) SGShowWhatsNew();
+        if ([arguments containsObject:@"layout-check"]) checkLayoutChoice(home);
+        else if (whatsNew) SGShowWhatsNew();
         else SGShowOnboarding();
     });
     if ([arguments containsObject:@"pick"]) {

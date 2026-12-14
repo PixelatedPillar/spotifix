@@ -107,7 +107,7 @@ static void after(NSTimeInterval seconds, dispatch_block_t block) {
 @end
 
 @interface SGHarnessGlyphSource : NSObject <UITableViewDataSource>
-@property (nonatomic, strong) UIImage *glyph;
+@property (nonatomic, weak) UIImageView *icon;
 @end
 @implementation SGHarnessGlyphSource
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return 1; }
@@ -115,7 +115,7 @@ static void after(NSTimeInterval seconds, dispatch_block_t block) {
     UITableViewCell *cell = [SGHarnessGlyphCell new];
     cell.frame = CGRectZero;
     UIImageView *icon = [UIImageView new];
-    icon.image = self.glyph;
+    self.icon = icon;
     icon.frame = CGRectZero;
     [cell.contentView addSubview:icon];
     return cell;
@@ -124,23 +124,30 @@ static void after(NSTimeInterval seconds, dispatch_block_t block) {
 
 static void checkRowGlyphs(void) {
     SGHarnessGlyphSource *source = [SGHarnessGlyphSource new];
-    source.glyph = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24, 24)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    UIImage *glyph = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24, 24)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [context fillRect:CGRectMake(4, 4, 16, 16)];
     }];
     UITableView *table = [[UITableView alloc] initWithFrame:CGRectZero];
     table.dataSource = source;
-    SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:0 inSection:0]);
-    check([row.title isEqual:@"Hide song"] && row.image.CGImage == source.glyph.CGImage &&
-          row.image.renderingMode == UIImageRenderingModeAlwaysTemplate, @"unlaid-out data source glyph reaches the menu as a template");
+    SGRSheetRow *row;
+    @autoreleasepool {
+        row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:0 inSection:0]);
+    }
+    source.icon.image = glyph;
+    UIImage *first = row.image;
+    source.icon.image = nil;
+    check([row.title isEqual:@"Hide song"] && first.CGImage == glyph.CGImage &&
+          first.renderingMode == UIImageRenderingModeAlwaysTemplate && row.image == first,
+          @"a detached row reads its glyph on first use and caches the template");
 
     UIView *root = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 375, 64)];
     UIImageView *accessory = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
     accessory.frame = CGRectMake(320, 0, 20, 20);
     [root addSubview:accessory];
-    UIImageView *icon = [[UIImageView alloc] initWithImage:source.glyph];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:glyph];
     icon.frame = CGRectMake(8, 0, 44, 44);
     [root addSubview:icon];
-    check(SGRContextMenuGlyph(root, nil).CGImage == source.glyph.CGImage, @"padded leading icon wins over the trailing chevron");
+    check(SGRContextMenuGlyph(root, nil).CGImage == glyph.CGImage, @"padded leading icon wins over the trailing chevron");
     [accessory removeFromSuperview];
     icon.frame = CGRectMake(8, 0, 72, 36);
     check(!SGRContextMenuGlyph(root, nil), @"banner is not a row glyph");
@@ -278,9 +285,11 @@ void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {
 
 // Every action and submenu the menu makes, by its title, so the harness can pick or open one.
 static NSMutableDictionary<NSString *, UIMenuElement *> *sg_elements;
+static UIAction *sg_firstJam;
 static IMP sg_actionWithTitle, sg_menuWithTitle;
 static UIAction *recordAction(id self, SEL _cmd, NSString *title, UIImage *image, NSString *identifier, UIActionHandler handler) {
     UIAction *action = ((UIAction *(*)(id, SEL, NSString *, UIImage *, NSString *, UIActionHandler))sg_actionWithTitle)(self, _cmd, title, image, identifier, handler);
+    if ([title isEqual:@"Start a Jam"] && !sg_firstJam) sg_firstJam = action;
     if (title) sg_elements[title] = action;
     return action;
 }
@@ -306,6 +315,13 @@ static void storePlaylistRows(void) {
 
 // The rows of 9.1.78's player sheet, with their item numbers; Sleep timer last, below what the sheet shows.
 static NSArray<NSArray<NSString *> *> *spotifyRows(void) {
+    if (is(@"pinned-groups") || is(@"pinned-icons")) {
+        return @[@[@"square.and.arrow.up", @"Share", @"9"], @[@"text.badge.plus", @"Add to queue", @"11"],
+                 @[@"pencil", @"Edit playlist", @"edit"], @[@"pin", @"Pin playlist", @"pin"],
+                 @[@"lock", @"Make private", @"private"], @[@"music.note", @"Start a Jam", @"jam-disabled"],
+                 @[@"music.note", @"Start a Jam", @"jam-active"], @[@"moon", @"Sleep timer", @"44"],
+                 @[@"person", @"Go to artist", @"artist"], @[@"flag", @"Report", @"report"]];
+    }
     if (is(@"podcast")) return @[@[@"text.badge.plus", @"Add to queue", @"11"], @[@"square.stack", @"Go to show", @"40"], @[@"square.and.arrow.up", @"Share", @"9"]];
     NSMutableArray *rows = [@[@[@"plus.circle", @"Add to playlist", @"19"], @[@"text.badge.plus", @"Add to queue", @"11"],
                               @[@"square.and.arrow.up", @"Share", @"9"]] mutableCopy];
@@ -455,7 +471,8 @@ static SGHarnessPlayer *sg_player;
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(56, 0, 280, 64)];
     title.text = row[1];
     // Lyrics grayed out, as for a track no source has them for.
-    BOOL grayed = [row[1] isEqualToString:@"Lyrics"] || (sg_hideGrayed && [row[1] isEqualToString:@"Hide in this playlist"]);
+    BOOL grayed = [row[1] isEqualToString:@"Lyrics"] || [row[2] isEqual:@"jam-disabled"] ||
+                  (sg_hideGrayed && [row[1] isEqualToString:@"Hide in this playlist"]);
     title.textColor = grayed ? [UIColor colorWithWhite:1 alpha:0.3] : UIColor.whiteColor;
     [control addSubview:title];
     [cell.contentView addSubview:control];
@@ -1358,7 +1375,8 @@ static BOOL noIcons(UIMenuElement *item) {
     }
     // A page's pinned ⋯ tapped: Spotify's sheet for it is taken over and its menu opens from the ⋯. Closed, a track's ⋯
     // tapped well within the claim's window (SGRPinnedMoreWindow): its sheet is Spotify's, not the page's menu again.
-    if ([run isEqualToString:@"pinned"] || is(@"pinned-icons")) {
+    if ([run isEqualToString:@"pinned"] || is(@"pinned-icons") || is(@"pinned-groups")) {
+        if (is(@"pinned-groups")) checkRowGlyphs();
         if (is(@"pinned-icons")) [NSUserDefaults.standardUserDefaults setBool:NO forKey:SGRKeyMenuIcons];
         UIButton *pinned = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"ellipsis"] target:nil action:nil];
         pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
@@ -1370,10 +1388,29 @@ static BOOL noIcons(UIMenuElement *item) {
             check(openMenu() && !self.sheetShown, @"the pinned ⋯'s sheet is taken over: its menu is up, the sheet unseen");
             UIButton *anchor = nil;
             for (UIView *view in pinned.subviews) if ([NSStringFromClass(view.class) isEqualToString:@"SGRMenuAnchor"]) anchor = (UIButton *)view;
-            if (is(@"pinned-icons")) {
-                waitFor(^BOOL { return [shownOrder(anchor) containsObject:@"Sleep timer"]; }, 3, ^{
-                    check(noIcons(visibleMenu(anchor)), @"pinned page list has no icons");
-                    finish();
+            if (is(@"pinned-icons") || is(@"pinned-groups")) {
+                waitFor(^BOOL { return [shownOrder(anchor) containsObject:@"[Playback]"]; }, 3, ^{
+                    NSArray *expected = @[@"Share", @"Add to queue", @"Edit playlist", @"[Manage]", @"[Playback]", @"[More]"];
+                    check([shownOrder(anchor) isEqual:expected], @"the pinned page keeps shortcuts and Edit above its groups");
+                    UIMenu *playback = (UIMenu *)sg_elements[@"Playback"];
+                    check([playback.children.firstObject isKindOfClass:UIDeferredMenuElement.class],
+                          @"Playback defers making its actions");
+                    BOOL icons = is(@"pinned-groups");
+                    check(icons ? playback.image && sg_elements[@"Edit playlist"].image : noIcons(visibleMenu(anchor)),
+                          @"the pinned page and group icons follow the setting");
+                    pickElement(playback);
+                    waitFor(^BOOL { return menuShows(@"Sleep timer") && menuShows(@"Start a Jam"); }, 3, ^{
+                        UIAction *jam = (UIAction *)sg_elements[@"Start a Jam"];
+                        check((sg_firstJam.attributes & UIMenuElementAttributesDisabled) && jam && !(jam.attributes & UIMenuElementAttributesDisabled),
+                              @"the two Jam rows keep their distinct enabled states");
+                        check((jam.image != nil) == icons && (sg_elements[@"Sleep timer"].image != nil) == icons,
+                              @"deferred actions follow the icon setting");
+                        pickElement(jam);
+                        [self gone:@"picked the enabled Jam in Playback" selected:@"Start a Jam" from:CACurrentMediaTime() finish:^{
+                            check(sg_selectionCount == 1 && [sg_selectedRowID isEqual:@"jam-active"], @"the second Jam fires its own row once");
+                            finish();
+                        }];
+                    });
                 });
                 return;
             }

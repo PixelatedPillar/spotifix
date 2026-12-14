@@ -20,6 +20,49 @@ UIFont *SGBrandDisplayFont(CGFloat size, UIFontTextStyle style) {
     return [[UIFontMetrics metricsForTextStyle:style ?: UIFontTextStyleTitle1] scaledFontForFont:font maximumPointSize:size * 1.6];
 }
 
+// A single disc with two independent light sources. The diagonal seam stays
+// visible with both switches on. The waves are cut through to the background.
+UIImage *SGBrandStatusMark(BOOL dj, BOOL autoMix) {
+    static UIImage *marks[4];
+    NSInteger state = (dj ? 1 : 0) | (autoMix ? 2 : 0);
+    if (marks[state]) return marks[state];
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(64, 64)];
+    marks[state] = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef g = context.CGContext;
+        CGContextScaleCTM(g, 0.64, 0.64);
+        CGContextAddEllipseInRect(g, CGRectMake(1, 1, 98, 98));
+        CGContextClip(g);
+        for (int half = 0; half < 2; half++) {
+            BOOL lit = half ? autoMix : dj;
+            CGFloat edge = half ? 101 : -1, cut = half ? 1.6 : -1.6;
+            CGContextSaveGState(g);
+            CGContextMoveToPoint(g, edge, 0);
+            CGContextAddLineToPoint(g, 60 + cut, 0);
+            CGContextAddLineToPoint(g, 40 + cut, 100);
+            CGContextAddLineToPoint(g, edge, 100);
+            CGContextClip(g);
+            UIColor *bright = lit ? hex(half ? 0xCCEEFF : 0xF0DFFF) : hex(0x898993);
+            UIColor *deep = lit ? hex(half ? 0x6062F7 : 0x843AF3) : hex(0x3A3945);
+            NSArray *colors = @[(id)bright.CGColor, (id)deep.CGColor];
+            CGGradientRef gradient = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)colors, NULL);
+            CGContextDrawLinearGradient(g, gradient, CGPointMake(38, 0), CGPointMake(62, 100),
+                                        kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+            CGGradientRelease(gradient);
+            CGContextRestoreGState(g);
+        }
+        CGContextSetBlendMode(g, kCGBlendModeClear);
+        CGContextSetLineCap(g, kCGLineCapRound);
+        for (int i = 0; i < 3; i++) {
+            CGFloat y = 34 + 16 * i;
+            CGContextSetLineWidth(g, 9.5 - i * 1.35);
+            CGContextMoveToPoint(g, 19 + 4 * i, y);
+            CGContextAddQuadCurveToPoint(g, 49, y - 10 + i * 1.5, 81 - i * 6, y + 6);
+            CGContextStrokePath(g);
+        }
+    }];
+    return marks[state];
+}
+
 // Draw at the requested screen scale. Keep the knobs on the curves as the rails
 // taper, and leave enough space for their silhouettes at 24 pt.
 UIImage *SGBrandSettingsMark(CGFloat side) {

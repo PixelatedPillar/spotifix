@@ -118,6 +118,45 @@ static void headingAside(NSCollectionLayoutSection *made, UICollectionViewLayout
     if (layout) objc_setAssociatedObject(layout, &kOffsetKey, band > 0 ? @(band) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+// Leave a little more space above the first row than between ordinary shelves.
+// Grow the header itself so the card frames, taps and outer feed all agree.
+static CGFloat roomForTitle(NSCollectionLayoutSection *section) {
+    NSMutableArray *items = [section.boundarySupplementaryItems mutableCopy];
+    for (NSUInteger i = 0; i < items.count; i++) {
+        NSCollectionLayoutBoundarySupplementaryItem *item = items[i];
+        if (![item.elementKind isEqual:UICollectionElementKindSectionHeader] || !item.extendsBoundary) continue;
+        NSCollectionLayoutDimension *height = item.layoutSize.heightDimension;
+        if (!(height.isAbsolute || height.isEstimated) || height.dimension < 20) continue;
+        CGFloat room = 46;
+        NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:item.layoutSize.widthDimension
+            heightDimension:[NSCollectionLayoutDimension absoluteDimension:height.dimension + room]];
+        NSCollectionLayoutBoundarySupplementaryItem *title = [NSCollectionLayoutBoundarySupplementaryItem
+            boundarySupplementaryItemWithLayoutSize:size elementKind:item.elementKind alignment:item.alignment absoluteOffset:item.offset];
+        NSDirectionalEdgeInsets padding = item.contentInsets;
+        // Reserve 18 points inside the view for the larger line of type.
+        padding.top += 22;
+        padding.bottom += 6;
+        title.contentInsets = padding;
+        title.edgeSpacing = item.edgeSpacing;
+        title.pinToVisibleBounds = item.pinToVisibleBounds;
+        title.zIndex = item.zIndex;
+        items[i] = title;
+        section.boundarySupplementaryItems = items;
+        return room;
+    }
+    return 0;
+}
+
+// The original button can finish its layout before the shelf is marked as
+// Top picks. Ask it to restyle once on promotion or reuse, even at the same size.
+static void updateTitle(UIView *shelf) {
+    if (!SGRFocus() || !sg_showHeading) return;
+    UIView *heading = SGRFindByIdentifier(shelf, @"Components.UI.SectionHeadingHome", &kHeadingKey);
+    if (heading) SGForEachView(heading, ^(UIView *view) {
+        if ([view isKindOfClass:UIButton.class]) [view setNeedsLayout];
+    });
+}
+
 static UICollectionViewCompositionalLayoutSectionProvider wrapped(UICollectionViewCompositionalLayoutSectionProvider provider, SGRLayoutBox *box) {
     return ^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
         UICollectionViewCompositionalLayout *layout = box.layout;
@@ -128,6 +167,13 @@ static UICollectionViewCompositionalLayoutSectionProvider wrapped(UICollectionVi
         sg_cardWidth = sg_cardGrow = 0;
         NSCollectionLayoutSection *made = provider(section, environment);
         if (sg_enlarging && made && !sg_showHeading) headingAside(made, layout);
+        else if (sg_enlarging && made && SGRFocus() && sg_cardGrow > 0) {
+            // Leave the provider's section intact if it reuses one across invalidations.
+            // Ignore the new header dimensions in the card measurement hook.
+            sg_containerWidth = 0;
+            made = [made copy];
+            sg_cardGrow += roomForTitle(made);
+        }
         if (layout && sg_cardGrow > 0) objc_setAssociatedObject(layout, &kGrowKey, @(sg_cardGrow), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         sg_enlarging = was;
         sg_cardWidth = wasWidth;
@@ -408,6 +454,7 @@ static void topLost(UICollectionView *list) {
 // frame on screen.
 static void dropLarge(UICollectionView *shelf) {
     objc_setAssociatedObject(shelf.collectionViewLayout, &kLargeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    updateTitle(shelf);
     if (sg_largeShelf == shelf) sg_largeShelf = nil;
     SGRHomeSetPageTint(nil);
     [shelf.collectionViewLayout invalidateLayout];
@@ -492,6 +539,7 @@ static void dropLarge(UICollectionView *shelf) {
     if (was && !large) dropLarge((UICollectionView *)root);
     if (large && !was) {
         objc_setAssociatedObject(layout, &kLargeKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        updateTitle(root);
         [layout invalidateLayout];
         // Laid out large now, so the band its heading took (kOffsetKey) and the cards' height are known to the size
         // below on this pass, not on a later one, which would set the cell to a wrong height in between.

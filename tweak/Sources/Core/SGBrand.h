@@ -16,6 +16,8 @@
 UIImage *SGBrandLogo(CGFloat side);
 // White outlined mixer for the Spotifix row in the drawer and Spotify settings.
 UIImage *SGBrandSettingsMark(CGFloat side);
+// The settings header. Echo lights the leading half, AutoMix the other.
+UIImage *SGBrandStatusMark(BOOL dj, BOOL autoMix);
 
 // The colors are constants and safe on any thread.
 UIColor *SGBrandUltraviolet(void); // #7C3AED: filled buttons and tiles. White ink on it. Never text.

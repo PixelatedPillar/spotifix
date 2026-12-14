@@ -13,7 +13,7 @@ device=$(python3 "$here/../sim-pool.py" create "RetrineDropdown-$$" com.apple.Co
 xcrun simctl install "$device" "$work/build/SystemMenuHarness.app"
 python3 - "$device" <<'PY'
 import subprocess, sys
-for args in (["create"], ["layout-open"], *(
+for args in (["create"], ["layout-open"], ["pinned-groups"], ["pinned-icons"], *(
     ["-harness.below26", "YES", "-spotifyglass.redesign.untested", "YES", scenario]
     for scenario in ("legacy-create", "legacy-create-deferred", "legacy-create-replace", "legacy-create-naming",
                      "legacy-create-direct-naming", "legacy-create-direct-wrapped-naming", "legacy-create-direct-hold",

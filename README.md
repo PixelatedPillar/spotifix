@@ -16,7 +16,8 @@
 
 Spotifix is a personal fork of [Retrine](https://github.com/oneulddu/Retrine) for Spotify on iOS.
 You can keep Spotify’s familiar player or switch to Liquid Glass on iOS 26. **DJ** and **AutoMix**
-work independently in either layout. The small waveform beside the status in settings rises when either is on.
+work independently in either layout. The disc in settings lights up on the left for Echo
+and on the right for AutoMix.
 
 You’ll need your own decrypted Spotify IPA and a way to sign it. You can build without a Mac or a
 jailbreak. No Spotify IPA is included.
@@ -27,7 +28,9 @@ Open Spotify’s **Settings → Spotifix** and play a playlist with at least two
 
 ### Make it yours
 
-With **Redesigned UI** on, open **App layout** just below it. Choose a layout and restart Spotify.
+On a fresh install with **Redesigned UI** on iOS 26 or later, Home shows three layout previews
+once after sign-in. Select **Classic** to start listening right away. For **Showcase** or **Focus**,
+tap **Restart Spotify** and reopen the app. You can change your choice later in **Spotifix → App layout**.
 
 | Layout | What changes |
 | --- | --- |
@@ -42,7 +45,8 @@ what stays on Home. With Spotify’s standard four tabs on iPhone, **Home**, **S
 **Your Library** share a glass bar. The separate **+** opens **Create** in one tap. Saved tab
 layouts take priority. Use **Search** to browse and your avatar for profile and settings.
 
-- **Home** — Turn on **Home look**. Tap **⋯** on a shelf to hide it. With **Top picks** on,
+- **Home** — The first shelf has a larger heading. “Jump back in” greets you by time of day.
+  Turn on **Home look**. Tap **⋯** on a shelf to hide it. With **Top picks** on,
   you can also pin a shelf. Hiding a pinned shelf clears the pin. Select **Music** or
   **Podcasts** to see **Following** for that category when available.
 - **Sliders beside your avatar** — Find filters that don’t fit on screen, bring back a shelf
@@ -58,8 +62,9 @@ layouts take priority. Use **Search** to browse and your avatar for profile and 
   Spotifix’s DJ recommendations, including ones you accepted with **Play next**. Restart Spotify
   after changing this setting. Focus starts with Heart. Other redesigned layouts start with
   Heart for Echo picks. Existing choices carry over.
-- **Playlists** — Focus uses a compact square cover on iPhone. Choose the full cover in
-  **Playlist** if you prefer the larger artwork.
+- **Playlists** — Artwork fills the width of the header by default. For a compact square,
+  choose **Playlists → Cover layout → Card**. The **⋯** menu keeps frequent actions at
+  the top and groups longer lists by task.
 
 Every redesigned layout starts with **Animated** behind the player. Songs without a clip use
 **Fluid** by default. In Now Playing, open **⋯ → Background** to choose **Pure Black** or another style.

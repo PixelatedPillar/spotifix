@@ -41,6 +41,7 @@ static UIImageView *chevronIn(UIView *heading, UIFont *font) {
         chevron.isAccessibilityElement = NO;
         chevron.tintColor = SGRSecondary();
         chevron.contentMode = UIViewContentModeCenter;
+        [chevron setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         objc_setAssociatedObject(heading, &kChevronKey, chevron, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (chevron.superview != heading) [heading addSubview:chevron];
@@ -78,7 +79,7 @@ static UITapGestureRecognizer *headingTap(UIView *heading) {
 @interface SGRHeadingHold : NSObject
 @property (nonatomic, weak) UILabel *label;
 @property (nonatomic, weak) UIView *limit;
-@property (nonatomic) BOOL hasMenu;
+@property (nonatomic) BOOL hasMenu, headline;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *constraints;
 @end
 
@@ -213,6 +214,18 @@ static SGRFocusShelfMenu *focusMenu(UIView *heading, UIView *shelf, NSString *id
     return menu;
 }
 
+// The shelf's identity stays Spotify's, including for pins, hiding and Show all.
+// Only the introductory title changes, using local time without a running timer.
+static NSString *welcomeTitle(NSString *title) {
+    NSString *name = [title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if ([name caseInsensitiveCompare:@"Jump back in"] != NSOrderedSame) return title;
+    NSInteger hour = [NSCalendar.currentCalendar component:NSCalendarUnitHour fromDate:NSDate.date];
+    if (hour >= 5 && hour < 12) return SGL(@"home.welcome.morning", @"Good morning");
+    if (hour >= 12 && hour < 17) return SGL(@"home.welcome.afternoon", @"Good afternoon");
+    if (hour >= 17 && hour < 22) return SGL(@"home.welcome.evening", @"Good evening");
+    return SGL(@"home.welcome.back", @"Welcome back");
+}
+
 static void restyle(UIView *button) {
     UIView *heading = headingAround(button);
     if (!heading) return;
@@ -256,9 +269,18 @@ static void restyle(UIView *button) {
     if (added) [button addSubview:mine];
     mine.hidden = NO;
 
-    UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleHeadline : UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryLarge);
+    // Leave artist pictures and the smaller "For fans of" line at their native spacing.
+    BOOL headline = SGRFocus() && SGRHomeInTopPicks(heading) && ![identity hasSuffix:@" …"];
+    UIFontTextStyle style = headline ? UIFontTextStyleTitle1 : (SGRFocus() ? UIFontTextStyleHeadline : UIFontTextStyleTitle3);
+    NSString *title = headline ? welcomeTitle(theirs.text) : theirs.text;
+    UIFont *font = SGCategoryCappedFont(style, UIFontWeightBold, UIContentSizeCategoryLarge);
+    if (headline && ![title isEqualToString:theirs.text]) font = [font fontWithSize:font.pointSize + 4];
     if (![mine.font isEqual:font]) mine.font = font;
-    if (![mine.text isEqualToString:theirs.text]) mine.text = theirs.text;
+    if (mine.adjustsFontSizeToFitWidth != headline) {
+        mine.adjustsFontSizeToFitWidth = headline;
+        mine.minimumScaleFactor = headline ? 0.78 : 1;
+    }
+    if (![mine.text isEqualToString:title]) mine.text = title;
     if (![mine.textColor isEqual:theirs.textColor]) mine.textColor = theirs.textColor;
     if (theirs.alpha != 0) theirs.alpha = 0;
 
@@ -267,7 +289,8 @@ static void restyle(UIView *button) {
     // what it opens by firing it (showAllTapped), so the destination stays Spotify's own.
     UIView *showAll = SGRFindByIdentifier(heading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
     BOOL offered = showAll && SGShownUnder(showAll, heading);
-    UIImageView *chevron = chevronIn(heading, font);
+    UIFont *glyphFont = headline ? [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold] : font;
+    UIImageView *chevron = chevronIn(heading, glyphFont);
     SGRFocusShelfMenu *menu = SGRFocus() ? focusMenu(heading, shelf, identity) : nil;
     BOOL pinned = menu && SGEnabled(SGRKeyHomeTopPicks) && [identity isEqualToString:SGRHomeTopPicksFrom()];
     BOOL showGlyph = pinned || offered;
@@ -290,14 +313,15 @@ static void restyle(UIView *button) {
             }]] : nil;
     }
 
-    // The leading edge and the baseline are Spotify's label's; the title ends before the chevron, or before the
-    // heading's trailing edge while there is none, and truncates rather than push anything.
+    // Centre the large title on the row with the menu. Other headings keep
+    // Spotify’s baseline. Neither can push the menu or glyph off the row.
     UIView *limit = showGlyph ? chevron : heading;
-    if (added || held.label != theirs || held.limit != limit || held.hasMenu != (menu != nil)) {
+    if (added || held.label != theirs || held.limit != limit || held.headline != headline || held.hasMenu != (menu != nil)) {
         if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
         NSMutableArray<NSLayoutConstraint *> *constraints = [NSMutableArray arrayWithArray:@[
             [mine.leadingAnchor constraintEqualToAnchor:theirs.leadingAnchor],
-            [mine.firstBaselineAnchor constraintEqualToAnchor:theirs.firstBaselineAnchor],
+            headline ? [mine.centerYAnchor constraintEqualToAnchor:theirs.centerYAnchor]
+                     : [mine.firstBaselineAnchor constraintEqualToAnchor:theirs.firstBaselineAnchor],
             [mine.trailingAnchor constraintLessThanOrEqualToAnchor:menu ? menu.leadingAnchor : heading.trailingAnchor],
         ]];
         if (showGlyph) [constraints addObjectsFromArray:@[
@@ -310,6 +334,7 @@ static void restyle(UIView *button) {
         held.label = theirs;
         held.limit = limit;
         held.hasMenu = menu != nil;
+        held.headline = headline;
         held.constraints = constraints;
         objc_setAssociatedObject(button, &kHeldKey, held, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(button, &kTriesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

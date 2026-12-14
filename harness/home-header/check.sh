@@ -49,3 +49,4 @@ cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle" "$APP/Contents
 codesign -f -s - "$APP" >/dev/null 2>&1
 "$APP/Contents/MacOS/home-header-check"
 "$APP/Contents/MacOS/home-header-check" -harness.below26 YES -AppleLanguages '(ko)'
+"$APP/Contents/MacOS/home-header-check" -harness.focusHeading YES -spotifyglass.redesign.home.layout 2 -AppleLanguages '(en)'

@@ -18,6 +18,10 @@
 
 "folderphoto.title" = "폴더 사진";
 
+"home.welcome.afternoon" = "좋은 오후예요";
+"home.welcome.back" = "다시 오셨네요";
+"home.welcome.evening" = "좋은 저녁이에요";
+"home.welcome.morning" = "좋은 아침이에요";
 "menu.chapters" = "챕터";
 "menu.default" = "기본값";
 "menu.dropdown.back" = "뒤로";
@@ -29,6 +33,7 @@
 "menu.keywords" = "순서 변경\n더 보기\nSpotify 옵션";
 "menu.lyrics_pip" = "가사 화면 속 화면";
 "menu.main" = "기본 메뉴";
+"menu.manage" = "관리";
 "menu.more" = "더 보기";
 "menu.more_count" = "더 보기에 %lu개";
 "menu.player" = "플레이어 메뉴";
@@ -43,6 +48,8 @@
 "settings.home.layout.customize" = "홈 맞춤 설정";
 "settings.home.layout.hide" = "목록 숨기기";
 "settings.home.layout.restore" = "목록 다시 표시";
+"settings.layout.later" = "나중에 Spotifix → 앱 레이아웃에서 변경할 수 있어요.";
+"settings.layout.reopen" = "Spotify가 종료되면 다시 열어 이 레이아웃을 적용하세요.";
 "settings.lyrics.load_failed" = "가사를 불러오지 못했어요 · 다시 시도";
 "settings.lyrics.retry" = "다시 시도";
 "settings.lyrics.pip.open_retry" = "Spotify를 열어 다시 시도";

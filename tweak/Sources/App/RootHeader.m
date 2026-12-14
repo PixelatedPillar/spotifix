@@ -1,21 +1,19 @@
 #import "RootHeader.h"
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
-#import "Core/SGBrandLight.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/MixDJ/MixDJ.h"
 
 static const CGFloat kTop = 10, kBottom = 8;
-static const CGFloat kMeterWidth = 19, kMeterGap = 7;
 
 typedef struct {
-    CGRect word, sentence, meter;
+    CGRect word, sentence, mark;
     CGFloat height;
 } SGRootHeaderFrames;
 
 @implementation SGRootHeader {
-    SGBrandLightView *_light;
+    UIImageView *_mark;
     UILabel *_word, *_sentence;
     UILabel *_measure;          // never shown: measures the sentences the header is not showing
     BOOL _read;                 // the switches have been read once
@@ -28,7 +26,9 @@ typedef struct {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    _light = [SGBrandLightView new];
+    _mark = [UIImageView new];
+    _mark.contentMode = UIViewContentModeScaleAspectFit;
+    _mark.isAccessibilityElement = NO;
     _word = [UILabel new];
     _word.text = @"Spotifix";
     _word.textColor = UIColor.whiteColor;
@@ -41,8 +41,8 @@ typedef struct {
     _sentence.numberOfLines = 0;
     _measure = [UILabel new];
     _measure.numberOfLines = 0;
-    for (UIView *view in @[_light, _word, _sentence]) [self addSubview:view];
-    // VoiceOver reads the word and the sentence together. The meter is decorative.
+    for (UIView *view in @[_mark, _word, _sentence]) [self addSubview:view];
+    // VoiceOver reads the word and the sentence together. The mark repeats the same information visually.
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitStaticText | UIAccessibilityTraitHeader;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(djChanged) name:SGMixDJChangedNotification object:nil];
@@ -80,7 +80,12 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     BOOL djOn = SGMixDJOn(), autoMixOn = SGFlag(SGKeyAutoMix, NO);
     if (_read && djOn == _djOn && autoMixOn == _autoMixOn) return;
     BOOL live = djOn || autoMixOn;
-    [_light setLive:live animated:_read && self.window != nil];
+    UIImage *image = SGBrandStatusMark(djOn, autoMixOn);
+    if (_read && self.window && !UIAccessibilityIsReduceMotionEnabled()) {
+        [UIView transitionWithView:_mark duration:0.22
+            options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionBeginFromCurrentState
+            animations:^{ self->_mark.image = image; } completion:nil];
+    } else _mark.image = image;
     _read = YES;
     _djOn = djOn;
     _autoMixOn = autoMixOn;
@@ -105,7 +110,7 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     return nil;
 }
 
-// Align the wordmark and status meter with the cards below.
+// Align the wordmark and status mark with the cards below.
 - (CGFloat)side {
     UITableView *table = [self table];
     return table ? MAX(16, table.layoutMargins.left) : 16;
@@ -124,26 +129,28 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     return tallest;
 }
 
-// Give the wordmark the full width and align the meter with the first line of the status.
+// At larger text sizes let the status run under the mark, across the whole width.
 - (SGRootHeaderFrames)framesAt:(CGFloat)width side:(CGFloat)side {
     _word.font = SGBrandDisplayFont(34, UIFontTextStyleLargeTitle);
     _sentence.font = SGStatusFont();
     CGFloat full = MAX(1, width - 2 * side);
     CGFloat titleH = ceil(_word.font.lineHeight);
-    CGFloat lineW = MAX(1, full - kMeterWidth - kMeterGap);
+    BOOL stacked = SGAccessibilityTextSize() || titleH > 49 || full < 310;
+    CGFloat mark = MIN(full * 0.2, stacked ? MAX(36, titleH) : 64);
+    CGFloat titleW = MAX(1, full - mark - 14);
+    CGFloat lineW = stacked ? full : titleW;
     CGFloat lineH = [self tallestSentenceAt:lineW];
-    CGFloat gap = SGAccessibilityTextSize() || titleH > 49 ? 6 : 4;
-    CGFloat statusY = kTop + titleH + gap;
+    CGFloat statusY = kTop + (stacked ? MAX(titleH, mark) + 6 : titleH + 4);
+    CGFloat height = MAX(statusY + lineH, kTop + mark);
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _word.textAlignment = _sentence.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
     SGRootHeaderFrames frames;
-    frames.word = CGRectMake(side, kTop, full, titleH);
-    frames.meter = CGRectMake(rtl ? width - side - kMeterWidth : side,
-        statusY + floor((MIN(lineH, ceil(_sentence.font.lineHeight)) - 16) / 2), kMeterWidth, 16);
+    frames.word = CGRectMake(rtl ? width - side - titleW : side, kTop, titleW, titleH);
+    frames.mark = CGRectMake(rtl ? side : width - side - mark,
+        stacked ? kTop : kTop + floor((height - kTop - mark) / 2), mark, mark);
     CGFloat sentenceH = ceil([_sentence sizeThatFits:CGSizeMake(lineW, CGFLOAT_MAX)].height);
-    frames.sentence = CGRectMake(rtl ? side : side + kMeterWidth + kMeterGap,
-        statusY, lineW, sentenceH);
-    frames.height = statusY + lineH + kBottom;
+    frames.sentence = CGRectMake(rtl ? width - side - lineW : side, statusY, lineW, sentenceH);
+    frames.height = height + kBottom;
     return frames;
 }
 
@@ -172,7 +179,7 @@ static NSString *statusSentence(BOOL djOn, BOOL autoMixOn) {
     SGRootHeaderFrames frames = [self framesAt:self.bounds.size.width side:[self side]];
     _word.frame = frames.word;
     _sentence.frame = frames.sentence;
-    _light.frame = frames.meter;
+    _mark.frame = frames.mark;
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

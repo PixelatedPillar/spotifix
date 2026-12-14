@@ -527,9 +527,11 @@ extern NSMutableArray<dispatch_block_t> *harnessHeldTints;
 
 // The device's calendar answers the weekday a check asks for (Sunday 1); 0 leaves it the calendar's own.
 static NSInteger sg_weekday;
+static NSInteger sg_hour = -1;
 static IMP sg_component;
 static NSInteger answerComponent(NSCalendar *self, SEL _cmd, NSCalendarUnit unit, NSDate *date) {
     if (unit == NSCalendarUnitWeekday && sg_weekday) return sg_weekday;
+    if (unit == NSCalendarUnitHour && sg_hour >= 0) return sg_hour;
     return ((NSInteger (*)(NSCalendar *, SEL, NSCalendarUnit, NSDate *))sg_component)(self, _cmd, unit, date);
 }
 
@@ -581,17 +583,86 @@ static UIView *coverHolder(UIImageView *cover) {
 }
 
 // A shelf heading as Spotify's cell holds it: the heading's button, labelled with it, over Spotify's label with its text.
-static void addHeading(UIView *content, NSString *heading) {
+static UIButton *addHeading(UIView *content, NSString *heading) {
     UIView *headingView = [[UIView alloc] initWithFrame:CGRectMake(16, 0, 370, 23)];
     headingView.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
     UIButton *title = [[_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton alloc]
                        initWithFrame:headingView.bounds];
     title.accessibilityLabel = heading;
     UILabel *label = [[UILabel alloc] initWithFrame:title.bounds];
+    label.accessibilityIdentifier = @"Encore.Label-internal";
     label.text = heading;
     [title addSubview:label];
     [headingView addSubview:title];
     [content addSubview:headingView];
+    return title;
+}
+
+// The button can lay out before the shelf becomes Top picks, then serve another shelf at the same size.
+static void checkFocusHeading(void) {
+    extern NSString *harnessShelfIdentity;
+    HARNESS_CHECK(SGRFocus());
+    answerWeekday(2);
+    harnessShelfIdentity = @"Jump back in";
+    HarnessTopPicksShelf *top = [[HarnessTopPicksShelf alloc] initWithFrame:CGRectMake(0, 0, kFeedCellWidth, kFeedCellHeight)];
+    [host().view addSubview:top];
+    UICollectionView *shelf = [[UICollectionView alloc] initWithFrame:top.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+    [host().view addSubview:shelf];
+    UIButton *button = addHeading(shelf, harnessShelfIdentity);
+    UILabel *original = (id)SGRFindByIdentifier(button, @"Encore.Label-internal", NULL);
+    void (^layout)(void) = ^{
+        [button setNeedsLayout];
+        [button layoutIfNeeded];
+        [shelf layoutIfNeeded];
+    };
+    layout();
+    UILabel *title = (id)SGFirstView(button.superview, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UILabel.class] && v != original && v.accessibilityElementsHidden;
+    });
+    HARNESS_CHECK([title.text isEqual:harnessShelfIdentity] && !title.adjustsFontSizeToFitWidth);
+    CGFloat ordinary = title.font.pointSize;
+    [top addSubview:shelf];
+    NSArray *hours = @[@4, @5, @11, @12, @16, @17, @21, @22];
+    NSArray *expected = @[@"Welcome back", @"Good morning", @"Good morning", @"Good afternoon",
+                          @"Good afternoon", @"Good evening", @"Good evening", @"Welcome back"];
+    for (NSUInteger i = 0; i < hours.count; i++) {
+        sg_hour = [hours[i] integerValue];
+        layout();
+        HARNESS_CHECK([title.text isEqual:expected[i]] && title.font.pointSize == 32);
+        HARNESS_CHECK([original.text isEqual:harnessShelfIdentity] && [button.accessibilityLabel isEqual:harnessShelfIdentity]);
+    }
+    UIView *menu = SGFirstView(button.superview, ^BOOL(UIView *v) {
+        return [v.accessibilityLabel isEqual:@"Options for Jump back in"];
+    });
+    HARNESS_CHECK(menu && !menu.hidden && title.adjustsFontSizeToFitWidth);
+    UIButton *showAll = [UIButton new];
+    showAll.accessibilityIdentifier = @"Components.UI.NavigationButtonHome";
+    showAll.accessibilityLabel = @"Show all";
+    [button.superview addSubview:showAll];
+    harnessShelfIdentity = @"Jump back in with the artists you listen to most";
+    button.accessibilityLabel = original.text = harnessShelfIdentity;
+    layout();
+    HARNESS_CHECK([title.text isEqual:harnessShelfIdentity] && title.font.pointSize == 28);
+    UIView *glyph = SGFirstView(menu.superview, ^BOOL(UIView *v) {
+        return v.superview == menu.superview && [v isKindOfClass:UIImageView.class];
+    });
+    HARNESS_CHECK(glyph && !glyph.hidden && glyph.bounds.size.width + 0.5 >= glyph.intrinsicContentSize.width);
+    CGRect frame = [title convertRect:title.bounds toView:menu.superview];
+    HARNESS_CHECK(frame.size.width > 0 && CGRectGetMaxX(frame) < CGRectGetMinX(glyph.frame));
+    HARNESS_CHECK(CGRectGetMaxX(glyph.frame) <= CGRectGetMinX(menu.frame) + 0.5);
+    HARNESS_CHECK(fabs(CGRectGetMidY(frame) - CGRectGetMidY(menu.frame)) <= 1);
+    [showAll removeFromSuperview];
+    harnessShelfIdentity = @"For fans of …";
+    button.accessibilityLabel = original.text = @"Artist";
+    layout();
+    HARNESS_CHECK([title.text isEqual:@"Artist"] && title.font.pointSize == ordinary);
+    harnessShelfIdentity = @"Jump back in";
+    button.accessibilityLabel = original.text = harnessShelfIdentity;
+    layout();
+    HARNESS_CHECK([title.text isEqual:@"Welcome back"]);
+    [host().view addSubview:shelf];
+    layout();
+    HARNESS_CHECK([title.text isEqual:harnessShelfIdentity] && title.font.pointSize == ordinary && !title.adjustsFontSizeToFitWidth);
 }
 
 static UIButton *addCard(UIView *content, NSString *identifier, NSString *label, CGRect frame, UIImageView *cover) {
@@ -1196,6 +1267,11 @@ static void checkFridayListReplaced(void) {
 @end
 
 static void run(void) {
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.focusHeading"]) {
+        checkFocusHeading();
+        puts("[harness] PASS Focus Home greeting and heading reuse");
+        exit(0);
+    }
     if (SGBelowiOS26()) {
         UIEdgeInsets saved = host().additionalSafeAreaInsets;
         host().additionalSafeAreaInsets = UIEdgeInsetsMake(44, saved.left, saved.bottom, saved.right);

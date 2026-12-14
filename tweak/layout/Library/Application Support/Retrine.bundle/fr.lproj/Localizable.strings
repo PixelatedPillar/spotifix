@@ -66,6 +66,10 @@
 
 "folderphoto.title" = "Photo du dossier";
 
+"home.welcome.afternoon" = "Bon après-midi";
+"home.welcome.back" = "Bon retour";
+"home.welcome.evening" = "Bonsoir";
+"home.welcome.morning" = "Bonjour";
 "menu.automix_transition" = "Transition AutoMix";
 
 "menu.chapters" = "Chapitres";
@@ -91,6 +95,7 @@
 
 "menu.main" = "Menu principal";
 
+"menu.manage" = "Gérer";
 "menu.more" = "Plus";
 
 "menu.more_count" = "%lu dans Plus";
@@ -1284,6 +1289,8 @@
 "settings.labs.title" = "Labo";
 "settings.labs.widget.header" = "Widget d'écran d'accueil";
 
+"settings.layout.later" = "Tu peux changer ce réglage dans Spotifix → Disposition de l’app.";
+"settings.layout.reopen" = "Rouvre Spotify après sa fermeture pour utiliser cette disposition.";
 "settings.library.compact.note" = "Les dossiers gardent leurs jetons. Chaque fois que le menu ne peut pas atteindre les commandes de Spotify, les jetons restent.";
 "settings.library.compact.subtitle" = "Cacher les puces de filtre sous le titre. Un menu à côté de celui-ci trie, bascule entre liste et grille, et efface un filtre, à travers les propres contrôles de Spotify.";
 "settings.library.compact.title" = "Bibliothèque compacte";

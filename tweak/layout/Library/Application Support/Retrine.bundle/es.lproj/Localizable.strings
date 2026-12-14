@@ -66,6 +66,10 @@
 
 "folderphoto.title" = "Foto de la carpeta";
 
+"home.welcome.afternoon" = "Buenas tardes";
+"home.welcome.back" = "¡Qué gusto verte!";
+"home.welcome.evening" = "Buenas noches";
+"home.welcome.morning" = "Buenos días";
 "menu.automix_transition" = "Transición de AutoMix";
 
 "menu.chapters" = "Capítulos";
@@ -91,6 +95,7 @@
 
 "menu.main" = "Menú principal";
 
+"menu.manage" = "Gestionar";
 "menu.more" = "Más";
 
 "menu.more_count" = "%lu en Más";
@@ -1284,6 +1289,8 @@
 "settings.labs.title" = "Laboratorio";
 "settings.labs.widget.header" = "Inicio widget de pantalla";
 
+"settings.layout.later" = "Puedes cambiarlo más tarde en Spotifix → Diseño de la app.";
+"settings.layout.reopen" = "Vuelve a abrir Spotify cuando se cierre para usar este diseño.";
 "settings.library.compact.note" = "Las carpetas guardan sus chips. Siempre que el menú no puede alcanzar los controles de Spotify, los chips se quedan.";
 "settings.library.compact.subtitle" = "Oculta los chips de filtro bajo el título. Un menú junto a él ordena, cambia entre lista y cuadrícula, y aclara un filtro, a través de los propios controles de Spotify.";
 "settings.library.compact.title" = "Biblioteca compacta";

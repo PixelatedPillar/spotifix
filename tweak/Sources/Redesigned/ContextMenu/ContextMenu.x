@@ -481,6 +481,8 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
     // The sheet's rows in its groups (the mod's header rows, each section, the mod's footer rows), nil until
     // the sheet has them; read once.
     NSArray<NSArray<SGRSheetRow *> *> *_groups;
+    // Only this presentation owns these actions and their table paths.
+    NSArray<UIMenuElement *> *_pageElements;
     __weak UITableView *_table;
     // Run once the rows are read: More's items, a quick pick waiting for its row.
     NSMutableArray<dispatch_block_t> *_whenRead;
@@ -538,6 +540,9 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
 }
 
 - (void)rowsChanged {
+    // Let a pinned page start presenting before laying out offscreen rows.
+    // present reads once on the next turn and polls if the sheet isn't ready.
+    if (!self.direct && !self.libraryCreate && !self.displayed && !_askedAt) return;
     if (!_groups && !(self.ended && !_waiting)) [self readRows];
 }
 
@@ -940,7 +945,7 @@ static UIMenu *focusSection(NSString *title, NSString *symbol, NSString *key, NS
         NSArray *rows = _groups ? [self rowElements] : [self storedElements];
         return rows.count ? [UIMenu menuWithChildren:rows] : nil;
     }
-    if (SGBelowiOS26() && !self.items && _groups) return [UIMenu menuWithChildren:[self rowElements]];
+    if (!self.items && _groups) return [UIMenu menuWithChildren:[self rowElements]];
     if (!self.items) return [UIMenu menuWithChildren:@[[self deferredRows]]];
     _layout = SGRPlayerMenuLayout();
     _leadItems = self.lead ? self.lead(self.anchor) : @[];
@@ -1000,6 +1005,9 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
                     SGRMenuSession *later = weakSelf;
                     if (!later || later.ended) return;
                     [later.anchor.contextMenuInteraction updateVisibleMenuWithBlock:^UIMenu *(UIMenu *visible) {
+                        // These submenus own their deferred children. A loading-row
+                        // retry belongs only to the original page.
+                        if ([visible.identifier hasPrefix:@"com.retrine.systemmenu.page."]) return visible;
                         UIMenu *group = later.items ? findMenu(visible, kMoreMenu) : visible;
                         return [group.children.firstObject isKindOfClass:UIDeferredMenuElement.class]
                             ? [later visibleMenu:visible withRows:later->_groups ? [later rowElements] : [later unavailable]] : visible;
@@ -1010,7 +1018,85 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
     }];
 }
 
+// The same pinned button is used on playlists, albums, artists and other
+// detail pages. Group the rows of this sheet, preserving the actual action,
+// including duplicates with the same name and any options we don't know.
+- (NSArray<UIAction *> *)pageActions:(NSArray<SGRSheetRow *> *)rows {
+    NSMutableArray *actions = [NSMutableArray arrayWithCapacity:rows.count];
+    for (SGRSheetRow *row in rows) [actions addObject:[self actionFor:row]];
+    return actions;
+}
+
+- (void)addPageGroup:(NSArray<SGRSheetRow *> *)rows to:(NSMutableArray *)items
+               title:(NSString *)title symbol:(NSString *)symbol key:(NSString *)key {
+    if (!rows.count) return;
+    if (rows.count == 1) {
+        [items addObject:[self actionFor:rows.firstObject]];
+        return;
+    }
+    __weak SGRMenuSession *weakSelf = self;
+    UIDeferredMenuElement *children = [UIDeferredMenuElement elementWithProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+        SGRMenuSession *session = weakSelf;
+        completion(session && !session.ended ? [session pageActions:rows] : @[]);
+    }];
+    [items addObject:focusSection(title, symbol, [@"com.retrine.systemmenu.page." stringByAppendingString:key], @[children])];
+}
+
+- (NSArray<UIMenuElement *> *)longPageMenu {
+    NSMutableArray *quick = [NSMutableArray array], *lead = [NSMutableArray array];
+    NSMutableArray *manage = [NSMutableArray array], *playback = [NSMutableArray array], *more = [NSMutableArray array];
+    NSArray *shortcuts = quickItems();
+    for (NSArray<SGRSheetRow *> *group in _groups) {
+        for (SGRSheetRow *row in group) {
+            NSString *key = row.identifier;
+            NSString *name = [row.title.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            BOOL shortcut = NO;
+            for (NSArray *item in shortcuts) {
+                if ([key isEqual:item[3]] || [name isEqual:item[2]]) { shortcut = YES; break; }
+            }
+            if (shortcut && quick.count < 3) [quick addObject:row];
+            else if (row.control || [key isEqual:@"18"] || [name isEqual:@"edit playlist"] ||
+                     [name isEqual:@"add to your library"]) [lead addObject:row];
+            else if ([key isEqual:@"28"] || [key isEqual:@"44"] || [name containsString:@"queue"] ||
+                     [name containsString:@"radio"] || [name hasSuffix:@"jam"] || [name hasPrefix:@"download"] ||
+                     [name isEqual:@"sleep timer"] || [name hasPrefix:@"play "]) [playback addObject:row];
+            else if ([key isEqual:@"7"] || [name hasPrefix:@"edit "] || [name hasPrefix:@"add "] ||
+                     [name hasPrefix:@"remove "] || [name hasPrefix:@"delete "] || [name hasPrefix:@"make "] ||
+                     [name hasPrefix:@"pin "] || [name hasPrefix:@"unpin "] || [name hasPrefix:@"move "] ||
+                     [name containsString:@"collaborat"] || [name containsString:@"profile"]) [manage addObject:row];
+            else [more addObject:row];
+        }
+    }
+    // On an unfamiliar or translated sheet keep its first options in reach.
+    while (quick.count + lead.count < 3 && more.count) {
+        [lead addObject:more.firstObject];
+        [more removeObjectAtIndex:0];
+    }
+    NSMutableArray *main = [NSMutableArray array], *groups = [NSMutableArray array];
+    if (quick.count) {
+        NSArray<UIAction *> *actions = [self pageActions:quick];
+        UIMenu *strip = inlineGroup(actions);
+        BOOL compact = actions.count > 1;
+        for (UIAction *action in actions) if (!action.image || action.subtitle.length) compact = NO;
+        if (compact) strip.preferredElementSize = UIMenuElementSizeMedium;
+        [main addObject:strip];
+    }
+    if (lead.count) [main addObject:inlineGroup([self pageActions:lead])];
+    [self addPageGroup:manage to:groups title:SGL(@"menu.manage", @"Manage") symbol:@"slider.horizontal.3" key:@"manage"];
+    [self addPageGroup:playback to:groups title:SGL(@"settings.playback.rules", @"Playback") symbol:@"play.circle" key:@"playback"];
+    [self addPageGroup:more to:groups title:SGL(@"menu.more", @"More") symbol:@"ellipsis.circle" key:@"more"];
+    if (groups.count) [main addObject:inlineGroup(groups)];
+    return main;
+}
+
 - (NSArray<UIMenuElement *> *)rowElements {
+    BOOL page = _groups && !self.items && !self.libraryCreate && !self.direct;
+    if (page) {
+        if (_pageElements) return _pageElements;
+        NSUInteger count = 0;
+        for (NSArray *group in _groups) count += group.count;
+        if (count >= 9) return _pageElements = [self longPageMenu];
+    }
     NSMutableArray<UIMenuElement *> *groups = [NSMutableArray array];
     for (NSArray<SGRSheetRow *> *group in _groups) {
         NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
@@ -1019,6 +1105,7 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
         }
         if (actions.count) [groups addObject:inlineGroup(actions)];
     }
+    if (page) _pageElements = [groups copy];
     return groups;
 }
 
@@ -1216,9 +1303,11 @@ static NSString *storedKey(NSString *kind) {
         NSMutableArray<NSArray<SGRSheetRow *> *> *groups = [NSMutableArray array];
         NSArray<SGRSheetRow *> *header = [self modRows:modRowsIn(table.tableHeaderView)];
         if (header.count) [groups addObject:header];
-        for (NSInteger section = 0; section < table.numberOfSections; section++) {
-            NSMutableArray<SGRSheetRow *> *rows = [NSMutableArray array];
-            for (NSInteger index = 0; index < [table numberOfRowsInSection:section]; index++) {
+        NSInteger sections = table.numberOfSections;
+        for (NSInteger section = 0; section < sections; section++) {
+            NSInteger count = [table numberOfRowsInSection:section];
+            NSMutableArray<SGRSheetRow *> *rows = [NSMutableArray arrayWithCapacity:count];
+            for (NSInteger index = 0; index < count; index++) {
                 SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:index inSection:section]);
                 if (row) [rows addObject:row];
             }
@@ -1266,8 +1355,8 @@ static NSString *storedKey(NSString *kind) {
         SGRSheetRow *row = [SGRSheetRow new];
         row.control = control;
         row.title = control.accessibilityLabel;
-        row.image = SGRContextMenuGlyph(control, row.title);
-        row.enabled = YES;
+        if (self.direct || SGRShowMenuIcons()) row.image = SGRContextMenuGlyph(control, row.title);
+        row.enabled = control.enabled;
         [rows addObject:row];
     }
     return rows;
@@ -1433,6 +1522,12 @@ static NSString *storedKey(NSString *kind) {
 - (void)menuEnded {
     if (self.ended) return;
     self.ended = YES;
+    // UIKit can keep the anchor's last menu after dismissal. Release any
+    // detached cells belonging to submenus that were never opened.
+    if (!self.direct) {
+        for (NSArray *group in _groups)
+            for (SGRSheetRow *row in group) [row discardPendingImage];
+    }
     void (^pick)(void) = self.pick;
     self.pick = nil;
     dispatch_async(dispatch_get_main_queue(), ^{

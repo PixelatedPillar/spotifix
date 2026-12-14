@@ -29,7 +29,10 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
     if (playlist) *playlist = target;
     return harnessEpochUnavailable ? nil : harnessEpoch ?: list;
 }
-UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) { return [UIFont systemFontOfSize:34 weight:weight]; }
+UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
+    CGFloat size = [style isEqual:UIFontTextStyleTitle1] ? 28 : [style isEqual:UIFontTextStyleHeadline] ? 17 : 34;
+    return [UIFont systemFontOfSize:size weight:weight];
+}
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent) { return nil; }
 void SGRShowGlass(UIView *shape, BOOL shown) {}
 void SGRGlassBacks(UIView *shape, UIControl *control) {}
@@ -52,10 +55,11 @@ void SGRRollingDigitsMovedToWindow(UIView *view) {}
 void SGRRollingDigitsTextChanged(UIView *view) {}
 BOOL SGRRollingDigitsWatched(UIView *view) { return NO; }
 UIColor *SGRAccentColor(void) { return UIColor.whiteColor; }
-// What HomeCards.x and HomeHeadings.x link against beyond the Kit: no shortcut glass, no shelf named or hidden.
+// Only the Focus heading fixture names a shelf.
 BOOL SGRHomeShortcutGlass(void) { return NO; }
 const CGFloat SGRHomeTileRadius = 14;
-NSString *SGRHomeShelfIdentity(UIView *shelf) { return nil; }
+NSString *harnessShelfIdentity;
+NSString *SGRHomeShelfIdentity(UIView *shelf) { return harnessShelfIdentity; }
 void SGRHomeNoteShelf(NSString *identity) {}
 BOOL SGRHomeShelfHidden(NSString *identity) { return NO; }
 NSString *SGRHomeTopPicksFrom(void) { return nil; }

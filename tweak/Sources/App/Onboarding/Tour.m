@@ -76,8 +76,9 @@ UIButton *SGOnboardingButton(NSString *title) {
 @end
 
 // A card's row: a symbol on a dim square, a name over a line of small gray text, and an accessory at the end.
-static UIStackView *cardRow(NSString *symbol, NSString *title, NSString *subtitle, UIView *accessory) {
-    UIImageView *icon = SGSymbolView(symbol, 17, UIImageSymbolWeightSemibold, 36);
+static UIStackView *cardContent(NSString *symbol, NSString *title, NSString *subtitle, UIView *accessory, UIImage *preview) {
+    UIImageView *icon = preview ? [[UIImageView alloc] initWithImage:preview] : SGSymbolView(symbol, 17, UIImageSymbolWeightSemibold, 36);
+    icon.clipsToBounds = YES;
     icon.tintColor = UIColor.whiteColor;
     icon.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
     icon.layer.cornerRadius = 10;
@@ -105,12 +106,16 @@ static UIStackView *cardRow(NSString *symbol, NSString *title, NSString *subtitl
     [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
     [text setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh - 1 forAxis:UILayoutConstraintAxisHorizontal];
     [NSLayoutConstraint activateConstraints:@[
-        [icon.widthAnchor constraintEqualToConstant:36],
-        [icon.heightAnchor constraintEqualToConstant:36],
+        [icon.widthAnchor constraintEqualToConstant:preview ? preview.size.width : 36],
+        [icon.heightAnchor constraintEqualToConstant:preview ? preview.size.height : 36],
     ]];
     row.fullWidth = [text.widthAnchor constraintEqualToAnchor:row.widthAnchor];
     [row fitTextSize];
     return row;
+}
+
+static UIStackView *cardRow(NSString *symbol, NSString *title, NSString *subtitle, UIView *accessory) {
+    return cardContent(symbol, title, subtitle, accessory, nil);
 }
 
 // A glass card of rows, in the look cards' shape, that only points somewhere: the tips at the end of the tour.
@@ -138,6 +143,7 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 @interface SGLookCard : UIControl
 - (instancetype)initWithSymbol:(NSString *)symbol title:(NSString *)title subtitle:(NSString *)subtitle;
 - (instancetype)initWithSymbol:(NSString *)symbol title:(NSString *)title subtitle:(NSString *)subtitle accessory:(UIView *)accessory;
+- (instancetype)initWithSymbol:(NSString *)symbol title:(NSString *)title subtitle:(NSString *)subtitle accessory:(UIView *)accessory preview:(UIImage *)preview;
 @end
 
 @implementation SGLookCard {
@@ -150,9 +156,13 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
 }
 
 - (instancetype)initWithSymbol:(NSString *)symbol title:(NSString *)title subtitle:(NSString *)subtitle accessory:(UIView *)accessory {
+    return [self initWithSymbol:symbol title:title subtitle:subtitle accessory:accessory preview:nil];
+}
+
+- (instancetype)initWithSymbol:(NSString *)symbol title:(NSString *)title subtitle:(NSString *)subtitle accessory:(UIView *)accessory preview:(UIImage *)preview {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     if (!accessory) _check = SGSymbolView(@"circle", 22, UIImageSymbolWeightRegular, 26);
-    UIStackView *row = cardRow(symbol, title, subtitle, accessory ?: _check);
+    UIStackView *row = cardContent(symbol, title, subtitle, accessory ?: _check, preview);
     row.userInteractionEnabled = NO;
     row.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -615,12 +625,14 @@ static BOOL adFree(void) {
 
 @end
 
+#import "LayoutChoice.inc"
+
 #pragma mark - entry
 
 static __weak SGOnboardingController *sg_tour;
 
 BOOL SGOnboardingShowing(void) {
-    return sg_tour != nil || SGWhatsNewShowing();
+    return sg_layoutChoice != nil || sg_tour != nil || SGWhatsNewShowing();
 }
 
 void SGShowOnboarding(void) {

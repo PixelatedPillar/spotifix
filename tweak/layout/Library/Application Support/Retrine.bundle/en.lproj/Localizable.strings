@@ -66,6 +66,10 @@
 
 "folderphoto.title" = "Folder photo";
 
+"home.welcome.afternoon" = "Good afternoon";
+"home.welcome.back" = "Welcome back";
+"home.welcome.evening" = "Good evening";
+"home.welcome.morning" = "Good morning";
 "menu.automix_transition" = "AutoMix transition";
 
 "menu.chapters" = "Chapters";
@@ -91,6 +95,7 @@
 
 "menu.main" = "Main menu";
 
+"menu.manage" = "Manage";
 "menu.more" = "More";
 
 "menu.more_count" = "%lu in More";
@@ -1284,6 +1289,8 @@
 "settings.labs.title" = "Labs";
 "settings.labs.widget.header" = "Home screen widget";
 
+"settings.layout.later" = "You can change this later in Spotifix → App layout.";
+"settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
 "settings.library.compact.note" = "Folders keep their chips. Whenever the menu cannot reach Spotify's controls, the chips stay.";
 "settings.library.compact.subtitle" = "Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls.";
 "settings.library.compact.title" = "Compact library";
