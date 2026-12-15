@@ -328,10 +328,23 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     if (_besideRefresh && (textSize || previous.horizontalSizeClass != self.traitCollection.horizontalSizeClass)) _besideRefresh();
 }
 
-// The stacked title's: the artist's Large Title (largeTitle) or Title 2, capped with the rest.
+// Artist lettering stays live text under the logo. This also covers offline pages
+// and names that arrive before the artist URI, without a second layout on a miss.
 - (UIFont *)sgr_stackedTitleFont {
-    return _largeTitle ? SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryExtraLarge)
-                       : infoFont(SGRInfoTitle);
+    if (!_largeTitle) return infoFont(SGRInfoTitle);
+    UIFont *base = SGCategoryCappedFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryExtraLarge);
+    if (!_title.text.length) return base;
+    UIFontDescriptor *serif = [base.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignSerif];
+    if (!serif) return base;
+    UIFontDescriptor *italic = [serif fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic];
+    UIFont *face = [UIFont fontWithDescriptor:italic ?: serif size:base.pointSize] ?: base;
+
+    // Give narrow names more presence. Measure the actual lettering so a few
+    // wide glyphs or a different script don't get the same boost as initials.
+    CGFloat width = [_title.text sizeWithAttributes:@{NSFontAttributeName:face}].width;
+    CGFloat target = 5 * face.pointSize;
+    if (width <= 0 || width >= target) return face;
+    return [face fontWithSize:round(face.pointSize * MIN(1.35, target / width))];
 }
 
 - (void)sgr_besideTypography:(BOOL)beside traits:(UITraitCollection *)traits {
@@ -646,8 +659,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 }
 
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about {
-    BOOL changed = NO;
-    changed |= setText(_title, title);
+    BOOL changed = setText(_title, title);
+    if (changed && _largeTitle && !_besideFonts) _title.font = [self sgr_stackedTitleFont];
     changed |= setText(_creator, creator);
     changed |= setText(_length, length);
     changed |= setText(_about, about);

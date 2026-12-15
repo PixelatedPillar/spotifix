@@ -379,7 +379,7 @@ static void verifyCentredText(NSString *what, UILabel *label, CGFloat width) {
     verifyCentred(what, label, width);
 }
 
-// `verify-title`: the artist's name the Music app's way on iOS 26 -- Large Title bold (capped at Extra Large), centred on
+// `verify-title`: artist lettering (Large Title with a boost for narrow names), centred on
 // the page, the listeners line centred under it, both clear of the row under them; a name too long for a line wraps
 // centred, in two lines at most; a logo standing for the name is centred in its place, the listeners line still centred
 // under it. The same right to left (-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES on the launch line,
@@ -407,9 +407,11 @@ static void verifyTitle(UIView *root, BOOL rtl) {
             ? UIContentSizeCategoryExtraLarge : now;
         CGFloat large = [UIFont preferredFontForTextStyle:UIFontTextStyleLargeTitle
                             compatibleWithTraitCollection:[UITraitCollection traitCollectionWithPreferredContentSizeCategory:capped]].pointSize;
-        CGFloat weight = [[title.font.fontDescriptor objectForKey:UIFontDescriptorTraitsAttribute][UIFontWeightTrait] doubleValue];
-        if (fabs(title.font.pointSize - large) > 0.01 || weight < UIFontWeightBold - 0.01)
-            HARNESS_FAIL(@"the name is %.1fpt weight %.2f, not Large Title bold at %@ (%.1fpt)", title.font.pointSize, weight, capped, large);
+        UIFontDescriptorSymbolicTraits traits = title.font.fontDescriptor.symbolicTraits;
+        HARNESS_CHECK((traits & UIFontDescriptorTraitItalic) && (traits & UIFontDescriptorTraitBold));
+        HARNESS_CHECK(title.font.pointSize >= large && title.font.pointSize <= round(large * 1.35));
+        if ([name isEqualToString:@"Pz'"]) HARNESS_CHECK(title.font.pointSize > large);
+        if ([name isEqualToString:@"Wolfgang Amadeus Mozart"]) HARNESS_CHECK(title.font.pointSize == large);
 
         verifyCentredText(@"the name", title, width);
         verifyCentredText(@"the listeners line", listeners, width);
@@ -436,6 +438,10 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         verifyCentred(@"the logo", picture, width);
         verifyCentredText(@"the listeners line under the logo", listeners, width);
         HARNESS_CHECK(CGRectGetMaxY(picture.frame) <= CGRectGetMinY(listeners.frame) + 0.5);
+        HARNESS_CHECK([picture.accessibilityLabel isEqualToString:name] && !title.isAccessibilityElement);
+        [UIView performWithoutAnimation:^{ [info showTitleImage:nil]; [info layoutIfNeeded]; }];
+        HARNESS_CHECK(title.isAccessibilityElement && [title.text isEqualToString:name]);
+        HARNESS_CHECK(CGRectEqualToRect(named, title.frame) && title.alpha == 1);
         NSLog(@"[harness] PASS artist title%@ \"%@\": %@ centred (%@), logo %@ centred, listeners %@ under it", rtl ? @" rtl" : @"", name,
               NSStringFromCGRect(named), wraps ? @"wrapped" : @"one line", NSStringFromCGRect(picture.frame),
               NSStringFromCGRect(listeners.frame));

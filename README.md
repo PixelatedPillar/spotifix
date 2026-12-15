@@ -120,7 +120,9 @@ Your custom logo comes first, followed by Apple Music if enabled. When a logo is
 Spotifix sends the artist’s public Spotify link to [MusicBrainz](https://musicbrainz.org/) and uses
 a unique match to request a ClearLogo from [fanart.tv](https://fanart.tv/music-fanart/).
 When neither service has a logo, Spotifix can display a bundled mark while the Fanart.tv logos
-switch is on. Touch and hold an artist’s name or logo to choose your own image from Photos or Files.
+switch is on. When there’s no logo, the artist’s name appears in bold italic serif lettering.
+Short names get a little extra size. This works offline and keeps the original name for VoiceOver.
+Touch and hold an artist’s name or logo to choose your own image from Photos or Files.
 Personal keys stay in the device Keychain and go only to fanart.tv.
 
 To contribute an artist mark, add a transparent PNG to

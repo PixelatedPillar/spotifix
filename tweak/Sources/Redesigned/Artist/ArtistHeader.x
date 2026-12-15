@@ -568,7 +568,7 @@ static void applyHeader(UIView *header, BOOL full) {
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";
         info.roundPlay = roundPlay();
-        // The Music app's artist name on iOS 26: large and centered, on the bottom of the photo.
+        // Keep the artist's name visible while artwork loads or if no logo exists.
         info.largeTitle = YES;
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
