@@ -28,6 +28,7 @@ launch() {
     fi
 }
 launch 'PASS kept cleanup size, delete action and dark environment alerts' kept-cleanup -spotifyglass.language 1
+launch 'PASS: first Home picker, previews and playback marks' layout-check -spotifyglass.language 1
 for language in 1 2; do
     launch 'PASS SponsorBlock settings layout and tour opt-in' old sponsorblock-check -spotifyglass.language "$language"
 done

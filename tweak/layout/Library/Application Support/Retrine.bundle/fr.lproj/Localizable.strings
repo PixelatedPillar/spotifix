@@ -1114,7 +1114,9 @@
 "settings.home.layout.customize" = "Personnaliser l’accueil";
 "settings.home.layout.focus" = "Focus";
 "settings.home.layout.focus_note" = "Commandes en verre, filtres rapides et rangées à épingler ou à masquer.";
-"settings.home.layout.footer" = "Redémarrez Spotify pour appliquer les changements. Activez le style de l’accueil et les sélections pour accéder à toutes les options. En mode Focus, touchez ⋯ pour garder une seule section en tête ou en masquer une. Utilisez les réglages pour la réafficher.";
+"settings.home.layout.footer" = "Redémarrez Spotify pour appliquer les changements. Activez le style de l’accueil et les sélections pour accéder à toutes les options. En mode Focus ou Galerie, touchez ⋯ pour garder une seule section en tête ou en masquer une. Utilisez les réglages pour la réafficher.";
+"settings.home.layout.gallery" = "Galerie";
+"settings.home.layout.gallery_note" = "Grandes pochettes, légendes assorties et barre d’onglets compacte.";
 "settings.home.layout.hide" = "Masquer la rangée";
 "settings.home.layout.one_first" = "Une seule section reste en tête. Les autres gardent leur ordre.";
 "settings.home.layout.pin" = "Garder en premier";

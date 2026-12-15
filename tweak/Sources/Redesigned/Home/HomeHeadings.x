@@ -22,6 +22,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "HomeCaptions.inc"
 #import "Redesigned/Kit/SGRFocus.h"
 
 static char kShelfMenuKey, kTitleKey, kShowAllKey, kHeldKey, kTriesKey, kAskedKey, kChevronKey, kTapKey, kInfoKey, kInSongDNAKey;
@@ -226,11 +227,7 @@ static SGRFocusShelfMenu *focusMenu(UIView *heading, UIView *shelf, NSString *id
 static NSString *welcomeTitle(NSString *title) {
     NSString *name = [title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if ([name caseInsensitiveCompare:@"Jump back in"] != NSOrderedSame) return title;
-    NSInteger hour = [NSCalendar.currentCalendar component:NSCalendarUnitHour fromDate:NSDate.date];
-    if (hour >= 5 && hour < 12) return SGL(@"home.welcome.morning", @"Good morning");
-    if (hour >= 12 && hour < 17) return SGL(@"home.welcome.afternoon", @"Good afternoon");
-    if (hour >= 17 && hour < 22) return SGL(@"home.welcome.evening", @"Good evening");
-    return SGL(@"home.welcome.back", @"Welcome back");
+    return SGRHomeGreeting();
 }
 
 static void restyle(UIView *button) {

@@ -1114,7 +1114,9 @@
 "settings.home.layout.customize" = "Personalizar Inicio";
 "settings.home.layout.focus" = "Enfoque";
 "settings.home.layout.focus_note" = "Controles de cristal, filtros rápidos y filas que puedes fijar u ocultar.";
-"settings.home.layout.footer" = "Reinicia Spotify para aplicar los cambios. Activa el diseño de Inicio y los destacados para ver todas las funciones. En Enfoque, toca ⋯ para mantener una sección arriba u ocultarla. Recupérala con los controles.";
+"settings.home.layout.footer" = "Reinicia Spotify para aplicar los cambios. Activa el diseño de Inicio y los destacados para ver todas las funciones. En Enfoque o Galería, toca ⋯ para mantener una sección arriba u ocultarla. Recupérala con los controles.";
+"settings.home.layout.gallery" = "Galería";
+"settings.home.layout.gallery_note" = "Portadas grandes, títulos a juego y una barra de pestañas compacta.";
 "settings.home.layout.hide" = "Ocultar fila";
 "settings.home.layout.one_first" = "Solo una sección se fija arriba. Las demás mantienen su orden.";
 "settings.home.layout.pin" = "Mantener arriba";

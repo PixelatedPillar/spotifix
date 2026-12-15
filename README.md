@@ -28,22 +28,29 @@ Open Spotify’s **Settings → Spotifix** and play a playlist with at least two
 
 ### Make it yours
 
-On a fresh install with **Redesigned UI** on iOS 26 or later, Home shows three layout previews
-once after sign-in. Select **Classic** to start listening right away. For **Showcase** or **Focus**,
-tap **Restart Spotify** and reopen the app. You can change your choice later in **Spotifix → Look & navigation → App layout**.
+On a fresh install with **Redesigned UI** on iOS 26 or later, Home shows the layout picker
+once after sign-in. Tap a name or swipe across the preview to compare all four layouts.
+The preview uses artwork already loaded on Home, with sample covers while it loads.
+Choose **Classic** to start listening right away. For the other layouts, tap **Restart Spotify**
+and reopen the app.
+
+To switch later, go to **Spotifix → Look & navigation → App layout**. Tap **Save** and restart
+Spotify when convenient. Closing the preview without saving keeps your current layout.
 
 | Layout | What changes |
 | --- | --- |
 | **Classic** | The default glass layout with square Top picks and two columns of shortcuts. |
-| **Showcase** | Wide record sleeves on Home. Eight shortcuts fit into two rows of four. |
+| **Showcase** | A wide sleeve with the title beside the cover. Eight shortcuts fit into two rows of four. |
 | **Focus** | Glass navigation, compact album stacks, Home shelves you can pin or hide and an inline player queue. |
+| **Gallery** | Large square covers with matching captions, Focus controls and icon-only tabs by default. |
 
-#### Using Focus
+#### Using Focus and Gallery
 
 [Juxtopposed’s Spotify redesign](https://youtu.be/suhEIUapSJQ) inspired the controls for choosing
 what stays on Home. With Spotify’s standard four tabs on iPhone, **Home**, **Search** and
-**Your Library** share a glass bar. The separate **+** opens **Create** in one tap. Saved tab
-layouts take priority. Use **Search** to browse and your avatar for profile and settings.
+**Your Library** share a glass bar. The separate **+** opens **Create** in one tap. Saved tab layouts
+and label preferences take priority. Use **Search** to browse and your avatar for profile
+and settings.
 
 - **Home** — The first shelf has a larger heading. “Jump back in” greets you by time of day.
   Turn on **Home look**. Tap **⋯** on a shelf to hide it. With **Top picks** on,
@@ -66,7 +73,7 @@ layouts take priority. Use **Search** to browse and your avatar for profile and 
   in the player controls.
 - **Player → Add button** — Choose **Heart** for every song or **Heart for Echo picks** for
   Spotifix’s DJ recommendations, including ones you accepted with **Play next**. Restart Spotify
-  after changing this setting. Focus starts with Heart. Other redesigned layouts start with
+  after changing this setting. Focus and Gallery start with Heart. Other redesigned layouts start with
   Heart for Echo picks. Existing choices carry over.
 - **Playlists** — Artwork fills the width of the header by default. For a compact square,
   choose **Playlists → Cover layout → Card**. The **⋯** menu keeps frequent actions at

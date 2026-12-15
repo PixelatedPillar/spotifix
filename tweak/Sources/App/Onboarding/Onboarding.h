@@ -8,6 +8,9 @@
 // Install-local like the tour marker. Keep it across launches until the chooser reaches the screen.
 #define SGKeyLayoutChoicePending @"spotifyglass.onboarding.layoutPending"
 BOOL SGShowLayoutChoice(UIViewController *home);
+// Both entry points share the layout order and preview. Only first launch may restart.
+NSArray<NSString *> *SGLayoutChoiceNames(void);
+UIViewController *SGLayoutChoicePage(BOOL firstLaunch);
 static inline void SGFinishLayoutChoice(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLayoutChoicePending];
 }

@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Home.h"
+#import "HomeSizing.h"
 #import "harness-fail.h"
 
 void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void));
@@ -88,6 +89,19 @@ static UICollectionView *addFeed(_TtC19Home_FunkisPageImpl20FunkisViewController
 }
 
 static void check(UIWindow *window) {
+    // The resized Recents cell may start with an old estimate, then report
+    // either its resolved height or the taller horizontal viewport.
+    HARNESS_CHECK(SGRHomeCoverWidth(393, 0) == 141 && SGRHomeCoverHeight(393, 0) == 195);
+    HARNESS_CHECK(SGRHomeCoverWidth(393, 1) == 259 && SGRHomeCoverHeight(393, 1) == 323);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 290, 235, 0) == 290);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 351, 235, 289.5) == 290);
+    // The old header's shorter frame can survive until the first layout pass.
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 244, 290, 244) == 351);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 351, 290, 290) == 290);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 0, 235, 0) == 351);
+    HARNESS_CHECK(SGRHomeShelfHeight(351, 180, 235, 180) == 351);
+    HARNESS_CHECK(SGRHomeShelfHeight(290, 310, 235, 310) == 310);
+    HARNESS_CHECK(SGRHomeShelfHeight(290, 262, 0, 262) == 290);
     BOOL look = ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.lookOff"];
     _TtC19Home_FunkisPageImpl20FunkisViewController *home = [_TtC19Home_FunkisPageImpl20FunkisViewController new];
     window.rootViewController = home;

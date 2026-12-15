@@ -9,7 +9,7 @@ the tweak's next make writes its own version's back.
     xcrun simctl install <udid> build/OnboardingHarness.app
     xcrun simctl launch <udid> com.retrine.onboardingharness [tour | layout-check | old | whatsnew | environment] [pick]
 
-`layout-check` exercises all three previews, verifies the restart prompt and commits Classic.
+`layout-check` compares all four previews, verifies selection and the restart prompt, and commits Classic.
 It also checks that the four Echo and AutoMix states have distinct marks.
 `tour` opens the manual welcome tour on iOS 26 and up. the logo lands, then the page comes in with Redesigned picked.
 `old` fakes an OS below 26: Legacy picked, the redesign card untested. `pick` taps the other card three

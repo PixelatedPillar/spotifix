@@ -109,6 +109,8 @@ static __weak UIView *sg_scrim;
 static UIControl *connectButton(UIView *window);
 static UIView *homeRoot(UIView *view);
 
+UIView *SGRHomePreviewFeed(void) { return sg_feed; }
+
 #pragma mark - the pill
 
 // Spotify's filter chips (All, Music, Podcasts, Audiobooks), controls in the stack's hidden pill scroller, in

@@ -249,15 +249,9 @@ static UIViewController *modSettingsPage(void) {
     if (SGSigningWeekLong()) [warnings addObject:SGWithSymbol(SGSigningExpiryRow(), @"clock.badge.exclamationmark")];
     if (warnings.count) [sections addObject:SGSection(nil, warnings)];
 
-    NSArray<NSString *> *layouts = @[SGL(@"settings.home.layout.classic", @"Classic"), SGL(@"settings.home.layout.showcase", @"Showcase"),
-        SGL(@"settings.home.layout.focus", @"Focus")];
+    NSArray<NSString *> *layouts = SGLayoutChoiceNames();
     SGModRow *layout = SGChoiceRow(SGL(@"settings.home.layout.title", @"App layout"), nil, SGRKeyHomeLayout, layouts, SGRLayoutClassic);
-    layout.choiceNotes = @[
-        SGL(@"settings.home.layout.classic_note", @"Square Top picks and two columns of shortcuts."),
-        SGL(@"settings.home.layout.showcase_note", @"Wide record sleeves and four shortcuts per row."),
-        SGL(@"settings.home.layout.focus_note", @"Glass controls, quick filters and shelves you can pin or hide.")
-    ];
-    layout.choiceFooter = SGL(@"settings.home.layout.footer", @"Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.");
+    layout.page = ^UIViewController *{ return SGLayoutChoicePage(NO); };
     layout.visible = ^BOOL { return SGRedesignedUIStored(); };
     SGWithTile(layout, @"rectangle.grid.2x2.fill", UIColor.systemIndigoColor);
 

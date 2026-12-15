@@ -41,7 +41,8 @@ static UIColor *surfaceColor(UIColor *color, BOOL poster) {
     color = color ?: untinted();
     if (!SGRHomeShortcutGlass()) return SGRFocus() ? [color colorWithAlphaComponent:0.60] : color;
     if (solidShortcuts()) return [color colorWithAlphaComponent:1];
-    return [color colorWithAlphaComponent:poster ? 0.72 : (SGRFocus() ? 0.54 : 0.60)];
+    if (SGRGallery()) return [color colorWithAlphaComponent:0.34];
+    return [color colorWithAlphaComponent:poster ? 0.64 : (SGRFocus() ? 0.54 : 0.60)];
 }
 
 @interface SGRTileParts : NSObject
@@ -103,14 +104,21 @@ static SGRTileParts *partsOf(UIView *tile) {
         light.colors = nil;
         light.locations = nil;
         light.borderWidth = 0;
+    } else if (SGRGallery()) {
+        // A quiet edge on the shortcuts leaves the large sleeve as the source of colour.
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.044].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.012].CGColor];
+        light.locations = @[@0, @1];
+        light.borderWidth = 1 / MAX(2, self.traitCollection.displayScale ?: UIScreen.mainScreen.scale);
+        light.borderColor = [UIColor colorWithWhite:1 alpha:0.055].CGColor;
     } else if (_poster) {
-        // Showcase keeps its darker caption area when a compact tile is reused as a poster.
-        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.10].CGColor,
-                         (id)[UIColor colorWithWhite:1 alpha:0.015].CGColor,
-                         (id)[UIColor colorWithWhite:0.09 alpha:0.52].CGColor];
-        light.locations = @[@0, @0.35, @1];
-        light.borderWidth = 0.5;
-        light.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+        // Let the tint show at the edge of the cover and deepen under the caption.
+        light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.035].CGColor,
+                         (id)UIColor.clearColor.CGColor,
+                         (id)[UIColor colorWithWhite:0.03 alpha:0.54].CGColor];
+        light.locations = @[@0, @0.56, @1];
+        light.borderWidth = 1 / MAX(2, self.traitCollection.displayScale ?: UIScreen.mainScreen.scale);
+        light.borderColor = [UIColor colorWithWhite:1 alpha:0.06].CGColor;
     } else {
         light.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.085].CGColor,
                          (id)[UIColor colorWithWhite:1 alpha:0.030].CGColor,
@@ -254,54 +262,98 @@ static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
     SGRAnimate(SGRMotionFade, ^{ surface.backgroundColor = color; }, nil);
 }
 
-// The original stack still owns the title, playing indicator and asynchronously loaded cover.
-// Put a square copy above a one-line caption only in the taller four-column cells.
+// Keep Spotify's animated bars in their own stack. Only their dark backing belongs to
+// the cover, so it goes away with the poster and the title never shifts on playback.
+@interface SGRShortcutPoster : UIImageView
+- (void)placePlaybackInTile:(UIView *)tile;
+@end
+
+@implementation SGRShortcutPoster {
+    UIView *_backing;
+}
+- (void)placePlaybackInTile:(UIView *)tile {
+    UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
+    if (!playing || !SGShownUnder(playing, tile) || playing.alpha == 0 || CGRectIsEmpty(playing.bounds)) {
+        if (_backing && !_backing.hidden) _backing.hidden = YES;
+        return;
+    }
+    if (!_backing) {
+        _backing = [UIView new];
+        _backing.backgroundColor = [UIColor colorWithWhite:0.055 alpha:1];
+        _backing.userInteractionEnabled = NO;
+        _backing.accessibilityElementsHidden = YES;
+        [self addSubview:_backing];
+    }
+    if (_backing.hidden) _backing.hidden = NO;
+    CGFloat extent = MAX(playing.bounds.size.width, playing.bounds.size.height);
+    CGFloat glyph = MIN(14, extent), diameter = glyph + 8;
+    BOOL rtl = tile.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat x = rtl ? 4 : self.bounds.size.width - diameter - 4;
+    CGRect disc = CGRectMake(x, self.bounds.size.height - diameter - 4, diameter, diameter);
+    if (!CGRectEqualToRect(_backing.frame, disc)) _backing.frame = disc;
+    if (_backing.layer.cornerRadius != diameter / 2) _backing.layer.cornerRadius = diameter / 2;
+
+    CGPoint target = [self convertPoint:_backing.center toView:tile];
+    CGPoint base = [playing.superview convertPoint:playing.center toView:tile];
+    CGFloat scale = glyph / extent;
+    CGAffineTransform moved = CGAffineTransformMake(scale, 0, 0, scale, target.x - base.x, target.y - base.y);
+    if (!CGAffineTransformEqualToTransform(playing.transform, moved)) playing.transform = moved;
+}
+@end
+
+// The native button keeps its full title for VoiceOver. A narrow column can fit a second
+// caption line in the space below a full-width square without shrinking the artwork.
 static void poster(UIView *tile, SGRTileParts *parts, UIView *surface) {
     CGFloat width = tile.bounds.size.width, height = tile.bounds.size.height;
-    CGFloat side = floor(MIN(width - 8, height - 28));
-    CGRect art = CGRectMake(floor((width - side) / 2), floor((height - 20 - side) / 2), side, side);
-    UIImageView *image = objc_getAssociatedObject(tile, &kPosterKey);
+    UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption1]
+        scaledFontForFont:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]
+        maximumPointSize:15 compatibleWithTraitCollection:tile.traitCollection];
+    CGFloat inset = 4, line = ceil(font.lineHeight);
+    CGFloat side = MIN(width - 2 * inset, height - inset - MAX(22, line + 2 * inset));
+    CGFloat spare = height - inset - side - (2 * line + 2 * inset);
+    NSInteger lines = spare >= 0 ? 2 : 1;
+    // Share any excess height above the artwork and on either side of the text.
+    CGRect art = CGRectMake((width - side) / 2, inset + floor(MAX(0, spare) / 3), side, side);
+    SGRShortcutPoster *image = objc_getAssociatedObject(tile, &kPosterKey);
     if (!image) {
-        image = [UIImageView new];
+        image = [SGRShortcutPoster new];
         image.userInteractionEnabled = NO;
         image.accessibilityElementsHidden = YES;
         image.contentMode = UIViewContentModeScaleAspectFill;
         image.clipsToBounds = YES;
         image.layer.cornerCurve = kCACornerCurveContinuous;
-        image.layer.cornerRadius = 10;
+        image.layer.cornerRadius = SGRHomeShortcutGlass() ? SGRHomeTileRadius - inset : kCoverRadiusBefore;
         objc_setAssociatedObject(tile, &kPosterKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (image.superview != surface) [surface addSubview:image];
     if (image.image != parts.cover.image) image.image = parts.cover.image;
     if (!CGRectEqualToRect(image.frame, art)) image.frame = art;
+    [image placePlaybackInTile:tile];
     if (parts.square.alpha != 0) parts.square.alpha = 0;
     UILabel *source = (UILabel *)SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
-    if (![source isKindOfClass:UILabel.class]) return;
     UILabel *label = objc_getAssociatedObject(tile, &kMineKey);
+    if (![source isKindOfClass:UILabel.class]) {
+        if (label.text) label.text = nil;
+        return;
+    }
     if (!label) {
         label = [UILabel new];
         label.textColor = SGRPrimary();
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
         label.userInteractionEnabled = NO;
         label.accessibilityElementsHidden = YES;
         objc_setAssociatedObject(tile, &kMineKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (label.superview != tile) [tile addSubview:label];
     if (source.alpha != 0) source.alpha = 0;
-    if (![label.text isEqualToString:source.text]) label.text = source.text;
-    label.numberOfLines = 1;
-    label.textAlignment = NSTextAlignmentCenter;
-    label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-    CGRect caption = CGRectMake(5, height - 24, width - 10, 20);
-    UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
-    if (playing && !playing.hidden && playing.bounds.size.width > 0) {
-        CGFloat reserved = playing.bounds.size.width + 3;
-        BOOL rtl = tile.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-        CGPoint base = [playing.superview convertPoint:playing.center toView:tile];
-        CGFloat target = rtl ? 6 + reserved / 2 : width - 6 - reserved / 2;
-        playing.transform = CGAffineTransformMakeTranslation(target - base.x, CGRectGetMidY(caption) - base.y);
-        caption.size.width = MAX(0, caption.size.width - reserved);
-        if (rtl) caption.origin.x += reserved;
-    }
+    NSString *text = source.text;
+    if (text ? ![label.text isEqualToString:text] : label.text != nil) label.text = text;
+    if (label.numberOfLines != lines) label.numberOfLines = lines;
+    if (label.textAlignment != NSTextAlignmentCenter) label.textAlignment = NSTextAlignmentCenter;
+    if (!label.allowsDefaultTighteningForTruncation) label.allowsDefaultTighteningForTruncation = YES;
+    if (![label.font isEqual:font]) label.font = font;
+    CGFloat y = CGRectGetMaxY(art);
+    CGRect caption = CGRectMake(inset, y, width - 2 * inset, height - y - 2);
     if (!CGRectEqualToRect(label.frame, caption)) label.frame = caption;
 }
 
@@ -354,7 +406,7 @@ void SGRHomeStyleTile(UIView *tile) {
     CFTimeInterval began = SGRHomeProbeBegin();
     UIImageView *cover = partsOf(tile).cover;
     // Clear a reused poster before installing the next image observer.
-    if (objc_getAssociatedObject(tile, &kPosterKey) && (tile.bounds.size.height < 90 || tile.bounds.size.width < 60)) {
+    if (objc_getAssociatedObject(tile, &kPosterKey) && (!cover || !isPosterTile(tile))) {
         SGRHomeUnstyleTile(tile);
     }
     if (!cover) {

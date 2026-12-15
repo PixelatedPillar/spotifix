@@ -294,7 +294,7 @@ static UILabel *caption(NSString *text) {
 
 // Follow the live Focus bar's Create placement, including an explicitly hidden action.
 static NSUInteger previewCreateGroup(void) {
-    if (!redesign() || SGInt(SGRKeyHomeLayout, SGRLayoutClassic) != SGRLayoutFocus ||
+    if (!redesign() || !SGRLayoutWithFilters(SGInt(SGRKeyHomeLayout, SGRLayoutClassic)) ||
         UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return 0;
     NSArray *stock = SGRCurrentNavbarStock(NO);
     if (!SGRNavbarHasCreateAction(stock, SGRNavbarStockURIs())) return NSNotFound;

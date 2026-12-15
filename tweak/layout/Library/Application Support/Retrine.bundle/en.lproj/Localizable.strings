@@ -1119,7 +1119,9 @@
 "settings.home.layout.customize" = "Customize Home";
 "settings.home.layout.focus" = "Focus";
 "settings.home.layout.focus_note" = "Glass controls, quick filters and shelves you can pin or hide.";
-"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.";
+"settings.home.layout.footer" = "Restart Spotify to apply. Turn on Home look and Top picks for all Home features. In Focus or Gallery, tap ⋯ to keep one shelf first or hide a shelf. Restore hidden shelves with the sliders.";
+"settings.home.layout.gallery" = "Gallery";
+"settings.home.layout.gallery_note" = "Large covers, matching captions and a compact tab bar.";
 "settings.home.layout.hide" = "Hide shelf";
 "settings.home.layout.one_first" = "One shelf stays first. The rest keep their order.";
 "settings.home.layout.pin" = "Keep at the top";

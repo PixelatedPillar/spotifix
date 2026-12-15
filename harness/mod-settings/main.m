@@ -32,6 +32,8 @@
 #import "Shared/Gestures/Gestures.h"
 #import "App/About/About.h"
 #import "App/Pages.h"
+#import "App/Onboarding/Onboarding.h"
+#import "Redesigned/Kit/SGRLayout.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "../harness-fail.h"
 
@@ -164,6 +166,40 @@ static NSUInteger searchControllerChecks(void) {
     return failures;
 }
 
+// Previewing another look keeps the stored value and any pending first-launch choice until Save.
+static void checkLayoutSettings(SGModRow *layout) {
+    HARNESS_CHECK(layout.choice && layout.page && layout.value);
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id old = [prefs objectForKey:SGRKeyHomeLayout];
+    id pending = [prefs objectForKey:SGKeyLayoutChoicePending];
+    [prefs setObject:@"fixture" forKey:SGKeyLayoutChoicePending];
+    for (NSNumber *stored in @[@(-1), @4, @0, @1, @3, @2]) {
+        SGSetInt(SGRKeyHomeLayout, stored.integerValue);
+        UIViewController *picker = layout.page();
+        [picker loadViewIfNeeded];
+        NSArray<UIControl *> *cards = [picker valueForKey:@"cards"];
+        NSInteger current = (NSUInteger)stored.integerValue < 4 ? stored.integerValue : SGRLayoutClassic;
+        HARNESS_CHECK(cards.count == 4 && cards[current].selected);
+        HARNESS_CHECK([cards[current].accessibilityLabel isEqual:layout.value()]);
+        UIControl *other = cards[(current + 1) % 4];
+        [other sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(other.selected && !cards[current].selected);
+        HARNESS_CHECK(SGInt(SGRKeyHomeLayout, 99) == stored.integerValue);
+        HARNESS_CHECK([prefs objectForKey:SGKeyLayoutChoicePending]);
+        UIButton *save = [picker valueForKey:@"confirm"];
+        HARNESS_CHECK([save.configuration.attributedTitle.string isEqual:SGL(@"common.save", @"Save")]);
+        if (current != SGRLayoutFocus) continue; // Abandon the unsaved preview.
+        [save sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(SGInt(SGRKeyHomeLayout, 99) == SGRLayoutGallery && !SGRestartPending());
+        HARNESS_CHECK([layout.value() isEqual:other.accessibilityLabel]);
+        HARNESS_CHECK(![prefs objectForKey:SGKeyLayoutChoicePending]);
+        break;
+    }
+    [prefs setObject:old forKey:SGRKeyHomeLayout];
+    [prefs setObject:pending forKey:SGKeyLayoutChoicePending];
+    SGPrefsChanged();
+}
+
 // A real search over the page Mod Settings makes: the places its rows are stored as are the rows' own names (their
 // searchIdentifier, else their key), never their titles, so a place survives a language switch and a look switch.
 static NSUInteger searchPlacesChecks(void) {
@@ -192,19 +228,22 @@ static NSUInteger searchPlacesChecks(void) {
     NSArray<SGModRow *> *primary = page.sections.firstObject.rows;
     check(primary.count == 2 && [primary.firstObject.searchIdentifier isEqual:@"page.dj"] &&
           [primary.lastObject.searchIdentifier isEqual:@"page.automix"], @"DJ and AutoMix always lead, even above signing warnings");
-    SGModRow *power = nil;
+    SGModRow *power = nil, *layout = nil;
     for (SGModRow *link in page.sections.lastObject.rows) {
         check([link.searchIdentifier hasPrefix:@"category."] && link.subtitle.length, @"categories preview their settings");
         SGModPage *child = link.page ? (SGModPage *)link.page() : nil;
         check([child isKindOfClass:SGModPage.class] && [child.title isEqual:link.title] &&
               child.sections.firstObject.rows.count && child.tiles, @"each category opens a named page with its settings");
         if ([link.title isEqual:headings.firstObject]) {
-            for (SGModRow *row in child.sections.firstObject.rows)
+            for (SGModRow *row in child.sections.firstObject.rows) {
                 if ([row.key isEqual:SGKeyOptimizeLowPower]) power = row;
+                if ([row.searchIdentifier isEqual:SGRKeyHomeLayout]) layout = row;
+            }
         }
         [namedSections addObject:link.title];
     }
     check([namedSections isEqual:headings], @"six categories in navigation order");
+    checkLayoutSettings(layout);
     check(power && !power.defaultOn && power.changed, @"optimized mode is optional and applies live");
     if (power.changed) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;

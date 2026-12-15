@@ -1061,7 +1061,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
         return;
     }
     // An item with no title is drawn by UIKit as its glyph alone, centered, on a bar of the same height.
-    BOOL hideLabels = SGHidden(SGRKeyNavbarHideLabels);
+    BOOL hideLabels = SGFlag(SGRKeyNavbarHideLabels, SGRGallery());
     SGRSystemTabBar *apartBar = objc_getAssociatedObject(stockBar, &kApartBarKey);
     UIView *active = SGRNavbarLitTab();
     if (![sources containsObject:active]) active = nil;

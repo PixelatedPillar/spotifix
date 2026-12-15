@@ -1,218 +1,188 @@
-// Included by Tour.m to share its glass cards, type and primary button.
-#import "Redesigned/Kit/SGRLayout.h"
-#import "Settings/SGModPage.h"
+// Keep the same music at the same scale in all previews. The full-width crop
+// ends as the shortcuts fade under the layout tabs. Nothing here is tappable.
+#import "Redesigned/Home/HomeSizing.h"
+static const CGFloat kPreviewWidth = 390, kPreviewHeight = 446;
 
-static __weak UIViewController *sg_layoutChoice;
-
-// Each thumbnail shows the same little set of sleeves. The layout changes
-// around them, so the choice is visible before reading the descriptions.
-static UIImage *layoutThumbnail(NSInteger layout) {
-    BOOL focus = layout == SGRLayoutFocus, showcase = layout == SGRLayoutShowcase;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(104, 100)];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGContextRef g = context.CGContext;
-        void (^tile)(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, NSInteger) =
-        ^(CGFloat x, CGFloat y, CGFloat width, CGFloat height, CGFloat radius, NSInteger rgb) {
-            [SGColorRGB(rgb) setFill];
-            [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, y, width, height) cornerRadius:radius] fill];
-        };
-        void (^sleeve)(CGFloat, CGFloat, CGFloat, NSInteger) = ^(CGFloat x, CGFloat y, CGFloat side, NSInteger i) {
-            const NSInteger paper[] = {0xBBA2FF, 0xFF8059, 0xB8E6DD, 0xFCCA5B};
-            const NSInteger ink[] = {0x472997, 0x6F193C, 0x136866, 0xC34724};
-            NSInteger n = i % 4;
-            CGFloat r = side * 0.10;
-            CGContextSaveGState(g);
-            [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, y, side, side) cornerRadius:r] addClip];
-            tile(x, y, side, side, 0, paper[n]);
-            if (n % 2) {
-                tile(x + 0.16 * side, y + 0.12 * side, side * 0.68, side * 0.68, side, ink[n]);
-                tile(x, y + 0.55 * side, side, side * 0.06, 0, paper[n]);
-                tile(x, y + 0.68 * side, side, side * 0.04, 0, paper[n]);
-            } else {
-                [SGColorRGB(ink[n]) setStroke];
-                CGContextSetLineWidth(g, side * 0.074);
-                for (int j = 0; j < 5; j++) {
-                    CGFloat radius = side * (0.21 + j * 0.16);
-                    CGContextStrokeEllipseInRect(g, CGRectMake(x + side * 0.1 - radius, y + side * 0.87 - radius, 2 * radius, 2 * radius));
-                }
-            }
-            CGContextRestoreGState(g);
-        };
-        tile(0, 0, 104, 100, 0, 0x0B0B10);
-        if (focus) {
-            tile(6, 6, 70, 11, 6, 0x343139);
-            tile(7, 7, 19, 9, 5, 0xF6F4FF);
-            tile(31, 10, 15, 2, 1, 0xDAD8E0);
-            tile(51, 10, 18, 2, 1, 0xDAD8E0);
-            tile(80, 6, 18, 11, 6, 0x343139);
-            tile(88, 8, 7, 7, 4, 0xC4B2FF);
-        } else {
-            tile(7, 9, 29, 5, 2, 0xF6F4FF);
-            tile(78, 6, 20, 11, 6, 0x343139);
-            tile(88, 8, 7, 7, 4, 0xC4B2FF);
-        }
-        if (showcase) {
-            tile(6, 22, 84, 50, 6, 0x39285A);
-            tile(94, 22, 84, 50, 6, 0x622834);
-            tile(11, 43, 24, 3, 1, 0xFFFFFF);
-            tile(11, 49, 16, 2, 1, 0xBAAEC8);
-            tile(55, 30, 34, 34, 17, 0x101015);
-            tile(66, 41, 12, 12, 6, 0xAB89FF);
-            sleeve(40, 29, 36, 0);
-            for (int i = 0; i < 4; i++) sleeve(6 + i * 24, 77, 20, i + 1);
-        } else {
-            CGFloat side = focus ? 36 : 43;
-            for (int i = 0; i < 3; i++) {
-                CGFloat x = 6 + i * (side + 5);
-                if (focus) {
-                    tile(x + 4, 21, side - 8, 8, 3, 0x41404C);
-                    tile(x + 2, 23, side - 4, 8, 3, 0x716D7C);
-                    sleeve(x, 25, side, i);
-                    tile(x, 64, 28, 2, 1, 0xE2DEE6);
-                    tile(x, 68, 19, 2, 1, 0x8A8891);
-                } else {
-                    tile(x, 21, side, 52, 4, i ? 0x622834 : 0x39285A);
-                    sleeve(x, 21, side, i);
-                    tile(x + 4, 67, 27, 2, 1, 0xF3F2F7);
-                }
-            }
-            for (int i = 0; i < 4; i++) {
-                CGFloat x = 6 + (i % 2) * 48, y = 77 + (i / 2) * 11;
-                tile(x, y, 44, 9, focus ? 4 : 2, 0x2C2B33);
-                sleeve(x + 1, y + 1, 7, i + 2);
-                tile(x + 11, y + 4, 24 - i * 2, 1.5, 1, 0xE8E5EE);
-            }
-        }
-    }];
+static void layoutPanel(CGFloat x, CGFloat y, CGFloat w, CGFloat h, CGFloat radius, NSInteger color) {
+    [SGColorRGB(color) setFill];
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, y, w, h) cornerRadius:radius] fill];
 }
 
-@interface SGLayoutChoiceController : UIViewController
-@end
-
-@implementation SGLayoutChoiceController {
-    NSArray<SGLookCard *> *_cards;
-    UIButton *_confirm;
-    UILabel *_hint;
-    NSInteger _choice;
-    BOOL _finished;
+static void layoutFade(CGContextRef g, UIColor *top, UIColor *bottom, CGFloat start, CGFloat end) {
+    NSArray *colors = @[(id)top.CGColor, (id)bottom.CGColor];
+    CGGradientRef gradient = CGGradientCreateWithColors(NULL, (__bridge CFArrayRef)colors, NULL);
+    CGContextDrawLinearGradient(g, gradient, CGPointMake(0, start), CGPointMake(0, end), 0);
+    CGGradientRelease(gradient);
 }
 
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithWhite:0.015 alpha:0.93];
-    self.view.accessibilityViewIsModal = YES;
-    UIScrollView *scroll = [UIScrollView new];
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:scroll];
-    UILabel *heading = [UILabel new];
-    heading.text = SGL(@"settings.onboarding.look.heading", @"Pick your look.");
-    heading.font = SGBrandDisplayFont(29, UIFontTextStyleTitle1);
-    heading.adjustsFontForContentSizeCategory = YES;
-    heading.numberOfLines = 0;
-    heading.textColor = UIColor.whiteColor;
-    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
-    UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[heading]];
-    column.axis = UILayoutConstraintAxisVertical;
-    column.spacing = 12;
-    column.translatesAutoresizingMaskIntoConstraints = NO;
-    [column setCustomSpacing:24 afterView:heading];
-    [scroll addSubview:column];
-
-    NSArray *names = @[SGL(@"settings.home.layout.classic", @"Classic"), SGL(@"settings.home.layout.showcase", @"Showcase"),
-                       SGL(@"settings.home.layout.focus", @"Focus")];
-    NSArray *notes = @[SGL(@"settings.home.layout.classic_note", @"Square Top picks and two columns of shortcuts."),
-                       SGL(@"settings.home.layout.showcase_note", @"Wide record sleeves and four shortcuts per row."),
-                       SGL(@"settings.home.layout.focus_note", @"Glass controls, quick filters and shelves you can pin or hide.")];
-    NSMutableArray *cards = [NSMutableArray array];
-    for (NSInteger i = SGRLayoutClassic; i <= SGRLayoutFocus; i++) {
-        SGLookCard *card = [[SGLookCard alloc] initWithSymbol:nil title:names[i] subtitle:notes[i]
-                                                   accessory:nil preview:layoutThumbnail(i)];
-        card.tag = i;
-        card.isAccessibilityElement = YES;
-        card.accessibilityLabel = names[i];
-        card.accessibilityValue = notes[i];
-        [card addTarget:self action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside];
-        [cards addObject:card];
-        [column addArrangedSubview:card];
-    }
-    _cards = [cards copy];
-    _hint = [UILabel new];
-    _hint.font = tourFont(UIFontTextStyleFootnote, 14, UIFontWeightRegular);
-    _hint.adjustsFontForContentSizeCategory = YES;
-    _hint.textColor = UIColor.secondaryLabelColor;
-    _hint.numberOfLines = 0;
-    _hint.textAlignment = NSTextAlignmentCenter;
-    [column addArrangedSubview:_hint];
-    _confirm = SGOnboardingButton(SGL(@"settings.onboarding.start", @"Start listening"));
-    [_confirm addTarget:self action:@selector(confirm) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:_confirm];
-
-    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
-    UILayoutGuide *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
-    NSLayoutConstraint *width = [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-36];
-    width.priority = UILayoutPriorityRequired - 1;
-    [NSLayoutConstraint activateConstraints:@[
-        [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-        [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:_confirm.topAnchor constant:-12],
-        [content.widthAnchor constraintEqualToAnchor:frame.widthAnchor],
-        [column.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
-        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:32],
-        [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-12],
-        width, [column.widthAnchor constraintLessThanOrEqualToConstant:490],
-        [_confirm.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
-        [_confirm.widthAnchor constraintEqualToAnchor:column.widthAnchor],
-        [_confirm.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12],
-    ]];
-    [self pick:_cards[SGRLayoutClassic]];
+static void layoutText(NSString *text, CGFloat x, CGFloat y, CGFloat width, CGFloat size,
+                       UIFontWeight weight, NSInteger rgb, BOOL centered) {
+    if (!text.length) return;
+    NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+    style.alignment = centered ? NSTextAlignmentCenter : NSTextAlignmentNatural;
+    style.lineBreakMode = NSLineBreakByTruncatingTail;
+    [text drawInRect:CGRectMake(x, y, width, ceil(size * 1.45))
+      withAttributes:@{NSFontAttributeName:[UIFont systemFontOfSize:size weight:weight],
+                       NSForegroundColorAttributeName:SGColorRGB(rgb), NSParagraphStyleAttributeName:style}];
 }
 
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    SGFinishLayoutChoice();
+static void layoutGlyph(NSString *name, CGFloat x, CGFloat y, CGFloat size, NSInteger color) {
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold];
+    UIImage *icon = [[UIImage systemImageNamed:name withConfiguration:config]
+                     imageWithTintColor:SGColorRGB(color) renderingMode:UIImageRenderingModeAlwaysOriginal];
+    [icon drawAtPoint:CGPointMake(x - icon.size.width / 2, y - icon.size.height / 2)];
 }
 
-- (void)pick:(SGLookCard *)card {
-    _choice = card.tag;
-    for (SGLookCard *option in _cards) {
-        option.selected = option == card;
-        option.accessibilityTraits = UIAccessibilityTraitButton | (option.selected ? UIAccessibilityTraitSelected : 0);
-    }
-    // The hooks chose Classic at launch. A changed layout takes effect on the next launch.
-    BOOL restart = _choice != SGRLayoutClassic;
-    _hint.text = restart ? SGL(@"settings.layout.reopen", @"Reopen Spotify after it closes to use this layout.")
-                         : SGL(@"settings.layout.later", @"You can change this later in Spotifix → App layout.");
-    NSString *title = restart ? SGL(@"settings.onboarding.restart", @"Restart Spotify") : SGL(@"settings.onboarding.start", @"Start listening");
-    UIButtonConfiguration *config = _confirm.configuration;
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
-        NSFontAttributeName: SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightSemibold, kBarLargestTextSize)
-    }];
-    _confirm.configuration = config;
-    _confirm.accessibilityHint = _hint.text;
-}
-
-- (void)confirm {
-    if (_finished) return;
-    _finished = YES;
-    SGSetInt(SGRKeyHomeLayout, _choice);
-    SGFinishLayoutChoice();
-    if (_choice != SGRLayoutClassic) {
-        SGRestartSpotify();
+// On first open, Home may still be loading. Use a small set of typographic
+// playlist sleeves until there is real artwork to compare.
+static void layoutPoster(CGContextRef g, NSInteger i, NSString *name) {
+    if (i == 2) {
+        layoutFade(g, SGColorRGB(0x4122DD), SGColorRGB(0xBCE0D5), 0, 100);
+        layoutGlyph(@"heart.fill", 50, 51, 27, 0xFFFFFF);
         return;
     }
-    [self dismissViewControllerAnimated:YES completion:^{ SGShowSigningFixIfPending(); }];
+    const NSInteger papers[] = {0xEEE9D9, 0xFF583C, 0, 0xAAE3D9, 0xFFD856, 0xE3BDE9, 0x9FBFEB, 0xFFA69B};
+    NSInteger paper = papers[i];
+    layoutPanel(0, 0, 100, 100, 0, paper);
+    CGContextSaveGState(g);
+    [SGColorRGB(0x161616) setStroke];
+    CGContextSetLineWidth(g, 2.6);
+    CGContextTranslateCTM(g, i % 2 ? 72 : 14, 38);
+    CGContextRotateCTM(g, i % 2 ? -0.7 : 0.38);
+    for (NSInteger j = 0; j < 14; j++) {
+        CGFloat radius = 4 + j * 4.4;
+        CGContextStrokeEllipseInRect(g, CGRectMake(-radius, -radius * 0.65, 2 * radius, radius * 1.3));
+    }
+    CGContextRestoreGState(g);
+    layoutPanel(0, 69, 100, 31, 0, paper);
+    layoutText(name, 4, 74, 92, 15, UIFontWeightHeavy, 0x101010, NO);
 }
 
-@end
+static void layoutCover(CGContextRef g, SGLayoutSample *sample, NSInteger i,
+                        CGFloat x, CGFloat y, CGFloat side, CGFloat radius) {
+    CGContextSaveGState(g);
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, y, side, side) cornerRadius:radius] addClip];
+    if (sample.image) [sample.image drawInRect:CGRectMake(x, y, side, side)];
+    else {
+        CGContextTranslateCTM(g, x, y);
+        CGContextScaleCTM(g, side / 100, side / 100);
+        layoutPoster(g, i, sample.title);
+    }
+    CGContextRestoreGState(g);
+}
 
-BOOL SGShowLayoutChoice(UIViewController *home) {
-    if (!home.viewIfLoaded.window || home.presentedViewController || SGOnboardingShowing()) return NO;
-    SGLayoutChoiceController *picker = [SGLayoutChoiceController new];
-    picker.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    picker.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
-    SGPresentDark(picker);
-    sg_layoutChoice = picker;
-    [home presentViewController:picker animated:YES completion:nil];
-    return picker.presentingViewController != nil;
+static NSArray<SGLayoutSample *> *layoutRecords(NSArray<SGLayoutSample *> *samples) {
+    if (samples.count >= 8) return samples;
+    NSMutableArray *records = [samples mutableCopy];
+    NSArray *names = @[@"Daily Mix 1", @"On Repeat", SGL(@"settings.tabbar.tab.liked_songs", @"Liked Songs"),
+                       @"daylist", @"Daily Mix 2", @"Pop Mix", @"Soul Mix", @"Rock Mix"];
+    for (NSUInteger i = records.count; i < names.count; i++) {
+        SGLayoutSample *sample = [SGLayoutSample new];
+        sample.title = names[i];
+        sample.detail = SGL(@"settings.pixie.category.playlist", @"Playlist");
+        [records addObject:sample];
+    }
+    return records;
+}
+
+static void layoutHeader(BOOL filters) {
+    if (filters) {
+        layoutPanel(16, 13, 258, 44, 22, 0x333333);
+        layoutPanel(20, 17, 46, 36, 18, 0x555555);
+        layoutText(SGL(@"settings.nowplayingbar.artists.all", @"All"), 22, 27, 42, 13, UIFontWeightBold, 0xFFFFFF, YES);
+        layoutText(SGL(@"settings.tabbar.tab.playlists", @"Playlists"), 70, 27, 94, 13, UIFontWeightSemibold, 0xDDDDDD, YES);
+        layoutText(SGL(@"settings.tabbar.tab.podcasts", @"Podcasts"), 166, 27, 96, 13, UIFontWeightSemibold, 0xDDDDDD, YES);
+        NSString *greeting = SGRHomeGreeting();
+        layoutText(greeting, 16, 61, 318, 31, UIFontWeightBold, 0xFFFFFF, NO);
+        layoutGlyph(@"ellipsis", 354, 80, 18, 0xB3B3B3);
+    } else {
+        layoutText(SGL(@"settings.tabbar.tab.home", @"Home"), 16, 14, 255, 34, UIFontWeightHeavy, 0xFFFFFF, NO);
+    }
+    layoutPanel(284, 13, 92, 44, 22, 0x333333);
+    layoutGlyph(@"slider.horizontal.3", 309, 35, 19, 0xFFFFFF);
+    layoutGlyph(@"person.crop.circle.fill", 352, 35, 30, 0xBBBBBB);
+}
+
+static void layoutRecord(CGContextRef g, CGFloat x, SGLayoutSample *record) {
+    CGContextSaveGState(g);
+    CGContextTranslateCTM(g, x, 82);
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 335, 208) cornerRadius:22] addClip];
+    layoutPanel(0, 0, 335, 208, 0, record.tone ?: 0x45433B);
+    layoutFade(g, [UIColor colorWithWhite:1 alpha:0.12], [UIColor colorWithWhite:0 alpha:0.55], 0, 208);
+    NSString *kind = record.kind ?: SGL(@"settings.home.top_picks.title", @"Top picks");
+    layoutText(kind.localizedUppercaseString, 18, 65, 125, 11, UIFontWeightBold, 0xDDDDDD, NO);
+    layoutText(record.title, 18, 86, 125, 21, UIFontWeightBold, 0xFFFFFF, NO);
+    layoutText(record.detail, 18, 117, 125, 14, UIFontWeightMedium, 0xDDDDDD, NO);
+    for (NSInteger r = 69; r > 20; r -= 3) {
+        layoutPanel(255 - r, 104 - r, 2 * r, 2 * r, r, r % 2 ? 0x252525 : 0x0C0C0C);
+    }
+    [[UIColor colorWithWhite:1 alpha:0.2] setFill];
+    CGContextMoveToPoint(g, 255, 104);
+    CGContextAddArc(g, 255, 104, 68, -0.55, -0.24, 0);
+    CGContextFillPath(g);
+    layoutCover(g, record, 0, 154, 32, 144, 9);
+    CGContextRestoreGState(g);
+}
+
+static UIImage *layoutPreview(NSInteger layout, NSArray<SGLayoutSample *> *samples) {
+    BOOL gallery = layout == SGRLayoutGallery, focus = layout == SGRLayoutFocus;
+    BOOL showcase = layout == SGRLayoutShowcase, filters = SGRLayoutWithFilters(layout);
+    NSArray<SGLayoutSample *> *records = layoutRecords(samples);
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kPreviewWidth, kPreviewHeight)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef g = context.CGContext;
+        layoutPanel(0, 0, kPreviewWidth, kPreviewHeight, 0, 0);
+        UIColor *tint = SGColorRGB(records[0].tone ?: 0x262626);
+        layoutFade(g, UIColor.blackColor, tint, 0, 85);
+        layoutFade(g, tint, UIColor.blackColor, 85, 260);
+        layoutHeader(filters);
+        CGFloat side = filters ? SGRHomeCoverWidth(kPreviewWidth, gallery) : 211;
+        CGFloat top = filters ? 124 : 82, h = filters ? SGRHomeCoverHeight(kPreviewWidth, gallery) : side + 52;
+        if (showcase) {
+            layoutRecord(g, 16, records[0]);
+            layoutRecord(g, 367, records[1]);
+        } else for (NSInteger i = 0; i < (focus ? 3 : 2); i++) {
+            SGLayoutSample *record = records[i];
+            CGFloat x = 16 + i * (side + 16);
+            CGContextSaveGState(g);
+            if (focus) {
+                layoutPanel(x + 12, top, side - 24, 20, 7, 0x363636);
+                layoutPanel(x + 6, top + 4, side - 12, 20, 7, 0x525252);
+                layoutCover(g, record, i, x, top + 8, side, 8);
+            } else {
+                [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, top, side, h) cornerRadius:20] addClip];
+                layoutPanel(x, top, side, h, 0, record.tone ?: 0x282828);
+                CGFloat mat = gallery ? 0 : 6;
+                layoutCover(g, record, i, x + mat, top + mat, side - 2 * mat, gallery ? 0 : 14);
+            }
+            CGFloat inset = focus ? 0 : 14, labelY = top + side + (gallery ? 11 : focus ? 15 : 4);
+            NSString *title = record.title, *detail = record.detail;
+            if (gallery && !detail.length) detail = record.kind;
+            if (!gallery && record.kind.length) {
+                title = record.kind;
+                detail = detail.length ? [NSString stringWithFormat:@"%@ – %@", record.title, detail] : record.title;
+            }
+            layoutText(title, x + inset, labelY, side - 2 * inset, gallery ? 18 : focus ? 14 : 16, UIFontWeightBold, 0xFFFFFF, NO);
+            layoutText(detail, x + inset, labelY + (gallery ? 23 : 19), side - 2 * inset, 13, UIFontWeightRegular, 0xBBBBBB, NO);
+            CGContextRestoreGState(g);
+        }
+        NSInteger columns = showcase ? 4 : 2;
+        CGFloat w = (358 - (columns - 1) * 8) / columns, tileH = showcase ? 104 : 48;
+        CGFloat gridY = (showcase ? 290 : top + h) + 24;
+        for (NSInteger i = 0; i < 8; i++) {
+            CGFloat x = 16 + (i % columns) * (w + 8), y = gridY + (i / columns) * (tileH + 8);
+            if (y >= kPreviewHeight) break;
+            NSInteger index = (i + 3) % 8;
+            SGLayoutSample *record = records[index];
+            layoutPanel(x, y, w, tileH, 13, record.tone ?: (index == 2 ? 0x29205D : 0x242424));
+            if (showcase) {
+                layoutCover(g, record, index, x + 4, y + 4, w - 8, 9);
+                layoutText(record.title, x + 5, y + 82, w - 10, 11, UIFontWeightSemibold, 0xFFFFFF, YES);
+            } else {
+                layoutCover(g, record, index, x + 5, y + 5, 38, 8);
+                layoutText(record.title, x + 51, y + 15, w - 60, 13, UIFontWeightSemibold, 0xFFFFFF, NO);
+            }
+        }
+        layoutFade(g, [UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, 380, kPreviewHeight);
+    }];
 }

@@ -72,6 +72,8 @@ BOOL SGRHomeShortcutGlassStored(void);
 @class SGModRow;
 SGModRow *SGRHomeTopPicksRow(void);
 UIViewController *SGRHomeSettingsPage(void);   // for Mod Settings (App/ModSettings.x)
+// HomeHeader.x's current feed, if loaded. For a synchronous read of the cards already on it.
+UIView *SGRHomePreviewFeed(void);
 
 // HomeShelves.m. A shelf's identity is what its heading says, read off its labels after the shelf is laid out:
 // the small line over the title when there is one ("More like …", for any artist), else the title ("Recents",

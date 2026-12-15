@@ -100,7 +100,9 @@
 "settings.echo.undo" = "마지막 수정 실행 취소";
 "settings.home.layout.choose_first" = "첫 섹션 선택";
 "settings.home.layout.customize" = "홈 맞춤 설정";
-"settings.home.layout.footer" = "적용하려면 Spotify를 다시 시작하세요. 홈 스타일과 추천 항목을 켜면 홈의 모든 기능을 사용할 수 있습니다. 포커스에서는 ⋯을 눌러 한 섹션을 맨 위에 고정하거나 숨길 수 있습니다. 슬라이더로 숨긴 섹션을 복원하세요.";
+"settings.home.layout.footer" = "적용하려면 Spotify를 다시 시작하세요. 홈 스타일과 추천 항목을 켜면 홈의 모든 기능을 사용할 수 있습니다. 포커스 또는 갤러리에서는 ⋯을 눌러 한 섹션을 맨 위에 고정하거나 숨길 수 있습니다. 슬라이더로 숨긴 섹션을 복원하세요.";
+"settings.home.layout.gallery" = "갤러리";
+"settings.home.layout.gallery_note" = "큰 커버, 커버 색상에 맞춘 설명과 간결한 탭 막대가 표시됩니다.";
 "settings.home.layout.hide" = "목록 숨기기";
 "settings.home.layout.one_first" = "한 섹션만 맨 위에 고정되고 나머지 순서는 유지됩니다.";
 "settings.home.layout.pin" = "맨 위에 고정";
