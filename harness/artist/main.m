@@ -379,6 +379,36 @@ static void verifyCentredText(NSString *what, UILabel *label, CGFloat width) {
     verifyCentred(what, label, width);
 }
 
+static NSData *logoDrawing(UIView *view);
+
+// Read ink from the rendered name. Changing the palette must leave the lettering and its layout intact.
+static void verifyArtistInk(SGRHeaderInfo *info, UILabel *title) {
+    UIColor *saved = info.artistNameColor;
+    CGRect frame = title.frame;
+    for (UIColor *color in @[UIColor.redColor, UIColor.blueColor, UIColor.darkGrayColor]) {
+        info.artistNameColor = color;
+        [title.layer displayIfNeeded];
+        NSData *rgba = logoDrawing(title);
+        const uint8_t *p = rgba.bytes;
+        int warm = 0, cool = 0, highlights = 0;
+        for (NSUInteger i = 0; i + 3 < rgba.length; i += 4) {
+            if (p[i+3] < 235) continue;
+            int delta = p[i] - p[i+2];
+            warm = MAX(warm, delta);
+            cool = MAX(cool, -delta);
+            if (abs(delta) < 10) highlights++;
+        }
+        HARNESS_CHECK(highlights > 0 && CGRectEqualToRect(title.frame, frame));
+        if (SGRIncreaseContrast() || [color isEqual:UIColor.darkGrayColor])
+            HARNESS_CHECK(warm < 3 && cool < 3);
+        else if ([color isEqual:UIColor.redColor])
+            HARNESS_CHECK(warm > 30 && cool < 3);
+        else
+            HARNESS_CHECK(cool > 30 && warm < 3);
+    }
+    info.artistNameColor = saved;
+}
+
 // `verify-title`: artist lettering (Large Title with a boost for narrow names), centred on
 // the page, the listeners line centred under it, both clear of the row under them; a name too long for a line wraps
 // centred, in two lines at most; a logo standing for the name is centred in its place, the listeners line still centred
@@ -414,6 +444,7 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         if ([name isEqualToString:@"Wolfgang Amadeus Mozart"]) HARNESS_CHECK(title.font.pointSize == large);
 
         verifyCentredText(@"the name", title, width);
+        verifyArtistInk(info, title);
         verifyCentredText(@"the listeners line", listeners, width);
         // Wrapped, not cut, up to its two lines; a name one line can't hold takes more than one.
         CGFloat needed = ceil([title sizeThatFits:CGSizeMake(title.bounds.size.width, CGFLOAT_MAX)].height);

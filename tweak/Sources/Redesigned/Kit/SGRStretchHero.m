@@ -54,15 +54,18 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
 }
 
 - (void)useSoftDissolve {
-    // Sample smoothstep once. Stretching only changes the mask's frame.
-    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:9];
-    for (NSInteger i = 0; i <= 8; i++) {
-        CGFloat t = i / 8.0;
+    // A single continuous mask avoids a hairline where two layers meet during a fractional pull.
+    [_opaque removeFromSuperlayer];
+    _opaque = nil;
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:33];
+    for (NSInteger i = 0; i <= 32; i++) {
+        CGFloat t = i / 32.0;
         CGFloat alpha = 1 - t * t * (3 - 2 * t);
         [colors addObject:(id)[UIColor colorWithWhite:0 alpha:alpha].CGColor];
     }
     _fade.locations = nil;
     _fade.colors = colors;
+    [self setNeedsLayout];
 }
 
 - (void)dealloc {
@@ -103,7 +106,7 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (_restHeight <= 0) return;
+    if (_restHeight <= 0 || self.bounds.size.height <= 0) return;
     CGFloat scale = _stretchesContent ? self.bounds.size.height / _restHeight : 1;
     CGRect rest = self.restBounds;
     CGFloat fade = (_dissolveHeight > 0 ? _dissolveHeight : round((_restHeight - _topOverhang) * SGRStretchHeroDissolve)) / scale;
@@ -115,8 +118,13 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
     _content.transform = CGAffineTransformMakeScale(scale, scale);
     _scrim.frame = CGRectMake(0, 0, rest.size.width, MIN(kScrimHeight, self.bounds.size.height));
     _mask.frame = rest;
-    _opaque.frame = CGRectMake(0, 0, rest.size.width, _restHeight - fade);
-    _fade.frame = CGRectMake(0, _restHeight - fade, rest.size.width, fade);
+    if (_opaque) {
+        _opaque.frame = CGRectMake(0, 0, rest.size.width, _restHeight - fade);
+        _fade.frame = CGRectMake(0, _restHeight - fade, rest.size.width, fade);
+    } else {
+        _fade.frame = rest;
+        _fade.startPoint = CGPointMake(0.5, 1 - fade / _restHeight);
+    }
     [CATransaction commit];
 }
 

@@ -101,6 +101,8 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 // Artist pages and the logo editor use a centered italic serif name under the logo,
 // sized from Large Title with extra room for short names. Albums and playlists use Title 2.
 @property (nonatomic) BOOL largeTitle;
+// The artist field supplies a light tint for the live name. Logo pixels keep their own colors.
+@property (nonatomic, strong) UIColor *artistNameColor;
 // Play a circle 64pt across with its glyph alone, its word only what VoiceOver reads, in a 64pt row, and the buttons
 // either side 44pt across, 20pt off it (the artist's, SGRKeyArtistRoundPlay). NO is the capsule in its 48pt row.
 // Round, Play is cut out while SGRKeyArtistCutOutPlay is on. Set before the first -showShuffle:....

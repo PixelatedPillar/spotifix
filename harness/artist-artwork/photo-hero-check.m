@@ -313,6 +313,7 @@ static void checkPortraitBlend(SGRStretchHero *hero) {
     CALayer *mask = hero.content.layer.mask;
     NSInteger height = lround(hero.restHeight);
     HARNESS_CHECK(mask && height > 0 && CGRectEqualToRect(mask.frame, hero.restBounds));
+    HARNESS_CHECK(mask.sublayers.count == 1);
     NSData *column = pixels(1, height, 1, ^(CGContextRef c) { [mask renderInContext:c]; });
     const uint8_t *rgba = column.bytes;
     CGFloat span = round((height - hero.topOverhang) * kDissolveShare);
@@ -325,10 +326,37 @@ static void checkPortraitBlend(SGRStretchHero *hero) {
     }
 }
 
+// Catalyst may lack the compositor filter. When available, its mask must soften the bottom
+// progressively while leaving the face clear. The filter belongs outside the shared stage.
+static void checkPortraitBlur(SGRStretchHero *hero) {
+    UIView *portrait = [hero valueForKey:@"portrait"];
+    UIView *stage = [hero valueForKey:@"stage"];
+    HARNESS_CHECK(portrait.superview == hero.content && stage.superview == portrait);
+    HARNESS_CHECK(CGRectEqualToRect(portrait.frame, hero.restBounds));
+    id filter = portrait.layer.filters.firstObject;
+    if (!filter) return;
+    HARNESS_CHECK(portrait.layer.filters.count == 1 && [[filter valueForKey:@"inputRadius"] doubleValue] > 0);
+    CGImageRef ramp = (__bridge CGImageRef)[filter valueForKey:@"inputMaskImage"];
+    HARNESS_CHECK(ramp && CGImageGetHeight(ramp) >= 256);
+    CFDataRef data = CGDataProviderCopyData(CGImageGetDataProvider(ramp));
+    HARNESS_CHECK(data);
+    const uint8_t *bytes = CFDataGetBytePtr(data);
+    size_t rows = CGImageGetHeight(ramp), stride = CGImageGetBytesPerRow(ramp);
+    HARNESS_CHECK(bytes[(rows / 2) * stride + 3] == 0 && bytes[(rows - 1) * stride + 3] == 255);
+    for (size_t y = 1; y < rows; y++) {
+        int step = bytes[y * stride + 3] - bytes[(y - 1) * stride + 3];
+        HARNESS_CHECK(step >= 0 && step <= 2);
+    }
+    CFRelease(data);
+    [hero setNeedsLayout];
+    [hero layoutIfNeeded];
+    HARNESS_CHECK(portrait.layer.filters.firstObject == filter);
+}
+
 // Check for cropping or lost detail in both media sources before the shared mask lowers contrast.
 static NSData *artworkPixels(SGRStretchHero *hero, CGFloat width, CGFloat heroH) {
     UIView *stage = [hero valueForKey:@"stage"];
-    HARNESS_CHECK(stage.superview == hero.content);
+    HARNESS_CHECK([stage isDescendantOfView:hero.content]);
     return pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [stage.layer renderInContext:c]; });
 }
 
@@ -528,6 +556,7 @@ static void checkLayout(void) {
     CGFloat expectedExtra = expectedTotal - nativeH; // 112
     HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390);
     checkPortraitBlend(hero);
+    checkPortraitBlur(hero);
     HARNESS_CHECK(CGAffineTransformIsIdentity(info.transform));
     HARNESS_CHECK(CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
@@ -577,6 +606,7 @@ static void checkLayout(void) {
     [clip updateVisible:NO active:YES mayPlay:YES];
     HARNESS_CHECK(clip.layer.contents != nil && clip.layer.opacity == 1);
     checkPortraitBlend(hero);
+    checkPortraitBlur(hero);
     checkLowerBandChannel(hero, W, 390, 350, 0, @"artist square motion 89%");
     checkLowerBandChannel(hero, W, 390, 370, 0, @"artist square motion 95%");
     [motion showFile:nil];
@@ -690,6 +720,7 @@ static void checkLayout(void) {
     UIImageView *heroPicture = [hero valueForKey:@"picture"];
     HARNESS_CHECK(hero.restHeight == landArt && CGRectGetMaxY(hero.frame) == landArt);
     checkPortraitBlend(hero);
+    checkPortraitBlur(hero);
     HARNESS_CHECK(CGRectEqualToRect(heroPicture.frame, expectedLandMedia) && CGRectEqualToRect(motion.frame, expectedLandMedia));
     HARNESS_CHECK(fabs(tabs.transform.ty - landExtra) < 0.5);
     CGPoint landPlayPoint = [stack convertPoint:CGPointMake(CGRectGetMidX(playHit.frame), CGRectGetMidY(playHit.frame)) fromView:info];

@@ -29,7 +29,9 @@
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #ifndef SG_ARTIST_HEADER_ARTWORK_TEST
 #import <objc/runtime.h>
+#include <string.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
@@ -216,6 +218,34 @@ static void teardownShift(UIView *header, UIView *container) {
 
 #pragma mark - the photo, full bleed
 
+@interface CAFilter : NSObject
++ (instancetype)filterWithType:(NSString *)type;
+@end
+
+// Core Animation samples the alpha of this normalized strip for the blur radius.
+// Keep the face sharp and soften fine detail before the portrait disappears into the field.
+static CGImageRef portraitBlurMask(void) {
+    static CGImageRef mask;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        const size_t rows = 512, stride = 16;
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGContextRef bitmap = CGBitmapContextCreate(NULL, 4, rows, 8, stride, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGColorSpaceRelease(space);
+        if (!bitmap) return;
+        uint8_t *pixels = CGBitmapContextGetData(bitmap);
+        CGFloat start = 1 - SGRStretchHeroDissolve;
+        for (size_t y = 0; y < rows; y++) {
+            CGFloat t = ((y + 0.5) / rows - start) / (0.96 - start);
+            t = MIN(1, MAX(0, t));
+            memset(pixels + y * stride, lround(255 * t * t * (3 - 2 * t)), stride);
+        }
+        mask = CGBitmapContextCreateImage(bitmap);
+        CGContextRelease(bitmap);
+    });
+    return mask;
+}
+
 // The rest-sized photo and motion share the stretching surface and its bottom mask.
 @interface SGRArtistHero : SGRStretchHero
 @property (nonatomic, readonly) UIImageView *picture;
@@ -263,7 +293,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
 #ifndef SG_ARTIST_HEADER_ARTWORK_TEST
 {
     __weak UIImageView *_artwork;
-    UIView *_stage;
+    UIView *_stage, *_portrait;
     UIImage *_applePhoto;
     NSString *_artistIdentity;
     SGRArtistArtworkRequest *_request;
@@ -282,8 +312,11 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     // Keep the proportional mask shared by the photo and video as the header stretches.
     [self useSoftDissolve];
 
+    // The scroll veil owns the stage's filters. Soften its composite once, under the outer fade.
+    _portrait = [[UIView alloc] initWithFrame:self.restBounds];
+    [self.content addSubview:_portrait];
     _stage = [[UIView alloc] initWithFrame:self.restBounds];
-    [self.content addSubview:_stage];
+    [_portrait addSubview:_stage];
     _picture = [[UIImageView alloc] initWithFrame:_stage.bounds];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
@@ -291,6 +324,11 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     _request = [SGRArtistArtworkRequest new];
     _motion = [[SGRArtistMotionView alloc] initWithFrame:_stage.bounds];
     [_stage addSubview:_motion];
+    [self sgr_refreshPortraitBlur:nil];
+    for (NSNotificationName name in @[SGOptimizedModeDidChange, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+                                      NSProcessInfoThermalStateDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_refreshPortraitBlur:) name:name object:nil];
+    }
     if (SGRHeroScrollVeilOn()) {
         _veil = [[SGRHeroVeil alloc] initWithHero:self];
         _veil.stretchesItself = YES;
@@ -314,8 +352,37 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
+- (void)sgr_refreshPortraitBlur:(NSNotification *)note {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self sgr_refreshPortraitBlur:nil]; });
+        return;
+    }
+    if (SGOptimizedModeActive() || SGRReduceTransparency() ||
+        NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious) {
+        _portrait.layer.filters = nil;
+        return;
+    }
+    Class cls = NSClassFromString(@"CAFilter");
+    if (_portrait.layer.filters.count || ![cls respondsToSelector:@selector(filterWithType:)]) return;
+    // Older compositors can keep the plain dissolve if they lack the variable filter.
+    @try {
+        CAFilter *filter = [cls filterWithType:@"variableBlur"];
+        CGImageRef ramp = filter ? portraitBlurMask() : NULL;
+        if (!ramp) return;
+        [filter setValue:(__bridge id)ramp forKey:@"inputMaskImage"];
+        [filter setValue:@20 forKey:@"inputRadius"];
+        [filter setValue:@YES forKey:@"inputNormalizeEdges"];
+        _portrait.layer.filters = @[filter];
+    } @catch (NSException *exception) {
+        _portrait.layer.filters = nil;
+    }
+}
+
 - (void)sgr_fieldColorDidChange {
-    if (self.superview) self.fieldColor = SGRArtistFieldColor(self);
+    if (!self.superview) return;
+    self.fieldColor = SGRArtistFieldColor(self);
+    SGRHeaderInfo *info = objc_getAssociatedObject(self.superview, &kInfoKey);
+    info.artistNameColor = self.fieldColor;
 }
 
 - (void)setFieldColor:(UIColor *)color {
@@ -356,6 +423,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [_veil artWillLayOut];
+    _portrait.frame = bounds;
     _stage.frame = bounds;
     _picture.frame = media;
     _motion.frame = media;
@@ -630,6 +698,7 @@ static void applyHeader(UIView *header, BOOL full) {
     full |= !info.rowFound;
     if (full) {
         info.handedPlayColor = fieldColor;
+        info.artistNameColor = fieldColor;
         applyContent(header, container, info, name, listeners, fieldColor);
     }
 

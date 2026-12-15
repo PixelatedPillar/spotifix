@@ -71,9 +71,60 @@ static UIFont *infoFont(SGRInfoLine line) {
     return SGCategoryCappedFont(infoStyle(line), infoWeight(line), UIContentSizeCategoryExtraLarge);
 }
 
-static UILabel *infoLabel(UIView *parent, UIFont *font, UIColor *color, NSInteger lines, NSTextAlignment alignment) {
-    UILabel *label = [UILabel new];
-    label.font = font;
+// Let UILabel shape, wrap and expose the original name. Only its painted strokes receive the tint.
+@interface SGRHeaderTitleLabel : UILabel
+- (void)useArtistField:(UIColor *)color;
+@end
+
+@implementation SGRHeaderTitleLabel {
+    CGGradientRef _ink;
+}
+
+- (void)dealloc {
+    if (_ink) CGGradientRelease(_ink);
+}
+
+- (void)useArtistField:(UIColor *)color {
+    if (_ink) CGGradientRelease(_ink);
+    _ink = NULL;
+    CGFloat hue, saturation;
+    if ([color getHue:&hue saturation:&saturation brightness:NULL alpha:NULL] && saturation > 0.02) {
+        CGFloat tint = MIN(0.29, saturation * 1.7);
+        UIColor *light = [UIColor colorWithHue:hue saturation:tint * 0.5 brightness:1 alpha:1];
+        UIColor *tip = [UIColor colorWithHue:hue saturation:tint brightness:1 alpha:1];
+        NSArray *colors = @[(id)light.CGColor, (id)UIColor.whiteColor.CGColor, (id)tip.CGColor];
+        CGFloat stops[] = {0, 0.27, 0.83};
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        _ink = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, stops);
+        CGColorSpaceRelease(space);
+    }
+    [self setNeedsDisplay];
+}
+
+- (void)drawTextInRect:(CGRect)rect {
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!_ink || !context || SGRIncreaseContrast() || CGRectIsEmpty(rect)) {
+        [super drawTextInRect:rect];
+        return;
+    }
+    // A slight diagonal carries a white glint across the italic strokes.
+    CGFloat span = CGRectGetHeight(rect) + 0.07 * CGRectGetWidth(rect);
+    CGPoint mid = CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect));
+    CGPoint start = CGPointMake(mid.x + 0.035 * span, mid.y - 0.5 * span);
+    CGPoint end = CGPointMake(mid.x - 0.035 * span, mid.y + 0.5 * span);
+    CGContextSaveGState(context);
+    CGContextBeginTransparencyLayer(context, NULL);
+    [super drawTextInRect:rect];
+    CGContextSetBlendMode(context, kCGBlendModeSourceIn);
+    CGContextDrawLinearGradient(context, _ink, start, end, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    CGContextEndTransparencyLayer(context);
+    CGContextRestoreGState(context);
+}
+@end
+
+static __kindof UILabel *infoLabel(UIView *parent, SGRInfoLine line, UIColor *color, NSInteger lines, NSTextAlignment alignment) {
+    UILabel *label = line == SGRInfoTitle ? [SGRHeaderTitleLabel new] : [UILabel new];
+    label.font = infoFont(line);
     label.textColor = color;
     label.numberOfLines = lines;
     label.textAlignment = alignment;
@@ -230,7 +281,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 @end
 
 @implementation SGRHeaderInfo {
-    UILabel *_title, *_creator, *_length, *_about;
+    SGRHeaderTitleLabel *_title;
+    UILabel *_creator, *_length, *_about;
     UIView *_logo, *_titleTarget;
     UIImageView *_logoPixels, *_titleMark;
     NSMutableDictionary<NSNumber *, NSNumber *> *_inkAtWidth;
@@ -276,11 +328,11 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _lines = [NSMutableDictionary dictionary];
-    _title = infoLabel(self, infoFont(SGRInfoTitle), SGRPrimary(), 2, NSTextAlignmentCenter);
+    _title = infoLabel(self, SGRInfoTitle, SGRPrimary(), 2, NSTextAlignmentCenter);
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
-    _creator = infoLabel(self, infoFont(SGRInfoCreator), SGRSecondary(), 1, NSTextAlignmentCenter);
-    _length = infoLabel(self, infoFont(SGRInfoLength), SGRSecondary(), 1, NSTextAlignmentCenter);
-    _about = infoLabel(self, infoFont(SGRInfoAbout), SGRSecondary(), 2, NSTextAlignmentNatural);
+    _creator = infoLabel(self, SGRInfoCreator, SGRSecondary(), 1, NSTextAlignmentCenter);
+    _length = infoLabel(self, SGRInfoLength, SGRSecondary(), 1, NSTextAlignmentCenter);
+    _about = infoLabel(self, SGRInfoAbout, SGRSecondary(), 2, NSTextAlignmentNatural);
     _picture = [UIImageView new];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
@@ -313,6 +365,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
+    if (_artistNameColor && previous.accessibilityContrast != self.traitCollection.accessibilityContrast)
+        [_title setNeedsDisplay];
     BOOL scaleChanged = _titleImage && previous.displayScale != self.traitCollection.displayScale;
     if (scaleChanged) {
         [_inkAtWidth removeAllObjects];
@@ -903,6 +957,12 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 
 - (void)trailingStateChanged {
     if (_trailing.source) [_trailing feedFrom:_trailing.source];
+}
+
+- (void)setArtistNameColor:(UIColor *)color {
+    if (_artistNameColor == color || [_artistNameColor isEqual:color]) return;
+    _artistNameColor = color;
+    [_title useArtistField:color];
 }
 
 - (void)setLargeTitle:(BOOL)largeTitle {
