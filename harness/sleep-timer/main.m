@@ -207,11 +207,17 @@ int main(void) {
         sg_player = [MockPlayer new];
         sg_player.state = state(a, @[b, c], @[], NO);
         sg_positionMs = 10000;
+        __block NSUInteger fades = 0;
+        id fadeObserver = [NSNotificationCenter.defaultCenter addObserverForName:SGSleepTimerFadeBeganNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) {
+                if (SGSleepTimerIsFading()) fades++;
+            }];
         SGSetSleepTimer(SGSleepTimerAtTime, 2);
         CHECK(SGSleepTimerCurrentMode() == SGSleepTimerAtTime && SGSleepTimerEnd() != nil, "a 2 s timer is set");
         CHECK(sg_gain < SGSleepTimerGainAt(2.1) && sg_gain > SGSleepTimerGainAt(1.9), "a timer inside the last minute starts faded");
         runFor(1);
         CHECK(sg_player.pauses == 0 && sg_gain < 0.002f, "a second on, still playing, quieter");
+        CHECK(fades == 1 && SGSleepTimerIsFading(), "Echo gets one quiet signal across multiple fade samples");
         runFor(1.4);
         CHECK(sg_player.pauses == 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff && !SGSleepTimerEnd(), "at its end it paused and is off");
         CHECK(sg_gain < 0.002f, "the gain stays down while the pause lands");
@@ -240,6 +246,7 @@ int main(void) {
         SGSetSleepTimer(SGSleepTimerAtTime, 30);
         CHECK(near(sg_gain, SGSleepTimerGainAt(30)), "30 s to go: 30 dB down");
         SGSleepTimerAdd(15 * 60);
+        CHECK(!SGSleepTimerIsFading(), "extending the timer lets Echo talk again");
         CHECK(fabs(SGSleepTimerEnd().timeIntervalSinceNow - 930) < 1 && sg_gain == 1, "15 minutes more: the end moves on and the gain is back");
         SGSetSleepTimer(SGSleepTimerOff, 0);
         CHECK(SGSleepTimerCurrentMode() == SGSleepTimerOff && sg_gain == 1, "canceled");
@@ -375,12 +382,15 @@ int main(void) {
         asks = sg_playerAsks;
         HarnessClockAdvance(60);
         CHECK(asks == sg_playerAsks, "Spotify's distant fade has no quarter-second wakes");
+        NSUInteger beforeSpotifyFade = fades;
         sg_player.state.sleepTimer = spotifyTimer(1, 15);
         runFor(0.4);
         CHECK(sg_gain < 0.1f, "Spotify's 15 s on: 30 dB down or so");
+        CHECK(fades == beforeSpotifyFade + 1 && SGSleepTimerIsFading(), "a Spotify timer fade quiets Echo too");
+        [NSNotificationCenter.defaultCenter removeObserver:fadeObserver];
         sg_player.state.sleepTimer = nil;
         runFor(0.4);
-        CHECK(sg_gain == 1, "Spotify's canceled mid fade: the gain is back at once");
+        CHECK(sg_gain == 1 && !SGSleepTimerIsFading(), "Spotify's canceled mid fade: gain and speech are back at once");
 
         sg_player.state.sleepTimer = spotifyTimer(1, 1.5);
         runFor(0.4);

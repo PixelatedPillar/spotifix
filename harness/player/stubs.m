@@ -31,6 +31,7 @@ id SGPlayerAdvanceRepeat(id<SPTPlayer> player, SPTPlayerOptions *options) { retu
 SGSleepTimerMode SGSleepTimerCurrentMode(void) { return SGSleepTimerOff; }
 NSDate *SGSleepTimerEnd(void) { return nil; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
+void SGSleepTimerAdd(NSTimeInterval seconds) {}
 
 #pragma mark - LyricsSettings.m's lyrics sources and Pixie lyrics queue
 

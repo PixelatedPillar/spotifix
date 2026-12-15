@@ -11,6 +11,7 @@ typedef void (^SGEchoResponse)(NSDictionary *json, NSInteger status);
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, copy) NSString *token;
 @property (nonatomic, strong) NSDate *expiry;
+@property (nonatomic, strong) NSCache<NSArray<NSString *> *, NSString *> *matches;
 @end
 
 static NSString *base64URL(const void *bytes, NSUInteger size) {
@@ -48,6 +49,8 @@ static NSString *stringValue(id value) {
         config.URLCache = nil;
         config.HTTPShouldSetCookies = NO;
         _session = [NSURLSession sessionWithConfiguration:config];
+        _matches = [NSCache new];
+        _matches.countLimit = 80;
     }
     return self;
 }
@@ -85,6 +88,7 @@ static NSString *stringValue(id value) {
         done(NO);
         return;
     }
+    [self.matches removeAllObjects];
     self.window = window;
     NSString *verifier = nonce(), *state = nonce(), *redirect = SGEchoSpotify.redirectURI;
     uint8_t digest[CC_SHA256_DIGEST_LENGTH];
@@ -150,12 +154,23 @@ static NSString *stringValue(id value) {
 - (void)search:(NSArray<NSArray<NSString *> *> *)songs results:(NSMutableArray<NSString *> *)results
       progress:(void (^)(NSUInteger))progress done:(void (^)(NSArray<NSString *> *, NSInteger))done {
     if (results.count == songs.count) { done(results.copy, 200); return; }
+    // Reuse confirmed matches when refining or retrying. Keep ordering and duplicate
+    // suppression local to this draft. A miss or failed request is always retryable.
+    if (!self.connected) { done(nil, 401); return; }
     NSArray *song = songs[results.count];
+    NSString *cached = [self.matches objectForKey:song];
+    if (cached) {
+        [results addObject:[results containsObject:cached] ? @"" : cached];
+        progress(results.count);
+        [self search:songs results:results progress:progress done:done];
+        return;
+    }
     NSString *query = form(@{@"type": @"track", @"limit": @"10", @"q": [song componentsJoinedByString:@" "]});
     __weak typeof(self) weakSelf = self;
     [self api:[@"search?" stringByAppendingString:query] body:nil done:^(NSDictionary *json, NSInteger status) {
         if (!json) { done(nil, status); return; }
         NSString *uri = SGEchoMatchedURI(json, song);
+        if (uri) [weakSelf.matches setObject:uri forKey:song];
         [results addObject:uri && ![results containsObject:uri] ? uri : @""];
         progress(results.count);
         [weakSelf search:songs results:results progress:progress done:done];

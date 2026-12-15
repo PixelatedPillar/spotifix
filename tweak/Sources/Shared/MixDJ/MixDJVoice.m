@@ -663,7 +663,11 @@ static NSTimeInterval landingFromNow(void) {
 
 static SGMixDJSpeaker *speaker(void) {
     static SGMixDJSpeaker *shared;
-    if (!shared) shared = [SGMixDJSpeaker new];
+    if (!shared) {
+        shared = [SGMixDJSpeaker new];
+        [NSNotificationCenter.defaultCenter addObserverForName:SGSleepTimerFadeBeganNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) { SGMixDJHush(); }];
+    }
     return shared;
 }
 
@@ -992,7 +996,7 @@ static BOOL asideWouldClash(NSString *text);
 // A line in parts: the parts that come back the same (a song's name) are clips of their own, so they are saved and
 // said again for nothing.
 static void sayParts(NSArray<NSString *> *parts, NSDictionary *persona, SGMixDJSaid what) {
-    if (!parts.count) return;
+    if (!parts.count || SGSleepTimerIsFading()) return;
     if (!usesEleven()) {
         sayOnPhone([parts componentsJoinedByString:@" "], persona, what);
         return;
@@ -1145,7 +1149,7 @@ void SGMixDJGreet(void) {
 }
 
 BOOL SGMixDJSayAside(NSString *line) {
-    if (!line.length || SGMixDJTalkMode() == SGMixDJTalkOff) return NO;
+    if (!line.length || SGMixDJTalkMode() == SGMixDJTalkOff || SGSleepTimerIsFading()) return NO;
     SPTPlayerState *state = SGPlayerState();
     if (!state || state.isPaused) return NO;
     // A pick's line about to start comes first: the aside would be cut off by it, or push it into the vocals.
@@ -1348,7 +1352,7 @@ static BOOL sg_preparing;
 static NSMutableArray *sg_preparedWaiters;
 
 void SGMixDJPrepareTalk(NSDictionary *pick) {
-    if (!pick[@"uri"] || !pick[@"title"]) return;
+    if (!pick[@"uri"] || !pick[@"title"] || SGSleepTimerIsFading()) return;
     // Spotify's map of the pick (asked once a launch), for where its line has to end (a loud entry) and where the
     // music comes back (its downbeats); AutoMix asks for it too when it is on.
     NSString *trackID = SGAutoMixTrackID(pick[@"uri"]);
@@ -1431,6 +1435,7 @@ static NSTimeInterval lengthOf(NSArray<NSString *> *parts, NSArray *clips) {
 
 static void speakLine(NSArray<NSString *> *parts, NSArray *clips) {
     sg_waiting = NO;
+    if (SGSleepTimerIsFading()) return;
     BOOL queues = YES;
     NSTimeInterval quiet = dropAsides(&queues);
     NSDictionary *persona = personaFor(SGMixDJVibeURI(), SGMixDJVibeName());
@@ -1937,6 +1942,7 @@ static void talkUpPick(NSDictionary *pick, NSUInteger generation) {
 }
 
 void SGMixDJTalkBeforePick(NSDictionary *pick) {
+    if (SGSleepTimerIsFading()) return;
     NSString *uri = pick[@"uri"];
     if (!uri || !pick[@"title"] || SGAutoMixEngineOn() || SGMixDJTalkMode() == SGMixDJTalkOff || [sg_saidEarly isEqualToString:uri]) return;
     SPTPlayerState *state = SGPlayerState();
@@ -1968,7 +1974,7 @@ void SGMixDJTalkOverPick(NSDictionary *pick) {
         return;
     }
     stopPickTalk();
-    if (!pick[@"title"]) return;
+    if (!pick[@"title"] || SGSleepTimerIsFading()) return;
     if (SGMixDJTalkMode() == SGMixDJTalkOff) {
         SGMixDJNote([NSString stringWithFormat:@"quiet into %@: Talk is Off", pick[@"title"]]);
         return;
@@ -2001,9 +2007,11 @@ void SGMixDJTalkOverPick(NSDictionary *pick) {
 
 void SGMixDJHush(void) {
     SGMixDJSpeaker *s = speaker();
+    if (s.sounding || s.ducked) { stopSpeaking(); return; }
+    // Also invalidate a pending clip or cue that has not started playing yet.
+    s.epoch++;
     sg_cue++;
-    if (!s.sounding && !s.ducked) return;
-    stopSpeaking();
+    sg_saidEarly = nil;
 }
 
 #pragma mark - choosing a voice

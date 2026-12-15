@@ -125,9 +125,13 @@ static void follow(SPTPlayerState *state, SGSpotifyTimer timer, NSDate *at) {
     double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
     if (type == kEndOfTrack && duration > 0) fade = MIN(fade, duration);
     float gain = left >= 0 ? SGSleepTimerGain(left, fade) : 1;
-    if (gain < 1 && !sg_lowered) SGLog(@"sleep timer: Spotify's, fading over %.0f s, %.1f s left", fade, left);
+    BOOL beginning = gain < 1 && !sg_lowered;
     if (gain < 1 || sg_lowered) SGPlayerSetGain(gain);
     sg_lowered = gain < 1;
+    if (beginning) {
+        SGLog(@"sleep timer: Spotify's, fading over %.0f s, %.1f s left", fade, left);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerFadeBeganNotification object:nil];
+    }
 }
 
 static void check(void);

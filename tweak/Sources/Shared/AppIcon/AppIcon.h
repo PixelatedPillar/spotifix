@@ -7,6 +7,8 @@
 
 // The Appearance card's row, or nil when the IPA carries no alternate icon.
 SGModRow *SGAppIconRow(void);
+// Search the visible gallery from Appearance, including the current icon and Default.
+UIViewController *SGAppIconSearchPage(NSSet<NSString *> *hidden);
 
 // For Appearance's icon gallery (App/Appearance). Names are Info.plist's, sorted; nil is the app's own icon.
 NSArray<NSString *> *SGAppIconNames(void);

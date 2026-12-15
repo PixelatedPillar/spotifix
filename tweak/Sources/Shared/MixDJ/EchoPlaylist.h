@@ -5,3 +5,16 @@
 NSDictionary *SGEchoDraft(NSDictionary *answer);
 BOOL SGEchoSpotifyID(id value);
 NSString *SGEchoMatchedURI(NSDictionary *response, NSArray<NSString *> *song);
+
+// One successful turn in the sheet. Only draft and messages are model input.
+// A local title, Spotify matches and checkmarks stay on this version.
+@interface SGEchoRevision : NSObject
+@property (nonatomic, copy, readonly) NSDictionary *draft;
+@property (nonatomic, copy, readonly) NSArray<NSString *> *messages, *replies;
+@property (nonatomic, copy) NSString *customName;
+@property (nonatomic, readonly) NSString *name;
+@property (nonatomic, copy, readonly) NSArray<NSString *> *uris;
+@property (nonatomic, strong, readonly) NSMutableIndexSet *selected;
+- (instancetype)initWithDraft:(NSDictionary *)draft requests:(NSArray<NSString *> *)messages previous:(SGEchoRevision *)previous;
+- (void)reviewMatches:(NSArray<NSString *> *)uris;
+@end

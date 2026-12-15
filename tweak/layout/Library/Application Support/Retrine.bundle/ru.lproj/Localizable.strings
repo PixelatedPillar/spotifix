@@ -362,6 +362,7 @@
 "settings.appicon.choice.default" = "По умолчанию";
 "settings.appicon.edit" = "Изменить";
 "settings.appicon.error.alert.title" = "Икона не изменилась";
+"settings.appicon.find" = "Поиск значков";
 "settings.appicon.group.anniversary" = "20-летие";
 "settings.appicon.group.art" = "Иллюстрации";
 "settings.appicon.group.characters" = "Персонажи";
@@ -373,6 +374,7 @@
 "settings.appicon.group.other" = "Другие";
 "settings.appicon.group.records" = "Пластинки";
 "settings.appicon.group.remixes" = "Ремиксы";
+"settings.appicon.no_results" = "Значки не найдены";
 "settings.appicon.title" = "Значок приложения";
 
 "settings.appicon.visible" = "Видимые значки";
@@ -820,6 +822,7 @@
 "settings.echo.match" = "Найти треки в Spotify";
 "settings.echo.matching" = "Поиск в Spotify…";
 "settings.echo.missing" = "%@ · Не найдено";
+"settings.echo.name_limit" = "Не более 80 символов.";
 "settings.echo.network" = "Spotify не подтвердил запрос. Проверьте подключение и медиатеку перед повторной попыткой.";
 "settings.echo.none" = "Точных совпадений нет. Попробуйте новый вариант или поделитесь этим списком.";
 "settings.echo.openai_privacy" = "Echo отправляет ваши запросы и черновики в OpenAI.";
@@ -829,6 +832,7 @@
 "settings.echo.progress" = "Проверено %ld из %ld";
 "settings.echo.prompt" = "Опишите плейлист…";
 "settings.echo.refine" = "Ещё похожего? Меньше вокала?";
+"settings.echo.rename" = "Переименовать плейлист";
 "settings.echo.review" = "Нажмите на найденный трек, чтобы включить или исключить его. Сохранятся только отмеченные треки.";
 "settings.echo.row" = "Создайте плейлист по сообщению.";
 "settings.echo.save" = "Сохранить приватно (%ld)";
@@ -842,6 +846,7 @@
 "settings.echo.soul_chip" = "Воскресный соул";
 "settings.echo.thinking" = "Подбираем порядок треков…";
 "settings.echo.title" = "Какое настроение?";
+"settings.echo.undo" = "Отменить последнее изменение";
 "settings.edit_info.cover.change" = "Изменения";
 "settings.edit_info.cover.change_a11y" = "Поменять покрытие";
 "settings.edit_info.cover.choose_files" = "Выберите из файлов";
@@ -3243,9 +3248,12 @@
 "settings.player.queue.playing_next" = "Играть дальше";
 "settings.player.queue.sleep" = "Таймер сна";
 "settings.player.queue.sleep.album" = "Конец альбома или плейлиста";
+"settings.player.queue.sleep.cancel" = "Отключить таймер";
+"settings.player.queue.sleep.extend" = "Добавить 15 минут";
 "settings.player.queue.sleep.left" = "Спящий таймер, %@ слева";
 "settings.player.queue.sleep.minutes" = "%ld мин";
 "settings.player.queue.sleep.track" = "Конец песни";
+"settings.player.queue.sleep.until" = "Остановка в %@";
 "settings.player.queue.title" = "Играть дальше";
 "settings.player.queue.up_next" = "Следующий";
 "settings.player.queue_and_devices.title" = "Очередь и устройства";

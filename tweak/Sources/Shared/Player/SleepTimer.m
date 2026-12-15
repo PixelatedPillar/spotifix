@@ -54,6 +54,12 @@ SGSleepTimerMode SGSleepTimerCurrentMode(void) {
     return sg_mode;
 }
 
+BOOL SGSleepTimerIsFading(void) {
+    // When our timer is off, only Spotify's fade (and hold before pause)
+    // can still own the gain. A distant deadline should never silence Echo.
+    return sg_mode != SGSleepTimerOff ? sg_fading : SGSleepTimerHoldsGain();
+}
+
 NSDate *SGSleepTimerEnd(void) {
     return sg_mode == SGSleepTimerAtTime ? sg_end : nil;
 }
@@ -253,6 +259,7 @@ static void sample(SPTPlayerState *state) {
         float gain = left >= 0 ? SGSleepTimerGain(left, fade) : 1;
         if (gain < 1 && !sg_fading) {
             sg_fading = YES;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerFadeBeganNotification object:nil];
             SGLog(@"sleep timer: fading over %.0f s, %.1f s left (mode %ld, track %.1f s, at %ld ms)", fade, left, (long)sg_mode,
                   duration, (long)SGKaraokePositionMs());
         }
@@ -276,6 +283,7 @@ static void sample(SPTPlayerState *state) {
         SGPlaybackCause(@"the sleep timer");
         [(id<SPTPlayer>)SGKaraokePlayer() pause:nil];
     }
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerChangedNotification object:nil];
     SGLog(@"sleep timer: up (mode %ld), %@%@", (long)mode, state.isPaused ? @"already paused" : @"paused",
           SGSleepTimerFade() > 0 ? @"" : @", no fade (Off)");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRestoreAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -308,6 +316,7 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
     if (mode == SGSleepTimerOff || (mode == SGSleepTimerAtTime && seconds <= 0)) {
         SGPlayerSetGain(1);
         SGSpotifySleepGainReleased();
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerChangedNotification object:nil];
         return;
     }
     SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
@@ -345,6 +354,9 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
         });
     }
     check();
+    // A timer set at the song boundary may already have expired inside check().
+    if (sg_mode != SGSleepTimerOff)
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerChangedNotification object:nil];
 }
 
 void SGSleepTimerAdd(NSTimeInterval seconds) {

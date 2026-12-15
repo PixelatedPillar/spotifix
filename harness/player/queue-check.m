@@ -198,9 +198,18 @@ void SGAutoMixApply(BOOL on) {
     if (on && stubTransitionKnown) stubTransitionSettings = (SGTransitionSettings){YES, YES, 5000};
     else if (!on && stubTransitionKnown) stubTransitionSettings = (SGTransitionSettings){NO, NO, 0};
 }
-SGSleepTimerMode SGSleepTimerCurrentMode(void) { return SGSleepTimerOff; }
-NSDate *SGSleepTimerEnd(void) { return nil; }
-void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
+static SGSleepTimerMode sleepMode;
+static NSDate *sleepEnd;
+SGSleepTimerMode SGSleepTimerCurrentMode(void) { return sleepMode; }
+NSDate *SGSleepTimerEnd(void) { return sleepEnd; }
+void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
+    sleepMode = mode;
+    sleepEnd = mode == SGSleepTimerAtTime ? [NSDate dateWithTimeIntervalSinceNow:seconds] : nil;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerChangedNotification object:nil];
+}
+void SGSleepTimerAdd(NSTimeInterval seconds) {
+    SGSetSleepTimer(SGSleepTimerAtTime, sleepEnd.timeIntervalSinceNow + seconds);
+}
 BOOL SGRMixShowsQueue(void) { return NO; }
 BOOL SGRMixTrackIs(SPTPlayerTrack *track, NSString *uri, NSString *uid) { return NO; }
 BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
@@ -1141,7 +1150,38 @@ static NSData *badgePixels(UIImage *image) {
     }];
 }
 
+static void tapSleepAction(UIMenuElement *element) {
+    UIButton *sender = [UIButton buttonWithType:UIButtonTypeSystem];
+    [sender addAction:(UIAction *)element forControlEvents:UIControlEventTouchUpInside];
+    [sender sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
+static void checkSleepMenu(void) {
+    UIMenu *menu = SGRPlayerSleepMenu();
+    HARNESS_CHECK(menu.children.count == 2 && !menu.subtitle.length);
+    UIMenu *times = (UIMenu *)menu.children.lastObject;
+    HARNESS_CHECK(times.children.count == 6);
+    tapSleepAction(times.children.firstObject);
+    HARNESS_CHECK(sleepMode == SGSleepTimerAtTime && fabs(sleepEnd.timeIntervalSinceNow - 300) < 2);
+    menu = SGRPlayerSleepMenu();
+    UIMenu *active = (UIMenu *)menu.children.firstObject;
+    HARNESS_CHECK(menu.subtitle.length && active.children.count == 2);
+    tapSleepAction(active.children.firstObject);
+    HARNESS_CHECK(fabs(sleepEnd.timeIntervalSinceNow - 1200) < 2);
+    // An action left open before an extension must not cancel the new timer.
+    tapSleepAction(active.children.lastObject);
+    HARNESS_CHECK(sleepMode == SGSleepTimerAtTime);
+    active = (UIMenu *)SGRPlayerSleepMenu().children.firstObject;
+    tapSleepAction(active.children.lastObject);
+    HARNESS_CHECK(sleepMode == SGSleepTimerOff);
+    SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);
+    active = (UIMenu *)SGRPlayerSleepMenu().children.firstObject;
+    HARNESS_CHECK(active.children.count == 1);
+    SGSetSleepTimer(SGSleepTimerOff, 0);
+}
+
 static void run(void) {
+    checkSleepMenu();
     fetchedCover = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {}];
     player = [QueuePlayer new];
     player.currentQueue = [QueueSnapshot new];

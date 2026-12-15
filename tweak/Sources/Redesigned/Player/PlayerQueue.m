@@ -29,6 +29,75 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <objc/message.h>
 
+// Format once per menu opening. The timer itself owns the deadline and all scheduled work.
+static NSString *sleepDeadline(NSDate *end) {
+    NSString *time = [NSDateFormatter localizedStringFromDate:end dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
+    return [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.until", @"Stops at %@"), time];
+}
+
+UIMenu *SGRPlayerSleepMenu(void) {
+    SGSleepTimerMode mode = SGSleepTimerCurrentMode();
+    NSDate *end = SGSleepTimerEnd();
+    BOOL timed = mode == SGSleepTimerAtTime && end.timeIntervalSinceNow > 0;
+    NSString *song = SGL(@"settings.player.queue.sleep.track", @"End of Song");
+    NSString *album = SGL(@"settings.player.queue.sleep.album", @"End of Album or Playlist");
+    NSString *status = timed ? sleepDeadline(end) : mode == SGSleepTimerEndOfTrack ? song : mode == SGSleepTimerEndOfAlbum ? album : nil;
+    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
+    void (^section)(NSArray *) = ^(NSArray *items) {
+        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:items]];
+    };
+    if (mode != SGSleepTimerOff) {
+        NSMutableArray *active = [NSMutableArray array];
+        if (timed) {
+            UIAction *extend = [UIAction actionWithTitle:SGL(@"settings.player.queue.sleep.extend", @"Add 15 minutes")
+                image:[UIImage systemImageNamed:@"plus"] identifier:@"sleep.extend" handler:^(UIAction *action) {
+                    // Control Center can change the timer while the menu is open.
+                    if ([end isEqualToDate:SGSleepTimerEnd()] && end.timeIntervalSinceNow > 0) SGSleepTimerAdd(15 * 60);
+                }];
+            [active addObject:extend];
+        }
+        UIAction *cancel = [UIAction actionWithTitle:SGL(@"settings.player.queue.sleep.cancel", @"Cancel timer")
+            image:[UIImage systemImageNamed:@"xmark"] identifier:@"sleep.cancel" handler:^(UIAction *action) {
+                if (mode == SGSleepTimerCurrentMode() && (!end || [end isEqualToDate:SGSleepTimerEnd()]))
+                    SGSetSleepTimer(SGSleepTimerOff, 0);
+            }];
+        cancel.subtitle = status;
+        cancel.attributes = UIMenuElementAttributesDestructive;
+        [active addObject:cancel];
+        section(active);
+    }
+    BOOL playable = SGPlayerState().track != nil;
+    UIAction *(^finish)(NSString *, SGSleepTimerMode) = ^UIAction *(NSString *title, SGSleepTimerMode target) {
+        UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *sender) {
+            if (SGPlayerState().track) SGSetSleepTimer(target, 0);
+        }];
+        if (!playable) action.attributes = UIMenuElementAttributesDisabled;
+        if (mode == target) action.state = UIMenuElementStateOn;
+        return action;
+    };
+    section(@[finish(song, SGSleepTimerEndOfTrack), finish(album, SGSleepTimerEndOfAlbum)]);
+    NSMutableArray *times = [NSMutableArray array];
+    for (NSNumber *minutes in @[@5, @10, @15, @30, @45, @60]) {
+        NSString *title = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.minutes", @"%ld min"), (long)minutes.integerValue];
+        [times addObject:[UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *action) {
+            SGSetSleepTimer(SGSleepTimerAtTime, minutes.integerValue * 60);
+        }]];
+    }
+    section(times);
+    NSString *heading = SGL(@"settings.player.queue.sleep", @"Sleep Timer");
+    if (timed) {
+        NSDateComponentsFormatter *left = [NSDateComponentsFormatter new];
+        left.allowedUnits = NSCalendarUnitHour | NSCalendarUnitMinute;
+        left.unitsStyle = NSDateComponentsFormatterUnitsStyleAbbreviated;
+        NSString *remaining = [left stringFromTimeInterval:MAX(60, ceil(end.timeIntervalSinceNow / 60) * 60)];
+        if (remaining) heading = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.left", @"Sleep Timer, %@ left"), remaining];
+    }
+    UIMenu *menu = [UIMenu menuWithTitle:heading image:[UIImage systemImageNamed:status ? @"moon.fill" : @"moon.zzz"]
+        identifier:nil options:0 children:children];
+    menu.subtitle = status;
+    return menu;
+}
+
 static const NSUInteger kMaxRows = 50;
 static const NSUInteger kHistoryRows = 10;
 @interface SGRQueueArtwork : NSObject
@@ -410,9 +479,27 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     self.tableView = table;
 }
 
+- (void)sleepChanged {
+    UIBarButtonItem *button = self.navigationItem.rightBarButtonItem;
+    BOOL active = SGSleepTimerCurrentMode() != SGSleepTimerOff;
+    button.image = [UIImage systemImageNamed:active ? @"moon.fill" : @"moon.zzz"];
+    button.accessibilityValue = active ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     if (!self.embedded) {
+        UIDeferredMenuElement *choices = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^complete)(NSArray<UIMenuElement *> *)) {
+            complete(SGRPlayerSleepMenu().children);
+        }];
+        NSString *title = SGL(@"settings.player.queue.sleep", @"Sleep Timer");
+        UIBarButtonItem *sleep = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"moon.zzz"]
+            style:UIBarButtonItemStylePlain target:nil action:nil];
+        sleep.menu = [UIMenu menuWithTitle:title children:@[choices]];
+        sleep.accessibilityLabel = title;
+        self.navigationItem.rightBarButtonItem = sleep;
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sleepChanged) name:SGSleepTimerChangedNotification object:nil];
+        [self sleepChanged];
         self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
                                                                                              target:self action:@selector(close)];
     }

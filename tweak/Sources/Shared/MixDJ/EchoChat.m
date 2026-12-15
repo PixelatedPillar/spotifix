@@ -1,5 +1,6 @@
 #import "EchoChat.h"
 #import "EchoSpotify.h"
+#import "EchoPlaylist.h"
 #import "MixDJ.h"
 #import "MixDJBadge.h"
 #import "MixDJClaude.h"
@@ -156,10 +157,10 @@ static UIView *replyLine(NSString *text) {
 
 @implementation SGEchoChat {
     SGEchoSpotify *_spotify;
-    NSMutableArray<NSString *> *_messages, *_replies;
-    NSDictionary *_draft;
-    NSArray<NSString *> *_uris;
-    NSMutableIndexSet *_selected;
+    SGEchoRevision *_current;
+    NSMutableArray<SGEchoRevision *> *_earlier;
+    UILabel *_draftName;
+    __weak UIAlertAction *_renameSave;
     NSURL *_link;
     UIScrollView *_scroll, *_examples;
     UIStackView *_body, *_dock, *_composer, *_card;
@@ -168,7 +169,7 @@ static UIView *replyLine(NSString *text) {
     NSLayoutConstraint *_inputHeight;
     UIButton *_send, *_route, *_setup, *_action;
     UILabel *_placeholder, *_notice;
-    UIBarButtonItem *_share;
+    UIBarButtonItem *_share, *_undo;
     NSString *_privacy;
     BOOL _busy, _ready, _focusedOnce;
 }
@@ -176,8 +177,7 @@ static UIView *replyLine(NSString *text) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     _spotify = [SGEchoSpotify new];
-    _messages = [NSMutableArray array];
-    _replies = [NSMutableArray array];
+    _earlier = [NSMutableArray array];
     self.title = SGL(@"settings.echo.chat", @"Ask Echo");
     UIColor *base = [UIColor colorWithRed:0.035 green:0.035 blue:0.047 alpha:1];
     self.view.backgroundColor = base;
@@ -185,6 +185,10 @@ static UIView *replyLine(NSString *text) {
         target:self action:@selector(close)];
     _share = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];
     _share.tintColor = UIColor.whiteColor;
+    _undo = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"arrow.uturn.backward"]
+        style:UIBarButtonItemStylePlain target:self action:@selector(undoRevision)];
+    _undo.tintColor = UIColor.whiteColor;
+    _undo.accessibilityLabel = SGL(@"settings.echo.undo", @"Undo last revision");
     _share.accessibilityLabel = SGL(@"settings.echo.share_draft", @"Share draft");
     _glow = [CAGradientLayer layer];
     _glow.type = kCAGradientLayerRadial;
@@ -367,18 +371,18 @@ static UIView *replyLine(NSString *text) {
     // The conversation can pass behind the controls, but the final song must
     // scroll completely above them. Centre the welcome only in the free space.
     CGFloat room = _scroll.bounds.size.height - clearance - _scroll.contentSize.height;
-    CGFloat start = _draft ? 0 : MAX(0, floor(room * 0.52));
+    CGFloat start = _current.draft ? 0 : MAX(0, floor(room * 0.52));
     UIEdgeInsets inset = UIEdgeInsetsMake(start, 0, clearance, 0);
     if (!UIEdgeInsetsEqualToEdgeInsets(_scroll.contentInset, inset)) {
         _scroll.contentInset = inset;
         _scroll.verticalScrollIndicatorInsets = UIEdgeInsetsMake(0, 0, clearance, 0);
-        if (!_draft && !_scroll.dragging) _scroll.contentOffset = CGPointMake(0, -start);
+        if (!_current.draft && !_scroll.dragging) _scroll.contentOffset = CGPointMake(0, -start);
     }
 }
 
 - (void)close {
     if (self.presentedViewController || !self.navigationItem.leftBarButtonItem.enabled) return;
-    if (!_draft || _link) { [self dismissViewControllerAnimated:YES completion:nil]; return; }
+    if (!_current.draft || _link) { [self dismissViewControllerAnimated:YES completion:nil]; return; }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.echo.discard_title", @"Discard this playlist draft?")
         message:nil preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.edit_info.keep_editing", @"Keep editing")
@@ -396,10 +400,51 @@ static UIView *replyLine(NSString *text) {
     [self close];
 }
 
+- (void)undoRevision {
+    if (_busy || _link || !_earlier.count || self.presentedViewController) return;
+    _current = _earlier.lastObject;
+    [_earlier removeLastObject];
+    [self render:nil];
+    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, _draftName);
+}
+
+- (void)nameChanged:(UITextField *)field {
+    NSString *name = [field.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    _renameSave.enabled = name.length > 0 && name.length <= 80;
+}
+
+- (void)renameDraft {
+    if (_busy || _link || !_current || self.presentedViewController) return;
+    [self.view endEditing:YES];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.echo.rename", @"Rename playlist")
+        message:SGL(@"settings.echo.name_limit", @"Use up to 80 characters.") preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.text = self->_current.name;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        [field addTarget:self action:@selector(nameChanged:) forControlEvents:UIControlEventEditingChanged];
+    }];
+    __weak typeof(self) weakSelf = self;
+    __weak UITextField *text = alert.textFields.firstObject;
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"common.save", @"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        SGEchoChat *chat = weakSelf;
+        NSString *name = [text.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (!chat || !name.length || name.length > 80) return;
+        chat->_current.customName = name;
+        chat->_draftName.text = name;
+    }];
+    [alert addAction:save];
+    alert.preferredAction = save;
+    _renameSave = save;
+    [self nameChanged:text];
+    SGPresentDark(alert);
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)share {
-    if (_busy || !_draft) return;
-    NSMutableArray *lines = [NSMutableArray arrayWithObject:_draft[@"name"]];
-    for (NSArray *song in _draft[@"songs"]) [lines addObject:[song componentsJoinedByString:@" — "]];
+    if (_busy || !_current.draft) return;
+    NSMutableArray *lines = [NSMutableArray arrayWithObject:_current.name];
+    for (NSArray *song in _current.draft[@"songs"]) [lines addObject:[song componentsJoinedByString:@" — "]];
     [self shareItem:[lines componentsJoinedByString:@"\n"]];
 }
 
@@ -444,9 +489,9 @@ static UIView *replyLine(NSString *text) {
     BOOL typing = self.requestText.length > 0;
     _placeholder.hidden = _input.text.length > 0;
     _send.hidden = !typing || _busy;
-    _examples.hidden = typing || _draft || !_ready || _busy;
+    _examples.hidden = typing || _current.draft || !_ready || _busy;
     _setup.hidden = _ready || _busy || SGMixDJBrainSetting() == SGMixDJBrainDevice;
-    _action.hidden = !_busy && (!_draft || typing);
+    _action.hidden = !_busy && (!_current.draft || typing);
     [self.view setNeedsLayout];
 }
 
@@ -461,7 +506,7 @@ static UIView *replyLine(NSString *text) {
 - (void)setBusy:(BOOL)busy message:(NSString *)message {
     _busy = busy;
     _input.userInteractionEnabled = !busy;
-    _share.enabled = !busy;
+    _share.enabled = _undo.enabled = !busy;
     _card.userInteractionEnabled = !busy;
     _action.userInteractionEnabled = !busy;
     _action.accessibilityTraits = busy ? UIAccessibilityTraitStaticText : UIAccessibilityTraitButton;
@@ -498,26 +543,26 @@ static UIView *replyLine(NSString *text) {
 - (void)render:(NSString *)note {
     for (UIView *view in _body.arrangedSubviews) [view removeFromSuperview];
     [self updateRoute];
-    _glow.hidden = _draft != nil;
-    _shade.hidden = !_draft;
-    self.navigationItem.rightBarButtonItem = _draft ? _share : nil;
-    self.navigationController.modalInPresentation = _draft && !_link;
-    _placeholder.text = _draft ? SGL(@"settings.echo.refine", @"More like this? Fewer vocals?") : SGL(@"settings.echo.prompt", @"Describe a playlist…");
+    _glow.hidden = _current.draft != nil;
+    _shade.hidden = !_current.draft;
+    self.navigationItem.rightBarButtonItems = !_current ? nil : _earlier.count ? @[_share, _undo] : @[_share];
+    self.navigationController.modalInPresentation = _current.draft && !_link;
+    _placeholder.text = _current.draft ? SGL(@"settings.echo.refine", @"More like this? Fewer vocals?") : SGL(@"settings.echo.prompt", @"Describe a playlist…");
     _input.accessibilityLabel = _placeholder.text;
     UIView *latest = nil;
-    if (!_draft) [self addWelcome];
-    for (NSUInteger i = 0; i < _messages.count; i++) {
-        latest = messageBubble(_messages[i]);
+    if (!_current.draft) [self addWelcome];
+    for (NSUInteger i = 0; i < _current.messages.count; i++) {
+        latest = messageBubble(_current.messages[i]);
         [_body addArrangedSubview:latest];
-        if (_replies[i].length) [_body addArrangedSubview:replyLine(_replies[i])];
+        if (_current.replies[i].length) [_body addArrangedSubview:replyLine(_current.replies[i])];
     }
     _notice = label(note, UIFontTextStyleSubheadline, highlight());
     _notice.hidden = !note.length;
     // Match instructions belong with the checklist. Other status messages,
     // especially failures, stay visible above the draft.
-    BOOL reviewing = _uris && !_link && !note.length && _selected.count;
+    BOOL reviewing = _current.uris && !_link && !note.length;
     [_body addArrangedSubview:_notice];
-    if (_draft) [self addTracksWithReview:reviewing];
+    if (_current.draft) [self addTracksWithReview:reviewing];
     [self setBusy:NO message:nil];
     [self.view layoutIfNeeded];
     if (self.view.window && !UIAccessibilityIsReduceMotionEnabled() && !note.length) {
@@ -541,18 +586,31 @@ static UIView *replyLine(NSString *text) {
     _card.layer.cornerRadius = 24;
     _card.layoutMarginsRelativeArrangement = YES;
     _card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(18, 16, 8, 16);
-    UILabel *name = label(_draft[@"name"], UIFontTextStyleTitle2, UIColor.labelColor);
-    name.font = SGBrandDisplayFont(22, UIFontTextStyleTitle2);
-    name.accessibilityTraits = UIAccessibilityTraitHeader;
-    [_card addArrangedSubview:name];
-    [_card setCustomSpacing:8 afterView:name];
+    _draftName = label(_current.name, UIFontTextStyleTitle2, UIColor.labelColor);
+    _draftName.font = SGBrandDisplayFont(22, UIFontTextStyleTitle2);
+    _draftName.accessibilityTraits = UIAccessibilityTraitHeader;
+    UIStackView *heading = [[UIStackView alloc] initWithArrangedSubviews:@[_draftName]];
+    heading.alignment = UIStackViewAlignmentCenter;
+    heading.spacing = 8;
+    if (!_link) {
+        UIButton *rename = [UIButton buttonWithType:UIButtonTypeSystem];
+        [rename setImage:[UIImage systemImageNamed:@"pencil"] forState:UIControlStateNormal];
+        rename.tintColor = highlight();
+        rename.accessibilityLabel = SGL(@"settings.echo.rename", @"Rename playlist");
+        [rename addTarget:self action:@selector(renameDraft) forControlEvents:UIControlEventTouchUpInside];
+        [rename.widthAnchor constraintEqualToConstant:44].active = YES;
+        [rename.heightAnchor constraintEqualToConstant:44].active = YES;
+        [heading addArrangedSubview:rename];
+    }
+    [_card addArrangedSubview:heading];
+    [_card setCustomSpacing:8 afterView:heading];
     if (reviewing) {
         UILabel *hint = label(SGL(@"settings.echo.review", @"Tap a matched song to include or skip it. Only checked tracks will be saved."),
                               UIFontTextStyleFootnote, SGQuietText());
         [_card addArrangedSubview:hint];
         [_card setCustomSpacing:8 afterView:hint];
     }
-    NSArray *songs = _draft[@"songs"];
+    NSArray *songs = _current.draft[@"songs"];
     for (NSUInteger index = 0; index < songs.count; index++) {
         NSArray *song = songs[index];
         if (index) {
@@ -570,18 +628,18 @@ static UIView *replyLine(NSString *text) {
         c.baseForegroundColor = UIColor.labelColor;
         c.imagePadding = 12;
         c.contentInsets = NSDirectionalEdgeInsetsMake(8, 0, 8, 0);
-        BOOL missing = _uris && !_uris[index].length;
+        BOOL missing = _current.uris && !_current.uris[index].length;
         if (missing) {
             c.subtitle = [NSString stringWithFormat:SGL(@"settings.echo.missing", @"%@ · No match"), song.firstObject];
             c.baseForegroundColor = UIColor.secondaryLabelColor;
         }
-        if (_uris) c.image = [self markForTrack:index];
+        if (_current.uris) c.image = [self markForTrack:index];
         UIButton *row = [UIButton buttonWithConfiguration:c primaryAction:nil];
         row.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
         row.tag = (NSInteger)index;
         [row.heightAnchor constraintGreaterThanOrEqualToConstant:56].active = YES;
-        if (_uris && !missing && !_link) {
-            if ([_selected containsIndex:index]) row.accessibilityTraits |= UIAccessibilityTraitSelected;
+        if (_current.uris && !missing && !_link) {
+            if ([_current.selected containsIndex:index]) row.accessibilityTraits |= UIAccessibilityTraitSelected;
             [row addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventTouchUpInside];
         } else {
             row.userInteractionEnabled = NO;
@@ -593,25 +651,25 @@ static UIView *replyLine(NSString *text) {
 }
 
 - (UIImage *)markForTrack:(NSUInteger)i {
-    BOOL missing = !_uris[i].length;
-    BOOL checked = !missing && [_selected containsIndex:i];
+    BOOL missing = !_current.uris[i].length;
+    BOOL checked = !missing && [_current.selected containsIndex:i];
     NSString *symbol = missing ? @"minus.circle" : checked ? @"checkmark.circle.fill" : @"circle";
     return [[UIImage systemImageNamed:symbol] imageWithTintColor:checked ? highlight() : UIColor.secondaryLabelColor
                                                   renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 - (void)updateAction {
-    if (!_draft) return;
+    if (!_current.draft) return;
     UIButtonConfiguration *c = _action.configuration;
     c.showsActivityIndicator = NO;
     _action.enabled = YES;
     if (_link) {
         c.title = SGL(@"settings.echo.share", @"Share playlist link");
         c.image = [UIImage systemImageNamed:@"square.and.arrow.up"];
-    } else if (_uris) {
-        c.title = [NSString stringWithFormat:SGL(@"settings.echo.save", @"Save privately (%ld)"), (long)_selected.count];
+    } else if (_current.uris) {
+        c.title = [NSString stringWithFormat:SGL(@"settings.echo.save", @"Save privately (%ld)"), (long)_current.selected.count];
         c.image = [UIImage systemImageNamed:@"lock.fill"];
-        _action.enabled = _selected.count > 0;
+        _action.enabled = _current.selected.count > 0;
     } else {
         c.title = SGL(@"settings.echo.match", @"Match tracks on Spotify");
         c.image = [UIImage systemImageNamed:@"music.note.list"];
@@ -621,12 +679,12 @@ static UIView *replyLine(NSString *text) {
 
 - (void)toggle:(UIButton *)row {
     NSUInteger i = row.tag;
-    if (_busy || _link || !_uris[i].length) return;
-    if ([_selected containsIndex:i]) {
-        [_selected removeIndex:i];
+    if (_busy || _link || row.superview != _card || i >= _current.uris.count || !_current.uris[i].length) return;
+    if ([_current.selected containsIndex:i]) {
+        [_current.selected removeIndex:i];
         row.accessibilityTraits &= ~UIAccessibilityTraitSelected;
     } else {
-        [_selected addIndex:i];
+        [_current.selected addIndex:i];
         row.accessibilityTraits |= UIAccessibilityTraitSelected;
     }
     UIButtonConfiguration *c = row.configuration;
@@ -654,24 +712,26 @@ static UIView *replyLine(NSString *text) {
         [self showRoute];
         return;
     }
-    NSMutableArray *history = [_messages mutableCopy];
+    NSMutableArray *history = [_current.messages mutableCopy] ?: [NSMutableArray array];
     [history addObject:message];
     if (history.count > 4) [history removeObjectAtIndex:0];
     [self setBusy:YES message:SGL(@"settings.echo.thinking", @"Putting the tracks in order…")];
     __weak typeof(self) weakSelf = self;
-    SGMixDJAskPlaylist(history, _draft, ^(NSDictionary *draft) {
+    SGMixDJAskPlaylist(history, _current.draft, ^(NSDictionary *draft) {
         SGEchoChat *chat = weakSelf;
         if (!chat) return;
         if (!draft) {
             [chat render:(SGMixDJBrainSetting() == SGMixDJBrainDevice ? nil : SGMixDJCloudTryAgain()) ?: SGL(@"settings.echo.failed", @"Echo couldn’t make a list. Try naming an artist or check your DJ brain settings.")];
             return;
         }
-        chat->_messages = history;
-        [chat->_replies addObject:draft[@"reply"]];
-        if (chat->_replies.count > history.count) [chat->_replies removeObjectAtIndex:0];
+        // Keep only completed turns, in memory, while this sheet is open. Restoring
+        // a version does not send another request or create another playlist.
+        if (chat->_current && !chat->_link) {
+            [chat->_earlier addObject:chat->_current];
+            if (chat->_earlier.count > 4) [chat->_earlier removeObjectAtIndex:0];
+        }
+        chat->_current = [[SGEchoRevision alloc] initWithDraft:draft requests:history previous:chat->_current];
         chat->_input.text = nil;
-        chat->_draft = draft;
-        chat->_uris = nil;
         chat->_link = nil;
         [chat render:nil];
     });
@@ -706,7 +766,7 @@ static UIView *replyLine(NSString *text) {
             if (!active) return;
             // Reconfirm a save after a new login, which may be for a different account.
             [active setBusy:NO message:nil];
-            if (active->_uris) [active render:nil];
+            if (active->_current.uris) [active render:nil];
             else [active primary];
         }];
     }]];
@@ -721,38 +781,36 @@ static UIView *replyLine(NSString *text) {
 }
 
 - (void)primary {
-    if (_busy || !_draft) return;
+    if (_busy || !_current.draft) return;
     if (_link) { [self shareItem:_link]; return; }
     if (!_spotify.connected) { [self connect]; return; }
     [self.view endEditing:YES];
     __weak typeof(self) weakSelf = self;
-    if (!_uris) {
+    if (!_current.uris) {
         [self setBusy:YES message:SGL(@"settings.echo.matching", @"Checking Spotify…")];
-        NSArray *songs = _draft[@"songs"];
+        NSArray *songs = _current.draft[@"songs"];
         [_spotify match:songs progress:^(NSUInteger count) {
             [weakSelf setBusy:YES message:[NSString stringWithFormat:SGL(@"settings.echo.progress", @"Checked %ld of %ld"), (long)count, (long)songs.count]];
         } done:^(NSArray<NSString *> *uris, NSInteger status) {
             SGEchoChat *chat = weakSelf;
             if (!chat) return;
             if (!uris) { [chat render:[chat failure:status]]; return; }
-            chat->_uris = uris;
-            chat->_selected = [[uris indexesOfObjectsPassingTest:^BOOL(NSString *uri, NSUInteger idx, BOOL *stop) {
-                return uri.length > 0;
-            }] mutableCopy];
-            [chat render:chat->_selected.count ? nil :
+            [chat->_current reviewMatches:uris];
+            [chat render:chat->_current.uris ? nil :
                 SGL(@"settings.echo.none", @"No exact matches. Try another draft or share this list.")];
         }];
         return;
     }
-    if (!_selected.count) return;
+    if (!_current.selected.count) return;
     self.navigationController.modalInPresentation = YES;
     self.navigationItem.leftBarButtonItem.enabled = NO;
     [self setBusy:YES message:SGL(@"settings.echo.saving", @"Saving to your Library…")];
-    [_spotify save:_draft[@"name"] uris:[_uris objectsAtIndexes:_selected] done:^(NSURL *link, BOOL added, NSInteger status) {
+    [_spotify save:_current.name uris:[_current.uris objectsAtIndexes:_current.selected] done:^(NSURL *link, BOOL added, NSInteger status) {
         SGEchoChat *chat = weakSelf;
         if (!chat) return;
         chat.navigationItem.leftBarButtonItem.enabled = YES;
         chat->_link = link;
+        if (link) [chat->_earlier removeAllObjects];
         NSString *note = added ? SGL(@"settings.echo.saved", @"Saved as a private playlist in your Library.") :
             (link ? SGL(@"settings.echo.partial", @"Playlist created. Spotify didn’t confirm the tracks. Check your Library.") : [chat failure:status]);
         [chat render:note];

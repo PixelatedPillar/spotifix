@@ -42,6 +42,52 @@ NSDictionary *SGEchoDraft(NSDictionary *answer) {
     return @{@"name": name, @"songs": songs, @"reply": reply.length && reply.length <= 240 ? reply : @""};
 }
 
+@implementation SGEchoRevision {
+    NSSet<NSString *> *_omitted;
+}
+
+- (instancetype)initWithDraft:(NSDictionary *)draft requests:(NSArray<NSString *> *)messages previous:(SGEchoRevision *)previous {
+    if (!(self = [super init])) return nil;
+    _draft = [draft copy];
+    _messages = [messages copy];
+    NSArray *replies = [(previous.replies ?: @[]) arrayByAddingObject:draft[@"reply"] ?: @""];
+    // Echo sends the most recent four requests. Trim the answers in step with them.
+    NSUInteger first = replies.count > messages.count ? replies.count - messages.count : 0;
+    _replies = [replies subarrayWithRange:NSMakeRange(first, replies.count - first)];
+    _customName = [previous.customName copy];
+    // A song may move to a different row. Carry manual exclusions by confirmed
+    // Spotify URI, even across intermediate drafts the listener never matched.
+    if (previous.uris) {
+        NSMutableSet *omitted = [NSMutableSet set];
+        for (NSUInteger i = 0; i < previous.uris.count; i++) {
+            NSString *uri = previous.uris[i];
+            if (uri.length && ![previous.selected containsIndex:i]) [omitted addObject:uri];
+        }
+        _omitted = [omitted copy];
+    } else if (previous) _omitted = previous->_omitted;
+    return self;
+}
+
+- (NSString *)name {
+    return _customName ?: _draft[@"name"];
+}
+
+- (void)reviewMatches:(NSArray<NSString *> *)uris {
+    _uris = uris.count == [_draft[@"songs"] count] ? [uris copy] : nil;
+    _selected = [NSMutableIndexSet indexSet];
+    BOOL found = NO;
+    for (NSUInteger i = 0; i < _uris.count; i++) {
+        if (!_uris[i].length) continue;
+        found = YES;
+        if (![_omitted containsObject:_uris[i]]) [_selected addIndex:i];
+    }
+    // Keep the checklist if the listener deliberately unchecked every match.
+    // Only a lookup with no matches should offer another search.
+    if (!found) _uris = nil;
+}
+
+@end
+
 static NSString *canonical(NSString *text) {
     NSString *folded = [text.lowercaseString stringByFoldingWithOptions:NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch
                                                                locale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];

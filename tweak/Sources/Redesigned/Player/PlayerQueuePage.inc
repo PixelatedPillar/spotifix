@@ -289,7 +289,7 @@ static BOOL mixToggleActive(void) {
     // (player.autoplay, read and written only inside its Swift settings). In its place Retrine's own control of what plays
     // on: the sleep timer (Shared/Player/SleepTimer.h), on while one is set, its choices in a menu.
     _sleep = [[SGRQueueToggle alloc] initWithSymbol:@"moon.zzz" title:SGL(@"settings.player.queue.sleep", @"Sleep Timer")];
-    _sleep.menu = ^UIMenu *{ return [weakSelf sleepMenu]; };
+    _sleep.menu = ^UIMenu *{ return SGRPlayerSleepMenu(); };
     // The Music app's fourth, its transitions button: AutoMix, the switch Mod Settings > AutoMix has.
     _mix = [[SGRQueueToggle alloc] initWithSymbol:@"automix" title:SGL(@"settings.automix.title", @"AutoMix")];
     _mix.drawnGlyph = mixGlyph();
@@ -328,6 +328,7 @@ static BOOL mixToggleActive(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(transitionsChanged) name:SGTransitionSettingsDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(resumeOptions) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:self selector:@selector(resumeOptions) name:SGSleepTimerChangedNotification object:nil];
 }
 
 - (void)resumeOptions {
@@ -345,47 +346,6 @@ static BOOL mixToggleActive(void) {
 
 - (void)transitionsChanged {
     [self showOptions:YES];
-}
-
-// The sleep timer's choices, the one set checked: the Live Activity's (Shared/LiveActivity), Off while one is set.
-- (UIMenu *)sleepMenu {
-    SGSleepTimerMode mode = SGSleepTimerCurrentMode();
-    __weak typeof(self) weakSelf = self;
-    UIAction *(^choice)(NSString *, SGSleepTimerMode, NSTimeInterval, BOOL) = ^UIAction *(NSString *title, SGSleepTimerMode set, NSTimeInterval seconds, BOOL on) {
-        UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *a) {
-            SGSetSleepTimer(set, seconds);
-            [weakSelf showOptions:YES];
-        }];
-        action.state = on ? UIMenuElementStateOn : UIMenuElementStateOff;
-        return action;
-    };
-    NSMutableArray<UIMenuElement *> *times = [NSMutableArray array];
-    for (NSNumber *minutes in @[@15, @30, @45, @60]) {
-        NSString *title = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.minutes", @"%ld min"), (long)minutes.integerValue];
-        [times addObject:choice(title, SGSleepTimerAtTime, minutes.integerValue * 60, NO)];
-    }
-    NSArray<UIMenuElement *> *ends = @[
-        choice(SGL(@"settings.player.queue.sleep.track", @"End of Song"), SGSleepTimerEndOfTrack, 0, mode == SGSleepTimerEndOfTrack),
-        choice(SGL(@"settings.player.queue.sleep.album", @"End of Album or Playlist"), SGSleepTimerEndOfAlbum, 0, mode == SGSleepTimerEndOfAlbum),
-    ];
-    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-    if (mode != SGSleepTimerOff) {
-        UIAction *off = choice(SGL(@"common.off", @"Off"), SGSleepTimerOff, 0, NO);
-        off.attributes = UIMenuElementAttributesDestructive;
-        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[off]]];
-    }
-    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:ends]];
-    [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:times]];
-    NSString *title = SGL(@"settings.player.queue.sleep", @"Sleep Timer");
-    NSDate *end = SGSleepTimerEnd();
-    if (mode == SGSleepTimerAtTime && end) {
-        NSDateComponentsFormatter *left = [NSDateComponentsFormatter new];
-        left.allowedUnits = NSCalendarUnitHour | NSCalendarUnitMinute;
-        left.unitsStyle = NSDateComponentsFormatterUnitsStyleAbbreviated;
-        NSString *remaining = [left stringFromTimeInterval:MAX(60, end.timeIntervalSinceNow)];
-        if (remaining) title = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.left", @"Sleep Timer, %@ left"), remaining];
-    }
-    return [UIMenu menuWithTitle:title children:children];
 }
 
 - (void)viewDidLayoutSubviews {

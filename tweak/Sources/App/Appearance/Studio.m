@@ -479,6 +479,7 @@ static const CGFloat kPreviewHeight = 262;
     NSArray<NSArray<NSString *> *> *_collections;
     NSUInteger _collectionIndex;
     BOOL _revealIcon;
+    NSString *_lastActiveIcon;
     NSMutableSet<NSString *> *_hiddenIcons;
     BOOL _editingIcons;
     UIScrollView *_swatches, *_icons;
@@ -565,6 +566,7 @@ static const CGFloat kPreviewHeight = 262;
         for (NSUInteger i = 0; current && i < _collections.count; i++) {
             if ([_collections[i] containsObject:current]) selected = i;
         }
+        _lastActiveIcon = [current copy];
         [self loadCollection:selected];
     }
     [self refresh];
@@ -622,8 +624,20 @@ static const CGFloat kPreviewHeight = 262;
     // The first collection is never filtered out. A fully hidden collection
     // comes back in Edit so the listener can restore any of its icons.
     (selected ?: actions.firstObject).state = UIMenuElementStateOn;
-    _collectionButton.menu = [UIMenu menuWithChildren:actions];
-    _collectionButton.hidden = actions.count < 2;
+    // Keep Edit about visibility only. Search uses the same visible set as the gallery.
+    UIMenu *menu;
+    if (_editingIcons) menu = [UIMenu menuWithChildren:actions];
+    else {
+        UIAction *find = [UIAction actionWithTitle:SGL(@"settings.appicon.find", @"Search icons")
+            image:[UIImage systemImageNamed:@"magnifyingglass"] identifier:nil handler:^(UIAction *sender) {
+                SGStudioHeader *header = weakSelf;
+                if (header.owner && !header->_editingIcons) SGShowPage(header.owner, SGAppIconSearchPage(header->_hiddenIcons));
+            }];
+        UIMenu *collections = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:actions];
+        menu = [UIMenu menuWithChildren:@[find, collections]];
+    }
+    _collectionButton.menu = menu;
+    _collectionButton.hidden = actions.count < 2 && _editingIcons;
     UIButtonConfiguration *style = _collectionButton.configuration;
     style.title = SGAppIconCollectionTitle(_collections[_collectionIndex]);
     _collectionButton.configuration = style;
@@ -646,6 +660,15 @@ static const CGFloat kPreviewHeight = 262;
     [_preview showAccent:accent];
     NSString *current = SGAppIconCurrent();
     if (!_hasIcons) return;
+    // A selection made on the search page can belong to a different collection.
+    if (_lastActiveIcon != current && ![_lastActiveIcon isEqualToString:current]) {
+        _lastActiveIcon = [current copy];
+        NSUInteger target = 0;
+        for (NSUInteger i = 0; current && i < _collections.count; i++)
+            if ([_collections[i] containsObject:current]) { target = i; break; }
+        if (target != _collectionIndex) [self loadCollection:target];
+        _revealIcon = YES;
+    }
     [self updateCollections:current];
     NSUInteger visible = 0;
     for (SGStudioIconTile *tile in _tiles) {

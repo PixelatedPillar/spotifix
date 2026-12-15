@@ -53,9 +53,13 @@ layouts take priority. Use **Search** to browse and your avatar for profile and 
   **Podcasts** to see **Following** for that category when available.
 - **Sliders beside your avatar** — Find filters that don’t fit on screen, bring back a shelf
   with **Restore shelf**, or open **Customize Home**. Spotify supplies the available categories.
-- **Mini-player** — Hold the title or artwork on the full bar for Queue, Lyrics and Next track.
-  Like replaces Next by default. Change either button or turn on **Minimize while scrolling**
-  under **Player**.
+- **Mini-player** — Hold the title or artwork on the full Focus bar for Queue, Lyrics, Next track
+  and Sleep Timer. Like replaces Next by default. Change either button or turn on
+  **Minimize while scrolling** under **Player**.
+- **Sleep Timer** — Tap the moon in either queue view. Pick 5, 10, 15, 30, 45 or 60 minutes,
+  the end of the song, or the end of the album or playlist. Open the menu again to see
+  the stop time, add 15 minutes or cancel. Echo goes quiet when the music starts to fade.
+  If you extend the timer past the fade, Echo can speak again.
 - **Now Playing** — Tap the heart to add a track to Liked Songs or hold it to choose a playlist.
   A filled heart follows Spotify’s saved status, which includes tracks in other playlists.
   **⋯** still opens song options, playback and lyrics. The inline queue keeps shuffle and repeat
@@ -91,7 +95,8 @@ Saved cover, player, queue and menu choices take priority over the defaults.
   Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
   glass tints take priority. The redesigned mini-player also picks up the colour on regular glass.
 - In **Appearance → App icon**, tap the collection name to browse 120 designs in 13 groups.
-  **Spotifix** includes Garnet, Orbit, Relay, Ribbon and Tide. Choose **Default** for the violet
+  Choose **Search icons** to find a visible design by name or collection. You can combine
+  words in any order, like “ribbon spotifix”. Choose **Default** for the violet
   disco globe on a standard build. **Edit** lets you hide icons or restore hidden collections.
   [Build with your own folder or ZIP of PNGs](icons/README.md)
   to add icons, remove built-ins or replace the whole selection.
@@ -119,7 +124,10 @@ for a local build. Use a dedicated project key. Anyone with the IPA can extract 
 Open **Spotifix → DJ → Ask Echo** or **Ask Echo for a playlist** on the DJ sheet. You can leave
 the DJ off. Try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
 first three, make the rest faster”. Echo aims for 15 tracks by default and accepts 3–20.
-Swipe across the suggestions and tap one to fill the message field. Edit it or send it as written. The share button
+Swipe across the suggestions and tap one to fill the message field. Edit it or send it as written.
+Tap the pencil to name the playlist. That name carries through edits and stays out of the AI prompt.
+The undo arrow restores up to four earlier drafts, including your track selections, without asking
+Echo again. This history clears when you create the playlist or close the sheet. The share button
 exports the draft as text. Echo asks before discarding an unsaved draft.
 
 - In **DJ → Brain**, choose **OpenAI (ChatGPT)**, then **OpenAI API key → Paste key** on
@@ -137,8 +145,10 @@ exports the draft as text. Echo asks before discarding an unsaved draft.
   Keep the client secret out of the app. Echo remembers the client ID. The
   [PKCE login](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow)
   requests private playlist access and keeps the access token in memory for this chat.
-- Matching sends artist and title searches to Spotify. Missing songs stay unchecked.
-  Tap matching songs to adjust the selection, then **Save privately** to create a playlist.
+- Matching sends artist and title searches to Spotify. Echo can reuse exact matches during this
+  chat. Missing songs stay unchecked. If none match, you can try again without rewriting the draft.
+  Tap matching songs to adjust the selection. Songs you uncheck stay unchecked if they move in
+  the next draft. Use **Save privately** to create the playlist.
   Spotify results stay out of the AI prompt. If Spotify confirms creation but the tracks fail,
   check your Library before creating another playlist.
 

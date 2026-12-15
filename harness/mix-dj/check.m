@@ -57,6 +57,40 @@ int main(void) {
             @"Sade | Kiss of Life", @"Björk | Jóga", @"https://example.org | URL"]});
         NSArray *songs = draft[@"songs"];
         HARNESS_CHECK(songs.count == 3);
+        SGEchoRevision *first = [[SGEchoRevision alloc] initWithDraft:draft requests:@[@"focus"] previous:nil];
+        [first reviewMatches:@[@"a", @"", @"b"]];
+        HARNESS_CHECK(first.selected.count == 2 && ![first.selected containsIndex:1]);
+        [first.selected removeIndex:0];
+        first.customName = @"Quiet afternoon";
+        HARNESS_CHECK([first.draft[@"name"] isEqual:@"Focus"]);
+        SGEchoRevision *revision = first;
+        for (NSUInteger i = 1; i <= 5; i++) {
+            NSMutableArray *requests = [revision.messages mutableCopy];
+            [requests addObject:@(i).stringValue];
+            if (requests.count > 4) [requests removeObjectAtIndex:0];
+            NSDictionary *edit = @{@"name": @"Another title", @"songs": songs, @"reply": @(i).stringValue};
+            revision = [[SGEchoRevision alloc] initWithDraft:edit requests:requests previous:revision];
+        }
+        HARNESS_CHECK([revision.name isEqual:@"Quiet afternoon"] && !revision.uris && !revision.selected);
+        HARNESS_CHECK(revision.messages.count == 4 && [revision.replies isEqual:revision.messages]);
+        [revision reviewMatches:@[@"b", @"a", @"c"]];
+        HARNESS_CHECK(revision.selected.count == 2 && ![revision.selected containsIndex:1]);
+        [revision reviewMatches:@[@"", @"a", @""]];
+        HARNESS_CHECK(revision.uris.count == 3 && !revision.selected.count);
+        [revision.selected addIndex:1];
+        SGEchoRevision *restored = [[SGEchoRevision alloc] initWithDraft:draft requests:revision.messages previous:revision];
+        [restored reviewMatches:@[@"a", @"", @""]];
+        HARNESS_CHECK([restored.selected containsIndex:0]);
+        [revision reviewMatches:@[@"c", @"d", @"e"]];
+        HARNESS_CHECK(revision.selected.count == 3);
+        [revision reviewMatches:@[@"a"]];
+        HARNESS_CHECK(!revision.uris && !revision.selected.count);
+        [revision reviewMatches:@[@"", @"", @""]];
+        HARNESS_CHECK(!revision.uris && !revision.selected.count);
+        // Undo can reuse the old version verbatim, including the manual exclusion.
+        HARNESS_CHECK(first.messages.count == 1 && [first.replies.firstObject isEqual:draft[@"reply"]]);
+        HARNESS_CHECK(first.selected.count == 1 && [first.selected containsIndex:2]);
+        HARNESS_CHECK([first.uris.lastObject isEqual:@"b"]);
         HARNESS_CHECK([draft[@"reply"] isEqual:@"Here is a mix."]);
         HARNESS_CHECK([songs[0][1] isEqual:@"Break It Off"]);
         HARNESS_CHECK(!SGEchoDraft(@{@"name": NSNull.null}));

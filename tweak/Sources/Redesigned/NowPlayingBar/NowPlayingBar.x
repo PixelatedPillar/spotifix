@@ -110,7 +110,7 @@ static void settleCard(void) {
     pressCard(NO, NO);
 }
 
-// A hold on the title or cover exposes the queue, lyrics and next track. Keep
+// A hold on the title or cover exposes playback shortcuts and the sleep timer. Keep
 // swipes available to Spotify and leave the Jam strip and button presses alone.
 @interface SGRFocusCardActions : NSObject <UIContextMenuInteractionDelegate>
 @end
@@ -142,7 +142,7 @@ static void settleCard(void) {
                 image:[UIImage systemImageNamed:@"forward.end.fill"] identifier:nil handler:^(UIAction *sender) {
                     if (weakHost.window) [(id<SPTPlayer>)SGPlayer() skipToNextTrackWithOptions:nil];
                 }];
-            UIMenu *menu = [UIMenu menuWithTitle:@"" children:@[queue, lyrics, next]];
+            UIMenu *menu = [UIMenu menuWithTitle:@"" children:@[queue, lyrics, next, SGRPlayerSleepMenu()]];
             if (@available(iOS 16.0, *)) menu.preferredElementSize = UIMenuElementSizeMedium;
             return menu;
         }];

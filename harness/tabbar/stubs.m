@@ -94,6 +94,7 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
     return nil;
 }
 void SGRPlayerShowLyricsOnOpen(void) {}
+UIMenu *SGRPlayerSleepMenu(void) { return [UIMenu menuWithTitle:@"Sleep Timer" children:@[]]; }
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
 // Shared/Player/PlayerEvents.x, which TabBarMinimize.x listens to.
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";

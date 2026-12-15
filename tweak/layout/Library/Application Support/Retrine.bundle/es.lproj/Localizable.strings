@@ -362,6 +362,7 @@
 "settings.appicon.choice.default" = "Predeterminado";
 "settings.appicon.edit" = "Editar";
 "settings.appicon.error.alert.title" = "El icono no cambió";
+"settings.appicon.find" = "Buscar iconos";
 "settings.appicon.group.anniversary" = "20.º aniversario";
 "settings.appicon.group.art" = "Ilustraciones";
 "settings.appicon.group.characters" = "Personajes";
@@ -373,6 +374,7 @@
 "settings.appicon.group.other" = "Otros";
 "settings.appicon.group.records" = "Discos";
 "settings.appicon.group.remixes" = "Remezclas";
+"settings.appicon.no_results" = "No se encontraron iconos";
 "settings.appicon.title" = "Icono de la app";
 
 "settings.appicon.visible" = "Elige los iconos visibles";
@@ -820,6 +822,7 @@
 "settings.echo.match" = "Buscar canciones en Spotify";
 "settings.echo.matching" = "Buscando en Spotify…";
 "settings.echo.missing" = "%@ · Sin coincidencias";
+"settings.echo.name_limit" = "Usa hasta 80 caracteres.";
 "settings.echo.network" = "Spotify no confirmó la solicitud. Revisa tu conexión y tu biblioteca antes de reintentarlo.";
 "settings.echo.none" = "No hubo coincidencias exactas. Pide otro borrador o comparte este.";
 "settings.echo.openai_privacy" = "Echo envía tus solicitudes y borradores a OpenAI.";
@@ -829,6 +832,7 @@
 "settings.echo.progress" = "Comprobadas %ld de %ld";
 "settings.echo.prompt" = "Describe una lista…";
 "settings.echo.refine" = "¿Más así? ¿Menos voces?";
+"settings.echo.rename" = "Cambiar nombre de la playlist";
 "settings.echo.review" = "Toca una canción encontrada para incluirla o quitarla. Solo se guardarán las marcadas.";
 "settings.echo.row" = "Convierte un mensaje en una lista.";
 "settings.echo.save" = "Guardar en privado (%ld)";
@@ -842,6 +846,7 @@
 "settings.echo.soul_chip" = "Soul de domingo";
 "settings.echo.thinking" = "Ordenando las canciones…";
 "settings.echo.title" = "¿Qué ambiente buscas?";
+"settings.echo.undo" = "Deshacer el último cambio";
 "settings.edit_info.cover.change" = "Cambio";
 "settings.edit_info.cover.change_a11y" = "Cubierta de cambio";
 "settings.edit_info.cover.choose_files" = "Elija entre archivos";
@@ -3243,9 +3248,12 @@
 "settings.player.queue.playing_next" = "Siguiente";
 "settings.player.queue.sleep" = "Hora del sueño";
 "settings.player.queue.sleep.album" = "Fin de Álbum o Playlist";
+"settings.player.queue.sleep.cancel" = "Cancelar temporizador";
+"settings.player.queue.sleep.extend" = "Añadir 15 minutos";
 "settings.player.queue.sleep.left" = "Sleep Timer, %@ izquierda";
 "settings.player.queue.sleep.minutes" = "%ld min";
 "settings.player.queue.sleep.track" = "Fin de la Canción";
+"settings.player.queue.sleep.until" = "Se detiene a las %@";
 "settings.player.queue.title" = "Siguiente";
 "settings.player.queue.up_next" = "Siguiente";
 "settings.player.queue_and_devices.title" = "Unidades de cola";

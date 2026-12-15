@@ -80,5 +80,20 @@ void SGCheckInformationAlerts(void) {
     SGModRow *row = SGAppIconRow();
     HARNESS_CHECK(row.page != nil);
     UITableViewController *icons = (UITableViewController *)row.page();
-    [icons tableView:icons.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+    UISearchBar *bar = (UISearchBar *)icons.tableView.tableHeaderView;
+    HARNESS_CHECK([bar isKindOfClass:UISearchBar.class]);
+    [bar.delegate searchBar:bar textDidChange:@"no_such_icon"];
+    HARNESS_CHECK([icons numberOfSectionsInTableView:icons.tableView] == 0 && icons.tableView.tableFooterView);
+    [bar.delegate searchBar:bar textDidChange:@"  "];
+    HARNESS_CHECK([icons tableView:icons.tableView numberOfRowsInSection:0] == 2 && !icons.tableView.tableFooterView);
+    UITableViewController *hidden = (UITableViewController *)SGAppIconSearchPage([NSSet setWithObject:@"Fixture"]);
+    UISearchBar *filtered = (UISearchBar *)hidden.tableView.tableHeaderView;
+    HARNESS_CHECK([hidden tableView:hidden.tableView numberOfRowsInSection:0] == 1);
+    [filtered.delegate searchBar:filtered textDidChange:@"Fixture"];
+    HARNESS_CHECK([hidden numberOfSectionsInTableView:hidden.tableView] == 0);
+    NSString *group = SGAppIconCollectionTitle(collections.lastObject);
+    [bar.delegate searchBar:bar textDidChange:[@"FIXture_" stringByAppendingString:group]];
+    HARNESS_CHECK([icons tableView:icons.tableView numberOfRowsInSection:0] == 1);
+    // Row zero must now point at Fixture instead of Default.
+    [icons tableView:icons.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
 }

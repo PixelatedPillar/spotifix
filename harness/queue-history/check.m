@@ -140,6 +140,7 @@ void SGAutoMixApply(BOOL on) {}
 SGSleepTimerMode SGSleepTimerCurrentMode(void) { return SGSleepTimerOff; }
 NSDate *SGSleepTimerEnd(void) { return nil; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
+void SGSleepTimerAdd(NSTimeInterval seconds) {}
 BOOL SGRMixShowsQueue(void) { return NO; }
 BOOL SGRMixTrackIs(SPTPlayerTrack *track, NSString *uri, NSString *uid) { return NO; }
 BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) { return NO; }
