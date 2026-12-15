@@ -12,3 +12,9 @@ static inline BOOL SGMixDJMatchesPlayingPick(BOOL enabled, BOOL spotifyDJ,
     if (pick.entry.length && playing.entry.length && ![pick.entry isEqualToString:playing.entry]) return NO;
     return !pick.context.length || !playing.context.length || [pick.context isEqualToString:playing.context];
 }
+
+// An early jump to another song is a new seed. Keep the set when its intended song
+// actually started, and during the longer outro that AutoMix can cut away.
+static inline BOOL SGMixDJNeedsNewSeed(double remaining, BOOL reachedPick, BOOL ownSkip, BOOL blending) {
+    return !reachedPick && !ownSkip && remaining > (blending ? 60 : 10);
+}

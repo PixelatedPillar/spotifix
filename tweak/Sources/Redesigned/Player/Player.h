@@ -214,9 +214,16 @@ void SGRShownTitleSlide(CGFloat slide);
 BOOL SGRPlayerTitleSetVideoSwitch(UIControl *control, BOOL videoActive, BOOL (^onTap)(void));
 // PlayerTitle.x: observe title-row layout/visibility/page-open changes so FloatingElementsUnit can reconcile.
 void SGRPlayerTitleSetFloatingObserver(void (^observer)(void));
-// PlayerTitle.x: bind the AI DJ footer holder for title-row relocation. `place` is called whenever the auxiliary slot
-// comes, goes or moves, possibly from inside a layout pass: it may only position the footer's glyphs and the DJ holder.
-void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder, void (^place)(void));
+// Both the title and the footer can move independently as artist text and volume settle.
+// Only reposition the controls here. Running the footer layout again would reflow the title.
+@protocol SGRDJFooterPlacement
+- (void)sgr_placeDJSlotsIn:(UIView *)footer;
+@end
+static inline void SGRPlayerRefreshDJSlots(UIView *footer) {
+    id<SGRDJFooterPlacement> parts = objc_getAssociatedObject(footer, @selector(sgr_placeDJSlotsIn:));
+    [parts sgr_placeDJSlotsIn:footer];
+}
+void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder);
 // PlayerTitle.x: the reserved DJ auxiliary slot converted into `host`'s coordinates (call after SGRPlayerLowerRow).
 // Returns NO and sets *rectOut = CGRectNull when DJ is not currently relocated.
 BOOL SGRPlayerTitleDJSlotRectIn(UIView *host, CGRect *rectOut);

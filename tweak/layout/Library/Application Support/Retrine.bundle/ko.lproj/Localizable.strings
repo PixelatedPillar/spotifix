@@ -1275,7 +1275,7 @@
 "settings.karaoke.computeunits.note.auto" = "Neural Engine(가장 빠름), 로드되는 동안에는 CPU 사용";
 "settings.karaoke.computeunits.note.cpu" = "속도가 느리고 발열이 발생하며 메모리를 약간 적게 사용";
 "settings.karaoke.computeunits.title" = "실행 장치";
-"settings.karaoke.error.format_not_stereo" = "Spotify의 출력이 음성 모델에 필요한 44.1 kHz 스테레오가 아니므로 노래가 원곡대로 재생됩니다.";
+"settings.karaoke.error.format_not_stereo" = "노래방은 44.1 또는 48kHz 스테레오 오디오가 필요합니다. 이 형식에서는 원래 보컬이 그대로 재생됩니다.";
 "settings.karaoke.error.needs_model" = "노래방 기능을 사용하려면 음성 모델이 필요하며, Spotifix 설정 > 노래방(%@)에서 다운로드할 수 있습니다.";
 "settings.karaoke.error.os_unsupported" = "노래방 기능을 사용하려면 음성 모델이 지원되는 iOS 18 이상이 필요합니다. 이 iPhone의 버전은 iOS %@입니다.";
 "settings.karaoke.error.output_not_staged" = "Spotify의 오디오 출력을 인계받지 못하여 노래방 기능이 사운드에 액세스할 수 없습니다.";

@@ -1185,7 +1185,7 @@
 "settings.karaoke.computeunits.note.auto" = "The Neural Engine, the fastest, with the CPU while it loads";
 "settings.karaoke.computeunits.note.cpu" = "Slower and warmer, and a little less memory";
 "settings.karaoke.computeunits.title" = "Runs on";
-"settings.karaoke.error.format_not_stereo" = "Spotify's output is not 44.1 kHz stereo, which the voice model needs, so the song plays as it is.";
+"settings.karaoke.error.format_not_stereo" = "Karaoke needs stereo audio at 44.1 or 48 kHz. This audio format plays with the original vocals.";
 "settings.karaoke.error.needs_model" = "Karaoke needs its voice model, which is downloaded in Spotifix settings, under Karaoke (%@).";
 "settings.karaoke.error.no_memory_song" = "Karaoke could not set aside memory for the song.";
 "settings.karaoke.error.os_unsupported" = "Karaoke needs iOS 18, the first its voice model runs on. This iPhone has iOS %@.";

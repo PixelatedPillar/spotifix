@@ -437,7 +437,7 @@ void SGRShownTitleRestyle(void) {
 void SGRShownTitleSlide(CGFloat slide) {}
 BOOL SGRPlayerTitleSetVideoSwitch(UIControl *control, BOOL videoActive, BOOL (^onTap)(void)) { return NO; }
 void SGRPlayerTitleSetFloatingObserver(void (^observer)(void)) {}
-void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder, void (^place)(void)) {}
+void SGRPlayerTitleBindDJ(UIView *footerHost, UIView *djHolder) {}
 BOOL SGRPlayerTitleDJSlotRectIn(UIView *host, CGRect *rectOut) { if (rectOut) *rectOut = CGRectNull; return NO; }
 
 // Speed and pitch: a number the harness keeps, with no audio behind it.

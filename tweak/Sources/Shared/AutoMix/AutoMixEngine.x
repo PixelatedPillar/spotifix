@@ -75,10 +75,13 @@ static const double kAdoption = 0.35;
 static NSString *sg_track;          // the URI of the song now playing, as last reported
 static SPTPlayerTrack *sg_oldTrack, *sg_freshTrack;   // the two songs of the transition under way, for the badge
 static SPTPlayerState *sg_last;     // its last state, to read how much of it was left when the next one came
-static NSUInteger sg_schedule;      // bumps on every reschedule, so a stale gather timer does nothing
-// Bumps when a transition is let go (or the output changes): the lookahead's wait and the plan's job made for it then do
-// nothing. Kept apart from sg_schedule, which every report of the player bumps: the boundary's own report used to bump
-// the one counter both shared, right after the wait was set off, so no plan was ever made (device, 2026-12-03).
+// Only one pending wake, even when Spotify reports progress many times per second.
+// The transition generation is separate so a position update cannot invalidate an active mix.
+static NSTimer *sg_gatherWake;
+static void cancelGatherWake(void) {
+    [sg_gatherWake invalidate];
+    sg_gatherWake = nil;
+}
 static NSUInteger sg_transition;
 static BOOL sg_gathering;           // a gather was asked for this song and has not met its boundary yet
 static double sg_leadTarget;
@@ -233,7 +236,7 @@ static double transition(void) {
 }
 
 static void letGo(NSString *why) {
-    sg_schedule++;
+    cancelGatherWake();
     sg_transition++;
     BOOL held = sg_gathering || (SGAutoMixEngineIsSetUp() && SGAutoMixEnginePhase() != SGAutoMixIdle);
     sg_gathering = NO;
@@ -261,7 +264,7 @@ static void letGo(NSString *why) {
 // read ahead, what is held plays out, gapless, into what Spotify hands over, and then the sound passes as it is. What
 // the player shows keeps following what is heard until then (the report while off, below).
 static void release(NSString *why) {
-    sg_schedule++;
+    cancelGatherWake();
     sg_transition++;
     sg_guardWatch++;
     BOOL held = sg_gathering || (SGAutoMixEngineIsSetUp() && SGAutoMixEnginePhase() != SGAutoMixIdle);
@@ -687,13 +690,34 @@ static void nextChanged(SPTPlayerState *state, NSString *next, NSString *why) {
     NOTE(@"the next song changed during the gather (%@): %@ → %@, %.1f s of this song pulled; %@", why, was ?: @"none", next, pulled, outcome);
 }
 
+static void wakeForGather(double seconds) {
+    if (!isfinite(seconds) || seconds <= 0) {
+        cancelGatherWake();
+        return;
+    }
+    if (sg_gatherWake) {
+        // A seek, new queue or revised map can move the deadline. Ordinary position
+        // reports usually predict the same instant, so leave the run loop alone.
+        if (fabs(sg_gatherWake.fireDate.timeIntervalSinceNow - seconds) > 0.025)
+            sg_gatherWake.fireDate = [NSDate dateWithTimeIntervalSinceNow:seconds];
+        return;
+    }
+    sg_gatherWake = [NSTimer timerWithTimeInterval:seconds repeats:NO block:^(NSTimer *timer) {
+        if (timer != sg_gatherWake) return;
+        sg_gatherWake = nil;
+        schedule(SGPlayerState());
+    }];
+    [NSRunLoop.mainRunLoop addTimer:sg_gatherWake forMode:NSRunLoopCommonModes];
+}
+
 static void schedule(SPTPlayerState *state) {
-    NSUInteger generation = ++sg_schedule;
-    if (sg_gathering || !SGAutoMixEngineOn()) return;
+    if (sg_gathering || !SGAutoMixEngineOn()) { cancelGatherWake(); return; }
     // A boundary just asked is not in the phase yet: a gather now would be of the new song, before its mix.
-    if (CFAbsoluteTimeGetCurrent() - sg_boundaryAt < 1) return;
     SGAutoMixPhase phase = SGAutoMixEnginePhase();
-    if (phase == SGAutoMixLookahead || phase == SGAutoMixMixing) return;
+    if (CFAbsoluteTimeGetCurrent() - sg_boundaryAt < 1 || phase == SGAutoMixLookahead || phase == SGAutoMixMixing) {
+        cancelGatherWake();
+        return;
+    }
     // Both songs' maps, asked as soon as each is the playing or the next one (once a launch each).
     for (id track in @[state.track ?: NSNull.null, nextSong(state) ?: NSNull.null]) {
         if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
@@ -705,6 +729,7 @@ static void schedule(SPTPlayerState *state) {
         NSString *refused = [NSString stringWithFormat:@"%@ %@", sg_track, why];
         if (![refused isEqualToString:sg_lastRefusal] && state.isPlaying) NOTE(@"no mix out of %@: %@", sg_track, why);
         sg_lastRefusal = refused;
+        cancelGatherWake();
         return;
     }
     // The editor's seek: timed once the player reports the second it went to (a report from before it still has the
@@ -720,9 +745,7 @@ static void schedule(SPTPlayerState *state) {
             schedule(state);
             return;
         }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{
-            if (generation == sg_schedule) schedule(SGPlayerState());
-        });
+        wakeForGather(0.25);
         return;
     }
     // songEnd first: what it plays past the exit is held too.
@@ -731,12 +754,11 @@ static void schedule(SPTPlayerState *state) {
     double remaining = end - state.position;
     double wait = remaining - window;
     if (wait <= 0.05) {
+        cancelGatherWake();
         gather(state, remaining, exit, end);
         return;
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (generation == sg_schedule) schedule(SGPlayerState());
-    });
+    wakeForGather(wait);
 }
 
 #pragma mark - the plan
@@ -1268,7 +1290,7 @@ static void outputNow(AudioUnit output, BOOL force) {
         sg_exit = sg_exitEnd = 0;
         sg_preview = NO;
         sg_mixStart = sg_mixEnd = 0;
-        sg_schedule++;
+        cancelGatherWake();
         sg_transition++;
         forget();
         NOTE(@"music output %p, %.0f Hz, %u channels: %@%@", output, format.mSampleRate, (unsigned)format.mChannelsPerFrame,

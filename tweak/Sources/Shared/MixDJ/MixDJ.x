@@ -319,8 +319,7 @@ static NSTimer *sg_timer;
 // whether Spotify has shown it at all, whether it has been next, whether the listener moved it down after that,
 // whether Spotify acknowledged a send of it, whether the DJ said it acknowledged one it does not show, when it was last
 // sent, how many times it was sent again, which send is the latest (a refusal of an earlier one is not this one's), and
-// whether the DJ has skipped to it. Looked at on each report of the player and once a second while there is something
-// to wait for (lookAtPick).
+// whether the DJ has skipped to it. Checked on player reports and at queue deadlines.
 static NSInteger sg_place = -2;
 static BOOL sg_placeSeen, sg_wasNext, sg_movedDown, sg_acked, sg_hiddenNoted, sg_skippedTo, sg_handAheadNoted;
 static CFAbsoluteTime sg_sentAt;
@@ -335,21 +334,45 @@ static NSMutableArray<NSString *> *sg_recentTitles;               // "Title" by 
 
 static void tick(void);
 
-// The once-a-second look at where the song is runs only while a pick waits to go in the queue (Ready), or is queued
-// and the DJ waits to see Spotify take it or to skip to it as the song ends, and only while the song plays (the
-// watcher starts it again as it does): the rest of the time there is nothing for it to do, and a timer left running
-// wakes the phone all day.
+// Time left in the song at which the DJ skips to its pick itself when Spotify has it, but not next. AutoMix's transition,
+// when it gathers, goes to the pick on its own (SGMixDJWantedNext).
+static const NSTimeInterval kSkipToBefore = 2;
+static double positionOf(SPTPlayerState *state);
+
+// Reports handle queue edits immediately. Poll briefly for placement or a ready pick. Once Spotify shows
+// the pick behind other songs, the next timed decision is the skip near the end of the current song.
 static void keepTimer(void) {
-    BOOL waiting = sg_place > 0 ? !SGMixDJSuggestionsOnly() && !sg_wasNext && !sg_skippedTo : sg_place < 0 && !sg_placeSeen && !sg_hiddenNoted;
+    BOOL waiting = sg_stage == SGMixDJStageQueued &&
+        (sg_place > 0 ? !SGMixDJSuggestionsOnly() && !sg_wasNext && !sg_skippedTo : sg_place < 0 && !sg_placeSeen && !sg_hiddenNoted);
     BOOL ready = sg_stage == SGMixDJStageReady && !SGMixDJSuggestionsOnly();
-    BOOL wanted = (ready || (sg_stage == SGMixDJStageQueued && waiting)) && !SGPlayerState().isPaused;
-    if (wanted && !sg_timer) {
-        sg_timer = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) { tick(); }];
-        sg_timer.tolerance = 0.3;
-    } else if (!wanted && sg_timer) {
+    SPTPlayerState *state = (ready || waiting) ? SGPlayerState() : nil;
+    if (!state || state.isPaused || (ready && state.options.repeatingTrack)) {
         [sg_timer invalidate];
         sg_timer = nil;
+        return;
     }
+
+    NSTimeInterval delay = 1;
+    if (waiting && sg_place > 0) {
+        double speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
+        double untilSkip = (state.duration - positionOf(state) - kSkipToBefore) / speed;
+        // Keep a slow fallback for players without regular reports. Never push a pending check back
+        // as reports come in. A seek forward or a new speed can bring the deadline closer.
+        if (state.duration <= 0) delay = 30;
+        else if (untilSkip > 0) delay = MIN(30, MAX(0.1, untilSkip));
+    }
+    if (sg_timer) {
+        if (sg_timer.fireDate.timeIntervalSinceNow > delay + 0.1)
+            sg_timer.fireDate = [NSDate dateWithTimeIntervalSinceNow:delay];
+        return;
+    }
+    sg_timer = [NSTimer scheduledTimerWithTimeInterval:delay repeats:NO block:^(NSTimer *timer) {
+        if (timer != sg_timer) return;
+        sg_timer = nil;
+        tick();
+        keepTimer();
+    }];
+    sg_timer.tolerance = 0.1;
 }
 
 static void setStage(SGMixDJStage stage, NSString *status) {
@@ -1847,15 +1870,50 @@ static BOOL continueSet(NSUInteger generation, SPTPlayerState *state, NSString *
 
 static void adoptLeftover(SPTPlayerState *state, SPTPlayerTrack *track);
 
+// Leave the queue alone when Spotify may be preparing a transition.
+static const NSTimeInterval kReplaceBefore = 20;
+static NSTimer *sg_settleTimer;
+static BOOL sg_awaitingTrack;
+static NSDictionary *sg_retiredCopy;
+
+static void cancelSettle(void) {
+    [sg_settleTimer invalidate];
+    sg_settleTimer = nil;
+    sg_awaitingTrack = NO;
+}
+
+// Wait for the new queue to settle. Only the same automatic copy, still in first
+// place and identified by its original UID, can be withdrawn. The queue helper also
+// checks the current song, duplicate copies and the physical queue snapshot.
+static void retireOldPick(SPTPlayerState *state) {
+    NSDictionary *copy = sg_retiredCopy;
+    sg_retiredCopy = nil;
+    if (!copy || SGMixDJSuggestionsOnly()) return;
+    SPTPlayerTrack *next = nextOf(state);
+    NSString *uri = copy[@"uri"];
+    if (![trackURIOf(next) isEqualToString:uri] || ![entryOf(next) isEqualToString:copy[@"uid"]] ||
+        !queuedByHand(next) || [SGAutoMixGatheringInto() isEqualToString:uri] ||
+        state.duration - positionOf(state) < kReplaceBefore) return;
+    SGDJQueueRemoveCopies(@[copy]);
+}
+
 static void pickFor(SPTPlayerState *state) {
+    cancelSettle();
     NSString *uri = trackURIOf(state.track);
     NSUInteger generation = ++sg_generation;
     sg_for = uri;
     sg_pick = nil;
     NSString *why = passOver(state);
     if (why) {
+        sg_retiredCopy = nil;
         setStage(SGMixDJStageIdle, why);
         return;
+    }
+    if (sg_retiredCopy) {
+        retireOldPick(state);
+        if (generation != sg_generation) return;
+        state = SGPlayerState();
+        if (![trackURIOf(state.track) isEqualToString:uri]) return;
     }
     // A pick of the DJ's left in Spotify's queue is next (this song's own, with the DJ switched off and on, or one for
     // an earlier song): it stays the pick, rather than a second one put ahead of it.
@@ -1984,8 +2042,7 @@ static NSDictionary *sg_lastBan;
 static const NSTimeInterval kUndoFor = 90;
 // Songs More like this was asked over this session: each counts for it in the taste memory once.
 static NSMutableSet<NSString *> *sg_likedSongs;
-// A queued pick is replaced only with this much of the song left, so Spotify has the new one in time.
-static const NSTimeInterval kSteerAgain = 4, kReplaceBefore = 20;
+static const NSTimeInterval kSteerAgain = 4;
 
 static void queuePick(SPTPlayerState *state, NSObject *suggestion);
 static UIWindow *appWindow(void);
@@ -2768,9 +2825,6 @@ static void planHandover(NSString *from, NSDictionary *pick) {
 // Seconds Spotify has to show the pick among its songs to come before it is sent again, and the time left in the song
 // below which it is not sent again.
 static const NSTimeInterval kPlacedWait = 6, kResendBefore = 15;
-// Time left in the song at which the DJ skips to its pick itself when Spotify has it, but not next. AutoMix's transition,
-// when it gathers, goes to the pick on its own (SGMixDJWantedNext).
-static const NSTimeInterval kSkipToBefore = 2;
 
 static void pickMissing(SPTPlayerState *state, NSString *why);
 
@@ -2871,8 +2925,7 @@ static void pickMissing(SPTPlayerState *state, NSString *why) {
     setStage(SGMixDJStageFailed, @"Spotify did not keep the pick in the queue. Its own next song plays.");
 }
 
-// Where Spotify has the pick now, looked at on each report of the player and once a second until it is next. Said in the
-// log whenever it changes.
+// Check placement on player reports and timed decisions. Log only changes.
 static void lookAtPick(SPTPlayerState *state) {
     if (!SGMixDJOn() || sg_stage != SGMixDJStageQueued || !sg_pick || ![trackURIOf(state.track) isEqualToString:sg_for]) return;
     NSString *uri = sg_pick[@"uri"];
@@ -2885,7 +2938,7 @@ static void lookAtPick(SPTPlayerState *state) {
     // the next one does.
     if (place < 0 && sg_placeSeen && !nextOf(state)) return;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    SPTPlayerTrack *hand = place > 0 ? handQueuedAhead(state, uri) : nil;
+    SPTPlayerTrack *hand = place > 0 && (!sg_handAheadNoted || place != sg_place) ? handQueuedAhead(state, uri) : nil;
     if (hand && !sg_handAheadNoted) {
         sg_handAheadNoted = YES;
         SGMixDJNote([NSString stringWithFormat:@"queue check: %@ now comes before the pick; a song queued by hand plays first", labelOf(hand)]);
@@ -3118,6 +3171,7 @@ static void queuePick(SPTPlayerState *state, NSObject *suggestion) {
                  state.duration - positionOf(state), before,
                  gathering ? [NSString stringWithFormat:@"; AutoMix was gathering into %@ already and re-plans into the pick", gathering] : @""]);
     setStage(SGMixDJStageQueued, queuedStatus());
+    queued[@"automatic"] = @(suggestion == nil);
     sg_queued = queued;
     sg_queuedEntry = nil;
     SGMixDJPrepareTalk(pick);
@@ -3240,9 +3294,6 @@ static void announce(NSDictionary *pick) {
 }
 
 #pragma mark - the switches
-
-// A song skipped within kSettle seconds costs no request: the DJ picks once a song has played that long.
-static NSUInteger sg_settle;
 
 // What came after the song the DJ picked for, against what it meant to play, for the log.
 static void notePlayed(SPTPlayerState *state, NSString *uri) {
@@ -3429,7 +3480,33 @@ static SGMixDJOwnSkip skipOwn(SPTPlayerState *state, NSString *uri) {
     return SGMixDJOwnSkipped;
 }
 
-static void songStarted(SPTPlayerState *state) {
+static void followEarlyJump(SPTPlayerState *previous, SPTPlayerState *state, NSString *uri) {
+    if (!SGMixDJOn() || !SGMixDJIsTrackURI(uri) || spotifyDJPlaying(state) ||
+        ![trackURIOf(previous.track) isEqualToString:sg_for] || previous.duration <= 0) return;
+    BOOL reached = [sg_pick[@"uri"] isEqualToString:uri] || [sg_queued[@"uri"] isEqualToString:uri];
+    BOOL ownSkip = CFAbsoluteTimeGetCurrent() - sg_djSkippedAt < 5;
+    BOOL blending = SGAutoMixEngineOn() && SGAutoMixEngineMixProgress() >= 0;
+    if (!SGMixDJNeedsNewSeed(previous.duration - positionOf(previous), reached, ownSkip, blending)) return;
+
+    // Without this, continueSet would offer the same unheard song again on the new track.
+    sg_set = nil;
+    sg_setAt = NSNotFound;
+    sg_setG = sg_lastG = nil;
+    sg_handover = nil;
+    sg_noteGeneration++;
+    NSString *old = sg_queued[@"uri"];
+    if (!old.length || ![sg_queued[@"for"] isEqualToString:sg_for] || ![sg_queued[@"automatic"] boolValue]) return;
+    if (sg_queuedEntry.length && sg_place == 0 && !sg_movedDown && [sg_nextBefore isEqualToString:old])
+        sg_retiredCopy = @{@"uri": old, @"uid": sg_queuedEntry};
+    // With no proof of ownership keep the physical queue intact, but never adopt
+    // the old song as a fresh recommendation or announce it over the new one.
+    [ours() removeObject:old];
+    keepOurs();
+    sg_queued = nil;
+    sg_queuedEntry = nil;
+}
+
+static void songStarted(SPTPlayerState *state, SPTPlayerState *previous) {
     NSString *uri = trackURIOf(state.track);
     remember(uri);
     notePlayed(state, uri);
@@ -3445,8 +3522,11 @@ static void songStarted(SPTPlayerState *state) {
         sg_steerPendingWhat = nil;
         sg_steersApplied++;
     }
+    if (sg_retiredCopy && ([uri isEqualToString:sg_retiredCopy[@"uri"]] || !SGMixDJIsTrackURI(uri) || spotifyDJPlaying(state)))
+        sg_retiredCopy = nil;
     SGMixDJOwnSkip own = skipOwn(state, uri);
     if (own == SGMixDJOwnSkipped) return;
+    followEarlyJump(previous, state, uri);
     // One it would have skipped and could not: not the DJ's pick as it plays, so nothing is said of it and nothing counts.
     if (own == SGMixDJOwnLetPlay && [sg_queued[@"uri"] isEqualToString:uri]) sg_queued = nil;
     // A pick of the DJ's played earlier this session, come again: the listener went back to it.
@@ -3484,17 +3564,26 @@ static void songStarted(SPTPlayerState *state) {
 
 // What was picked for the last song is gone with it: the DJ picks for `uri` once it has played kSettle seconds.
 static void pickAfterSettle(NSString *uri) {
-    NSUInteger settle = ++sg_settle;
-    sg_generation++;
+    cancelSettle();
+    NSUInteger generation = ++sg_generation;
     sg_for = uri;
     sg_takenOutFor = nil;
     sg_pick = nil;
+    sg_pickIdentity = nil;
+    sg_handover = nil;
     setStage(SGMixDJStagePicking, SGL(@"settings.mixdj.listening_now", @"Listening…"));
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSettle * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    if (generation != sg_generation) return;
+    sg_settleTimer = [NSTimer scheduledTimerWithTimeInterval:kSettle repeats:NO block:^(NSTimer *timer) {
+        if (timer != sg_settleTimer) return;
+        sg_settleTimer = nil;
+        if (generation != sg_generation || !SGMixDJOn()) return;
         SPTPlayerState *now = SGPlayerState();
-        if (settle != sg_settle || !SGMixDJOn() || ![trackURIOf(now.track) isEqualToString:uri]) return;
-        pickFor(now);
-    });
+        NSString *playing = trackURIOf(now.track);
+        // Loading can temporarily clear the current track. Resume on the next matching
+        // player report rather than leaving the sheet on Listening indefinitely.
+        if (!playing) sg_awaitingTrack = YES;
+        else if ([playing isEqualToString:uri]) pickFor(now);
+    }];
 }
 
 // Whether the DJ was on before the last switch, from launch: Settings' row stores the key before it calls SGMixDJSetOn,
@@ -3533,6 +3622,8 @@ static void takeOutReplaced(SPTPlayerState *state) {
 }
 
 void SGMixDJSetOn(BOOL on) {
+    cancelSettle();
+    sg_retiredCopy = nil;
     BOOL switchedOn = on && !sg_wasOn;
     sg_wasOn = on;
     SGSetEnabled(SGKeyMixDJ, on);
@@ -3639,6 +3730,7 @@ NSString *SGMixDJMixItUp(void) {
 
 @interface SGMixDJWatcher : NSObject <SGPlayerStateObserver>
 @property (nonatomic, copy) NSString *track, *context;
+@property (nonatomic, strong) SPTPlayerState *lastSong;
 @end
 
 // Spotify's next song as the song playing reports it, for skipOwn as the following one starts. A report with no songs
@@ -3662,15 +3754,24 @@ static void noteNextBefore(SPTPlayerState *state) {
     if (sg_playingPick && (!track || [track isEqualToString:self.track]) && sg_reportedPlayingPick != SGMixDJPlayingPick())
         changed();
     // Only while the song the watcher knows plays: a report of the next one ahead of its change is not "before".
-    if ([track isEqualToString:self.track]) noteNextBefore(state);
+    if ([track isEqualToString:self.track]) {
+        self.lastSong = state;
+        // Respect a queue edit during the settling period, even if the pick later returns to first place.
+        if (sg_retiredCopy && nextOf(state) && ![entryOf(nextOf(state)) isEqualToString:sg_retiredCopy[@"uid"]])
+            sg_retiredCopy = nil;
+        noteNextBefore(state);
+        if (sg_awaitingTrack && [track isEqualToString:sg_for] && SGMixDJOn()) pickFor(state);
+    }
     pruneSuperseded(state);
     if (sg_stage == SGMixDJStageQueued) lookAtPick(state);
+    // Repeat, speed and seeks can change without a track or play/pause event.
+    if (sg_stage == SGMixDJStageReady || (sg_stage == SGMixDJStageQueued && sg_place > 0 && sg_timer)) keepTimer();
     if (SGMixDJPickIsNext(sg_queued[@"uri"])) SGMixDJTalkBeforePick(sg_queued);
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (state.isPaused) SGMixDJHush();
     notePlaying(state);
-    // Paused or playing again: the once-a-second look stops or starts with it.
+    // Stop or restart the queue check on pause and resume.
     keepTimer();
     NSString *context = SGURIString(state.contextURI);
     if (context && ![context isEqualToString:self.context]) {
@@ -3683,8 +3784,10 @@ static void noteNextBefore(SPTPlayerState *state) {
         noteNextBefore(state);
         return;
     }
+    SPTPlayerState *previous = self.lastSong;
     self.track = track;
-    songStarted(state);
+    self.lastSong = state;
+    songStarted(state, previous);
     // What was next before this song is used up: from now on it is this one's next.
     sg_nextBefore = nil;
     noteNextBefore(state);

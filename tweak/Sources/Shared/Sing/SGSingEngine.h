@@ -113,8 +113,11 @@ double SGSingEngineLead(SGSingEngine *engine);
 double SGSingEngineLeadAt(SGSingEngine *engine, CFAbsoluteTime when);
 
 OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, float *right, SGSingPull pull, void *context);
+// The mixer and playback keep their native rate (44100 or 48000). A rate change flushes the old lead.
+OSStatus SGSingEngineRenderAtRate(SGSingEngine *engine, unsigned rate, UInt32 frames, float *left, float *right, SGSingPull pull, void *context);
 
 typedef struct {
+    unsigned rate;            // current output frames per second
     double lead, targetLead;   // seconds
     double ready;              // seconds of the held sound separated, ahead of what plays (negative when behind)
     double averageMS;          // a window's separation, a running average

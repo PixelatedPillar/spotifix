@@ -526,21 +526,34 @@ bool SGAutoMixChoose(const SGAutoMixSongMap *a, const SGAutoMixSongMap *b, const
     double best = -1;
     bool gridless = true, hintPreset = false;
     double unhintedBest = -1;
-    for (int x = 0; x < nx && steady && tempos; x++) {
-        double exit = exits[x].at, aLoud = loudnessAt(a, exit - 1), aMost = -100;
+    // All exit/entry combinations share the same two song peaks and the same measurements
+    // at each cue. Walk the bars once per cue, preserving the order used to break score ties.
+    double aMost = -100, bMost = -100;
+    struct { double intro, loud, grid; bool drop; } measured[sizeof entries / sizeof *entries];
+    if (steady && tempos) {
         for (int i = 0; i < a->sections; i++) aMost = fmax(aMost, a->sectionLoudness[i]);
+        for (int i = 0; i < b->sections; i++) bMost = fmax(bMost, b->sectionLoudness[i]);
         for (int e = 0; e < ne; e++) {
-            double entry = entries[e].at, bIntro = loudnessAt(b, entry - 1), bLoud = loudnessAt(b, entry + 1), bMost = -100;
-            for (int i = 0; i < b->sections; i++) bMost = fmax(bMost, b->sectionLoudness[i]);
-            // How sure the analysis is of each song's bars where they meet: the old song's eight before its cue, the
-            // new song's eight before its own and four after.
-            double gridA = gridOver(a, exit - 8 * barA, exit + 0.05), gridB = gridOver(b, entry - 8 * barB, entry + 4 * barB);
-            if ((gridA >= 0 && gridA < kLeastGrid) || (gridB >= 0 && gridB < kLeastGrid)) continue;
+            double entry = entries[e].at;
+            measured[e].intro = loudnessAt(b, entry - 1);
+            measured[e].loud = loudnessAt(b, entry + 1);
+            measured[e].grid = gridOver(b, entry - 8 * barB, entry + 4 * barB);
+            measured[e].drop = SGAutoMixEntryIsDrop(b, entry);
+        }
+    }
+    for (int x = 0; x < nx && steady && tempos; x++) {
+        double exit = exits[x].at, aLoud = loudnessAt(a, exit - 1);
+        double gridA = gridOver(a, exit - 8 * barA, exit + 0.05);
+        if (gridA >= 0 && gridA < kLeastGrid) continue;
+        for (int e = 0; e < ne; e++) {
+            double entry = entries[e].at, bIntro = measured[e].intro, bLoud = measured[e].loud;
+            double gridB = measured[e].grid;
+            if (gridB >= 0 && gridB < kLeastGrid) continue;
             gridless = false;
             double grid = gridA < 0 ? gridB : gridB < 0 ? gridA : fmin(gridA, gridB);
             double gridScore = grid < 0 ? 1 : fmin(1, 0.7 + 0.3 * grid / 0.4);
             const char *ownWhy;
-            int own = presetFor(clash, SGAutoMixEntryIsDrop(b, entry), grid, aLoud, bLoud, &ownWhy);
+            int own = presetFor(clash, measured[e].drop, grid, aLoud, bLoud, &ownWhy);
             // Two full sections on top of each other (the old song still at its loudest, the new one already at its
             // own) are a wall of sound, the nearest the map comes to two voices at once: shorter is better.
             bool dense = aLoud >= aMost - 2 && bIntro >= bMost - 2;

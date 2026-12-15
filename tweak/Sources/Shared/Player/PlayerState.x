@@ -92,17 +92,27 @@ id SGPlayerAdvanceRepeat(id<SPTPlayer> player, SPTPlayerOptions *options) {
     return [player setRepeatingContext:YES];
 }
 
-static NSHashTable<id<SGPlayerStateObserver>> *sg_stateObservers;
+static NSHashTable<id<SGPlayerStateObserver>> *sg_stateObservers, *sg_reportObservers, *sg_nextObservers;
 static SPTPlayerState *sg_playerState;
 // The first player seen, weak: the app owns it.
 static __weak id sg_playerInstance;
-static NSString *sg_stateKey;
+static NSString *sg_stateTrack, *sg_stateContext;
+static unsigned sg_stateFlags;
+static BOOL sg_hasState;
 static NSString *sg_upNextURI, *sg_upNextCurrentURI;
 
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     if (!observer) return;
-    if (!sg_stateObservers) sg_stateObservers = [NSHashTable weakObjectsHashTable];
+    if (!sg_stateObservers) {
+        sg_stateObservers = [NSHashTable weakObjectsHashTable];
+        sg_reportObservers = [NSHashTable weakObjectsHashTable];
+        sg_nextObservers = [NSHashTable weakObjectsHashTable];
+    }
+    // Most UI observers only need track or transport changes. Resolve optional callbacks once,
+    // keeping the same weak lifetime and a fresh snapshot for each phase of a publication.
     [sg_stateObservers addObject:observer];
+    if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [sg_reportObservers addObject:observer];
+    if ([observer respondsToSelector:@selector(playerUpNextDidChange:)]) [sg_nextObservers addObject:observer];
 }
 
 SPTPlayerState *SGPlayerState(void) {
@@ -113,20 +123,30 @@ id SGPlayerInstance(void) {
     return sg_playerInstance;
 }
 
-// What an observer is told about; the state object itself is new with every position report.
-static NSString *keyOf(SPTPlayerState *state) {
+// Position reports are frequent even with the screen locked. Compare the fields directly
+// instead of formatting a string with two URIs on every report.
+static BOOL stateChanged(SPTPlayerState *state, NSString *track) {
+    NSString *context = SGURIString(state.contextURI);
     SPTPlayerOptions *options = [state respondsToSelector:@selector(options)] ? state.options : nil;
     BOOL shuffling = [options respondsToSelector:@selector(shufflingContext)] && options.shufflingContext;
-    return [NSString stringWithFormat:@"%@|%@|%d%d%d%d", SGURIString(state.track.URI), SGURIString(state.contextURI),
-            state.isPaused, state.isPlaying, [state respondsToSelector:@selector(isLoading)] && state.isLoading, shuffling];
+    BOOL loading = [state respondsToSelector:@selector(isLoading)] && state.isLoading;
+    unsigned flags = (state.isPaused ? 1 : 0) | (state.isPlaying ? 2 : 0) | (loading ? 4 : 0) | (shuffling ? 8 : 0);
+    if (sg_hasState && flags == sg_stateFlags &&
+        (track == sg_stateTrack || [track isEqualToString:sg_stateTrack]) &&
+        (context == sg_stateContext || [context isEqualToString:sg_stateContext])) return NO;
+    sg_hasState = YES;
+    sg_stateFlags = flags;
+    sg_stateTrack = [track copy];
+    sg_stateContext = [context copy];
+    return YES;
 }
 
 static void publish(SPTPlayerState *state) {
     uint64_t serial = sg_notifyingSerial;
     sg_playerState = state;
-    for (id<SGPlayerStateObserver> observer in sg_stateObservers.allObjects) {
+    for (id<SGPlayerStateObserver> observer in sg_reportObservers.allObjects) {
         if (serial != sg_publicationSerial) return;
-        if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:state];
+        [observer playerStateDidReport:state];
     }
     if (serial != sg_publicationSerial) return;
     NSString *next = SGURIString(SGPlayerUpNextIn(state).URI);
@@ -135,15 +155,13 @@ static void publish(SPTPlayerState *state) {
         !(current == sg_upNextCurrentURI || [current isEqualToString:sg_upNextCurrentURI])) {
         sg_upNextURI = [next copy];
         sg_upNextCurrentURI = [current copy];
-        for (id<SGPlayerStateObserver> observer in sg_stateObservers.allObjects) {
+        for (id<SGPlayerStateObserver> observer in sg_nextObservers.allObjects) {
             if (serial != sg_publicationSerial) return;
-            if ([observer respondsToSelector:@selector(playerUpNextDidChange:)]) [observer playerUpNextDidChange:state];
+            [observer playerUpNextDidChange:state];
         }
     }
     if (serial != sg_publicationSerial) return;
-    NSString *key = keyOf(state);
-    if ([key isEqualToString:sg_stateKey]) return;
-    sg_stateKey = key;
+    if (!stateChanged(state, current)) return;
     for (id<SGPlayerStateObserver> observer in sg_stateObservers.allObjects) {
         if (serial != sg_publicationSerial) return;
         [observer playerStateDidChange:state];

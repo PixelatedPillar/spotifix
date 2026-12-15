@@ -1180,7 +1180,7 @@
 "settings.karaoke.computeunits.note.auto" = "Нейронный движок, самый быстрый, с процессором во время загрузки";
 "settings.karaoke.computeunits.note.cpu" = "Медленнее и теплее, и немного меньше памяти";
 "settings.karaoke.computeunits.title" = "Бежит дальше";
-"settings.karaoke.error.format_not_stereo" = "Выход Spotify не 44,1 кГц стерео, что нужно голосовой модели, поэтому песня играет так, как есть.";
+"settings.karaoke.error.format_not_stereo" = "Для караоке нужен стереозвук с частотой 44,1 или 48 кГц. В этом формате звучит оригинальный вокал.";
 "settings.karaoke.error.needs_model" = "Караоке нуждается в своей голосовой модели, которая загружается в настройках Spotifix под Караоке (%@).";
 "settings.karaoke.error.no_memory_song" = "Караоке не мог отложить память на песню.";
 "settings.karaoke.error.os_unsupported" = "Караоке нуждается в iOS 18, первой голосовой модели. У этого iPhone есть iOS %@.";

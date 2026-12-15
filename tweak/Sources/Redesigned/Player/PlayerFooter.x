@@ -1069,7 +1069,10 @@ static char kRowReference;
 void SGRPlayerLowerRow(UIView *row) {
     UIView *stack = row.superview, *player = stack.superview;
     UIWindow *window = row.window;
-    if (![stack isKindOfClass:UIStackView.class] || !player || !window) return;
+    if (![stack isKindOfClass:UIStackView.class] || !player || !window) {
+        SGRPlayerRefreshDJSlots(row);
+        return;
+    }
     if (!sg_playerRows) sg_playerRows = [NSMapTable weakToWeakObjectsMapTable];
     [sg_playerRows setObject:row forKey:player];
     // Where the stack put the row, the row's own transform left out, and where it belongs.
@@ -1158,6 +1161,7 @@ void SGRPlayerLowerRow(UIView *row) {
     CGFloat from = CGRectGetMaxY(stackFrame);
     CGRect band = CGRectMake(CGRectGetMinX(drawn), from, drawn.size.width, MAX(0, CGRectGetMaxY(drawn) - from));
     placeReach(row, stack, player, band, window.traitCollection.displayScale);
+    SGRPlayerRefreshDJSlots(row);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

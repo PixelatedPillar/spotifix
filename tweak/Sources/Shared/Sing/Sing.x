@@ -6,8 +6,8 @@
 // the mixer's pull, so the engine can pull the mixer ahead of what plays. It takes Spotify's sound as Spotify
 // hands it to the music's output, whose format this file reads each time Shared/Player says that output changed,
 // started again or changed format (SGPlayerWatchMusicOutput; voice search's unit or a second chain's is not the
-// music's): Sing needs it at the model's 44.1 kHz, float, a buffer per channel, two channels, and otherwise passes
-// it as it is. A new output or a new format drops the sound held ahead, which was in the old one.
+// music's). Accept stereo float at 44.1 or 48 kHz, planar or interleaved. Rate conversion for the model
+// is done by the worker. A new output or format drops the sound held ahead in the previous format.
 //
 // The lead is sound Spotify's decoder has handed over and the speaker has not played yet, and Spotify's clock
 // counts what the decoder handed over when the player reports. -[SPTPlayerState position] is [self
@@ -73,6 +73,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Sing.h"
 #import "SGSingEngine.h"
+#import "SGSingRate.h"
 #import "SGSingCommands.h"
 #import "SGSingLoader.h"
 #import "SGSingSeparator.h"
@@ -127,7 +128,8 @@ static const double kCrossfadeMost = 12;
 static const NSTimeInterval kNoOutputFor = 3;
 
 static _Atomic(SGSingEngine *) sg_engine;   // made the first time the mic is on, never freed
-static atomic_bool sg_formatTaken;          // Spotify's output is in a format Sing takes
+static atomic_uint sg_outputRate;           // zero for an unsupported format
+static atomic_bool sg_interleaved;
 static atomic_bool sg_staged;               // the stage has run: Spotify's sound comes through the chain
 static atomic_bool sg_formatRefused;        // the stage was handed buffers it does not take
 static atomic_bool sg_outputStarted;        // Spotify has started or connected the music's output
@@ -150,10 +152,30 @@ static os_unfair_lock sg_commandAdmission = OS_UNFAIR_LOCK_INIT;
 typedef struct {
     SGPlayerPull pull;
     void *context;
+    bool interleaved;
 } ChainPull;
+
+// The shared player serializes this stage. The largest permitted slice is a quarter second,
+// and a pull fills at most twice the slice while building the lead. No allocation in render.
+enum { kSliceLimit = kSGSingHighRate / 4 };
+static float sg_split[2][kSliceLimit], sg_packed[4 * kSliceLimit];
 
 static OSStatus pullChain(void *context, UInt32 frames, float *left, float *right, UInt32 *sounding) {
     ChainPull *chain = context;
+    if (chain->interleaved) {
+        if (frames > 2 * kSliceLimit) return kAudio_ParamError;
+        AudioBufferList packed = {1, {{2, frames * 2 * sizeof(float), sg_packed}}};
+        OSStatus status = chain->pull(chain->context, frames, &packed, sounding);
+        if (status != noErr) return status;
+        const float *samples = packed.mBuffers[0].mData;
+        UInt32 count = sounding ? MIN(frames, *sounding) : frames;
+        if (!samples || packed.mBuffers[0].mDataByteSize < count * 2 * sizeof(float)) return kAudio_ParamError;
+        for (UInt32 i = 0; i < count; i++) {
+            left[i] = samples[2 * i];
+            right[i] = samples[2 * i + 1];
+        }
+        return noErr;
+    }
     struct { AudioBufferList list; AudioBuffer second; } buffers = {{2, {{1, frames * 4, left}}}, {1, frames * 4, right}};
     return chain->pull(chain->context, frames, &buffers.list, sounding);
 }
@@ -171,19 +193,33 @@ static OSStatus stage(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, v
     if (!engine) return pull(context, frames, data, NULL);
     atomic_store_explicit(&sg_staged, true, memory_order_relaxed);
     atomic_store_explicit(&sg_rendered, true, memory_order_relaxed);
-    BOOL takes = atomic_load_explicit(&sg_formatTaken, memory_order_relaxed) && data->mNumberBuffers == 2;
-    for (UInt32 b = 0; takes && b < 2; b++) {
-        takes = data->mBuffers[b].mData && data->mBuffers[b].mNumberChannels == 1 && data->mBuffers[b].mDataByteSize == frames * sizeof(float);
+    unsigned rate = atomic_load_explicit(&sg_outputRate, memory_order_relaxed);
+    BOOL packed = atomic_load_explicit(&sg_interleaved, memory_order_relaxed);
+    if (!frames || frames > kSliceLimit) return pull(context, frames, data, NULL);
+    unsigned channels = packed ? 2 : 1;
+    BOOL takes = rate && data->mNumberBuffers == (packed ? 1 : 2);
+    for (UInt32 b = 0; takes && b < data->mNumberBuffers; b++) {
+        AudioBuffer buffer = data->mBuffers[b];
+        takes = buffer.mData && buffer.mNumberChannels == channels && buffer.mDataByteSize >= frames * channels * sizeof(float);
     }
-    if (!takes) {
-        atomic_store_explicit(&sg_formatRefused, true, memory_order_relaxed);
-        return pull(context, frames, data, NULL);
-    }
+    atomic_store_explicit(&sg_formatRefused, !takes, memory_order_relaxed);
+    if (!takes) return pull(context, frames, data, NULL);
     #if SG_DRIVER
     atomic_store(&sg_anchorStageActive, true);
     #endif
-    ChainPull chain = {pull, context};
-    OSStatus status = SGSingEngineRender(engine, frames, data->mBuffers[0].mData, data->mBuffers[1].mData, pullChain, &chain);
+    ChainPull chain = {pull, context, packed};
+    float *left = packed ? sg_split[0] : data->mBuffers[0].mData;
+    float *right = packed ? sg_split[1] : data->mBuffers[1].mData;
+    OSStatus status = SGSingEngineRenderAtRate(engine, rate, frames, left, right, pullChain, &chain);
+    if (status == noErr && packed) {
+        float *samples = data->mBuffers[0].mData;
+        for (UInt32 i = 0; i < frames; i++) {
+            samples[2 * i] = left[i];
+            samples[2 * i + 1] = right[i];
+        }
+    }
+    if (status == noErr)
+        for (UInt32 b = 0; b < data->mNumberBuffers; b++) data->mBuffers[b].mDataByteSize = frames * channels * sizeof(float);
     atomic_fetch_add_explicit(&sg_engineRenderCount, 1, memory_order_release);
     return status;
 }
@@ -203,11 +239,17 @@ static void musicOutputChanged(AudioUnit output) {
     AudioStreamBasicDescription format = {0};
     BOOL known = output && SGPlayerMusicClientFormat(&format);
     atomic_store_explicit(&sg_outputStarted, output != NULL, memory_order_relaxed);
-    BOOL takes = known && format.mFormatID == kAudioFormatLinearPCM && format.mSampleRate == kSGSingRate
-                 && format.mChannelsPerFrame == 2 && format.mBitsPerChannel == 32 && (format.mFormatFlags & kAudioFormatFlagIsFloat)
-                 && (format.mFormatFlags & kAudioFormatFlagIsNonInterleaved);
+    BOOL packed = !(format.mFormatFlags & kAudioFormatFlagIsNonInterleaved);
+    BOOL takes = known && format.mFormatID == kAudioFormatLinearPCM &&
+        (format.mSampleRate == kSGSingRate || format.mSampleRate == kSGSingHighRate) &&
+        format.mChannelsPerFrame == 2 && format.mBitsPerChannel == 32 && (format.mFormatFlags & kAudioFormatFlagIsFloat) &&
+        !(format.mFormatFlags & kAudioFormatFlagIsBigEndian) &&
+        (!format.mBytesPerFrame || format.mBytesPerFrame == (packed ? 2 : 1) * sizeof(float));
     BOOL changed = output != last || memcmp(&format, &lastFormat, sizeof format) != 0;
-    BOOL takesChanged = takes != atomic_exchange(&sg_formatTaken, takes);
+    unsigned rate = takes ? (unsigned)format.mSampleRate : 0;
+    atomic_store(&sg_interleaved, packed);
+    BOOL takesChanged = rate != atomic_exchange(&sg_outputRate, rate);
+    if (changed || takesChanged) atomic_store(&sg_formatRefused, false);
     last = output;
     lastFormat = format;
     // The sound held ahead is the old output's or the old format's: dropped before the next render plays any of it.
@@ -686,7 +728,7 @@ SGSingState SGSingCurrentState(void) {
     if (!separatorNow()) return SGSingStatePreparing;
     // Spotify plays and Speed and pitch never took its output over: the stage, and so Sing, never runs.
     if (!atomic_load(&sg_staged) && atomic_load(&sg_outputStarted) && !SGPlayerSpeedAllowed()) return SGSingStateFailed;
-    if (!sg_outputReachable || (atomic_load(&sg_staged) && atomic_load(&sg_formatRefused) && !atomic_load(&sg_formatTaken))) return SGSingStateFailed;
+    if (!sg_outputReachable || (atomic_load(&sg_staged) && atomic_load(&sg_formatRefused))) return SGSingStateFailed;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     if (!atomic_load(&sg_staged) || stats.lead < 0.05) return SGSingStateWaiting;
     if (stats.mixing) return SGSingStateSinging;
@@ -808,7 +850,7 @@ NSString *SGSingStatusDetail(void) {
             if (error) return error;
             if (!sg_outputReachable) return SGL(@"settings.karaoke.error.output_unreachable", @"Spotify's output could not be reached.");
             if (!atomic_load(&sg_staged) && !SGPlayerSpeedAllowed()) return SGL(@"settings.karaoke.error.output_not_staged", @"Spotify's output could not be taken over, so Karaoke cannot reach its sound.");
-            return SGL(@"settings.karaoke.error.format_not_stereo", @"Spotify's output is not 44.1 kHz stereo, which the voice model needs, so the song plays as it is.");
+            return SGL(@"settings.karaoke.error.format_not_stereo", @"Karaoke needs stereo audio at 44.1 or 48 kHz. This audio format plays with the original vocals.");
         }
         default:
             return nil;
@@ -939,8 +981,8 @@ static void logClock(SGSingEngine *engine) {
     NSMutableString *line = [NSMutableString stringWithFormat:@"sing: clock: lead %.2f s held, %.2f s dropped", stats.lead, stats.dropped];
     double elapsed = last ? now - last : 0;
     if (elapsed > 0) {
-        [line appendFormat:@"; over %.1f s Spotify's mixer gave %.2f s, %.2f s played", elapsed, (double)(stats.written - before.written) / kSGSingRate,
-                           (double)(stats.played - before.played) / kSGSingRate];
+        [line appendFormat:@"; over %.1f s Spotify's mixer gave %.2f s, %.2f s played", elapsed, (double)(stats.written - before.written) / stats.rate,
+                           (double)(stats.played - before.played) / stats.rate];
     }
     SPTPlayerState *reported = SGPlayerState();
     id player = SGKaraokePlayer();
@@ -956,7 +998,7 @@ static void logClock(SGSingEngine *engine) {
         if (i == 0 && rawBefore >= 0 && elapsed > 0) [line appendFormat:@", moved %.2f s", raw - rawBefore];
         if (i == 0) rawBefore = raw;
         if (i == 0 && sg_seekTarget >= 0) {
-            double heard = sg_seekTarget + ((double)stats.played - (double)sg_seekWritten) / kSGSingRate;
+            double heard = sg_seekTarget + ((double)stats.played - (double)sg_seekWritten) / stats.rate;
             [line appendFormat:@", heard by the last seek %.2f s (Spotify's position less that: %.2f s)", heard, raw - heard];
         }
     }

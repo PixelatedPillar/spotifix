@@ -13,7 +13,7 @@
 // What is kept of the analysis for a track id (the part after spotify:track:): its "track" numbers and its "sections",
 // parsed JSON (the rest goes once the map is made), nil until it came or when it was not.
 NSDictionary *SGAutoMixStructureFor(NSString *trackID);
-// Asks once per track id for this launch; the answer goes to the AutoMix log.
+// One request per track this launch, with a cooldown before retrying transient failures.
 void SGAutoMixAskStructure(NSString *trackID);
 // The kept analysis of a track id as a map for the planner (SGAutoMixPlan.h); its arrays live as long as the app. NO
 // until it came, or when it has no tempo, beats or bars.

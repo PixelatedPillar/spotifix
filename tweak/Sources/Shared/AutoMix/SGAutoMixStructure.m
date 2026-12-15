@@ -50,10 +50,11 @@ static int readList(NSDictionary *json, NSString *key, NSArray<NSString *> *fiel
 }
 
 // A whole answer's map, kept for the track id; nothing when it has no tempo, beats or bars.
-static void makeMap(NSString *trackID, NSDictionary *json) {
-    if (sg_maps[trackID]) return;
+// Build independent, immutable map storage on the URL session's callback queue.
+// Only the main queue publishes it or reads the track dictionaries.
+static SGAutoMixMapHolder *makeMap(NSDictionary *json) {
     NSDictionary *track = [json[@"track"] isKindOfClass:NSDictionary.class] ? json[@"track"] : nil;
-    if (!track) return;
+    if (!track) return nil;
     NSMutableArray<NSMutableData *> *arrays = [NSMutableArray array];
     SGAutoMixSongMap m = {0};
     m.tempo = number(track[@"tempo"]);
@@ -85,12 +86,11 @@ static void makeMap(NSString *trackID, NSDictionary *json) {
     m.endOfFadeIn = known(@"end_of_fade_in");
     m.startOfFadeOut = known(@"start_of_fade_out");
     if (readList(json, @"bars", @[@"start", @"confidence"], arrays) == m.bars) m.barConfidence = arrays[9].bytes;
-    if (!(m.tempo > 0) || !(m.duration > 0) || m.beats < 8 || m.bars < 2) return;
+    if (!(m.tempo > 0) || !(m.duration > 0) || m.beats < 8 || m.bars < 2) return nil;
     SGAutoMixMapHolder *holder = [SGAutoMixMapHolder new];
     holder.map = m;
     holder.arrays = arrays;
-    if (!sg_maps) sg_maps = [NSMutableDictionary dictionary];
-    sg_maps[trackID] = holder;
+    return holder;
 }
 
 // The part of an answer kept after its map is made: the track's numbers (not its fingerprint strings) and the sections.
@@ -114,7 +114,9 @@ BOOL SGAutoMixStructureMap(NSString *trackID, SGAutoMixSongMap *map) {
     *map = holder.map;
     return YES;
 }
-static NSMutableSet<NSString *> *sg_asked;
+// Zero means in flight or already handled. A positive time allows a later player
+// report to retry a transient failure. No wake or further requests after a skip.
+static NSMutableDictionary<NSString *, NSNumber *> *sg_asked;
 NSNotificationName const SGAutoMixMapsArrivedNotification = @"SGAutoMixMapsArrivedNotification";
 
 NSDictionary *SGAutoMixStructureFor(NSString *trackID) {
@@ -150,10 +152,10 @@ static NSString *summary(NSDictionary *json) {
 
 void SGAutoMixAskStructure(NSString *trackID) {
     if (!trackID.length) return;
-    if (!sg_asked) sg_asked = [NSMutableSet set];
-    if (!sg_kept) sg_kept = [NSMutableDictionary dictionary];
-    if ([sg_asked containsObject:trackID]) return;
-    [sg_asked addObject:trackID];
+    NSNumber *retry = sg_asked[trackID];
+    if (retry && (!retry.doubleValue || NSProcessInfo.processInfo.systemUptime < retry.doubleValue)) return;
+    if (!sg_asked) sg_asked = [NSMutableDictionary dictionary];
+    sg_asked[trackID] = @0;
     SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
         NSString *address = [NSString stringWithFormat:@"https://spclient.wg.spotify.com/audio-attributes/v1/audio-analysis/%@?format=json", trackID];
         NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
@@ -166,23 +168,33 @@ void SGAutoMixAskStructure(NSString *trackID) {
         [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
             NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
             NSString *type = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).allHeaderFields[@"Content-Type"] : nil;
-            id json = body.length ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
+            BOOL ok = !error && status >= 200 && status < 300;
+            id json = ok && body.length ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
+            NSDictionary *analysis = [json isKindOfClass:NSDictionary.class] ? json : nil;
+            SGAutoMixMapHolder *holder = analysis ? makeMap(analysis) : nil;
+            NSDictionary *compact = analysis ? slim(analysis) : nil;
+            NSString *message = analysis
+                ? [NSString stringWithFormat:@"structure of %@: status %ld, %lu bytes, %@", trackID, (long)status,
+                   (unsigned long)body.length, summary(analysis)]
+                : [NSString stringWithFormat:@"structure of %@: status %ld, %@, %lu bytes, starts %@%@", trackID,
+                   (long)status, type ?: @"no type", (unsigned long)body.length, hexStart(body),
+                   error ? [@", " stringByAppendingString:error.localizedDescription] : @""];
+            BOOL transient = error || status == 401 || status == 403;
             dispatch_async(dispatch_get_main_queue(), ^{
-                if ([json isKindOfClass:NSDictionary.class]) {
-                    makeMap(trackID, json);
-                    sg_kept[trackID] = slim(json);
+                if (compact) {
+                    if (holder) {
+                        if (!sg_maps) sg_maps = [NSMutableDictionary dictionary];
+                        sg_maps[trackID] = holder;
+                    }
+                    if (!sg_kept) sg_kept = [NSMutableDictionary dictionary];
+                    sg_kept[trackID] = compact;
                     SGAutoMixMapsArrived();
                     [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixMapsArrivedNotification object:trackID];
-                    SGAutoMixNote([NSString stringWithFormat:@"structure of %@: status %ld, %lu bytes, %@", trackID, (long)status,
-                                   (unsigned long)body.length, summary(json)]);
-                } else {
-                    // Not JSON (a protobuf, an error page) or nothing: what came, so the next step knows how to read it.
-                    SGAutoMixNote([NSString stringWithFormat:@"structure of %@: status %ld, %@, %lu bytes, starts %@%@", trackID,
-                                   (long)status, type ?: @"no type", (unsigned long)body.length, hexStart(body),
-                                   error ? [@", " stringByAppendingString:error.localizedDescription] : @""]);
-                    // Asked again at the next gather: the headers may have been stale.
-                    if (status == 401 || status == 403 || error) [sg_asked removeObject:trackID];
+                } else if (transient) {
+                    // A connection failure used to make every position report eligible to fetch again.
+                    sg_asked[trackID] = @(NSProcessInfo.processInfo.systemUptime + (retry ? 300 : 30));
                 }
+                SGAutoMixNote(message);
             });
         }] resume];
     });

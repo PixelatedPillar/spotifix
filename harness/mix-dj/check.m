@@ -82,6 +82,12 @@ int main(void) {
         SGMixDJPlaybackIdentity playing = {[song mutableCopy], @"q1", playlist};
         SGMixDJPlaybackIdentity none = {nil, nil, nil};
 
+        HARNESS_CHECK(SGMixDJNeedsNewSeed(100, NO, NO, NO));
+        HARNESS_CHECK(!SGMixDJNeedsNewSeed(100, YES, NO, NO));
+        HARNESS_CHECK(!SGMixDJNeedsNewSeed(100, NO, YES, NO));
+        HARNESS_CHECK(!SGMixDJNeedsNewSeed(9, NO, NO, NO));
+        HARNESS_CHECK(!SGMixDJNeedsNewSeed(45, NO, NO, YES));
+        HARNESS_CHECK(SGMixDJNeedsNewSeed(100, NO, NO, YES));
         HARNESS_CHECK(SGMixDJMatchesPlayingPick(YES, NO, pick, playing));
         HARNESS_CHECK(!SGMixDJMatchesPlayingPick(NO, NO, pick, playing));
         HARNESS_CHECK(!SGMixDJMatchesPlayingPick(YES, YES, pick, playing));

@@ -1180,7 +1180,7 @@
 "settings.karaoke.computeunits.note.auto" = "El motor neuronal, el más rápido, con la CPU mientras carga";
 "settings.karaoke.computeunits.note.cpu" = "Más lento y más cálido, y un poco menos de memoria";
 "settings.karaoke.computeunits.title" = "Corresponde";
-"settings.karaoke.error.format_not_stereo" = "La salida de Spotify no es 44.1 kHz estéreo, que el modelo de voz necesita, por lo que la canción juega como es.";
+"settings.karaoke.error.format_not_stereo" = "El karaoke necesita audio estéreo a 44,1 o 48 kHz. En este formato se reproduce la voz original.";
 "settings.karaoke.error.needs_model" = "Karaoke necesita su modelo de voz, que se descarga en la configuración de Spotifix, bajo Karaoke (%@).";
 "settings.karaoke.error.no_memory_song" = "Karaoke no podía dejar de lado la memoria para la canción.";
 "settings.karaoke.error.os_unsupported" = "Karaoke necesita iOS 18, el primero su modelo de voz se ejecuta. Este iPhone tiene iOS %@.";
