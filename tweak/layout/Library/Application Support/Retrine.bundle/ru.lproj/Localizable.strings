@@ -787,6 +787,33 @@
 "settings.background.mode.subtitle" = "Используется при перемещении произведения искусства недоступно.";
 "settings.background.mode.title" = "Предыстория";
 
+"settings.clover.adjust" = "Настроить эффект";
+"settings.clover.adjust_hint" = "Сначала выберите эффект с настройками.";
+"settings.clover.background" = "Выберите «Выкл.», чтобы вернуть обычный фон.";
+"settings.clover.card" = "Карточка с синхронным текстом";
+"settings.clover.effects" = "Эффекты";
+"settings.clover.failed" = "Ошибка импорта";
+"settings.clover.formats" = "JSON из Workshop, Metal или ZIP с черновиком WGSL";
+"settings.clover.full_lyrics" = "Текст на весь экран";
+"settings.clover.import" = "Импортировать из «Файлов»";
+"settings.clover.imported" = "Импортировано";
+"settings.clover.imported_into" = "Эффект «%@» добавлен в раздел «%@».";
+"settings.clover.included" = "Входит в Clover";
+"settings.clover.keywords" = "Clover шейдеры Prism Metal WGSL эффекты анимированный фон плеер текст экран блокировки";
+"settings.clover.lock_note" = "Не закрывайте Spotify, пока готовится клип. Выберите «Выкл.», чтобы вернуть обычную обложку на экран блокировки.";
+"settings.clover.lock_screen" = "Экран блокировки";
+"settings.clover.lyrics" = "Текст";
+"settings.clover.name" = "Clover";
+"settings.clover.power" = "В режиме энергосбережения Clover приостанавливается. При отключении Clover настройки сохраняются.";
+"settings.clover.reload" = "Обновить библиотеку";
+"settings.clover.requires_ios" = "Для эффектов на экране блокировки нужна iOS 26.";
+"settings.clover.requires_ui" = "Включите новый интерфейс и перезапустите Spotify, чтобы использовать эффекты в плеере и тексте песен.";
+"settings.clover.reset" = "Восстановить настройки";
+"settings.clover.subtitle" = "Выберите анимированные эффекты для музыки.";
+"settings.clover.tab_bar" = "Панель вкладок";
+"settings.clover.trust" = "Импортируйте эффекты только из надёжных источников. Файлы компилируются на этом устройстве.";
+"settings.clover.try_prism" = "Попробуйте встроенный эффект Prism или импортируйте свой ниже.";
+"settings.clover.use" = "Применить";
 "settings.common.new" = "Новое";
 
 "settings.context_menu.options_not_loaded" = "Опции Spotify не загружаются";

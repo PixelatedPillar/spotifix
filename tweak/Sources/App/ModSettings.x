@@ -25,6 +25,7 @@
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/AutoMix/AutoMixMark.h"
 #import "Shared/MixDJ/MixDJ.h"
+#import "Shared/ShaderPort/SGShaderPort.h"
 #import "Shared/MixDJ/MixDJBadge.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/ListeningStats/ListeningStats.h"
@@ -280,6 +281,8 @@ static UIViewController *modSettingsPage(void) {
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
+        foundBy(pageRow(SGL(@"settings.clover.name", @"Clover"), @"suit.club.fill", UIColor.systemTealColor, ^UIViewController *{ return SGCloverSettingsPage(); }),
+                SGKeyShaderPort, SGL(@"settings.clover.keywords", @"Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen")),
         foundBy(power, SGKeyOptimizeLowPower, SGL(@"settings.search.optimized.keywords", @"battery energy saver animations performance")),
         foundBy(language, SGKeyLanguage, SGL(@"settings.search.language.keywords", @"language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык")),
         foundByLook(looked, pageRow(SGL(@"settings.main.tabbar.title", @"Tab bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
@@ -348,6 +351,9 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
     lock.value = ^NSString *{
+        if (SGFlag(SGKeyShaderPort, NO) && !SGCloverPaused() &&
+            !SGBelowiOS26() && SGString(SGKeyShaderPortLockScreen).length)
+            return SGL(@"settings.clover.name", @"Clover");
         switch (SGLockScreenArtwork()) {
             case SGLockArtworkMotion: return SGL(@"settings.lockscreen.artwork.choice.moving", @"Moving artwork");
             case SGLockArtworkEverySong: return SGL(@"settings.lockscreen.artwork.choice.every_song", @"Every song");

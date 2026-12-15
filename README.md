@@ -108,6 +108,24 @@ Saved cover, player, queue and menu choices take priority over the defaults.
   [Build with your own folder or ZIP of PNGs](icons/README.md)
   to add icons, remove built-ins or replace the whole selection.
 
+### Clover effects
+
+Open **Spotifix → Look & navigation → Clover**, switch it on and choose **Prism** for
+the player, full-screen lyrics or Lock Screen. Each screen has its own selection.
+Choose **Off** on any screen to bring back its usual look. The main switch keeps
+all three selections for later. Low Power Mode pauses the effects.
+
+Player and lyrics effects use **Redesigned UI**. If you just turned that on,
+restart Spotify. Lock Screen effects require iOS 26 and support for animated
+artwork. Keep Spotify in front while it prepares the clip.
+
+Use **Import from Files** for a trusted Workshop JSON with generated Metal,
+a standalone `.metal` file or a self-contained player draft ZIP containing
+`manifest.json` and `shader.wgsl`. The import limit is 8 MB. Draft ZIPs with
+external images or labels need a Workshop export. Choose **Use now** after
+importing, or select the effect later. **Adjust effect** appears for player
+and lyrics shaders with controls. The app compiles imports on the device.
+
 ### Find missing artist logos
 
 With **Redesigned UI** on, open **Spotifix → Screens → Artists → Header → Fanart.tv logos**.
@@ -245,6 +263,9 @@ A mismatch with your signing App ID can stop the Lock Screen player from opening
 <summary>Build locally on a Mac</summary>
 
 Install Theos in `~/theos`, select Xcode with the iOS 26 SDK or newer, and install Homebrew and uv.
+Clover also needs stable Rust and Cargo. With [rustup](https://rustup.rs/), run
+`rustup target add aarch64-apple-ios`. The build can install this target automatically
+and downloads the dependencies pinned in [Cargo.lock](vendor/clover-wgsl/Cargo.lock).
 The Actions workflow uses an iOS 26.5 SDK or newer. Put your IPA in `ipa/` and run these commands
 from the repository root for a build without the optional modules.
 
@@ -288,6 +309,12 @@ Spotifix builds on [Retrine](https://github.com/oneulddu/Retrine) by oneulddu,
 [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine) 1.0.0-beta.18 and
 [spoti.pw](https://github.com/skopevoj/spoti.pw) by Vojtěch Škopek, from its GPL-3.0
 release 0.21.1 (`c790445`). This fork includes further modifications.
+
+[Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1)
+by SpyGdev supplies the GPL-3.0 shader renderer, importers, host adapters and
+[WGSL translator](vendor/clover-wgsl/README.md) using [Naga](https://github.com/gfx-rs/wgpu).
+Spotifix adapted the player, audio analysis, lyrics, artwork, settings and build
+integration on 15 December 2026. The included effect is Prism.
 
 [Theos](https://theos.dev) builds the tweak and [cyan](https://github.com/asdfzxcvbn/pyzule-rw)
 packages it. Development builds can use hopeless’s AutoFLEX build of

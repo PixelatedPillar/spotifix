@@ -472,6 +472,12 @@ static void attachCoverClip(void) {
     if (!CGRectEqualToRect(clip.frame, holder.bounds)) clip.frame = holder.bounds;
 }
 
+// Also works when Clover is enabled after the current clip started.
+AVPlayerItem *SGRShaderMotionItem(void) {
+    if (![sg_shown isEqual:SGURIString(SGPlayerState().track.URI)]) return nil;
+    return sg_motion.shaderItem ?: sg_coverClip.shaderItem;
+}
+
 BOOL SGRPlayerMotionShowing(void) {
     return sg_motion != nil;
 }

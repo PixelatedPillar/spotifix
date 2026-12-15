@@ -791,6 +791,34 @@
 "settings.background.mode.subtitle" = "Used when moving artwork is unavailable.";
 "settings.background.mode.title" = "Background";
 
+"settings.clover.adjust" = "Adjust effect";
+"settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
+"settings.clover.background" = "Choose Off to use your usual background.";
+"settings.clover.card" = "Synced lyrics card";
+"settings.clover.effects" = "Effects";
+"settings.clover.failed" = "Import failed";
+"settings.clover.formats" = "Workshop JSON, Metal or a WGSL draft ZIP";
+"settings.clover.full_lyrics" = "Full-screen lyrics";
+"settings.clover.import" = "Import from Files";
+"settings.clover.imported" = "Imported";
+"settings.clover.imported_into" = "%@ was added to %@.";
+"settings.clover.included" = "Included with Clover";
+"settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
+"settings.clover.lock_note" = "Keep Spotify open while the clip is prepared. Choose Off to use your usual Lock Screen artwork.";
+"settings.clover.lock_screen" = "Lock Screen";
+"settings.clover.lyrics" = "Lyrics";
+"settings.clover.name" = "Clover";
+"settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
+"settings.clover.reload" = "Reload library";
+"settings.clover.requires_ios" = "Lock Screen effects require iOS 26.";
+"settings.clover.requires_ui" = "Turn on Redesigned UI and restart Spotify to use player and lyrics effects.";
+"settings.clover.reset" = "Reset to defaults";
+"settings.clover.subtitle" = "Choose animated effects for your music.";
+"settings.clover.tab_bar" = "Tab bar";
+"settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
+"settings.clover.try_prism" = "Try Prism, the built-in effect, or import one below.";
+"settings.clover.use" = "Use now";
+
 "settings.common.new" = "New";
 
 "settings.context_menu.options_not_loaded" = "Spotify's options did not load";

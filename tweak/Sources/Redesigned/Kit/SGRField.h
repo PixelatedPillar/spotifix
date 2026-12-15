@@ -33,7 +33,14 @@ extern NSNotificationName const SGRFieldColorDidChangeNotification;
 // Posted on the main thread by a field that has read its artwork's palette (-paletteColor), with the field as the object.
 extern NSNotificationName const SGRFieldPaletteDidChangeNotification;
 
+// Clover may still need the playing video as a texture while it covers the field.
+typedef NS_ENUM(NSInteger, SGRFieldShaderMode) {
+    SGRFieldShaderOff, SGRFieldShaderOpaque, SGRFieldShaderWithVideo
+};
+#define SGRFieldShaderChanged @"spotifyglass.redesign.fieldShaderChanged"
+
 @interface SGRArtworkField : UIView
+@property (nonatomic) SGRFieldShaderMode shaderMode;
 // Set by SGRPageFieldIn, not by the player. Only an actually resolved color is published.
 @property (nonatomic, weak) UIView *accentPage;
 // Where the color, the fade to black and the backdrop reach past the bounds (overscroll, a plane

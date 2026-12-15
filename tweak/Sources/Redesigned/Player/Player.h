@@ -103,6 +103,7 @@ void SGRPlayerPickPhoto(UIViewController *from, void (^done)(BOOL stored));
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);
+void SGRPlayerNeedSpectrum(BOOL need);
 // Sync the live field with the current clip lookup and hold its motion when paused or covered.
 void SGRPlayerHoldField(void);
 // Reconcile the live field's artwork with the playing track when lyrics or wide layout opens.

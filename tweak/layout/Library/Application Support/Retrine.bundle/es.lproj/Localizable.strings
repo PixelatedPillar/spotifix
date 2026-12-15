@@ -787,6 +787,33 @@
 "settings.background.mode.subtitle" = "Se utiliza cuando se mueve la obra de arte no está disponible.";
 "settings.background.mode.title" = "Antecedentes";
 
+"settings.clover.adjust" = "Ajustar efecto";
+"settings.clover.adjust_hint" = "Elige primero un efecto que puedas ajustar.";
+"settings.clover.background" = "Elige Desactivado para usar tu fondo habitual.";
+"settings.clover.card" = "Tarjeta con letras sincronizadas";
+"settings.clover.effects" = "Efectos";
+"settings.clover.failed" = "Error al importar";
+"settings.clover.formats" = "JSON de Workshop, Metal o ZIP de borrador WGSL";
+"settings.clover.full_lyrics" = "Letras a pantalla completa";
+"settings.clover.import" = "Importar desde Archivos";
+"settings.clover.imported" = "Importado";
+"settings.clover.imported_into" = "Se añadió %@ a %@.";
+"settings.clover.included" = "Incluido con Clover";
+"settings.clover.keywords" = "Clover shaders Prism Metal WGSL efectos fondo animado reproductor letras pantalla de bloqueo";
+"settings.clover.lock_note" = "Mantén Spotify abierto mientras se prepara el clip. Elige Desactivado para volver a tu portada habitual.";
+"settings.clover.lock_screen" = "Pantalla de bloqueo";
+"settings.clover.lyrics" = "Letras";
+"settings.clover.name" = "Clover";
+"settings.clover.power" = "El modo de bajo consumo pausa Clover. Si desactivas Clover, se guardan tus ajustes.";
+"settings.clover.reload" = "Volver a cargar la biblioteca";
+"settings.clover.requires_ios" = "Los efectos de la pantalla de bloqueo requieren iOS 26.";
+"settings.clover.requires_ui" = "Activa la interfaz rediseñada y reinicia Spotify para usar los efectos del reproductor y las letras.";
+"settings.clover.reset" = "Restablecer valores predeterminados";
+"settings.clover.subtitle" = "Elige efectos animados para tu música.";
+"settings.clover.tab_bar" = "Barra de pestañas";
+"settings.clover.trust" = "Importa solo efectos de confianza. Los archivos se compilan en este dispositivo.";
+"settings.clover.try_prism" = "Prueba Prism, el efecto incluido, o importa uno abajo.";
+"settings.clover.use" = "Usar ahora";
 "settings.common.new" = "Nuevo";
 
 "settings.context_menu.options_not_loaded" = "Las opciones de Spotify no se cargaron";

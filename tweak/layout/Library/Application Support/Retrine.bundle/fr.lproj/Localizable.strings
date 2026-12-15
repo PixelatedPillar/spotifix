@@ -787,6 +787,33 @@
 "settings.background.mode.subtitle" = "Utilisé pour déplacer des oeuvres d'art n'est pas disponible.";
 "settings.background.mode.title" = "Historique";
 
+"settings.clover.adjust" = "Ajuster l’effet";
+"settings.clover.adjust_hint" = "Choisissez d’abord un effet réglable.";
+"settings.clover.background" = "Choisissez Désactivé pour retrouver votre fond habituel.";
+"settings.clover.card" = "Carte avec paroles synchronisées";
+"settings.clover.effects" = "Effets";
+"settings.clover.failed" = "Échec de l’importation";
+"settings.clover.formats" = "JSON Workshop, Metal ou brouillon WGSL au format ZIP";
+"settings.clover.full_lyrics" = "Paroles en plein écran";
+"settings.clover.import" = "Importer depuis Fichiers";
+"settings.clover.imported" = "Importation réussie";
+"settings.clover.imported_into" = "%@ a été ajouté à %@.";
+"settings.clover.included" = "Inclus avec Clover";
+"settings.clover.keywords" = "Clover shaders Prism Metal WGSL effets fond animé lecteur paroles écran verrouillé";
+"settings.clover.lock_note" = "Gardez Spotify ouvert pendant la préparation du clip. Choisissez Désactivé pour retrouver votre pochette habituelle.";
+"settings.clover.lock_screen" = "Écran verrouillé";
+"settings.clover.lyrics" = "Paroles";
+"settings.clover.name" = "Clover";
+"settings.clover.power" = "Le mode économie d’énergie suspend Clover. Vos choix sont conservés si vous désactivez Clover.";
+"settings.clover.reload" = "Recharger la bibliothèque";
+"settings.clover.requires_ios" = "Les effets de l’écran verrouillé nécessitent iOS 26.";
+"settings.clover.requires_ui" = "Activez la nouvelle interface et redémarrez Spotify pour utiliser les effets du lecteur et des paroles.";
+"settings.clover.reset" = "Rétablir les réglages par défaut";
+"settings.clover.subtitle" = "Choisissez des effets animés pour votre musique.";
+"settings.clover.tab_bar" = "Barre d’onglets";
+"settings.clover.trust" = "Importez uniquement des effets de confiance. Les fichiers sont compilés sur cet appareil.";
+"settings.clover.try_prism" = "Essayez Prism, l’effet intégré, ou importez-en un ci-dessous.";
+"settings.clover.use" = "Utiliser maintenant";
 "settings.common.new" = "Nouveau";
 
 "settings.context_menu.options_not_loaded" = "Les options de Spotify n'ont pas été chargées";

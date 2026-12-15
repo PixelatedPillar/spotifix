@@ -521,6 +521,8 @@ static BOOL sceneIsBackgrounded(id scene) {
     if (_offscreen == offscreen) return;
     _offscreen = offscreen;
     [self updateMotion];
+    // A shader stops its display link offscreen. Let its next layout restart it.
+    if (!offscreen) [self setNeedsLayout];
 }
 
 - (void)setCovered:(BOOL)covered {
@@ -529,8 +531,15 @@ static BOOL sceneIsBackgrounded(id scene) {
     [self updateCoverage];
 }
 
+- (void)setShaderMode:(SGRFieldShaderMode)mode {
+    if (_shaderMode == mode) return;
+    _shaderMode = mode;
+    [self updateCoverage];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldShaderChanged object:self];
+}
+
 - (BOOL)covered {
-    return _clipCovered || _backdropCovered;
+    return _clipCovered || _backdropCovered || _shaderMode != SGRFieldShaderOff;
 }
 
 - (void)setBackdropCovered:(BOOL)covered {

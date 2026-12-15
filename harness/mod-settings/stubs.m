@@ -39,7 +39,7 @@ static UIViewController *blank(NSString *title) {
 }
 
 #define PAGE(name) UIViewController *name(void) { return blank(@#name); }
-PAGE(SGAdsSettingsPage) PAGE(SGAutoMixSettingsPage) PAGE(SGMixDJSettingsPage)
+PAGE(SGCloverSettingsPage) PAGE(SGAdsSettingsPage) PAGE(SGAutoMixSettingsPage) PAGE(SGMixDJSettingsPage)
 NSNotificationName const SGMixDJChangedNotification = @"fixture.mixDJ";
 BOOL SGMixDJOn(void) { return NO; }
 NSString *SGMixDJSummary(void) { return @"Off"; }
