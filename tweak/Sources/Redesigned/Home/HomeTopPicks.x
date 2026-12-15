@@ -129,11 +129,8 @@ static CGFloat roomForTitle(NSCollectionLayoutSection *section, CGFloat *minimum
         if (![item.elementKind isEqual:UICollectionElementKindSectionHeader] || !item.extendsBoundary) continue;
         NSCollectionLayoutDimension *height = item.layoutSize.heightDimension;
         if (!(height.isAbsolute || height.isEstimated) || height.dimension < 20) continue;
-        // Move the recommendation row down, leaving the gap between the
-        // filter pills and greeting untouched. The extra space is all below
-        // the title, so its menu and touch region stay on their old centre.
-        CGFloat below = 10;
-        CGFloat room = 46 + below;
+        // Keep the band's height fixed so the cover row and shortcuts stay put.
+        CGFloat room = 56;
         NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:item.layoutSize.widthDimension
             heightDimension:[NSCollectionLayoutDimension absoluteDimension:height.dimension + room]];
         // Centre the whole control, including its menu and hit area, in the
@@ -143,9 +140,10 @@ static CGFloat roomForTitle(NSCollectionLayoutSection *section, CGFloat *minimum
         NSCollectionLayoutBoundarySupplementaryItem *title = [NSCollectionLayoutBoundarySupplementaryItem
             boundarySupplementaryItemWithLayoutSize:size elementKind:item.elementKind alignment:item.alignment absoluteOffset:offset];
         NSDirectionalEdgeInsets padding = item.contentInsets;
-        // Reserve 18 points inside the view for the larger line of type.
-        padding.top += 22;
-        padding.bottom += 6 + below;
+        // Move 7pt from below the heading to above it. The title, menu and
+        // touch targets move together and keep 18pt for the larger type.
+        padding.top += 29;
+        padding.bottom += 9;
         title.contentInsets = padding;
         title.edgeSpacing = item.edgeSpacing;
         title.pinToVisibleBounds = item.pinToVisibleBounds;

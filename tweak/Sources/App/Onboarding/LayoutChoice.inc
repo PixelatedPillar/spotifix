@@ -93,8 +93,8 @@ static void layoutHeader(BOOL filters) {
         layoutText(SGL(@"settings.tabbar.tab.playlists", @"Playlists"), 70, 27, 94, 13, UIFontWeightSemibold, 0xDDDDDD, YES);
         layoutText(SGL(@"settings.tabbar.tab.podcasts", @"Podcasts"), 166, 27, 96, 13, UIFontWeightSemibold, 0xDDDDDD, YES);
         NSString *greeting = SGRHomeGreeting();
-        layoutText(greeting, 16, 61, 318, 31, UIFontWeightBold, 0xFFFFFF, NO);
-        layoutGlyph(@"ellipsis", 354, 80, 18, 0xB3B3B3);
+        layoutText(greeting, 16, 68, 318, 31, UIFontWeightBold, 0xFFFFFF, NO);
+        layoutGlyph(@"ellipsis", 354, 87, 18, 0xB3B3B3);
     } else {
         layoutText(SGL(@"settings.tabbar.tab.home", @"Home"), 16, 14, 255, 34, UIFontWeightHeavy, 0xFFFFFF, NO);
     }
