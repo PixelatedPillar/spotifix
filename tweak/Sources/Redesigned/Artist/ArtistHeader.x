@@ -45,8 +45,7 @@
 static const CGFloat kMinHero = 120;
 // How far at most the photo starts above the header's container, under the status bar.
 static const CGFloat kTopOverscanMax = 36;
-// Full-width artwork dissolve band and gap before the name/logo (matches AlbumHeader.x's full-bleed layout).
-static const CGFloat kFullBleedFade = 32, kArtworkTitleGap = 8;
+static const CGFloat kArtworkTitleGap = 8;
 // On wide/landscape windows, cap artwork height to a share of the page so name, actions and list stay reachable.
 static const CGFloat kMaxHeroPageShare = 0.60;
 // The collapsed ImageHeaderView, Spotify's navigation bar; the text fades out over the last kFade before it.
@@ -280,6 +279,8 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     self.clipsToBounds = YES;
+    // Keep the proportional mask shared by the photo and video as the header stretches.
+    [self useSoftDissolve];
 
     _stage = [[UIView alloc] initWithFrame:self.restBounds];
     [self.content addSubview:_stage];
@@ -293,6 +294,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     if (SGRHeroScrollVeilOn()) {
         _veil = [[SGRHeroVeil alloc] initWithHero:self];
         _veil.stretchesItself = YES;
+        _veil.keepsArtCoveringHero = YES;
         _veil.surface = _stage;
         _veil.art = @[_picture.layer, _motion.layer];
     }
@@ -478,7 +480,6 @@ static void applyHero(UIView *container, UIView *artwork, CGFloat bottom, CGFloa
     CGFloat overhang = container.window ? MIN(kTopOverscanMax, MAX(0, container.window.safeAreaInsets.top)) : 0;
     CGFloat visible = MAX(kMinHero, round(bottom));
     CGFloat target = visible + overhang;
-    CGFloat dissolve = MIN(kFullBleedFade, MAX(1, round(visible * SGRStretchHeroDissolve)));
     if (hero.restHeight != target) {
         hero.restHeight = target;
         [hero setNeedsLayout];
@@ -487,7 +488,6 @@ static void applyHero(UIView *container, UIView *artwork, CGFloat bottom, CGFloa
         hero.topOverhang = overhang;
         [hero setNeedsLayout];
     }
-    if (hero.dissolveHeight != dissolve) hero.dissolveHeight = dissolve;
     hero.collapseOffset = collapseOffset;
     hero.fitHeight = fitHeight;
     [hero sgr_place];

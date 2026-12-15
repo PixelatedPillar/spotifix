@@ -20,5 +20,7 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view);
 @property (nonatomic) BOOL stretchesContent;
 @property (nonatomic) BOOL dissolves;
 @property (nonatomic) CGFloat dissolveHeight;
+// Ease both ends of a long blend into the page. Short cover fades retain their original stops.
+- (void)useSoftDissolve;
 - (void)sgr_place;
 @end

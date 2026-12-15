@@ -96,8 +96,12 @@ static void verifyLogoHero(UIView *header, SGRHeaderInfo *info, UIScrollView *sc
     CGFloat expectedExtra = MAX(0, round(expectedTotal - nativeH));
     if (CGRectGetMaxY(hero.frame) != expectedArt || CGRectGetMinY(hero.frame) != -overhang)
         HARNESS_FAIL(@"resting hero missed %.0f (frame %@)", expectedArt, NSStringFromCGRect(hero.frame));
-    if ([[hero valueForKey:@"dissolveHeight"] doubleValue] > 32.5)
-        HARNESS_FAIL(@"hero dissolve exceeded 32 (%.1f)", [[hero valueForKey:@"dissolveHeight"] doubleValue]);
+    [hero layoutIfNeeded];
+    UIView *content = [hero valueForKey:@"content"];
+    CALayer *mask = content.layer.mask;
+    HARNESS_CHECK(mask && veilMaskAlpha(mask, floor(overhang + expectedArt * 0.54)) > 0.97);
+    HARNESS_CHECK(fabs(veilMaskAlpha(mask, floor(overhang + expectedArt * 0.77)) - 0.5) < 0.04);
+    HARNESS_CHECK(veilMaskAlpha(mask, floor(overhang + expectedArt) - 1) < 0.03);
     if (fabs(tabs.transform.ty - expectedExtra) > 0.5)
         HARNESS_FAIL(@"tabs shift missed %.0f (got %.1f)", expectedExtra, tabs.transform.ty);
     HARNESS_CHECK(fabs(CGRectGetMaxY(info.frame) - CGRectGetMinY(tabs.frame)) < 0.5);

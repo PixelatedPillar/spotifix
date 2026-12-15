@@ -53,6 +53,18 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
     return self;
 }
 
+- (void)useSoftDissolve {
+    // Sample smoothstep once. Stretching only changes the mask's frame.
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:9];
+    for (NSInteger i = 0; i <= 8; i++) {
+        CGFloat t = i / 8.0;
+        CGFloat alpha = 1 - t * t * (3 - 2 * t);
+        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:alpha].CGColor];
+    }
+    _fade.locations = nil;
+    _fade.colors = colors;
+}
+
 - (void)dealloc {
     [_list removeObserver:self forKeyPath:@"contentOffset" context:kListContext];
 }

@@ -307,8 +307,33 @@ static NSURL *writeSquareMotionMovie(NSURL *url) {
     return url;
 }
 
+// Check the actual mask across the full portrait, including both joins with the solid regions.
+static void checkPortraitBlend(SGRStretchHero *hero) {
+    [hero layoutIfNeeded];
+    CALayer *mask = hero.content.layer.mask;
+    NSInteger height = lround(hero.restHeight);
+    HARNESS_CHECK(mask && height > 0 && CGRectEqualToRect(mask.frame, hero.restBounds));
+    NSData *column = pixels(1, height, 1, ^(CGContextRef c) { [mask renderInContext:c]; });
+    const uint8_t *rgba = column.bytes;
+    CGFloat span = round((height - hero.topOverhang) * kDissolveShare);
+    for (NSInteger y = 0; y < height; y++) {
+        CGFloat t = MIN(1, (height - y - 0.5) / span);
+        CGFloat expected = t * t * (3 - 2 * t);
+        CGFloat actual = rgba[y * 4 + 3] / 255.0;
+        if (fabs(actual - expected) > 0.03)
+            HARNESS_FAIL(@"portrait alpha at %ld/%ld is %.3f, expected %.3f", (long)y, (long)height, actual, expected);
+    }
+}
+
+// Check for cropping or lost detail in both media sources before the shared mask lowers contrast.
+static NSData *artworkPixels(SGRStretchHero *hero, CGFloat width, CGFloat heroH) {
+    UIView *stage = [hero valueForKey:@"stage"];
+    HARNESS_CHECK(stage.superview == hero.content);
+    return pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [stage.layer renderInContext:c]; });
+}
+
 static void checkLowerBandChannelAt(SGRStretchHero *hero, CGFloat width, CGFloat heroH, NSInteger sampleX, NSInteger sampleY, int channel, NSString *label) {
-    NSData *band = pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+    NSData *band = artworkPixels(hero, width, heroH);
     const uint8_t *px = (const uint8_t *)band.bytes + ((size_t)lround(width) * (size_t)sampleY + (size_t)sampleX) * 4;
     int primary = px[channel], o1 = px[(channel + 1) % 3], o2 = px[(channel + 2) % 3];
     if (!(primary > o1 + 50 && primary > o2 + 50))
@@ -320,7 +345,7 @@ static void checkLowerBandChannel(SGRStretchHero *hero, CGFloat width, CGFloat h
 }
 
 static void checkLowerStrokesSharpIn(SGRStretchHero *hero, CGFloat width, CGFloat heroH, int startX, int endX, NSInteger sampleY, int minContrast, NSString *label) {
-    NSData *band = pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+    NSData *band = artworkPixels(hero, width, heroH);
     const uint8_t *row = (const uint8_t *)band.bytes + ((size_t)lround(width) * (size_t)sampleY) * 4;
     int minR = 255, maxR = 0, minG = 255, maxG = 0;
     for (int x = startX; x < endX; x++) {
@@ -497,11 +522,12 @@ static void checkLayout(void) {
     HARNESS_CHECK(info.superview == stack);
     [info layoutIfNeeded];
 
-    // 1. JAY-Z W390/H432 rest geometry: full-width 390pt hero, 32pt dissolve, title/actions below hero, list shifted below info.
+    // 1. JAY-Z W390/H432 rest geometry: full-width hero, proportional dissolve, title/actions below hero, list below info.
     CGFloat contentH = [info contentHeightForWidth:W]; // 132
     CGFloat expectedTotal = 390 + 8 + contentH + SGRHeaderInfoBottom; // 544
     CGFloat expectedExtra = expectedTotal - nativeH; // 112
-    HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390 && hero.dissolveHeight == 32);
+    HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390);
+    checkPortraitBlend(hero);
     HARNESS_CHECK(CGAffineTransformIsIdentity(info.transform));
     HARNESS_CHECK(CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
@@ -550,6 +576,7 @@ static void checkLayout(void) {
     clip.layer.opacity = 1;
     [clip updateVisible:NO active:YES mayPlay:YES];
     HARNESS_CHECK(clip.layer.contents != nil && clip.layer.opacity == 1);
+    checkPortraitBlend(hero);
     checkLowerBandChannel(hero, W, 390, 350, 0, @"artist square motion 89%");
     checkLowerBandChannel(hero, W, 390, 370, 0, @"artist square motion 95%");
     [motion showFile:nil];
@@ -648,6 +675,7 @@ static void checkLayout(void) {
     currentW = 430; // wider phone
     relayout(0);
     HARNESS_CHECK(hero.restHeight == 430 && fabs(tabs.transform.ty - (430 + 8 + 132 + 14 - 432)) < 0.5);
+    checkPortraitBlend(hero);
 
     // Landscape 844x390 (compact height): hero stays capped at 234pt so controls & list remain reachable,
     // while 1:1 square still and advancing motion fit to hero height (centered 234x234) so lower quarter is visible.
@@ -660,7 +688,8 @@ static void checkLayout(void) {
     CGFloat landExtra = landTotal - currentNativeH; // 128
     CGRect expectedLandMedia = CGRectMake(round((844 - landArt) / 2), 0, landArt, landArt); // (305, 0, 234, 234)
     UIImageView *heroPicture = [hero valueForKey:@"picture"];
-    HARNESS_CHECK(hero.restHeight == landArt && CGRectGetMaxY(hero.frame) == landArt && hero.dissolveHeight == 32);
+    HARNESS_CHECK(hero.restHeight == landArt && CGRectGetMaxY(hero.frame) == landArt);
+    checkPortraitBlend(hero);
     HARNESS_CHECK(CGRectEqualToRect(heroPicture.frame, expectedLandMedia) && CGRectEqualToRect(motion.frame, expectedLandMedia));
     HARNESS_CHECK(fabs(tabs.transform.ty - landExtra) < 0.5);
     CGPoint landPlayPoint = [stack convertPoint:CGPointMake(CGRectGetMidX(playHit.frame), CGRectGetMidY(playHit.frame)) fromView:info];
@@ -758,7 +787,8 @@ static void checkLayout(void) {
     relayout(0);
     [tabs removeFromSuperview];
     relayout(0);
-    HARNESS_CHECK(info.superview == container && hero.restHeight > 0 && hero.dissolveHeight == 32);
+    HARNESS_CHECK(info.superview == container && hero.restHeight > 0);
+    checkPortraitBlend(hero);
     [info layoutIfNeeded];
     HARNESS_CHECK(container.userInteractionEnabled);
     CGPoint fallbackPoint = [info convertPoint:playHit.center toView:tab];
