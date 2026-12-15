@@ -232,7 +232,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 @implementation SGRHeaderInfo {
     UILabel *_title, *_creator, *_length, *_about;
     UIView *_logo, *_titleTarget;
-    UIImageView *_logoPixels;
+    UIImageView *_logoPixels, *_titleMark;
     NSMutableDictionary<NSNumber *, NSNumber *> *_inkAtWidth;
     BOOL _showingLogo;
     CGRect _ink;
@@ -472,6 +472,20 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     [self showTitleImage:image trimRect:CGRectMake(0,0,1,1) adjustments:(SGArtistLogoAdjustments){NO,1,0,SGArtistLogoTintOriginal}];
 }
 
+- (void)showTitleMark:(UIImage *)mark {
+    [self showTitleImage:nil];
+    if (!mark) return;
+    if (!_titleMark) {
+        _titleMark = [UIImageView new];
+        _titleMark.contentMode = UIViewContentModeScaleAspectFit;
+        _titleMark.accessibilityElementsHidden = YES;
+        _titleMark.userInteractionEnabled = NO;
+        [self addSubview:_titleMark];
+    }
+    _titleMark.image = mark;
+    [self setNeedsLayout];
+}
+
 - (void)setChooseLogo:(dispatch_block_t)choose {
     _chooseLogo = [choose copy];
     if (!_titleTarget && choose) {
@@ -522,6 +536,11 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 }
 
 - (void)showTitleImage:(UIImage *)image trimRect:(CGRect)rect adjustments:(SGArtistLogoAdjustments)a {
+    if (_titleMark.image) {
+        _titleMark.image = nil;
+        _titleMark.hidden = YES;
+        [self setNeedsLayout];
+    }
     if (_titleImage == image && (!image || (CGRectEqualToRect(rect, _ink) && a.trim == _adjustments.trim &&
         a.scale == _adjustments.scale && a.offsetY == _adjustments.offsetY && a.tint == _adjustments.tint))) return;
     if (!_logo) {
@@ -1038,6 +1057,7 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
     BOOL faces = _faceImages.count && !_creator.hidden;
     _faces.hidden = !faces;
     _titleTarget.frame = CGRectZero;
+    CGRect markFrame = CGRectZero;
 
     UILabel *previous = nil;
     for (UILabel *label in @[_title, _creator, _length]) {
@@ -1068,6 +1088,18 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
             label.frame = CGRectMake(rtl ? x : x + picture, y, named, height);
         }
         CGRect visible = CGRectMake((width - size.width) / 2, y, size.width, height);
+        if (label == _title && _titleMark.image && !_showingLogo) {
+            CGFloat side = ceil(label.font.pointSize), nameWidth = ceil(size.width);
+            CGFloat total = side + kPictureGap + nameWidth;
+            // The text keeps its normal size, even in a narrow column.
+            if (total <= text && height <= ceil(label.font.lineHeight) + 1) {
+                CGFloat x = atLeading ? (rtl ? inset + text - total : inset) : round((width - total) / 2);
+                markFrame = CGRectMake(rtl ? x + nameWidth + kPictureGap : x,
+                    y + round((height - side) / 2), side, side);
+                label.frame = CGRectMake(rtl ? x : x + side + kPictureGap, y, nameWidth, height);
+                visible = CGRectUnion(label.frame, markFrame);
+            }
+        }
         if (label == _title && _showingLogo) {
             CGFloat x = atLeading ? (rtl ? inset + text - size.width : inset) : round((width - size.width) / 2);
             _logo.frame = CGRectMake(x, y, size.width, height);
@@ -1084,6 +1116,10 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
         }
         y += height;
         previous = label;
+    }
+    if (_titleMark) {
+        _titleMark.hidden = CGRectIsEmpty(markFrame);
+        if (!_titleMark.hidden) _titleMark.frame = markFrame;
     }
     if (previous) y += kRowAbove;
 

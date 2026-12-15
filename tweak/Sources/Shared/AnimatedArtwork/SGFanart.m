@@ -25,7 +25,7 @@ static NSString *artistID(NSDictionary *response, NSString *resource) {
 }
 
 // Prefer the highest rated HD ClearLogo, then the standard transparent logo.
-static NSURL *logoURL(NSDictionary *response, NSString *mbid) {
+static NSURL *logoURL(NSDictionary *response, NSString *mbid, NSURL *excluding) {
     NSString *returned = response[@"mbid_id"];
     if (returned && (![returned isKindOfClass:NSString.class] || ![returned.lowercaseString isEqual:mbid])) return nil;
     for (NSString *kind in @[@"hdmusiclogo", @"musiclogo"]) {
@@ -42,6 +42,7 @@ static NSURL *logoURL(NSDictionary *response, NSString *mbid) {
             BOOL legacy = [path.stringByDeletingLastPathComponent isEqual:@"/fanart"];
             if ((!legacy && ![path hasPrefix:@"/fanart/music/"]) || ![path.pathExtension.lowercaseString isEqual:@"png"] ||
                 [path.pathComponents containsObject:@".."]) continue;
+            if ([url isEqual:excluding]) continue;
             id likes = row[@"likes"];
             NSInteger votes = [likes respondsToSelector:@selector(integerValue)] ? [likes integerValue] : 0;
             if (!best || votes > score) { best = url; score = votes; }
@@ -149,10 +150,17 @@ typedef void (^LogoReply)(UIImage *, BOOL);
 - (void)loadArtist:(NSString *)mbid key:(NSString *)key done:(LogoReply)done {
     NSURL *api = [NSURL URLWithString:[@"https://webservice.fanart.tv/v3.2/music/" stringByAppendingString:mbid]];
     [self fetch:api key:key image:NO done:^(NSDictionary *artist, NSInteger status) {
-        NSURL *asset = logoURL(artist, mbid);
+        NSURL *asset = logoURL(artist, mbid, nil);
         if (!asset) { done(nil, artist != nil || status == 404); return; }
         [self fetch:asset key:nil image:YES done:^(UIImage *image, NSInteger code) {
-            done(image, image != nil);
+            if (image) { done(image, YES); return; }
+            // A missing or undecodable PNG can have another rendition.
+            // Try one distinct, validated URL. Never retry a throttle or outage.
+            NSURL *alternate = (code == 200 || code == 404 || code == 410) ? logoURL(artist, mbid, asset) : nil;
+            if (!alternate) { done(nil, NO); return; }
+            [self fetch:alternate key:nil image:YES done:^(UIImage *other, NSInteger responseCode) {
+                done(other, other != nil);
+            }];
         }];
     }];
 }

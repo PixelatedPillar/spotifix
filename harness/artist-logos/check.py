@@ -97,6 +97,13 @@ def main(tmp, mutation):
         private.mkdir()
         shutil.copyfile(tmp/"mark.png", private/"mark.png")
         shutil.copyfile(tmp/"blue.png", private/"blue.png")
+        if mode == "fanart":
+            bundle = private/"Fixture.bundle"
+            marks = bundle/"ArtistMarks"
+            marks.mkdir(parents=True)
+            (bundle/"Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.example.artistmarks"}))
+            shutil.copyfile(tmp/"mark.png", marks/("0"*21+"3.png"))
+            png(marks/("0"*21+"4.png"), 4, 4, (b"\0"+bytes.fromhex("ffffffff")*4)*4)
         return private
 
     if mutation:

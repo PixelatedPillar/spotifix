@@ -25,6 +25,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "HomeArtwork.h"
 #import "HomeSizing.h"
 #import "HomeCaptions.inc"
 #import "Redesigned/Kit/SGRFocus.h"
@@ -790,6 +791,7 @@ static char kPartsKey, kCoverKey, kShownKey;
 @interface SGRLargeCardParts : NSObject
 @property (nonatomic, strong) UIView *surface;
 @property (nonatomic, strong) UIImageView *cover;
+@property (nonatomic, weak) UIImageView *source;
 @property (nonatomic, strong) CAGradientLayer *shade;
 @property (nonatomic, strong) CALayer *stackMask;
 @property (nonatomic, strong) UILabel *lead, *second, *eyebrow;
@@ -913,6 +915,10 @@ static void prepareSleeve(SGRLargeCardParts *parts) {
     parts.grooves.lineWidth = 0.5;
     [parts.record addSublayer:parts.grooves];
     [parts.surface.layer addSublayer:parts.record];
+    // A banner is all some loaders expose. Keep the jacket opaque and
+    // square even then, so the record only peeks out at its outer edge.
+    parts.cover.backgroundColor = ink;
+    parts.cover.contentMode = UIViewContentModeScaleAspectFill;
     parts.cover.layer.cornerRadius = 9;
     parts.cover.layer.borderWidth = 0.5;
     parts.cover.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.13].CGColor;
@@ -994,6 +1000,11 @@ static void focusStack(SGRLargeCardParts *parts, CGFloat side) {
     [CATransaction commit];
 }
 
+static void updateCardCover(SGRLargeCardParts *parts, UIImageView *source) {
+    UIImage *art = parts.record ? SGRHomeSquareCover(source) : source.image;
+    if (parts.cover.image != art) parts.cover.image = art;
+}
+
 static BOOL styleLargeCard(UIView *card);
 BOOL SGRHomeStyleLargeCard(UIView *card) {
     CFTimeInterval began = SGRHomeProbeBegin();
@@ -1052,12 +1063,14 @@ static BOOL styleLargeCard(UIView *card) {
     // On every pass: the block is replaced, so a cover taken into another card tells the card it is in now, and a
     // card given a new image view is followed from this pass on.
     __weak UIView *weakCard = card;
+    parts.source = cover;
     SGRObserveImage(cover, ^(UIImageView *view) {
         UIView *strongCard = weakCard;
         if (!strongCard || ![view isDescendantOfView:strongCard]) return;
         SGRLargeCardParts *now = objc_getAssociatedObject(strongCard, &kPartsKey);
-        if (now.cover.image != view.image) now.cover.image = view.image;
-        tintCard(strongCard, view);
+        if (now.source != view) return;
+        updateCardCover(now, view);
+        tintCard(strongCard, now.cover);
     });
     CALayer *layer = card.layer;
     CGFloat radius = parts.record ? 22 : SGRGallery() ? 20 : SGRFocus() ? 0 : SGRRadiusCard;
@@ -1066,7 +1079,7 @@ static BOOL styleLargeCard(UIView *card) {
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // Spotify still handles input and loading through its own view.
     if (holder.alpha != 0) holder.alpha = 0;
-    if (parts.cover.image != cover.image) parts.cover.image = cover.image;
+    updateCardCover(parts, cover);
 
     if (parts.surface.superview != card) [card insertSubview:parts.surface atIndex:0];
     if (!CGRectEqualToRect(parts.surface.frame, card.bounds)) parts.surface.frame = card.bounds;
@@ -1134,7 +1147,7 @@ static BOOL styleLargeCard(UIView *card) {
 
     if (parts.record) {
         layoutSleeve(card, parts);
-        tintCard(card, cover);
+        tintCard(card, parts.cover);
         return YES;
     }
     // Center the lines in the actual space below the art. The native card can be taller than our estimate.
@@ -1156,7 +1169,7 @@ static BOOL styleLargeCard(UIView *card) {
     CGRect secondFrame = CGRectMake(x, CGRectGetMaxY(leadFrame) + kFooterGap, width, secondHeight);
     if (!CGRectEqualToRect(parts.lead.frame, leadFrame)) parts.lead.frame = leadFrame;
     if (!CGRectEqualToRect(parts.second.frame, secondFrame)) parts.second.frame = secondFrame;
-    tintCard(card, cover);
+    tintCard(card, parts.cover);
     return YES;
 }
 

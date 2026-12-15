@@ -221,16 +221,22 @@ BOOL SGEnabled(NSString *key) { return appleOn; }
 typedef void (^LogoAnswer)(UIImage *, BOOL);
 void SGMotionArtistLogoLookup(NSString *name, CGFloat pixels, LogoAnswer done) { [lookups addObject:[done copy]]; }
 
+NSBundle *SGResourceBundle(void) {
+    HARNESS_CHECK(!NSThread.isMainThread);
+    return [NSBundle bundleWithURL:file(@"Fixture.bundle")];
+}
+
 @interface LogoDisplay : NSObject
 @property (copy) dispatch_block_t chooseLogo;
-@property (strong) UIImage *image;
+@property (strong) UIImage *image, *mark;
 @property SGArtistLogoAdjustments draft;
 @property NSUInteger completions;
 @end
 @implementation LogoDisplay
-- (void)showTitleImage:(UIImage *)image { self.image = image; self.completions++; }
+- (void)showTitleMark:(UIImage *)mark { self.image = nil; self.mark = mark; }
+- (void)showTitleImage:(UIImage *)image { self.mark = nil; self.image = image; self.completions++; }
 - (void)showTitleImage:(UIImage *)image trimRect:(CGRect)rect adjustments:(SGArtistLogoAdjustments)a {
-    self.image = image; self.draft = a;
+    self.mark = nil; self.image = image; self.draft = a;
 }
 @end
 

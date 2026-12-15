@@ -119,8 +119,18 @@ Removing a personal key returns to the project key if one is available, otherwis
 Your custom logo comes first, followed by Apple Music if enabled. When a logo is missing,
 Spotifix sends the artist’s public Spotify link to [MusicBrainz](https://musicbrainz.org/) and uses
 a unique match to request a ClearLogo from [fanart.tv](https://fanart.tv/music-fanart/).
-If there’s no match, the artist’s name stays visible. Touch and hold it to choose your own logo.
+When neither service has a logo, Spotifix can display a bundled mark while the Fanart.tv logos
+switch is on. Touch and hold an artist’s name or logo to choose your own image from Photos or Files.
 Personal keys stay in the device Keychain and go only to fanart.tv.
+
+To contribute an artist mark, add a transparent PNG to
+`tweak/layout/Library/Application Support/Retrine.bundle/ArtistMarks/`.
+Name it with the 22-character Spotify artist ID followed by `.png`.
+Use a tightly cropped wordmark at least 1.4 times as wide as it is tall to replace the name.
+Compact symbols sit beside the name when space allows. Include the artwork source in your contribution.
+
+The bundled Yeat wordmark is an AI-assisted cutout adapted from a contributed screenshot.
+The Nine Vicious monogram comes from the [artist’s shop](https://ninevicious.us/).
 
 For your own builds, optionally set the `SG_FANART_PROJECT_KEY` Actions secret before running
 **Build IPA**, or export `SG_FANART_PROJECT_FILE` with a path to a key file outside the checkout

@@ -7,15 +7,29 @@
 #import <objc/runtime.h>
 
 static char ownerKey;
-static void SGRFetchLogoSnapshot(NSString *uri, void (^done)(SGArtistLogoEdit *)) {
+// Keep artist marks local, keyed by Spotify ID so namesakes never share
+// artwork. Read and downsample on the same worker as the custom logo check.
+static UIImage *bundledMark(NSString *uri) {
+    NSString *prefix = @"spotify:artist:";
+    if (![uri hasPrefix:prefix] || uri.length != prefix.length + 22) return nil;
+    NSString *artistID = [uri substringFromIndex:prefix.length];
+    if ([artistID rangeOfString:@"[^A-Za-z0-9]" options:NSRegularExpressionSearch].length) return nil;
+    NSURL *url = [SGResourceBundle() URLForResource:artistID withExtension:@"png" subdirectory:@"ArtistMarks"];
+    if (!url) return nil;
+    UIImage *image = [UIImage imageWithContentsOfFile:url.path];
+    return [image imageByPreparingThumbnailOfSize:CGSizeMake(768, 256)] ?: image;
+}
+
+static void SGRFetchLogoSnapshot(NSString *uri, BOOL includeMark, void (^done)(SGArtistLogoEdit *, UIImage *)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         SGArtistLogoEdit *edit = [SGArtistLogoEdit beginForArtist:uri error:nil];
-        dispatch_async(dispatch_get_main_queue(), ^{ done(edit); });
+        UIImage *mark = includeMark && edit && !edit.revisionID ? bundledMark(uri) : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{ done(edit, mark); });
     });
 }
 
 typedef NS_ENUM(NSUInteger, LogoState) { LogoDirty, LogoLoading, LogoSettled };
-typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoCustom };
+typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoCustom, LogoBundled };
 
 @implementation SGRArtistLogoBinding {
     __weak SGRHeaderInfo *_info;
@@ -66,6 +80,14 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoC
     _source = LogoName;
     [UIView performWithoutAnimation:^{ [self->_info showTitleImage:nil]; }];
 }
+- (void)showFallback:(UIImage *)mark {
+    if (_source == LogoBundled && mark) return;
+    if (_source != LogoName) [self showName];
+    if (!mark) return;
+    _source = LogoBundled;
+    if (mark.size.width >= 1.4 * mark.size.height) [_info showTitleImage:mark];
+    else [_info showTitleMark:mark];
+}
 - (void)retire {
     [self detach];
     if ([self ownsInfo:_info]) objc_setAssociatedObject(_info, &ownerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -101,7 +123,7 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoC
             SGRArtistLogoBinding *opener = weak;
             if (!opener || !current()) return;
             NSUInteger choice = opener->_choice;
-            SGRFetchLogoSnapshot(uri, ^(SGArtistLogoEdit *edit) {
+            SGRFetchLogoSnapshot(uri, NO, ^(SGArtistLogoEdit *edit, UIImage *unused) {
                 SGRArtistLogoBinding *me = weak;
                 if (!me || choice != me->_choice || !current() || edit.superseded) return;
                 if (!edit) { me->_choice++; [me storeUnavailable]; }
@@ -114,7 +136,7 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoC
 
 - (void)fanartChanged:(NSNotification *)note {
     if (_source == LogoCustom || _source == LogoApple) return;
-    if (_source == LogoFanart) [self showName];
+    if (_source == LogoFanart || _source == LogoBundled) [self showName];
     [self changed];
 }
 
@@ -146,7 +168,7 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoC
         if (edit.superseded) { [me changed]; return NO; }
         return YES;
     };
-    SGRFetchLogoSnapshot(uri, ^(SGArtistLogoEdit *edit) {
+    SGRFetchLogoSnapshot(uri, SGFlag(SGKeyFanartLogos, YES), ^(SGArtistLogoEdit *edit, UIImage *mark) {
         if (!accept(edit)) return;
         SGRArtistLogoBinding *me = weak;
         if (!edit) { [me storeUnavailable]; return; }
@@ -155,7 +177,7 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoC
             SGRArtistLogoBinding *bound = weak;
             bound->_state = LogoSettled;
             if (!logo) {
-                if (definitive || (bound->_source != LogoApple && bound->_source != LogoFanart)) [bound showName];
+                if (definitive || (bound->_source != LogoApple && bound->_source != LogoFanart)) [bound showFallback:mark];
             } else if (edit.revisionID) {
                 bound->_source = LogoCustom;
                 [bound->_info showTitleImage:logo trimRect:edit.trimRect adjustments:edit.adjustments];
@@ -169,14 +191,26 @@ typedef NS_ENUM(NSUInteger, LogoSource) { LogoName, LogoApple, LogoFanart, LogoC
             return;
         }
         if (me->_source == LogoCustom) [me showName];
-        void (^fallback)(void) = ^{
-            SGFanartLogo(uri, ^(UIImage *image, BOOL definitive) { apply(image, definitive, LogoFanart); });
+        // A local mark can appear immediately while the catalogs load.
+        if (mark && me->_source == LogoName) [me showFallback:mark];
+        void (^fallback)(BOOL) = ^(BOOL appleDefinitive) {
+            SGFanartLogo(uri, ^(UIImage *image, BOOL definitive) {
+                // Only clear an existing logo when both sources ruled it out.
+                apply(image, appleDefinitive && definitive, LogoFanart);
+            });
         };
-        if (!SGEnabled(SGRKeyArtistLogo)) { fallback(); return; }
+        if (!SGEnabled(SGRKeyArtistLogo)) { fallback(YES); return; }
         SGMotionArtistLogoLookup(name, UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale,
             ^(UIImage *logo, BOOL definitive) {
-                if (logo || !definitive) apply(logo, definitive, LogoApple);
-                else if (accept(edit)) fallback();
+                if (!accept(edit)) return;
+                SGRArtistLogoBinding *bound = weak;
+                // A temporary catalog failure must not strand a new page on
+                // text alone, or displace an Apple logo we already have.
+                if (logo || (!definitive && bound && bound->_source == LogoApple)) {
+                    apply(logo, definitive, LogoApple);
+                } else {
+                    fallback(definitive);
+                }
             });
     });
 }

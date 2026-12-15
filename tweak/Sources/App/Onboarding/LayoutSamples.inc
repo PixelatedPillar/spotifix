@@ -1,6 +1,7 @@
 // Included by LayoutChoice.m. Snapshot only the images and words Spotify has
 // already displayed. Scrolling or reusing a cell must not change the comparison.
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Home/HomeArtwork.h"
 #import "Redesigned/Home/HomeCaptions.inc"
 
 @interface SGLayoutSample : NSObject
@@ -35,7 +36,7 @@ static SGLayoutSample *layoutSampleFromCard(UIView *card) {
     SGForEachView(card, ^(UIView *part) {
         if ([part isKindOfClass:UIImageView.class] &&
             [part.superview.accessibilityIdentifier isEqualToString:@"Encore.ImageView"] && SGShownUnder(part, card)) {
-            UIImage *cover = ((UIImageView *)part).image;
+            UIImage *cover = SGRHomeSquareCover((UIImageView *)part);
             if (cover.isSymbolImage || !cover.CGImage) return;
             CGFloat w = CGImageGetWidth(cover.CGImage), h = CGImageGetHeight(cover.CGImage);
             if (MIN(w, h) >= 40 && fabs(w - h) <= w * 0.05) image = cover;

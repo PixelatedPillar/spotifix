@@ -9,6 +9,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "HomeArtwork.h"
 #import "Redesigned/Kit/SGRFocus.h"
 
 // The cover's rounded corners follow the inside of the 14pt tile with a constant 5pt gap.
@@ -303,7 +304,7 @@ static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
 
 // The native button keeps its full title for VoiceOver. A narrow column can fit a second
 // caption line in the space below a full-width square without shrinking the artwork.
-static void poster(UIView *tile, SGRTileParts *parts, UIView *surface) {
+static void poster(UIView *tile, SGRTileParts *parts, UIView *surface, UIImage *artwork) {
     CGFloat width = tile.bounds.size.width, height = tile.bounds.size.height;
     UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption1]
         scaledFontForFont:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]
@@ -319,14 +320,14 @@ static void poster(UIView *tile, SGRTileParts *parts, UIView *surface) {
         image = [SGRShortcutPoster new];
         image.userInteractionEnabled = NO;
         image.accessibilityElementsHidden = YES;
-        image.contentMode = UIViewContentModeScaleAspectFill;
+        image.contentMode = UIViewContentModeScaleAspectFit;
         image.clipsToBounds = YES;
         image.layer.cornerCurve = kCACornerCurveContinuous;
         image.layer.cornerRadius = SGRHomeShortcutGlass() ? SGRHomeTileRadius - inset : kCoverRadiusBefore;
         objc_setAssociatedObject(tile, &kPosterKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (image.superview != surface) [surface addSubview:image];
-    if (image.image != parts.cover.image) image.image = parts.cover.image;
+    if (image.image != artwork) image.image = artwork;
     if (!CGRectEqualToRect(image.frame, art)) image.frame = art;
     [image placePlaybackInTile:tile];
     if (parts.square.alpha != 0) parts.square.alpha = 0;
@@ -364,14 +365,14 @@ static void refresh(UIView *tile) {
     BOOL tall = isPosterTile(tile);
     if (!cover || !square || (!tall && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width))) return;
     UIView *surface = surfaceIn(tile, parts.fill);
+    UIImage *image = tall ? SGRHomeSquareCover(cover) : cover.image;
     if (tall) {
-        poster(tile, parts, surface);
+        poster(tile, parts, surface, image);
     } else {
         inset(square);
         if (SGRHomeShortcutGlass()) retitle(tile, square);
     }
 
-    UIImage *image = cover.image;
     if (!image) {
         objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         tint(tile, surface, nil, NO);

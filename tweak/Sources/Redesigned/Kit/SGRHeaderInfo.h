@@ -84,6 +84,8 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil
 // draws the title again.
 - (void)showTitleImage:(UIImage *)image;
+// A compact artist symbol sits beside the readable name when both fit.
+- (void)showTitleMark:(UIImage *)mark;
 - (void)showTitleImage:(UIImage *)image trimRect:(CGRect)rect adjustments:(SGArtistLogoAdjustments)a;
 @property (nonatomic, copy) dispatch_block_t chooseLogo;
 @property (nonatomic, copy) dispatch_block_t titleGeometryChanged;

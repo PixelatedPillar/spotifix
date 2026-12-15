@@ -1,6 +1,6 @@
 // Exercise the real lookup with isolated Keychain and network fixtures.
 static NSString *personal, *project;
-static BOOL disabled;
+static BOOL disabled, missingAsset;
 static NSUInteger requests;
 static NSString *const mbid = @"00000000-0000-0000-0000-000000000001";
 
@@ -62,9 +62,15 @@ BOOL SGFlag(NSString *name, BOOL fallback) {
         NSDictionary *record = @{@"mbid_id":mbid, @"hdmusiclogo":hd, @"musiclogo":@[hd[1]]};
         data = [NSJSONSerialization dataWithJSONObject:record options:0 error:nil];
     } else {
-        NSString *expected = project ? @"https://assets.fanart.tv/fanart/legacy.png" : @"https://assets.fanart.tv/fanart/music/right.png";
+        BOOL fail = project && !personal && !missingAsset;
+        NSString *expected = project && (personal || fail) ? @"https://assets.fanart.tv/fanart/legacy.png" : @"https://assets.fanart.tv/fanart/music/right.png";
         HARNESS_CHECK(!apiKey && !key && [url.absoluteString isEqual:expected]);
-        data = [NSData dataWithContentsOfURL:file(@"mark.png")];
+        if (fail) {
+            missingAsset = YES;
+            data = [@"Invalid PNG" dataUsingEncoding:NSUTF8StringEncoding];
+        } else {
+            data = [NSData dataWithContentsOfURL:file(@"mark.png")];
+        }
     }
     NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:200 HTTPVersion:nil headerFields:nil];
     [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
@@ -98,6 +104,14 @@ static void fanart(void) {
     SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(definitive); mirror = image; });
     HARNESS_AWAIT(mirror && display.image == mirror);
     HARNESS_CHECK(requests == 3 && CGImageGetWidth(mirror.CGImage) == 4 && CGImageGetHeight(mirror.CGImage) == 1);
+    // No previous Apple image on this page. A temporary Apple error
+    // should still reach the cached fanart without another request.
+    [binding bindURI:a name:@"Echo Live"];
+    HARNESS_AWAIT(lookups.count == 3);
+    HARNESS_CHECK(!display.image);
+    ((LogoAnswer)lookups.lastObject)(nil, NO);
+    HARNESS_AWAIT(display.image == mirror);
+    HARNESS_CHECK(requests == 3);
     complete = NO;
     SGFanartLogo(b, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(!image && definitive); complete = YES; });
     HARNESS_AWAIT(complete);
@@ -108,6 +122,17 @@ static void fanart(void) {
     SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(!image); complete = YES; });
     HARNESS_AWAIT(complete);
     HARNESS_CHECK(requests == 4);
+    // Same name, distinct IDs. Wide logos replace text, compact marks
+    // accompany it. Apple, if available, replaces either one.
+    [binding bindURI:@"spotify:artist:0000000000000000000003" name:@"Echo"];
+    HARNESS_AWAIT(display.image && !display.mark);
+    LogoAnswer old = lookups.lastObject;
+    [binding bindURI:@"spotify:artist:0000000000000000000004" name:@"Echo"];
+    HARNESS_AWAIT(display.mark && !display.image);
+    old(apple, YES);
+    HARNESS_CHECK(display.mark && !display.image);
+    ((LogoAnswer)lookups.lastObject)(apple, YES);
+    HARNESS_CHECK(!display.mark && display.image == apple);
     [binding retire];
 
     project = NSUUID.UUID.UUIDString;
@@ -115,15 +140,15 @@ static void fanart(void) {
     mirror = nil;
     SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(definitive); mirror = image; });
     HARNESS_AWAIT(mirror != nil);
-    HARNESS_CHECK(requests == 7);
+    HARNESS_CHECK(missingAsset && requests == 8);
     disabled = YES;
     complete = NO;
     SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(!image && definitive); complete = YES; });
-    HARNESS_CHECK(complete && requests == 7);
+    HARNESS_CHECK(complete && requests == 8);
     disabled = NO;
     SGFanartSaveKey(NSUUID.UUID.UUIDString);
     mirror = nil;
     SGFanartLogo(a, ^(UIImage *image, BOOL definitive) { HARNESS_CHECK(definitive); mirror = image; });
     HARNESS_AWAIT(mirror != nil);
-    HARNESS_CHECK(requests == 10);
+    HARNESS_CHECK(requests == 11);
 }

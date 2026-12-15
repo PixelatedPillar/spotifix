@@ -3,6 +3,7 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Home/HomeArtwork.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "../harness-fail.h"
 
@@ -87,6 +88,30 @@ static void checkShortcutLight(UIView *surface) {
     for (id color in light.colors) HARNESS_CHECK(CGColorGetAlpha((__bridge CGColorRef)color) <= 0.09);
 }
 
+// The simulator harness has no Encore loader or Swift field reader.
+@interface TileImageHolder : UIView
+@property (nonatomic, strong) UIImage *original;
+@end
+@implementation TileImageHolder
+@end
+
+@interface SGStoredField : NSObject <SGRHomeImageFields>
+@end
+@implementation SGStoredField
++ (id)field:(NSString *)name on:(id)object ofClass:(Class)expected {
+    HARNESS_CHECK([name isEqual:@"image"] && expected == UIImage.class);
+    return [object isKindOfClass:TileImageHolder.class] ? ((TileImageHolder *)object).original : nil;
+}
+@end
+
+static UIImage *testCover(CGFloat width, CGFloat height) {
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(width, height)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.redColor setFill];
+        [context fillRect:CGRectMake(0, 0, width, height)];
+    }];
+}
+
 static void checkReuse(BOOL measured) {
     UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(0, 0, measured ? 181 : 0, 48)];
     tile.accessibilityIdentifier = @"Shortcut.Card.Home";
@@ -96,7 +121,7 @@ static void checkReuse(BOOL measured) {
     [tile addSubview:row];
     UIView *square = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
     [row addSubview:square];
-    UIView *holder = [[UIView alloc] initWithFrame:square.bounds];
+    TileImageHolder *holder = [[TileImageHolder alloc] initWithFrame:square.bounds];
     holder.accessibilityIdentifier = @"Encore.ImageView";
     [square addSubview:holder];
     UIImageView *cover = [[UIImageView alloc] initWithFrame:holder.bounds];
@@ -176,6 +201,25 @@ static void checkReuse(BOOL measured) {
     }
     HARNESS_CHECK(square.alpha == 0 && !art.userInteractionEnabled && !surface.userInteractionEnabled);
     HARNESS_CHECK(CGRectEqualToRect(art.frame, CGRectMake(4, 4, 76, 76)));
+    HARNESS_CHECK(art.contentMode == UIViewContentModeScaleAspectFit);
+    holder.original = testCover(180, 180);
+    HARNESS_CHECK(SGRHomeSquareCover(cover) == cover.image); // music.note
+    cover.image = testCover(338, 150);
+    HARNESS_CHECK(SGRHomeSquareCover(cover) == holder.original && art.image == holder.original);
+    cover.image = testCover(48, 104);
+    HARNESS_CHECK(art.image == holder.original);
+    cover.accessibilityIdentifier = @"SGR.DJArtwork";
+    HARNESS_CHECK(SGRHomeSquareCover(cover) == cover.image);
+    cover.accessibilityIdentifier = nil;
+    cover.image = nil;
+    HARNESS_CHECK(!art.image);
+    holder.original = testCover(100, 60);
+    cover.image = testCover(60, 60);
+    HARNESS_CHECK(art.image == cover.image);
+    holder.original = nil;
+    cover.image = testCover(48, 104);
+    HARNESS_CHECK(art.image == cover.image);
+    NSLog(@"[harness] PASS Showcase originals, missing sources and poster reuse");
     HARNESS_CHECK(CGRectGetMaxY(art.frame) <= CGRectGetMinY(caption.frame));
     HARNESS_CHECK(caption.numberOfLines == 1 && [caption.text isEqual:title.text]);
     CGRect bars = [playing convertRect:playing.bounds toView:tile];
