@@ -113,11 +113,15 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 Open **Spotifix → Look & navigation → Clover**, switch it on and choose **Prism** for
 the player, full-screen lyrics or Lock Screen. Each screen has its own selection.
 Choose **Off** on any screen to bring back its usual look. The main switch keeps
-all three selections for later. Low Power Mode pauses the effects.
+all three selections for later. Pausing a song freezes the player effect and
+returns lyrics to their usual scrolling view. Clover slows down as the phone
+warms up and stops in Low Power Mode or when the phone gets hot.
 
 Player and lyrics effects use **Redesigned UI**. If you just turned that on,
 restart Spotify. Lock Screen effects require iOS 26 and support for animated
-artwork. Keep Spotify in front while it prepares the clip.
+artwork. Keep Spotify in front with music playing while it prepares the clip.
+Prism reuses its loop across songs. Custom lyric cards update one still at
+a time using the images prepared while Spotify was open.
 
 Use **Import from Files** for a trusted Workshop JSON with generated Metal,
 a standalone `.metal` file or a self-contained player draft ZIP containing

@@ -45,6 +45,7 @@ void SGShaderPortChanged(void);
 
 // One imported shader file, as the library holds it.
 @interface SGPortShader : NSObject
+@property (nonatomic) BOOL builtInPrism;
 @property (nonatomic, copy) NSString *identifier;   // package id, or standalone file stem
 @property (nonatomic, copy) NSString *name;         // shown in the pickers
 @property (nonatomic) SGShaderPortSpot spot;

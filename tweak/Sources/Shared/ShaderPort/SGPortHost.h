@@ -7,7 +7,7 @@ void ShaderHostOwnField(UIView *shader, UIView *field, BOOL usesVideo);
 BOOL ShaderHostOffscreen(UIView *field);
 void ShaderHostCoverChanged(UIView *field);
 void ShaderHostRefreshFeed(void);
-void SGRShaderAudio(BOOL need);
+void SGRShaderAudio(BOOL need, BOOL detailed);
 void SGRSpectrumShaderRead(float spectrum[128], float wave[256], float keys[12]);
 CGRect SGRShaderCover(UIView *host);
 UIImage *SGRShaderArtworkForURI(NSString *uri);

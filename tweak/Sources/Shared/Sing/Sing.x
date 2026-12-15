@@ -101,7 +101,7 @@ static SGSingSeparator *standIn(void) {
     dispatch_once(&once, ^{
         on = SGFlag(@"spotifyglass.sing.devStandIn", NO);
         if (on) separator = [[SGSingWholeSeparator alloc] initWithModel:nil];
-        if (on) SGLog(@"sing: STAND-IN: every window is all vocals, no model and no heat hold");
+        if (on) SGLog(@"%@", @"sing: STAND-IN: every window is all vocals, no model and no heat hold");
     });
     return separator;
 }
@@ -432,7 +432,7 @@ static void prepareAhead(void) {
         reconcileWatch();
     });
     if (started) {
-        SGLog(@"sing: prepares the Neural Engine copy ahead of the mic, for this install");
+        SGLog(@"%@", @"sing: prepares the Neural Engine copy ahead of the mic, for this install");
         reconcileWatch();
     }
 }
@@ -655,6 +655,8 @@ static void retry(NSString *why, BOOL memory) {
 }
 
 BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
+    // A late display callback after locking must not wake the voice model.
+    if (!sg_active) return NO;
     // A page tracing the lines is on screen: Sing separates for it.
     sg_linesReadAt = CFAbsoluteTimeGetCurrent();
     if (sg_resting) {
@@ -1297,12 +1299,28 @@ static void reconcileWatch(void) {
         // A final status observer can itself change demand (for example by reading the lines).
         if (publishStatus()) wanted = watchNeeded();
     }
+    // Resting at the original mix requires occasional route checks only.
+    // Keep the normal cadence until delayed audio and commands have drained.
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    BOOL idle = wanted && !sg_active && sg_resting && !sg_interrupted && !sg_elsewhere &&
+        !SGSingHeldLead() && !atomic_load(&sg_flushPending) && !SGSingCommandRead().at &&
+        !engineHasBufferedFrames(engine) && SGSingLoaderPreparingSeconds() < 0 &&
+        SGSingLoaderCurrentState() != SGSingLoaderLoading && SGSingLoaderFastState() != SGSingFastLoading;
+    NSTimeInterval interval = idle ? 2 : kWatchEvery;
+    BOOL rescheduling = wanted && sg_watch && sg_watch.timeInterval != interval;
+    if (rescheduling) {
+        [sg_watch invalidate];
+        sg_watch = nil;
+    }
     if (wanted != (sg_watch != nil)) {
-        sg_silentSince = 0;
-        atomic_store(&sg_rendered, false);
+        if (!rescheduling) {
+            sg_silentSince = 0;
+            atomic_store(&sg_rendered, false);
+        }
         if (wanted) {
             updateCap();
-            sg_watch = [NSTimer scheduledTimerWithTimeInterval:kWatchEvery repeats:YES block:^(NSTimer *timer) { tick(); }];
+            sg_watch = [NSTimer scheduledTimerWithTimeInterval:interval repeats:YES block:^(NSTimer *timer) { tick(); }];
+            if (idle) sg_watch.tolerance = .25;
         } else {
             [sg_watch invalidate];
             sg_watch = nil;
@@ -1335,7 +1353,7 @@ static void reconcileWatch(void) {
     if (another) sg_seekTarget = -1;
     // The queue's next track, up to a crossfade early, is reached: its lead is kept.
     static NSString *expected;
-    double slack = kEndSlack + kWatchEvery + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
+    double slack = kEndSlack + MAX(kWatchEvery, sg_watch.timeInterval + sg_watch.tolerance) + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
     if (another && sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw > slack && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
         flush(@"another track was played");
     }
@@ -1464,7 +1482,7 @@ static void readHeat(void) {
 
 %ctor {
     sg_outputReachable = SGPlayerWatchMusicOutput(musicOutputChanged);
-    if (!sg_outputReachable) SGLog(@"sing: Spotify's output cannot be watched, Sing cannot read its format");
+    if (!sg_outputReachable) SGLog(@"%@", @"sing: Spotify's output cannot be watched, Sing cannot read its format");
     SGPlayerSetLeadReaders(SGSingHeldLead, SGSingLeadOf);
     sg_frontSeconds = SGSingSpatialFront();
     %init;
@@ -1529,13 +1547,15 @@ static void readHeat(void) {
         }];
         [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             sg_active = NO;
+            sg_linesReadAt = 0;
             SGSingLoaderSetForeground(NO);
+            updateRest();
             reconcileWatch();
         }];
         // Low on memory, the model goes at once, before iOS closes Spotify for it.
         void (^memoryWarning)(void) = ^{
             if (SGHidden(SGKeySingIgnoreMemory)) {
-                SGLog(@"sing: iOS warned that memory is low; the model is kept (Ignore memory warnings)");
+                SGLog(@"%@", @"sing: iOS warned that memory is low; the model is kept (Ignore memory warnings)");
                 return;
             }
             SGSingLoaderPurge(@"iOS warned that memory is low");

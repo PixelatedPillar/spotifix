@@ -234,6 +234,7 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
 // The same source tests the clock and reflected aspect on a phone, bar or 3:4 movie.
 static SGPortShader *prism(SGShaderPortSpot spot) {
     SGPortShader *shader = [SGPortShader new];
+    shader.builtInPrism = YES;
     shader.name = @"Prism";
     shader.fps = 30;
     shader.scale = 0.75;

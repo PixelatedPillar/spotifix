@@ -5,4 +5,4 @@
 NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIImage *cover,
                       NSInteger index, BOOL resting, void (^refresh)(void));
 void SGPortCardsReset(void);
-NSString *SGPortCardGeneration(void);
+BOOL SGPortHasCachedCards(void);

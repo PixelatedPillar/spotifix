@@ -1154,7 +1154,7 @@
 "settings.headgestures.section.fit.footer" = "학습 기능은 회원님의 동작 5번으로 감지할 움직임의 크기를 정하고, 20초간의 평소 움직임으로 확인합니다. 민감도는 두 동작 모두에 배율을 적용합니다. '테스트해 보기'는 음악에 영향을 주지 않으므로 노래를 재생하면서 조절할 수 있습니다.";
 "settings.headgestures.section.fit.header" = "맞춤 설정";
 "settings.headgestures.section.gestures" = "제스처";
-"settings.headgestures.section.gestures.footer" = "머리 움직임을 추적하는 헤드폰(AirPods Pro, AirPods(3세대 이상), AirPods Max 및 일부 Beats)으로 Spotify를 재생하는 동안 작동합니다. '재생 또는 일시 정지'로 설정하면 노래가 일시 정지된 상태에서도 동작을 감지합니다. 신호음을 켜면 동작 감지 시 음악 안에서 신호음으로 확인해 줍니다. 성공하면 음이 올라가는 두 음이, 실패하면 낮은 음이 울리며 iPhone이 무음 모드일 때도 들립니다. Spotify가 움직임을 읽으려면 iOS에서 한 번 '동작 및 피트니스' 액세스 권한을 요청합니다.";
+"settings.headgestures.section.gestures.footer" = "머리 움직임을 추적하는 헤드폰(AirPods Pro, AirPods(3세대 이상), AirPods Max 및 일부 Beats)으로 Spotify를 재생하는 동안 작동합니다. '재생 또는 일시 정지'로 설정하면 백그라운드에서 재생을 일시 정지한 후 1분 동안 제스처를 사용할 수 있습니다. 신호음을 켜면 동작 감지 시 음악 안에서 신호음으로 확인해 줍니다. 성공하면 음이 올라가는 두 음이, 실패하면 낮은 음이 울리며 iPhone이 무음 모드일 때도 들립니다. Spotify가 움직임을 읽으려면 iOS에서 한 번 '동작 및 피트니스' 액세스 권한을 요청합니다.";
 "settings.headgestures.sensitivity.format" = "%ld%%";
 "settings.headgestures.sensitivity.subtitle" = "높을수록 더 작은 움직임도 인식합니다";
 "settings.headgestures.sensitivity.title" = "민감도";

@@ -39,7 +39,7 @@ static unsigned ticks;
 @end
 @implementation NSTimer (BatteryDelivery)
 + (NSTimer *)batteryTimerWithTimeInterval:(NSTimeInterval)interval repeats:(BOOL)repeats block:(void (^)(NSTimer *))block {
-    HARNESS_CHECK(interval == 0.5 && repeats);
+    HARNESS_CHECK((interval == 0.5 || interval == 2) && repeats);
     return [NSTimer scheduledTimerWithTimeInterval:interval repeats:repeats block:^(NSTimer *timer) {
         ++ticks;
         block(timer);
@@ -535,6 +535,17 @@ static void checkWatch(NSSet *listeners) {
     HARNESS_CHECK([publishedText isEqualToString:SGL(@"settings.karaoke.status.as_sung", @"As sung")]);
     noTicks();
     float v, a;
+    // The simulated app resigned before the worker cases. A queued read
+    // cannot start separation, but the visible level meter still can.
+    HARNESS_CHECK(!sg_active && sg_resting && !SGSingReadLevels(&v, &a, 1));
+    noTicks();
+    sg_active = YES;
+    SGSingReadLevels(&v, &a, 1);
+    nextTick();
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    HARNESS_CHECK(sg_resting && !SGSingReadLevels(&v, &a, 1) && sg_linesReadAt == 0);
+    noTicks();
+    sg_active = YES;
     SGSingReadLevels(&v, &a, 1);
     nextTick();
     until(^BOOL { return sg_resting; }, 2, @"lines viewer expiry");
@@ -554,6 +565,12 @@ static void checkWatch(NSSet *listeners) {
     noTicks();
     noTicks();
     report(NO, 0);
+    HARNESS_CHECK(sg_watch.timeInterval == kWatchEvery);
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    HARNESS_CHECK(sg_watch.timeInterval == 2 && sg_watch.tolerance > 0);
+    sg_active = YES;
+    reconcileWatch();
+    HARNESS_CHECK(sg_watch.timeInterval == kWatchEvery);
     advance(2.6);
     HARNESS_CHECK(!sg_elsewhere && sg_resting && SGSingHeldLead() == 0);
     until(^BOOL { return sg_refused == kElsewhere; }, 2, @"remote output");
@@ -568,6 +585,8 @@ static void checkWatch(NSSet *listeners) {
     SGSetSingLevel(0);
     SGSetSingOn(YES);
     HARNESS_CHECK(announced != SGSingStateFailed && SGSingEngineSeparating(engine));
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    HARNESS_CHECK(!sg_resting && sg_watch.timeInterval == kWatchEvery);
     puts("PASS local playback while parked separates immediately on re-arm");
     SGSetSingLevel(1);
     report(YES, 0);

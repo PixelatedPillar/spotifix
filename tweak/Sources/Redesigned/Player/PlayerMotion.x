@@ -964,6 +964,16 @@ static void lifecycleChanged(NSNotificationName name) {
         }];
     }
     if (SGRPlayerBackground() == SGRPlayerBackgroundAnimated) startFollower();
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldShaderChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!sg_follower || note.object != SGRPlayerField()) return;
+        // A full-screen clip has no consumer under an opaque effect. A square
+        // cover or a shader sampling video can still use this track's clip.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (note.object != SGRPlayerField()) return;
+            if (SGRPlayerStillOn() && consumerVisible()) [sg_follower restart];
+            else [sg_follower refreshAhead];
+        });
+    }];
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidBecomeActiveNotification,
                                       UIApplicationDidEnterBackgroundNotification, UIApplicationDidReceiveMemoryWarningNotification,
                                       UISceneDidEnterBackgroundNotification, UISceneWillEnterForegroundNotification, UISceneDidActivateNotification,
@@ -981,6 +991,11 @@ static void lifecycleChanged(NSNotificationName name) {
 
 static void startFollower(void) {
     sg_follower = [[SGMotionFollower alloc] initWithBegin:^BOOL(NSString *uri, SPTPlayerState *state) {
+        if (SGRPlayerStillOn() && SGRPlayerField().shaderMode == SGRFieldShaderOpaque) {
+            sg_begun++;
+            if (sg_motion || sg_coverClip) clear(NO);
+            return NO;
+        }
         return beginTrack(uri);
     } found:^(NSString *uri, NSURL *file) {
         if (!consumerVisible()) return;
@@ -998,4 +1013,9 @@ static void startFollower(void) {
         if (!showStill()) clear(YES);
         SGRPlayerVisualiserUpdate();
     }];
+    sg_follower.allowFetchAhead = ^BOOL{
+        SPTPlayerState *state = SGPlayerState();
+        return state.isPlaying && !state.isPaused && consumerVisible() &&
+               SGRPlayerField().shaderMode != SGRFieldShaderOpaque;
+    };
 }

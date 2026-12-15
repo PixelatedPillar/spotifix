@@ -9,7 +9,6 @@
 // current cue first, keeping only compressed images and a single reusable document.
 @interface SGPortCards : NSObject <WKNavigationDelegate>
 @property SGPortShader *pick;
-@property NSString *generation;
 @property NSArray<SGKaraokeLine *> *lines;
 @property UIImage *cover;
 @property WKWebView *web;
@@ -25,7 +24,7 @@
 
 static SGPortCards *cards;
 
-NSString *SGPortCardGeneration(void) { return cards.generation; }
+BOOL SGPortHasCachedCards(void) { return cards.images.count > 0; }
 
 void SGPortCardsReset(void) {
     cards.pick.clipStatus = nil;
@@ -85,6 +84,11 @@ static NSString *stamp(SGKaraokeLine *line) {
 
 - (void)draw {
     if (cards != self || !_ready || _busy || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (SGCloverPaused()) return;
+    // Paused playback only needs the current preview. Resume filling the
+    // cache from the transport observer when the song starts again.
+    if (_pending.count && _pending.firstObject.integerValue != _current &&
+        (SGPlayerState().isPaused || !SGPlayerState().isPlaying)) return;
     if (!_pending.count || _bytes >= 24*1024*1024) {
         _pick.clipStatus = _pending.count ? @"Partial cache" : @"Cards ready";
         _web = nil;
@@ -141,7 +145,6 @@ NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIIma
         SGPortCardsReset();
         if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return nil;
         SGPortCards *job = cards = [SGPortCards new];
-        job.generation = NSUUID.UUID.UUIDString;
         job.pick = pick;
         job.lines = lines;
         job.cover = cover;
@@ -164,6 +167,10 @@ NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIIma
             NSDictionary *setup = setupFor(pick.lockStyle,cover);
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (job != cards) return;
+                if (SGCloverPaused() || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+                    SGPortCardsReset();
+                    return;
+                }
                 job.setup = setup;
                 WKWebViewConfiguration *config = [WKWebViewConfiguration new];
                 config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;

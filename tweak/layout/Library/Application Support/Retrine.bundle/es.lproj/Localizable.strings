@@ -1041,7 +1041,7 @@
 "settings.headgestures.section.fit.footer" = "La enseñanza establece lo grande que un movimiento cuenta de cinco de los suyos, comprobado en contra de 20 segundos de movimiento ordinario. La sensibilidad es lo mismo para ambos. Pruebe que no le hace nada a la música, así que puede sintonizarla mientras una canción toca.";
 "settings.headgestures.section.fit.header" = "Personalizar";
 "settings.headgestures.section.gestures" = "Gestos";
-"settings.headgestures.section.gestures.footer" = "Trabajan mientras Spotify juega a través de auriculares que rastrean el movimiento de la cabeza: AirPods Pro, AirPodS (3a generación y posterior), AirPodn Max y algunos Beats. Set to Play o pausa, escuchan con una canción pausada también. Con el chime encendido, un tono en la música confirma cada uno, un par creciente cuando funcionó y un bajo cuando no lo hizo, con el iPhone en silencio también. iOS pide una vez para el acceso Motion & Fitness, que es cómo Spotify lee el movimiento.";
+"settings.headgestures.section.gestures.footer" = "Trabajan mientras Spotify juega a través de auriculares que rastrean el movimiento de la cabeza: AirPods Pro, AirPodS (3a generación y posterior), AirPodn Max y algunos Beats. Con Reproducir o pausar, los gestos siguen disponibles un minuto al pausar la música en segundo plano. Con el chime encendido, un tono en la música confirma cada uno, un par creciente cuando funcionó y un bajo cuando no lo hizo, con el iPhone en silencio también. iOS pide una vez para el acceso Motion & Fitness, que es cómo Spotify lee el movimiento.";
 "settings.headgestures.sensitivity.format" = "%ld%%";
 "settings.headgestures.sensitivity.subtitle" = "Más alto cuenta un movimiento más pequeño";
 "settings.headgestures.sensitivity.title" = "Sensibilidad";

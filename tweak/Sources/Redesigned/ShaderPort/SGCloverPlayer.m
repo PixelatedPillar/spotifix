@@ -73,17 +73,18 @@ void ShaderHostOwnField(UIView *shader, UIView *field, BOOL usesVideo) {
     }
 }
 
-void SGRShaderAudio(BOOL need) {
-    static NSUInteger readers;
-    if (need) {
-        if (readers++ == 0) {
-            SGRSpectrumShaderEnabled(1);
-            SGRPlayerNeedSpectrum(YES);
+void SGRShaderAudio(BOOL need, BOOL detailed) {
+    // Prism only reads the existing bass bands. Claim the extra waveform, bins
+    // and pitch analysis only for consumers that can use those outputs.
+    static NSUInteger detailedReaders;
+    if (detailed) {
+        if (need) {
+            if (detailedReaders++ == 0) SGRSpectrumShaderEnabled(1);
+        } else if (detailedReaders && --detailedReaders == 0) {
+            SGRSpectrumShaderEnabled(0);
         }
-    } else if (readers && --readers == 0) {
-        SGRSpectrumShaderEnabled(0);
-        SGRPlayerNeedSpectrum(NO);
     }
+    SGRPlayerNeedSpectrum(need);
 }
 
 CGRect SGRShaderCover(UIView *view) {
@@ -264,6 +265,12 @@ void ShaderHostRefreshFeed(void) {
         feed.trackURI = feed.artworkID = nil;
         feed.labels = nil;
         return;
+    }
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+        // The foreground observer refreshes the player on return. Only an
+        // imported Lock Screen effect can use a track-specific palette now.
+        SGPortShader *lock = SGShaderPortLockPick();
+        if (!lock || lock.builtInPrism || SGCloverPaused()) return;
     }
     NSInteger rgb = SGRAccentRGB();
     feed.accent = [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0

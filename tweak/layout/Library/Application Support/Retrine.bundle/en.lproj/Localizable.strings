@@ -1047,7 +1047,7 @@
 "settings.headgestures.section.fit.footer" = "Teaching sets how big a move counts from five of your own, checked against 20 seconds of ordinary movement. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.";
 "settings.headgestures.section.fit.header" = "Fit to you";
 "settings.headgestures.section.gestures" = "Gestures";
-"settings.headgestures.section.gestures.footer" = "They work while Spotify plays through headphones that track head motion: AirPods Pro, AirPods (3rd generation and later), AirPods Max and some Beats. Set to Play or pause, they listen with a song paused too. With the chime on, a tone in the music confirms each, a rising pair when it worked and a low one when it did not, with the iPhone on silent too. iOS asks once for Motion & Fitness access, which is how Spotify reads the movement.";
+"settings.headgestures.section.gestures.footer" = "They work while Spotify plays through headphones that track head motion: AirPods Pro, AirPods (3rd generation and later), AirPods Max and some Beats. With Play or pause, gestures stay available for one minute while paused in the background. With the chime on, a tone in the music confirms each, a rising pair when it worked and a low one when it did not, with the iPhone on silent too. iOS asks once for Motion & Fitness access, which is how Spotify reads the movement.";
 "settings.headgestures.sensitivity.format" = "%ld%%";
 "settings.headgestures.sensitivity.subtitle" = "Higher counts a smaller move";
 "settings.headgestures.sensitivity.title" = "Sensitivity";

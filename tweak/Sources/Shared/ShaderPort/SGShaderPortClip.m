@@ -117,36 +117,53 @@ void SGShaderPortLockClip(SGPortShader *shader, NSString *uri, void (^done)(NSUR
     [job addExecutionBlock:^{
         NSBlockOperation *work = weak;
         if (!work || work.cancelled) return;
-        NSMutableString *key = [NSMutableString stringWithFormat:@"shader-v2:%dx%d:%d:%d\n%@\n%@\n%g:%d\n%@:%@:%@:%@:%@\n",
-            kWidth, kHeight, kFPS, kSeconds, uri, shader.identifier, frame.duration, frame.reduceMotion,
-            feed.accent, feed.color0, feed.color1, feed.color2, feed.artworkID];
-        for (SGPortShaderParam *param in shader.params) [key appendFormat:@"%lu:%a\n", (unsigned long)param.slot, param.value];
+        // Prism's movie uses time, aspect and a fixed zero bass input. Its
+        // pixels are identical on every track. Imports can sample any field.
+        NSMutableString *key = [NSMutableString stringWithFormat:@"shader-v3:%dx%d:%d:%d\n%@\n",
+                                kWidth, kHeight, kFPS, kSeconds, shader.identifier];
+        if (!shader.builtInPrism) {
+            [key appendFormat:@"%@\n%g:%d\n%@:%@:%@:%@:%@\n", uri, frame.duration, frame.reduceMotion,
+                feed.accent, feed.color0, feed.color1, feed.color2, feed.artworkID];
+            for (SGPortShaderParam *param in shader.params) [key appendFormat:@"%lu:%a\n", (unsigned long)param.slot, param.value];
+        }
         [key appendString:shader.source];
         NSURL *file = SGMotionMadeFile(key);
         NSFileManager *manager = NSFileManager.defaultManager;
-        BOOL ready = [manager fileExistsAtPath:file.path];
+        BOOL cached = file && [manager fileExistsAtPath:file.path];
         NSString *problem = nil;
-        if (!ready && active && !work.cancelled) {
+        NSURL *temporary = nil;
+        if (file && !cached && active && !work.cancelled && !SGCloverPaused()) {
             SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
             problem = renderer.problem;
             if (!problem && !work.cancelled) {
                 [renderer takeFeed:feed];
-                NSURL *temporary = [file URLByAppendingPathExtension:NSUUID.UUID.UUIDString];
-                if (writeMovie(temporary, work, renderer, frame) && !work.cancelled)
-                    ready = [manager moveItemAtURL:temporary toURL:file error:nil];
-                if (!ready) [manager removeItemAtURL:temporary error:nil];
+                temporary = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES]
+                             URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+                if (!writeMovie(temporary, work, renderer, frame)) {
+                    [manager removeItemAtURL:temporary error:nil];
+                    temporary = nil;
+                }
             }
         }
-        if (work.cancelled) return;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (work != sg_current || work.cancelled) return;
-            sg_current = nil;
-            if (problem) shader.problem = problem;
-            shader.clipStatus = ready ? @"Clip ready" : active ? @"Clip failed" : @"Waiting for foreground";
-            SGLog(@"shader port: lock %@: %@", shader.identifier,
-                  ready ? @"clip ready" : problem ?: (active ? @"movie failed" : @"waiting for foreground"));
-            done(ready ? file : nil);
-        });
+        void (^finish)(BOOL) = ^(BOOL ready) {
+            if (temporary) [manager removeItemAtURL:temporary error:nil];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (work != sg_current || work.cancelled) return;
+                sg_current = nil;
+                if (problem) shader.problem = problem;
+                shader.clipStatus = ready ? @"Clip ready" : active ? @"Clip failed" : @"Waiting for foreground";
+                SGLog(@"shader port: lock %@: %@", shader.identifier,
+                      ready ? @"clip ready" : problem ?: (active ? @"movie failed" : @"waiting for foreground"));
+                done(ready ? file : nil);
+            });
+        };
+        if (work.cancelled || (!cached && !temporary)) { finish(NO); return; }
+        // Rendering stays off the store queue. Let the store create the
+        // cache directory, deduplicate and lease the movie to MediaPlayer.
+        SGMotionMakeFile(file, ^BOOL{
+            return temporary && !work.cancelled && !SGCloverPaused() &&
+                [manager moveItemAtURL:temporary toURL:file error:nil];
+        }, finish);
     }];
     [sg_queue addOperation:job];
 }

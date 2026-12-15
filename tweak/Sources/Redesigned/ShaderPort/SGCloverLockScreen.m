@@ -6,21 +6,23 @@
 #import "Shared/ShaderPort/SGPortCards.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <MediaPlayer/MediaPlayer.h>
+#import <stdatomic.h>
 
 static NSString *const owner = @"shaders.companion";
 static NSString *const artistOwner = @"shaders.artist";
 static NSString *heldArtist, *heldTitle;
 static NSNumber *priorChoice;
 static SGPortShader *selected;
-static NSString *trackURI, *published, *pendingCard;
+static NSString *trackURI, *published;
 static NSData *desiredCard;
+// Request callbacks run outside the main queue. A new line or track retires the old request.
+static atomic_uint_fast64_t artworkRevision;
 static NSArray *titleLines;
 static UIImage *fallbackCover;
 static BOOL waitingForMovie, triedMovie, readingPoster;
 static NSUInteger generation;
 static NSUInteger artworkChecks;
 static dispatch_source_t cue;
-static dispatch_queue_t writer;
 
 static void update(void) API_AVAILABLE(ios(26.0));
 
@@ -40,6 +42,7 @@ static void wakeAfter(NSTimeInterval seconds) API_AVAILABLE(ios(26.0)) {
 }
 
 static void clearOffer(void) {
+    atomic_fetch_add(&artworkRevision, 1);
     if (published) SGNowPlayingSetExtras(owner, nil, nil);
     published = nil;
     if (heldArtist) {
@@ -58,7 +61,7 @@ static void clearOffer(void) {
     }
 }
 
-// Give Clover ownership only once there is a valid clip to publish. This also
+// Give Clover ownership only once a movie or card preview is ready. This also
 // leaves native artwork available during imports, failed renders and cancellation.
 static BOOL takeArtwork(void) {
     if (priorChoice) return NO;
@@ -104,14 +107,31 @@ static void offer(NSURL *file, UIImage *image, NSString *identifier, NSUInteger 
     if (nativeChoiceChanged()) { yieldArtwork(); return; }
     if (takeArtwork()) {
         // Let observers retire native offers before adding ours.
-        dispatch_async(dispatch_get_main_queue(), ^{ offer(file, image, identifier, round); });
+        uint64_t revision = atomic_load(&artworkRevision);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (revision == atomic_load(&artworkRevision)) offer(file, image, identifier, round);
+        });
         return;
     }
+    BOOL card = selected.lockStyle != nil;
+    uint64_t revision = atomic_fetch_add(&artworkRevision, 1) + 1;
+    BOOL (^current)(void) = ^BOOL{
+        return revision == atomic_load(&artworkRevision) && !SGCloverPaused();
+    };
     MPMediaItemAnimatedArtwork *art = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:identifier
         previewImageRequestHandler:^(CGSize size, void (^done)(UIImage *)) {
-            done(previewImage(image, size));
+            done(current() ? previewImage(image, size) : nil);
         } videoAssetFileURLRequestHandler:^(CGSize size, void (^done)(NSURL *)) {
-            done(file);
+            if (!current()) { done(nil); return; }
+            if (!card) { done(file); return; }
+            // A lyric card is a still. Only make a held frame when iOS asks for
+            // video. The store serializes repeated requests and pins the result.
+            SGMotionMakeFile(file, ^BOOL{
+                return current() && SGLyricsClipWriteWithLayout(file, image.CGImage, NULL, nil, nil, nil, nil,
+                    CGSizeMake(480, 640), SGLyricsClipStill, SGLyricsClipLeft, current);
+            }, ^(BOOL ready) {
+                done(ready && current() ? file : nil);
+            });
         }];
     // The artist-row hook is installed at launch. Toggling its preference
     // cannot stop it live; use Retrine's title-scoped metadata compositor.
@@ -136,7 +156,6 @@ static void resetTrack(SGPortShader *pick, NSString *uri) {
     selected.clipStatus = nil;
     selected = pick;
     trackURI = uri;
-    pendingCard = nil;
     desiredCard = nil;
     artworkChecks = 0;
     titleLines = nil;
@@ -183,6 +202,13 @@ static UIImage *coverFor(SPTPlayerTrack *track) {
 }
 
 static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
+    // A track reached while locked has no WebKit snapshots. Wait for
+    // foreground instead of asking for lyrics and waking on every line.
+    if (!SGPortHasCachedCards() && UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+        stopCue();
+        selected.clipStatus = @"Waiting for foreground";
+        return;
+    }
     NSString *track = SGKaraokePlayingTrack();
     NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
     if (track && !lines && !SGKaraokeLooking(track)) SGKaraokeRequestLyrics(track);
@@ -208,34 +234,15 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
         else stopCue();
     } else stopCue();
     NSData *jpeg = SGPortCardFor(selected, lines, coverFor(state.track), index, resting, ^{ update(); });
+    if (!jpeg || (published && desiredCard == jpeg)) return;
     desiredCard = jpeg;
-    if (!jpeg) return;
     uint8_t digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256(jpeg.bytes, (CC_LONG)jpeg.length, digest);
-    NSMutableString *identifier = [NSMutableString stringWithString:@"shaders-card-"];
+    NSMutableString *identifier = [NSMutableString stringWithString:@"shaders-still-v1-"];
     for (NSUInteger i = 0; i < sizeof(digest); i++) [identifier appendFormat:@"%02x", digest[i]];
-    if ([published isEqual:identifier] || pendingCard) return;
-    pendingCard = identifier;
-    NSUInteger round = generation;
-    dispatch_async(writer, ^{
-        UIImage *image = [UIImage imageWithData:jpeg];
-        NSURL *file = SGMotionMadeFile(identifier);
-        BOOL ready = file && [NSFileManager.defaultManager fileExistsAtPath:file.path];
-        if (!ready && image.CGImage && file) {
-            CGSize size = CGSizeMake(480, 640);
-            ready = SGLyricsClipWriteBackdrop(file, image.CGImage, size, 15, nil);
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (round != generation) return;
-            pendingCard = nil;
-            if (![desiredCard isEqual:jpeg]) { update(); return; }
-            if (ready) offer(file, image, identifier, round);
-            else {
-                selected.clipStatus = @"Card encoding failed";
-                restoreArtwork();
-            }
-        });
-    });
+    if ([published isEqual:identifier]) return;
+    UIImage *image = [UIImage imageWithData:jpeg];
+    if (image.CGImage) offer(SGMotionMadeFile(identifier), image, identifier, generation);
 }
 
 static void update(void) {
@@ -259,6 +266,14 @@ static void update(void) {
     if (pick.lockStyle) updateCard(state);
     else {
         stopCue();
+        if (!state.isPlaying || state.isPaused) {
+            if (waitingForMovie && !readingPoster) {
+                SGShaderPortCancelLockClip();
+                waitingForMovie = triedMovie = NO;
+            }
+            if (!published && !waitingForMovie) pick.clipStatus = @"Waiting for playback";
+            return;
+        }
         updateMovie();
     }
 }
@@ -290,7 +305,6 @@ API_AVAILABLE(ios(26.0))
 
 void ShaderHostInstallLockScreen(void) {
     if (@available(iOS 26.0, *)) {
-        writer = dispatch_queue_create("shaders.companion.cards", DISPATCH_QUEUE_SERIAL);
         static ShaderHostLockObserver *observer;
         observer = [ShaderHostLockObserver new];
         SGAddPlayerStateObserver(observer);
