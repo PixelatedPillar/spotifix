@@ -799,7 +799,7 @@ BOOL SGEeveeSpotifyInjected(void) {
     looked = images;
     if (imageLoaded(@"EeveeSpotify.dylib") || objc_getClass("_TtC12EeveeSpotify27EeveeSettingsViewController")) {
         found = YES;
-        SGLog(@"lyrics: EeveeSpotify is injected");
+        SGLog(@"%@", @"lyrics: EeveeSpotify is injected");
     }
     return found;
 }
@@ -1393,12 +1393,19 @@ void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {
     if (sg_seenTracks && trackID) remember(track, trackID);
 }
 
+// Clover can supply Lock Screen artwork independently of the built-in
+// lyrics modes. The host owns this interest only while its card is active.
+static _Atomic(BOOL) sg_cloverLyricDemand;
+void SGKaraokeSetCloverLyricDemand(BOOL active) {
+    sg_cloverLyricDemand = active;
+}
+
 // With a source of the mod's on, the walk for a track starts the moment the player moves to it and,
 // for the track after it, while this one still plays: Spotify asks for a track's lyrics within a
 // beat of starting it and gives its card list about a second to load, so an answer that is already
 // in is what puts the card there. The track is named here, so no walk waits for a name.
 BOOL SGLyricsBackgroundNeeded(void) {
-    return SGFlag(SGKeyLockScreenLyrics, NO) || SGLockArtworkShowsLyrics(SGLockScreenArtwork())
+    return sg_cloverLyricDemand || SGFlag(SGKeyLockScreenLyrics, NO) || SGLockArtworkShowsLyrics(SGLockScreenArtwork())
         || SGLiveActivityLyricsActive() || SGLyricsPiPActive() || SGLyricsPiPStarting();
 }
 
@@ -1705,7 +1712,7 @@ void SGLyricsPrefetch(NSString *track) {
     sg_trackWatcher = [SGKaraokeTrackWatcher new];
     SGAddPlayerStateObserver(sg_trackWatcher);
     %init;
-    SGLog(@"karaoke: on");
+    SGLog(@"%@", @"karaoke: on");
     SGRequireClasses(@[
         @"SPTEsperantoPlayer", @"SPTPlayerState",
         @"SPTDataLoaderService", @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession",

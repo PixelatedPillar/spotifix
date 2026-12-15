@@ -72,7 +72,11 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     for (SGPortShader *shader in SGShaderPortLibrary()) {
         BOOL broken = shader.problem.length > 0;
         if (shader.spot != spot) continue;
-        SGModRow *row = SGActionRow(shader.name, broken ? shader.problem : shader.lockStyle ? SGL(@"settings.clover.card", @"Synced lyrics card") : [shader.identifier hasPrefix:@"builtin:"] ? SGL(@"settings.clover.included", @"Included with Clover") : nil, ^{
+        NSString *subtitle = nil;
+        if (broken) subtitle = shader.problem;
+        else if ([shader.identifier hasPrefix:@"builtin:"]) subtitle = SGL(@"settings.clover.included", @"Included with Clover");
+        else if (shader.lockStyle) subtitle = SGL(@"settings.clover.card", @"Synced lyrics card");
+        SGModRow *row = SGActionRow(shader.name, subtitle, ^{
             if (broken) return;
             select(shader);
         });
@@ -83,7 +87,19 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         [rows addObject:row];
     }
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, rows)];
-    if (spot != SGShaderPortSpotLockScreen) {
+    if (spot == SGShaderPortSpotLockScreen) {
+        SGModRow *web = SGBlockSwitchRow(SGL(@"settings.clover.web_layout", @"Use original design"), nil, ^BOOL{
+            return SGPortUsesWebLayout(SGShaderPortPick(spot));
+        }, ^(BOOL on) {
+            NSString *key = SGShaderPortPick(spot).webLayoutPreference;
+            if (!key.length) return;
+            SGSetEnabled(key, on);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
+        });
+        web.visible = ^BOOL { return SGShaderPortPick(spot).webLayoutPreference.length > 0; };
+        [sections addObject:SGNotedSection(nil, @[web], SGL(@"settings.clover.web_layout_note",
+            @"Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery."))];
+    } else {
         SGModRow *adjust = SGPageRow(SGL(@"settings.clover.adjust", @"Adjust effect"), ^{ return parameters(spot); });
         adjust.visible = ^BOOL { return SGShaderPortPick(spot).params.count > 0; };
         [sections addObject:SGSection(nil, @[adjust])];

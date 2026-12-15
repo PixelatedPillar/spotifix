@@ -119,9 +119,18 @@ warms up and stops in Low Power Mode or when the phone gets hot.
 
 Player and lyrics effects use **Redesigned UI**. If you just turned that on,
 restart Spotify. Lock Screen effects require iOS 26 and support for animated
-artwork. Keep Spotify in front with music playing while it prepares the clip.
-Prism reuses its loop across songs. Custom lyric cards update one still at
-a time using the images prepared while Spotify was open.
+artwork. Keep Spotify open with music playing while Prism prepares its loop.
+It reuses that loop across songs.
+
+For lyrics, choose **Clover → Lock Screen → Synced lyrics card**. Spotifix
+draws a still when iOS asks for it and reuses it for the preview and video.
+If synced lyrics are unavailable, the card shows the title and artist.
+
+Imported lyric cards use the same native renderer by default. It keeps
+basic typography and alignment. For a custom HTML layout, select that card
+and turn on **Use original design**. This uses WebKit to prepare snapshots
+while Spotify is open and can use more battery. The setting applies to that
+file only. Changing the file resets it. Player effects and Prism use Metal.
 
 Use **Import from Files** for a trusted Workshop JSON with generated Metal,
 a standalone `.metal` file or a self-contained player draft ZIP containing

@@ -814,6 +814,8 @@
 "settings.clover.trust" = "Импортируйте эффекты только из надёжных источников. Файлы компилируются на этом устройстве.";
 "settings.clover.try_prism" = "Попробуйте встроенный эффект Prism или импортируйте свой ниже.";
 "settings.clover.use" = "Применить";
+"settings.clover.web_layout" = "Использовать исходный дизайн";
+"settings.clover.web_layout_note" = "По умолчанию Clover использует упрощённый нативный макет. Отображение импортированного дизайна через WebKit может увеличить расход заряда батареи.";
 "settings.common.new" = "Новое";
 
 "settings.context_menu.options_not_loaded" = "Опции Spotify не загружаются";

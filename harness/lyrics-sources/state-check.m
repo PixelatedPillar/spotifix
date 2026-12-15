@@ -4054,6 +4054,10 @@ static void checkInactiveInOrderDelivery(void) {
     pumpUntil(^BOOL { return fixture.held.count == 1; });
     sg_testApplication.applicationState = UIApplicationStateInactive;
     CHECK(!SGLyricsBackgroundNeeded());
+    SGKaraokeSetCloverLyricDemand(YES);
+    CHECK(SGLyricsBackgroundNeeded() && SGLyricsMayStartRequest());
+    SGKaraokeSetCloverLyricDemand(NO);
+    CHECK(!SGLyricsBackgroundNeeded() && !SGLyricsMayStartRequest());
     [fixture reply:@"musixmatch" track:track result:madeUpLyrics(@"First line", SGKaraokeTimingLine) failed:NO];
     CHECK(deliveries == 1 && !fixture.held.count && sg_virtualSeconds == 0);
     advanceTimers(SGLyricsWalkBudgetSeconds);

@@ -52,7 +52,8 @@ void SGShaderPortChanged(void);
 @property (nonatomic, copy) NSString *source;       // the MSL text, read whole
 @property (nonatomic, copy) NSArray<SGPortShaderParam *> *params;
 @property (nonatomic, copy) NSDictionary *manifest;
-@property (nonatomic, copy) NSDictionary *lockStyle;
+@property (nonatomic, copy) NSDictionary *lockStyle; // nil for movies, empty for the built-in lyrics card
+@property (nonatomic, copy) NSString *webLayoutPreference; // only for imported cards with CSS
 @property (nonatomic) BOOL workshop;
 @property (nonatomic, copy) NSDictionary<NSNumber *, NSURL *> *imageFiles;
 @property (nonatomic) BOOL linePass, backgroundPass;
@@ -78,6 +79,7 @@ static inline BOOL SGCloverPaused(void) {
     return process.lowPowerModeEnabled || process.thermalState >= NSProcessInfoThermalStateSerious;
 }
 SGPortShader *SGShaderPortLockPick(void);
+BOOL SGPortUsesWebLayout(SGPortShader *pick);
 void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 
 // The folder the files import into, created on first scan.

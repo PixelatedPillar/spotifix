@@ -76,6 +76,8 @@
 "settings.clover.trust" = "신뢰할 수 있는 효과만 가져오세요. 파일은 이 기기에서 컴파일됩니다.";
 "settings.clover.try_prism" = "기본 효과인 Prism을 사용하거나 아래에서 효과를 가져오세요.";
 "settings.clover.use" = "지금 사용";
+"settings.clover.web_layout" = "원본 디자인 사용";
+"settings.clover.web_layout_note" = "Clover는 기본적으로 간소화된 네이티브 레이아웃을 사용합니다. WebKit으로 가져온 디자인을 표시하면 배터리가 더 빨리 소모될 수 있습니다.";
 "settings.echo.chat" = "Echo에게 물어보기";
 "settings.echo.claude_setup" = "플레이리스트 초안을 만들려면 Claude API 키를 추가하세요.";
 "settings.echo.client" = "Spotify 개발자 앱의 공개 클라이언트 ID를 입력하고 %@ 주소를 리디렉션 URI로 등록하세요. 검색 시 아티스트와 곡 제목이 Spotify로 전송됩니다.";

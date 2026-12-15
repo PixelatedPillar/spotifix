@@ -814,6 +814,8 @@
 "settings.clover.trust" = "Importez uniquement des effets de confiance. Les fichiers sont compilés sur cet appareil.";
 "settings.clover.try_prism" = "Essayez Prism, l’effet intégré, ou importez-en un ci-dessous.";
 "settings.clover.use" = "Utiliser maintenant";
+"settings.clover.web_layout" = "Utiliser le design d’origine";
+"settings.clover.web_layout_note" = "Par défaut, Clover utilise une mise en page native simplifiée. Afficher le design importé avec WebKit peut consommer plus de batterie.";
 "settings.common.new" = "Nouveau";
 
 "settings.context_menu.options_not_loaded" = "Les options de Spotify n'ont pas été chargées";

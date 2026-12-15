@@ -3,6 +3,7 @@
 // Plain Foundation; no Metal here, so the settings page can list files the engine never compiled.
 #import "SGShaderPort.h"
 #import "Core/SGCore.h"
+#import "Core/SGFileHash.h"
 
 @implementation SGPortShaderParam
 @end
@@ -24,6 +25,12 @@ SGPortShader *SGShaderPortLockPick(void) {
     if (@available(iOS 26.0, *))
         return SGShaderPortOn() ? SGShaderPortPick(SGShaderPortSpotLockScreen) : nil;
     return nil;
+}
+
+BOOL SGPortUsesWebLayout(SGPortShader *pick) {
+    NSString *css = pick.lockStyle[@"css"];
+    return [css isKindOfClass:NSString.class] && css.length && pick.webLayoutPreference.length &&
+        SGFlag(pick.webLayoutPreference, NO);
 }
 
 void SGShaderPortChanged(void) {
@@ -150,6 +157,8 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             shader.identifier = [@"style:" stringByAppendingString:style[@"id"]];
             shader.name = [style[@"name"] description] ?: stem;
             shader.lockStyle = style;
+            // A replacement file can reuse a style ID. Require a fresh opt-in if its contents change.
+            shader.webLayoutPreference = [@"spotifyglass.shaderport.lockscreen.web." stringByAppendingString:SGDataSHA256(metaData)];
             return shader;
         }
         if (![body[@"msl"] isKindOfClass:NSString.class]) {
@@ -260,6 +269,15 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
     return shader;
 }
 
+static SGPortShader *lyricsCard(void) {
+    SGPortShader *card = [SGPortShader new];
+    card.name = SGL(@"settings.clover.card", @"Synced lyrics card");
+    card.identifier = @"builtin:lyrics";
+    card.spot = SGShaderPortSpotLockScreen;
+    card.lockStyle = @{};
+    return card;
+}
+
 static NSArray<NSURL *> *contents(NSURL *folder) {
     NSError *error = nil;
     NSArray *items = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil
@@ -297,7 +315,7 @@ static void scan(void) {
     }];
     SGLog(@"shader port: %lu imported in %@", (unsigned long)library.count, dir);
     sg_library = [@[prism(SGShaderPortSpotPlayer), prism(SGShaderPortSpotTabBar),
-                    prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen)] arrayByAddingObjectsFromArray:library];
+                    prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen), lyricsCard()] arrayByAddingObjectsFromArray:library];
 }
 
 void SGShaderPortReloadLibrary(void) {
