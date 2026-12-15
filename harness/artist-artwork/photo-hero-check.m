@@ -335,17 +335,22 @@ static void checkPortraitBlur(SGRStretchHero *hero) {
     HARNESS_CHECK(CGRectEqualToRect(portrait.frame, hero.restBounds));
     id filter = portrait.layer.filters.firstObject;
     if (!filter) return;
-    HARNESS_CHECK(portrait.layer.filters.count == 1 && [[filter valueForKey:@"inputRadius"] doubleValue] > 0);
+    HARNESS_CHECK(portrait.layer.filters.count == 1 && [[filter valueForKey:@"inputRadius"] doubleValue] == 10);
     CGImageRef ramp = (__bridge CGImageRef)[filter valueForKey:@"inputMaskImage"];
     HARNESS_CHECK(ramp && CGImageGetHeight(ramp) >= 256);
     CFDataRef data = CGDataProviderCopyData(CGImageGetDataProvider(ramp));
     HARNESS_CHECK(data);
-    const uint8_t *bytes = CFDataGetBytePtr(data);
+    const uint8_t *alpha = CFDataGetBytePtr(data) + 3;
     size_t rows = CGImageGetHeight(ramp), stride = CGImageGetBytesPerRow(ramp);
-    HARNESS_CHECK(bytes[(rows / 2) * stride + 3] == 0 && bytes[(rows - 1) * stride + 3] == 255);
+    // A clear face, under half a point at 60%, half strength at 71%, then a gentle finish.
+    HARNESS_CHECK(alpha[(size_t)(0.54 * rows) * stride] == 0);
+    HARNESS_CHECK(alpha[(size_t)(0.60 * rows) * stride] < 13);
+    HARNESS_CHECK(abs(alpha[(size_t)(0.71 * rows) * stride] - 128) <= 1);
+    HARNESS_CHECK(alpha[(size_t)(0.82 * rows) * stride] > 242);
+    HARNESS_CHECK(alpha[(size_t)(0.88 * rows) * stride] == 255);
     for (size_t y = 1; y < rows; y++) {
-        int step = bytes[y * stride + 3] - bytes[(y - 1) * stride + 3];
-        HARNESS_CHECK(step >= 0 && step <= 2);
+        int step = alpha[y * stride] - alpha[(y - 1) * stride];
+        HARNESS_CHECK(step >= 0 && step <= 1);
     }
     CFRelease(data);
     [hero setNeedsLayout];
@@ -647,6 +652,8 @@ static void checkLayout(void) {
     relayout(0);
     NSLog(@"[harness] PASS artist forwarded touches at rest and 60pt scroll");
     container.layer.zPosition = 1;
+    UIView *portrait = [hero valueForKey:@"portrait"];
+    id portraitFilter = portrait.layer.filters.firstObject;
     for (NSNumber *modeContentH in @[@118, @151]) {
         info.tag = modeContentH.integerValue;
         CGFloat modeTotal = 390 + 8 + modeContentH.doubleValue + SGRHeaderInfoBottom;
@@ -662,6 +669,7 @@ static void checkLayout(void) {
                 CGFloat scrollY = step.doubleValue;
                 relayout(scrollY);
                 [info layoutIfNeeded];
+                HARNESS_CHECK(portrait.layer.filters.firstObject == portraitFilter);
                 HARNESS_CHECK(fabs(element.frame.origin.y - scrollY) < 0.5 &&
                               fabs(element.bounds.size.height - (nativeH - scrollY)) < 0.5);
                 CGFloat expectedMidShift = round(modeExtra * (1.0 - scrollY / (nativeH - 100.0)));

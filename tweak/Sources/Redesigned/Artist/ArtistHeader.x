@@ -223,22 +223,22 @@ static void teardownShift(UIView *header, UIView *container) {
 @end
 
 // Core Animation samples the alpha of this normalized strip for the blur radius.
-// Keep the face sharp and soften fine detail before the portrait disappears into the field.
+// Ease in below the face and level off early so only the opacity changes near the bottom.
 static CGImageRef portraitBlurMask(void) {
     static CGImageRef mask;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        const size_t rows = 512, stride = 16;
+        // Enough samples for the steepest part of the curve to advance one alpha level at most.
+        const size_t rows = 1536, stride = 16;
         CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
         CGContextRef bitmap = CGBitmapContextCreate(NULL, 4, rows, 8, stride, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
         CGColorSpaceRelease(space);
         if (!bitmap) return;
         uint8_t *pixels = CGBitmapContextGetData(bitmap);
-        CGFloat start = 1 - SGRStretchHeroDissolve;
+        const CGFloat start = 1 - SGRStretchHeroDissolve, end = 0.88;
         for (size_t y = 0; y < rows; y++) {
-            CGFloat t = ((y + 0.5) / rows - start) / (0.96 - start);
-            t = MIN(1, MAX(0, t));
-            memset(pixels + y * stride, lround(255 * t * t * (3 - 2 * t)), stride);
+            CGFloat t = ((y + 0.5) / rows - start) / (end - start);
+            memset(pixels + y * stride, lround(255 * SGRHeroVeilRamp(t)), stride);
         }
         mask = CGBitmapContextCreateImage(bitmap);
         CGContextRelease(bitmap);
@@ -370,7 +370,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
         CGImageRef ramp = filter ? portraitBlurMask() : NULL;
         if (!ramp) return;
         [filter setValue:(__bridge id)ramp forKey:@"inputMaskImage"];
-        [filter setValue:@20 forKey:@"inputRadius"];
+        [filter setValue:@10 forKey:@"inputRadius"];
         [filter setValue:@YES forKey:@"inputNormalizeEdges"];
         _portrait.layer.filters = @[filter];
     } @catch (NSException *exception) {
@@ -454,7 +454,7 @@ extern UIColor *SGRArtistPaletteColor(UIView *view);
     static BOOL logged;
     if (late && !logged) {
         logged = YES;
-        SGLog(@"redesign artist: the photo landed after the header had laid out; the hero took it");
+        SGLog(@"%@", @"redesign artist: the photo landed after the header had laid out; the hero took it");
     }
 }
 
