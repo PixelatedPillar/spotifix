@@ -5,6 +5,27 @@ shows in the app (`scripts/whats-new.sh`, run by `tweak/Makefile`): a `## <versi
 `### Fixes` or `### Performance` over one `* ` line for each change. A version with no section here has no What's new
 row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
+## 1.5.0 (2026-12-16)
+
+### Features
+
+* Open Look & navigation → Clover → Player to explore 20 interactive cinema effects across After Dark, Animation, Drama & Suspense and Sci-Fi.
+* In Wings of Light, tap a wing to start Third Impact. Tap the red sphere to reveal the album cover.
+* Choose Gallery for large square covers on Home. Swipe through the previews to compare all four layouts.
+* Choose OpenAI (ChatGPT) in DJ → Brain and add your own API key for DJ picks, sets and Ask Echo.
+* Swipe through Ask Echo suggestions and undo changes to a playlist draft before saving it.
+
+### Fixes
+
+* Echo refreshes its picks when you skip a song early.
+* Showcase keeps album covers square and shows more of each playlist thumbnail.
+* Karaoke now works with 48 kHz stereo output.
+
+### Performance
+
+* Turn on Optimized mode in Look & navigation to pause visual effects during Low Power Mode. Music and synced lyrics keep playing.
+* Clover renders lyrics on demand and reduces background activity when the player is off screen.
+
 ## 1.0.0 (2026-12-14)
 
 ### Features

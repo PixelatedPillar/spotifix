@@ -4,7 +4,7 @@
 
 <p align="center">
   A DJ for your Spotify queue and a transition editor for the space between songs.<br>
-  <strong>iPhone · <a href="spotifix-changelog.md">1.0.0</a></strong>
+  <strong>iPhone · <a href="spotifix-changelog.md">1.5.0</a></strong>
 </p>
 
 <p align="center">
