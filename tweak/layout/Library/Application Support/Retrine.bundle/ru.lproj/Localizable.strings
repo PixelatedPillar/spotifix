@@ -789,8 +789,11 @@
 
 "settings.clover.adjust" = "Настроить эффект";
 "settings.clover.adjust_hint" = "Сначала выберите эффект с настройками.";
+"settings.clover.after_dark" = "После заката";
+"settings.clover.animation" = "Анимация";
 "settings.clover.background" = "Выберите «Выкл.», чтобы вернуть обычный фон.";
 "settings.clover.card" = "Карточка с синхронным текстом";
+"settings.clover.drama" = "Драма и триллер";
 "settings.clover.effects" = "Эффекты";
 "settings.clover.failed" = "Ошибка импорта";
 "settings.clover.formats" = "JSON из Workshop, Metal или ZIP с черновиком WGSL";
@@ -804,15 +807,19 @@
 "settings.clover.lock_screen" = "Экран блокировки";
 "settings.clover.lyrics" = "Текст";
 "settings.clover.name" = "Clover";
+"settings.clover.paused" = "Clover приостановлен";
 "settings.clover.power" = "В режиме энергосбережения Clover приостанавливается. При отключении Clover настройки сохраняются.";
 "settings.clover.reload" = "Обновить библиотеку";
 "settings.clover.requires_ios" = "Для эффектов на экране блокировки нужна iOS 26.";
 "settings.clover.requires_ui" = "Включите новый интерфейс и перезапустите Spotify, чтобы использовать эффекты в плеере и тексте песен.";
 "settings.clover.reset" = "Восстановить настройки";
+"settings.clover.resume" = "Эффекты возобновятся, когда режим энергосбережения будет выключен и устройство остынет.";
+"settings.clover.retry" = "Нажмите, чтобы повторить попытку.";
+"settings.clover.scifi" = "Фантастика";
 "settings.clover.subtitle" = "Выберите анимированные эффекты для музыки.";
 "settings.clover.tab_bar" = "Панель вкладок";
 "settings.clover.trust" = "Импортируйте эффекты только из надёжных источников. Файлы компилируются на этом устройстве.";
-"settings.clover.try_prism" = "Попробуйте встроенный эффект Prism или импортируйте свой ниже.";
+"settings.clover.try_prism" = "Выберите сцену в плеере и коснитесь изображения во время воспроизведения.";
 "settings.clover.use" = "Применить";
 "settings.clover.web_layout" = "Использовать исходный дизайн";
 "settings.clover.web_layout_note" = "По умолчанию Clover использует упрощённый нативный макет. Отображение импортированного дизайна через WebKit может увеличить расход заряда батареи.";

@@ -286,13 +286,13 @@ static NSArray<NSURL *> *contents(NSURL *folder) {
     return items;
 }
 
-static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
+static void collect(NSURL *folder, BOOL root, BOOL bundled, NSMutableDictionary<NSString *, SGPortShader *> *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
     }]) {
         if (item.hasDirectoryPath) {
-            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, byID);
+            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundled, byID);
             continue;
         }
         NSString *ext = item.pathExtension.lowercaseString;
@@ -300,20 +300,30 @@ static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
         if ([ext isEqual:@"json"] && [NSFileManager.defaultManager fileExistsAtPath:
             [item.URLByDeletingPathExtension URLByAppendingPathExtension:@"metal"].path]) continue;
         SGPortShader *shader = SGShaderPortRead(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent));
-        if (shader) byID[[NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier]] = shader;
+        if (!shader) continue;
+        NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier];
+        // Existing Workshop imports keep their settings and update the bundled
+        // entry in place. Never list the same scene twice or lose its grouping.
+        SGPortShader *previous = byID[key];
+        if (previous && !previous.problem && shader.problem) continue;
+        BOOL cinema = bundled && !root && shader.spot == SGShaderPortSpotPlayer;
+        shader.collection = cinema ? folder.lastPathComponent : previous.collection;
+        shader.film = cinema ? item.lastPathComponent.stringByDeletingPathExtension : previous.film;
+        byID[key] = shader;
     }
 }
 
 static void scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
     NSString *dir = SGShaderPortImportDir();
-    collect([NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders"], YES, byID);
-    collect([NSURL fileURLWithPath:dir], YES, byID); // local updates win, even with a renamed file
+    collect([SGResourceBundle().resourceURL URLByAppendingPathComponent:@"ChromaShaders"], YES, YES, byID);
+    collect([NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders"], YES, NO, byID);
+    collect([NSURL fileURLWithPath:dir], YES, NO, byID); // local updates win, even with a renamed file
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
         return [a.name localizedStandardCompare:b.name];
     }];
-    SGLog(@"shader port: %lu imported in %@", (unsigned long)library.count, dir);
+    SGLog(@"shader port: %lu library effects", (unsigned long)library.count);
     sg_library = [@[prism(SGShaderPortSpotPlayer), prism(SGShaderPortSpotTabBar),
                     prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen), lyricsCard()] arrayByAddingObjectsFromArray:library];
 }

@@ -27,6 +27,7 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale, BOOL lyrics);
 @property (nonatomic, readonly) NSString *problem;
 @property (nonatomic, readonly) BOOL wantsLyrics;
 @property (nonatomic, readonly) BOOL wantsWordAtlas;
+@property (nonatomic, readonly) BOOL wantsDetailedAudio;
 @property (nonatomic, readonly) BOOL feedback, wantsClip, wantsText;
 @property (nonatomic, copy) NSArray<SGPortLine *> *lines;
 @property (nonatomic, strong) id<MTLTexture> clip;

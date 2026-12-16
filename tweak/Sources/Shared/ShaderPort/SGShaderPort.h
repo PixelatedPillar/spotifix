@@ -28,6 +28,7 @@ typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
 
 UIViewController *SGCloverSettingsPage(void);
 extern NSNotificationName const SGShaderPortDidChangeNotification;
+extern NSNotificationName const SGShaderPortRenderFailedNotification;
 extern NSNotificationName const SGShaderPortPaletteReadyNotification;
 extern NSNotificationName const SGShaderPortArtworkReadyNotification;
 void SGShaderPortChanged(void);
@@ -48,6 +49,8 @@ void SGShaderPortChanged(void);
 @property (nonatomic) BOOL builtInPrism;
 @property (nonatomic, copy) NSString *identifier;   // package id, or standalone file stem
 @property (nonatomic, copy) NSString *name;         // shown in the pickers
+@property (nonatomic, copy) NSString *collection;   // bundled Player folder
+@property (nonatomic, copy) NSString *film;         // original title for a cinema effect
 @property (nonatomic) SGShaderPortSpot spot;
 @property (nonatomic, copy) NSString *source;       // the MSL text, read whole
 @property (nonatomic, copy) NSArray<SGPortShaderParam *> *params;
@@ -59,6 +62,7 @@ void SGShaderPortChanged(void);
 @property (nonatomic) BOOL linePass, backgroundPass;
 @property (nonatomic) float fps, scale, backgroundScale;
 @property (nonatomic, copy) NSString *problem;      // nil while the file is whole
+@property (nonatomic) BOOL canRetry;                // transient renderer failure, file parsed successfully
 @property (nonatomic, copy) NSString *clipStatus;   // Lock Screen picker, main thread only
 @end
 

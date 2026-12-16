@@ -56,6 +56,16 @@ SGShaderPortFeed *SGShaderPortCurrentFeed(void) {
 
 static SGPortPreparation *prepared[SGShaderPortSpotLockScreen + 1];
 
+NSNotificationName const SGShaderPortRenderFailedNotification = @"SGShaderPortRenderFailed";
+
+static void renderFailed(SGPortShader *shader, NSString *message) {
+    if (shader.problem) return;
+    shader.problem = message.length ? message : @"Metal failed to render this shader.";
+    shader.canRetry = YES;
+    SGLog(@"shader port: %@ failed: %@", shader.identifier, shader.problem);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortRenderFailedNotification object:shader];
+}
+
 void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) {
     if (spot != SGShaderPortSpotPlayer && spot != SGShaderPortSpotLyrics) return;
     if (SGCloverPaused()) shader = nil;
@@ -71,8 +81,12 @@ void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) {
         SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
         dispatch_async(dispatch_get_main_queue(), ^{
             SGPortPreparation *result = weak;
+            if (!result) return;
             if (result.deliver) result.deliver(renderer);
-            else result.renderer = renderer;
+            else if (renderer.problem || !renderer) {
+                prepared[spot] = nil;
+                renderFailed(shader, renderer.problem);
+            } else result.renderer = renderer;
         });
     });
 }
@@ -130,7 +144,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     __weak id<SGPortLyricsHost> _page;
     __weak UIView *_canvas;
     CAMetalLayer *_backdrop;
-    BOOL _noDrawable, _reading;
+    CFTimeInterval _unavailableSince;
+    BOOL _reading;
     BOOL _ownsField;
     SGKaraokeLine *_line;
     NSArray<SGKaraokeLine *> *_lyricSource;
@@ -178,9 +193,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)fail:(NSString *)message {
-    _shader.problem = message ?: @"Metal failed to render this shader.";
-    SGLog(@"shader port: %@ failed: %@", _shader.identifier, _shader.problem);
-    [self updateMotion];
+    renderFailed(_shader, message);
+    [self stop];
     [self.superview setNeedsLayout];
     [self removeFromSuperview];
 }
@@ -228,7 +242,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (void)readInputs:(BOOL)active {
     if (active == _reading) return;
     _reading = active;
-    SGRShaderAudio(active, !_shader.builtInPrism);
+    SGRShaderAudio(active, _renderer.wantsDetailedAudio);
     if (active && _shader.spot == SGShaderPortSpotPlayer &&
         [_shader.manifest[@"uses"] isKindOfClass:NSArray.class] && [_shader.manifest[@"uses"] containsObject:@"touch"]) {
         _tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(recordTap:)];
@@ -260,6 +274,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [_link invalidate];
     _link = nil;
     _frozenAt = 0;
+    _unavailableSince = 0;
     [_page sg_restoreWords];
     _page = nil;
     _renderer.lines = nil;
@@ -465,7 +480,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if (analysis != _analysis && frame->playing) {
         _analysis = analysis;
         _sampleAt = now;
-        SGRSpectrumShaderRead(_spectrum,_wave,_keys);
+        if (_renderer.wantsDetailedAudio) SGRSpectrumShaderRead(_spectrum,_wave,_keys);
         memset(_levels,0,sizeof(_levels));
         for (int i=0; i<SGPortBands; i++) _levels[i/8] += fmaxf(0,(bands[i]+60)/60)/8;
         float kick = _levels[0];
@@ -479,9 +494,11 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _average += (kick-_average)*.12f;
     } else if (!frame->playing || now-_sampleAt > .1) {
         for (int i=0; i<3; i++) _levels[i] *= .88f;
-        for (int i=0; i<128; i++) _spectrum[i] *= .88f;
-        memset(_wave,0,sizeof(_wave));
-        memset(_keys,0,sizeof(_keys));
+        if (_renderer.wantsDetailedAudio) {
+            for (int i=0; i<128; i++) _spectrum[i] *= .88f;
+            memset(_wave,0,sizeof(_wave));
+            memset(_keys,0,sizeof(_keys));
+        }
     }
     frame->bass = MIN(1,_levels[0]);
     frame->mid = MIN(1,_levels[1]);
@@ -492,8 +509,10 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     frame->beatPhase = fmin(1,(now-_beatAt)*_bpm/60);
     frame->beatConfidence = _bpm && frame->playing ? fmax(0,1-fmax(0,now-_beatAt-60/_bpm)) : 0;
     _pulse *= expf(-frame->delta*6);
-    memcpy(frame->keys,_keys,sizeof(_keys));
-    [_renderer takeSound:_spectrum wave:_wave];
+    if (_renderer.wantsDetailedAudio) {
+        memcpy(frame->keys,_keys,sizeof(_keys));
+        [_renderer takeSound:_spectrum wave:_wave];
+    }
 }
 
 - (void)playerLyrics:(SGPortFrame *)frame at:(CFTimeInterval)now {
@@ -634,11 +653,14 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
-        if (!_noDrawable) SGLog(@"shader port: %@ has no drawable", _shader.identifier);
-        _noDrawable = YES;
+        // A transient shortage during presentation can clear on the next
+        // frame. Don't poll an unavailable surface for the entire song.
+        if (!_unavailableSince) _unavailableSince = now;
+        if (now - _unavailableSince > 2) [self fail:@"Metal could not display the effect."];
+        else if (!playing) [self wakeFrame];
         return;
     }
-    _noDrawable = NO;
+    _unavailableSince = 0;
     id<CAMetalDrawable> background = [self backdropFor:&frame];
     // The full-size opaque pass must never land in front of the player controls,
     // even during presentation when the background field has not attached yet.
@@ -750,10 +772,11 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
     SGPortShader *pick = SGShaderPortOn() ? SGShaderPortPick(spot) : nil;
     if (pick.linePass != [host conformsToProtocol:@protocol(SGPortLyricsHost)]) pick = nil;
     SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
-    if (view.shader != pick) {
+    if (view.shader != pick || (view && view.superview != host)) {
         [view stop];
         [view removeFromSuperview];
         view = pick ? [[SGShaderPortView alloc] initWithShader:pick] : nil;
+        if (pick.problem) view = nil;
         objc_setAssociatedObject(host, &kViewKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (view) {
             SGLog(@"shader port: attaching %@ to %@", pick.identifier, NSStringFromClass(host.class));

@@ -117,6 +117,16 @@ all three selections for later. Pausing a song freezes the player effect and
 returns lyrics to their usual scrolling view. Clover slows down as the phone
 warms up and stops in Low Power Mode or when the phone gets hot.
 
+Open **Clover → Player** for the included cinema effects. Try
+[Arrakis](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Dune%20Part%20Two.json),
+[Joi · The Bridge](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Blade%20Runner%202049.json)
+or [Periapsis](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Interstellar.json)
+under **Sci-Fi**, or [Last Ride](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/Fallen%20Angels.json)
+under **After Dark**. Start a song and tap the scene above the
+playback controls. **Adjust effect** changes the selected scene's settings.
+Workshop updates with the same ID keep their place in the list. Other files
+appear under **Imported**. If rendering fails, tap the affected row to retry.
+
 Player and lyrics effects use **Redesigned UI**. If you just turned that on,
 restart Spotify. Lock Screen effects require iOS 26 and support for animated
 artwork. Keep Spotify open with music playing while Prism prepares its loop.

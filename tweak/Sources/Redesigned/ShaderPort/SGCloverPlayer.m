@@ -74,8 +74,8 @@ void ShaderHostOwnField(UIView *shader, UIView *field, BOOL usesVideo) {
 }
 
 void SGRShaderAudio(BOOL need, BOOL detailed) {
-    // Prism only reads the existing bass bands. Claim the extra waveform, bins
-    // and pitch analysis only for consumers that can use those outputs.
+    // The cinema effects use the regular bands. Only request a waveform,
+    // extra bins and pitch analysis when a shader consumes them.
     static NSUInteger detailedReaders;
     if (detailed) {
         if (need) {
@@ -195,8 +195,9 @@ static void updateCovers(UIView *field) {
         maskedList = list;
     }
     Class cellClass = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
+    UIView *cover = SGRPlayerShowingCover();
     for (UIView *cell in list.visibleCells)
-        if ([cell isKindOfClass:cellClass]) suppressCell(list, cell);
+        if ([cell isKindOfClass:cellClass] || [cover isDescendantOfView:cell]) suppressCell(list, cell);
 }
 
 // Paging can lay out a new artwork cell without laying out the field.
@@ -211,13 +212,17 @@ static void layoutCover(UIView *cell, SEL cmd) {
 
 void ShaderHostCoverChanged(UIView *field) { if (field) updateCovers(field); }
 
-static void layoutField(UIView *field, SEL cmd) {
-    fieldLayout(field, cmd);
-    if (fieldOwners.count || objc_getAssociatedObject(field, &fieldMasksKey)) reconcileField(field);
-    if (field != SGRPlayerField()) return;
+static void attachPlayer(UIView *field) {
+    if (!field || field != SGRPlayerField()) return;
     SGPortShader *pick = SGShaderPortOn() && SGRPlayerLyricsOpen() ? SGShaderPortPick(SGShaderPortSpotLyrics) : nil;
     SGShaderPortAttach(field, pick && !pick.linePass ? SGShaderPortSpotLyrics : SGShaderPortSpotPlayer, YES);
     updateCovers(field);
+}
+
+static void layoutField(UIView *field, SEL cmd) {
+    fieldLayout(field, cmd);
+    if (fieldOwners.count || objc_getAssociatedObject(field, &fieldMasksKey)) reconcileField(field);
+    attachPlayer(field);
 }
 
 static void moveOverlay(UIView *overlay, SEL cmd) {
@@ -323,4 +328,15 @@ void ShaderHostInstallPlayer(void) {
     ShaderHostHook(overlayClass, @selector(didMoveToWindow), (IMP)moveOverlay, (IMP *)&overlayMove);
     ShaderHostHook(fullscreenClass, @selector(layoutSubviews), (IMP)layoutFull, (IMP *)&fullLayout);
     ShaderHostHook(landscapeClass, @selector(viewDidLayoutSubviews), (IMP)layoutLandscape, (IMP *)&landscapeLayout);
+    // Spotify can reuse a field laid out while offscreen. Reconcile after the
+    // visibility change even when the artwork plane keeps exactly the same size.
+    for (NSString *name in @[SGRPlayerVisibilityDidChangeNotification, SGShaderPortDidChangeNotification,
+                             UIApplicationDidBecomeActiveNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                SGRArtworkField *field = SGRPlayerField();
+                if (field.window && !field.offscreen) attachPlayer(field);
+            });
+        }];
+    }
 }

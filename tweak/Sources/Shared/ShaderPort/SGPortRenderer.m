@@ -65,7 +65,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     id<MTLTexture> _state, _nextState, _images[4];
     simd_float4 _lyricLines[4], _lyricWords[96];
     float _lyricsTiming, _imageReady[4];
-    BOOL _linePass, _prism;
+    BOOL _linePass, _prism, _wantsSound;
     float _backgroundScale, _textAspect[4];
     NSString *_track;
     NSArray *_labels;
@@ -107,9 +107,12 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     color.blendingEnabled = YES;
     color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor = MTLBlendFactorOne;
     color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    // Both passes bind the same frame at buffer(0). Request its layout on
+    // both pipelines, including the pass that advances interactive state.
+    MTLPipelineOption reflectionOptions = MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo;
     MTLRenderPipelineReflection *reflection = nil;
     _pipeline = [_device newRenderPipelineStateWithDescriptor:descriptor
-        options:MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo reflection:&reflection error:&error];
+        options:reflectionOptions reflection:&reflection error:&error];
     if (!_pipeline || !reflection) {
         _problem = error.localizedDescription ?: @"Metal pipeline reflection unavailable.";
         return self;
@@ -129,7 +132,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         color.pixelFormat = MTLPixelFormatRGBA32Float;
         color.blendingEnabled = NO;
         MTLRenderPipelineReflection *state = nil;
-        _statePass = [_device newRenderPipelineStateWithDescriptor:descriptor options:MTLPipelineOptionBindingInfo
+        _statePass = [_device newRenderPipelineStateWithDescriptor:descriptor options:reflectionOptions
             reflection:&state error:&error];
         if (!_statePass || !state) { _problem = error.localizedDescription ?: @"Invalid state pass."; return self; }
         bindings = [bindings arrayByAddingObjectsFromArray:state.fragmentBindings];
@@ -157,21 +160,25 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
             [_samplers addIndex:binding.index];
         } else if (binding.type == MTLBindingTypeBuffer && binding.index == 0) {
             id<MTLBufferBinding> buffer = (id<MTLBufferBinding>)binding;
-            _structure = buffer.bufferStructType;
-            if (!_structure.members.count || !buffer.bufferDataSize || binding.access != MTLBindingAccessReadOnly) {
+            if (!buffer.bufferStructType.members.count || !buffer.bufferDataSize || binding.access != MTLBindingAccessReadOnly) {
                 _problem = @"Expected a constant uniform struct at fragment buffer(0).";
                 return self;
             }
             if (_uniforms && _uniforms.length != buffer.bufferDataSize) {
                 _problem = @"Conflicting state frame layouts."; return self;
             }
-            _uniforms = [NSMutableData dataWithLength:buffer.bufferDataSize];
+            if (!_uniforms) {
+                _structure = buffer.bufferStructType;
+                _uniforms = [NSMutableData dataWithLength:buffer.bufferDataSize];
+            }
         } else {
             _problem = [NSString stringWithFormat:@"Unsupported fragment binding: %@", binding.name];
             return self;
         }
     }
     _wantsWordAtlas = _wantsLyrics && [_structure memberByName:@"lyricWords"] != nil;
+    _wantsSound = _linePass ? _textures[@3] != nil : [_textures.allValues containsObject:@"chromasoundtexture"];
+    _wantsDetailedAudio = _wantsSound || [_structure memberByName:@"key"] != nil;
     for (NSNumber *slot in shader.imageFiles) {
         NSURL *url = shader.imageFiles[slot];
         NSUInteger i = slot.unsignedIntegerValue;
@@ -265,7 +272,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
 }
 
 - (void)takeSound:(const float *)spectrum wave:(const float *)wave {
-    if (!_textures[@3]) return;
+    if (!_wantsSound) return;
     __fp16 values[512] = {};
     for (int i=0; i<128; i++) values[i] = spectrum[i];
     for (int i=0; i<256; i++) values[256+i] = wave[i];

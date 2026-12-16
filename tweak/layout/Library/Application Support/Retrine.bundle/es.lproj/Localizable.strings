@@ -789,8 +789,11 @@
 
 "settings.clover.adjust" = "Ajustar efecto";
 "settings.clover.adjust_hint" = "Elige primero un efecto que puedas ajustar.";
+"settings.clover.after_dark" = "De noche";
+"settings.clover.animation" = "Animación";
 "settings.clover.background" = "Elige Desactivado para usar tu fondo habitual.";
 "settings.clover.card" = "Tarjeta con letras sincronizadas";
+"settings.clover.drama" = "Drama y suspense";
 "settings.clover.effects" = "Efectos";
 "settings.clover.failed" = "Error al importar";
 "settings.clover.formats" = "JSON de Workshop, Metal o ZIP de borrador WGSL";
@@ -804,15 +807,19 @@
 "settings.clover.lock_screen" = "Pantalla de bloqueo";
 "settings.clover.lyrics" = "Letras";
 "settings.clover.name" = "Clover";
+"settings.clover.paused" = "Clover en pausa";
 "settings.clover.power" = "El modo de bajo consumo pausa Clover. Si desactivas Clover, se guardan tus ajustes.";
 "settings.clover.reload" = "Volver a cargar la biblioteca";
 "settings.clover.requires_ios" = "Los efectos de la pantalla de bloqueo requieren iOS 26.";
 "settings.clover.requires_ui" = "Activa la interfaz rediseñada y reinicia Spotify para usar los efectos del reproductor y las letras.";
 "settings.clover.reset" = "Restablecer valores predeterminados";
+"settings.clover.resume" = "Los efectos volverán cuando desactives el modo de bajo consumo y tu dispositivo se haya enfriado.";
+"settings.clover.retry" = "Toca para volver a intentarlo.";
+"settings.clover.scifi" = "Ciencia ficción";
 "settings.clover.subtitle" = "Elige efectos animados para tu música.";
 "settings.clover.tab_bar" = "Barra de pestañas";
 "settings.clover.trust" = "Importa solo efectos de confianza. Los archivos se compilan en este dispositivo.";
-"settings.clover.try_prism" = "Prueba Prism, el efecto incluido, o importa uno abajo.";
+"settings.clover.try_prism" = "Elige una escena en Reproductor y toca la imagen mientras suena la música para interactuar.";
 "settings.clover.use" = "Usar ahora";
 "settings.clover.web_layout" = "Usar el diseño original";
 "settings.clover.web_layout_note" = "Por defecto, Clover usa un diseño nativo simplificado. Mostrar el diseño importado con WebKit puede consumir más batería.";
