@@ -117,19 +117,47 @@ all three selections for later. Pausing a song freezes the player effect and
 returns lyrics to their usual scrolling view. Clover slows down as the phone
 warms up and stops in Low Power Mode or when the phone gets hot.
 
-Open **Clover → Player** for the included cinema effects. Try
-[Arrakis](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Dune%20Part%20Two.json),
-[Joi · The Bridge](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Blade%20Runner%202049.json)
-or [Periapsis](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Interstellar.json)
-under **Sci-Fi**, or [Last Ride](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/Fallen%20Angels.json)
-under **After Dark**. Start a song and tap the scene above the
-playback controls. **Adjust effect** changes the selected scene's settings.
+Open **Clover → Player** to choose from 20 cinema effects. Start a song and
+tap the scene above the playback controls. In **Wings of Light**, tap a wing
+to start Third Impact, then tap the red sphere to reveal the album cover.
+
+| Category | Effects |
+| --- | --- |
+| **After Dark** | [After Hours], [Last Ride], [Night Watch], [The Signal], [Twist Contest] |
+| **Animation** | [After the Blackout], [Blue Session], [Jellyfish Jam], [Sixth Station], [Snoopy - October Flight], [Wings of Light] |
+| **Drama & Suspense** | [Caravan], [Last Floor], [Wildfire] |
+| **Sci-Fi** | [Arrakis], [Bullet Time], [Joi · The Bridge], [Periapsis], [Time Signal], [Totem] |
+
+[After Hours]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/After%20Hours.json
+[Last Ride]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/Fallen%20Angels.json
+[Night Watch]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/Heat.json
+[The Signal]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/The%20Batman.json
+[Twist Contest]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/Pulp%20Fiction.json
+[After the Blackout]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Animation/Neon%20Genesis%20Evangelion.json
+[Blue Session]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Animation/Cowboy%20Bebop.json
+[Jellyfish Jam]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Animation/SpongeBob%20SquarePants.json
+[Sixth Station]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Animation/Spirited%20Away.json
+[Snoopy - October Flight]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Animation/Snoopy.json
+[Wings of Light]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Animation/The%20End%20of%20Evangelion.json
+[Caravan]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Drama%20%26%20Suspense/Whiplash.json
+[Last Floor]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Drama%20%26%20Suspense/The%20Shining.json
+[Wildfire]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Drama%20%26%20Suspense/Portrait%20of%20a%20Lady%20on%20Fire.json
+[Arrakis]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Dune%20Part%20Two.json
+[Bullet Time]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/The%20Matrix.json
+[Joi · The Bridge]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Blade%20Runner%202049.json
+[Periapsis]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Interstellar.json
+[Time Signal]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Back%20to%20the%20Future.json
+[Totem]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Inception.json
+
+**Adjust effect** changes the selected scene's settings.
 On supported scenes, **Adjust effect → Choose scene video** loops a local
 MP4 or MOV silently during playback. Choose a clip up to 30 seconds and
 100 MB. **Remove scene video** brings the original artwork back.
 A newer bundled revision takes priority over an older copy you imported.
 Workshop updates with the same ID keep their place in the list. Other files
 appear under **Imported**. If rendering fails, tap the affected row to retry.
+Some effects need a folder of images beside their JSON file. Keep those
+folders in the build. Importing the JSON alone leaves the images behind.
 
 Player and lyrics effects use **Redesigned UI**. If you just turned that on,
 restart Spotify. Lock Screen effects require iOS 26 and support for animated
@@ -341,7 +369,8 @@ release 0.21.1 (`c790445`). This fork includes further modifications.
 by SpyGdev supplies the GPL-3.0 shader renderer, importers, host adapters and
 [WGSL translator](vendor/clover-wgsl/README.md) using [Naga](https://github.com/gfx-rs/wgpu).
 Spotifix adapted the player, audio analysis, lyrics, artwork, settings and build
-integration on 15 December 2026. The included effect is Prism.
+integration on 15 December 2026. Clover supplies Prism. The Spotifix cinema
+collection uses artwork and footage from the films and series named in the player.
 
 [Theos](https://theos.dev) builds the tweak and [cyan](https://github.com/asdfzxcvbn/pyzule-rw)
 packages it. Development builds can use hopeless’s AutoFLEX build of
