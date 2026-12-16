@@ -825,6 +825,10 @@
 "settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
 "settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
 "settings.clover.use" = "Use now";
+"settings.clover.video" = "Choose scene video";
+"settings.clover.video_error" = "Couldn’t save the clip. Choose a playable MP4 or MOV up to 30 seconds and 100 MB.";
+"settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
+"settings.clover.video_remove" = "Remove scene video";
 "settings.clover.web_layout" = "Use original design";
 "settings.clover.web_layout_note" = "Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery.";
 

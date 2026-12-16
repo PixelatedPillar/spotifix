@@ -124,6 +124,10 @@ or [Periapsis](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaS
 under **Sci-Fi**, or [Last Ride](tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/After%20Dark/Fallen%20Angels.json)
 under **After Dark**. Start a song and tap the scene above the
 playback controls. **Adjust effect** changes the selected scene's settings.
+On supported scenes, **Adjust effect → Choose scene video** loops a local
+MP4 or MOV silently during playback. Choose a clip up to 30 seconds and
+100 MB. **Remove scene video** brings the original artwork back.
+A newer bundled revision takes priority over an older copy you imported.
 Workshop updates with the same ID keep their place in the list. Other files
 appear under **Imported**. If rendering fails, tap the affected row to retry.
 

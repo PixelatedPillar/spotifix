@@ -38,6 +38,7 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale, BOOL lyrics);
 - (instancetype)initWithShader:(SGPortShader *)shader;
 // Mutable feeds are used on main only. A clip receives its own immutable snapshot.
 - (void)takeFeed:(SGShaderPortFeed *)feed;
+- (void)resetScene;
 - (void)takeLyrics:(NSString *)line;
 // Previous, current, next and following. Player word times are absolute seconds.
 - (void)takeLyricRows:(NSArray<NSArray<SGPortWord *> *> *)rows timing:(float)timing;

@@ -51,6 +51,7 @@ void SGShaderPortChanged(void);
 @property (nonatomic, copy) NSString *name;         // shown in the pickers
 @property (nonatomic, copy) NSString *collection;   // bundled Player folder
 @property (nonatomic, copy) NSString *film;         // original title for a cinema effect
+@property (nonatomic, readonly) BOOL usesSceneVideo;
 @property (nonatomic) SGShaderPortSpot spot;
 @property (nonatomic, copy) NSString *source;       // the MSL text, read whole
 @property (nonatomic, copy) NSArray<SGPortShaderParam *> *params;
@@ -93,6 +94,10 @@ NSArray<SGPortShader *> *SGShaderPortLibrary(void);
 void SGShaderPortReloadLibrary(void);
 SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot);
 void SGShaderPortImport(void);
+NSURL *SGPortSceneVideoURL(SGPortShader *shader);
+void SGPortChooseSceneVideo(SGPortShader *shader);
+void SGPortRemoveSceneVideo(SGPortShader *shader);
+extern NSNotificationName const SGPortSceneVideoChanged;
 // The library of one spot, in file-name order.
 NSArray<SGPortShader *> *SGShaderPortShadersForSpot(SGShaderPortSpot spot);
 // The picked shader of a spot: the SGPortShader for the stored identifier, nil for off or gone.

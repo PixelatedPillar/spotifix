@@ -206,8 +206,21 @@ static void layoutCover(UIView *cell, SEL cmd) {
     UIView *field = SGRPlayerField();
     if (!field || !SGShaderPortReplacesCover(field)) return;
     UICollectionView *list = maskedList;
-    if (list && [cell isDescendantOfView:list]) suppressCell(list, cell);
-    else updateCovers(field);
+    if (list && [cell isDescendantOfView:list]) { suppressCell(list, cell); return; }
+    // On the first layout the cover tilt may not yet be centered or registered.
+    // We already know this is a cover cell, so use its own pager in that case.
+    if (field.window && cell.window == field.window) {
+        for (UIView *parent = cell.superview; parent; parent = parent.superview) {
+            if (![parent isKindOfClass:UICollectionView.class]) continue;
+            if (list != parent) {
+                restoreCarousel();
+                maskedList = (UICollectionView *)parent;
+            }
+            suppressCell(maskedList, cell);
+            return;
+        }
+    }
+    updateCovers(field);
 }
 
 void ShaderHostCoverChanged(UIView *field) { if (field) updateCovers(field); }

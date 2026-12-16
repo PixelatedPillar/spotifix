@@ -13,9 +13,26 @@ static NSString *spotTitle(SGShaderPortSpot spot) {
     }
 }
 
+@interface SGSceneParameters : SGModPage
+@end
+
+@implementation SGSceneParameters
+- (void)sceneChanged:(NSNotification *)note { [self refreshVisibility]; }
+@end
+
 static UIViewController *parameters(SGShaderPortSpot spot) {
     SGPortShader *shader = SGShaderPortPick(spot);
     NSMutableArray *rows = [NSMutableArray array];
+    if (shader.usesSceneVideo) {
+        [rows addObject:SGActionRow(SGL(@"settings.clover.video", @"Choose scene video"),
+            SGL(@"settings.clover.video_hint", @"Loop a silent clip from Files, up to 30 seconds. It stays on this device."),
+            ^{ SGPortChooseSceneVideo(shader); })];
+        SGModRow *remove = SGActionRow(SGL(@"settings.clover.video_remove", @"Remove scene video"), nil, ^{
+            SGPortRemoveSceneVideo(shader);
+        });
+        remove.visible = ^BOOL { return SGPortSceneVideoURL(shader) != nil; };
+        [rows addObject:remove];
+    }
     for (SGPortShaderParam *p in shader.params) {
         void (^change)(double) = ^(double value) {
             if (p.value == (float)value) return;
@@ -50,7 +67,10 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
     NSString *title = shader.name ?: spotTitle(spot);
     NSString *intro = rows.count ? nil : SGL(@"settings.clover.adjust_hint", @"Select a shader with adjustable parameters first.");
     NSArray *sections = rows.count ? @[SGSection(nil,rows)] : @[];
-    return [[SGModPage alloc] initWithTitle:title intro:intro sections:sections footer:nil];
+    SGModPage *page = [[SGSceneParameters alloc] initWithTitle:title intro:intro sections:sections footer:nil];
+    if (shader.usesSceneVideo)
+        [NSNotificationCenter.defaultCenter addObserver:page selector:@selector(sceneChanged:) name:SGPortSceneVideoChanged object:shader];
+    return page;
 }
 
 static NSString *failureHint(SGPortShader *shader) {

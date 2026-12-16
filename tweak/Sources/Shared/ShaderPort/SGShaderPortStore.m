@@ -8,6 +8,9 @@
 @implementation SGPortShaderParam
 @end
 @implementation SGPortShader
+- (BOOL)usesSceneVideo {
+    return self.spot == SGShaderPortSpotPlayer && self.workshop && [self.manifest[@"sceneClip"] isEqual:@YES];
+}
 @end
 @implementation SGShaderPortFeed
 @end
@@ -213,7 +216,8 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             if (![packageID.lastPathComponent isEqual:packageID] || [packageID hasPrefix:@"."]) packageID = stem;
             NSMutableArray *roots = [NSMutableArray arrayWithObject:folder];
 #if TARGET_OS_IOS
-            [roots insertObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]] atIndex:0];
+            // Prefer the assets packaged alongside this version of the scene.
+            [roots addObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]]];
 #endif
             for (NSURL *base in roots) {
                 for (NSString *dir in @[packageID,stem,@""]) {
@@ -306,6 +310,10 @@ static void collect(NSURL *folder, BOOL root, BOOL bundled, NSMutableDictionary<
         // entry in place. Never list the same scene twice or lose its grouping.
         SGPortShader *previous = byID[key];
         if (previous && !previous.problem && shader.problem) continue;
+        // An older manual import shouldn't hide a revised bundled scene.
+        // Unversioned effects still follow the ordinary local override rule.
+        if (previous.collection && !previous.problem && sidecarFloat(previous.manifest, @"revision", 0) >
+            sidecarFloat(shader.manifest, @"revision", 0)) continue;
         BOOL cinema = bundled && !root && shader.spot == SGShaderPortSpotPlayer;
         shader.collection = cinema ? folder.lastPathComponent : previous.collection;
         shader.film = cinema ? item.lastPathComponent.stringByDeletingPathExtension : previous.film;

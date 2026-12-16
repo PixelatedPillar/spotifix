@@ -83,6 +83,10 @@
 "settings.clover.trust" = "신뢰할 수 있는 효과만 가져오세요. 파일은 이 기기에서 컴파일됩니다.";
 "settings.clover.try_prism" = "플레이어에서 장면을 고른 다음 재생 중에 화면의 그림을 탭해 보세요.";
 "settings.clover.use" = "지금 사용";
+"settings.clover.video" = "장면 동영상 선택";
+"settings.clover.video_error" = "동영상을 저장할 수 없습니다. 재생 가능한 30초 이하, 100MB 이하의 MP4 또는 MOV 파일을 선택하세요.";
+"settings.clover.video_hint" = "파일 앱에서 선택한 최대 30초 길이의 동영상을 소리 없이 반복 재생합니다. 동영상은 이 기기에만 저장됩니다.";
+"settings.clover.video_remove" = "장면 동영상 삭제";
 "settings.clover.web_layout" = "원본 디자인 사용";
 "settings.clover.web_layout_note" = "Clover는 기본적으로 간소화된 네이티브 레이아웃을 사용합니다. WebKit으로 가져온 디자인을 표시하면 배터리가 더 빨리 소모될 수 있습니다.";
 "settings.echo.chat" = "Echo에게 물어보기";

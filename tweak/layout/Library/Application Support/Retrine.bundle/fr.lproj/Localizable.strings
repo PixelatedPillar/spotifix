@@ -821,6 +821,10 @@
 "settings.clover.trust" = "Importez uniquement des effets de confiance. Les fichiers sont compilés sur cet appareil.";
 "settings.clover.try_prism" = "Choisissez une scène dans Lecteur, puis touchez l’image pendant la lecture pour interagir.";
 "settings.clover.use" = "Utiliser maintenant";
+"settings.clover.video" = "Choisir une vidéo pour la scène";
+"settings.clover.video_error" = "Impossible d’enregistrer la vidéo. Choisissez un fichier MP4 ou MOV lisible de 30 secondes et 100 Mo maximum.";
+"settings.clover.video_hint" = "Lisez en boucle une vidéo sans son de 30 secondes maximum depuis Fichiers. Elle reste sur cet appareil.";
+"settings.clover.video_remove" = "Supprimer la vidéo de la scène";
 "settings.clover.web_layout" = "Utiliser le design d’origine";
 "settings.clover.web_layout_note" = "Par défaut, Clover utilise une mise en page native simplifiée. Afficher le design importé avec WebKit peut consommer plus de batterie.";
 "settings.common.new" = "Nouveau";

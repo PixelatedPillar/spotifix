@@ -139,6 +139,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     CMMotionManager *_tilt;
     AVPlayerItemVideoOutput *_output;
     __weak AVPlayerItem *_item;
+    AVPlayer *_scenePlayer;
+    BOOL _sceneChecked;
     CVMetalTextureCacheRef _cache;
     CVMetalTextureRef _video;
     __weak id<SGPortLyricsHost> _page;
@@ -163,6 +165,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     self.opaque = NO;
     self.backgroundColor = UIColor.clearColor;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    if (shader.usesSceneVideo)
+        [center addObserver:self selector:@selector(sceneVideoChanged:) name:SGPortSceneVideoChanged object:shader];
     for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                              UIApplicationDidEnterBackgroundNotification, NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification])
         [center addObserver:self selector:@selector(stateChanged:) name:name object:nil];
@@ -263,6 +267,17 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)stop {
+    // A tap may have revealed the sleeve immediately before dismissal. Don't
+    // carry that GPU state into the next presentation of this player.
+    if (_replacesCover) {
+        // A CAMetalLayer retains the last presented drawable. Keep it out
+        // of the next presentation until the new scene has drawn.
+        self.alpha = 0;
+        [_renderer resetScene];
+        _newTaps = _tapStreak = _tapCount = 0;
+        _tapAt = _trackAt = 0;
+        _index = 0;
+    }
     ShaderHostOwnField(self, nil, NO);
     _ownsField = NO;
     self.hidden = YES;
@@ -326,12 +341,17 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (void)updateMotion {
     SPTPlayerState *state = SGPlayerState();
     // A frozen lyrics bitmap would cover the user's scrolling or scrubbing.
-    if (!_renderer || _shader.problem || !self.window || CGRectIsEmpty(self.bounds) || ShaderHostOffscreen(self.superview) ||
+    if (_shader.problem || !self.window || CGRectIsEmpty(self.bounds) || ShaderHostOffscreen(self.superview) ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         SGCloverPaused() || (_shader.spot == SGShaderPortSpotLyrics && (!state.isPlaying || state.isPaused))) {
         [self stop];
         return;
     }
+    // Reserve the cover slot before compilation and the first drawable. Keep
+    // the usual background until the GPU succeeds. stop also undoes this
+    // reservation on failure, offscreen, power changes and deselection.
+    if (_shader.workshop && _shader.spot == SGShaderPortSpotPlayer) self.replacesCover = YES;
+    if (!_renderer) return;
     BOOL fresh = !_link;
     if (fresh) {
         self.hidden = NO;
@@ -371,12 +391,32 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)detachVideo {
+    if (_scenePlayer) {
+        [NSNotificationCenter.defaultCenter removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:_item];
+        [_scenePlayer pause];
+        _scenePlayer = nil;
+    }
+    _sceneChecked = NO;
     if (_output && [_item.outputs containsObject:_output]) [_item removeOutput:_output];
     _output = nil;
     _item = nil;
     _renderer.clip = nil;
     if (_video) { CFRelease(_video); _video = NULL; }
     if (_cache) { CFRelease(_cache); _cache = NULL; }
+}
+
+- (void)sceneVideoChanged:(NSNotification *)note {
+    [self detachVideo];
+    [self wakeFrame];
+}
+
+- (void)loopScene:(NSNotification *)note {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_scenePlayer && self->_item == note.object && self->_reading) {
+            [self->_scenePlayer seekToTime:kCMTimeZero toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
+            [self->_scenePlayer play];
+        }
+    });
 }
 
 // The stage is between the title and scrubber. Its background belongs behind
@@ -438,14 +478,30 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)videoAt:(CFTimeInterval)time {
-    AVPlayerItem *item = SGRShaderMotionItem();
+    BOOL local = _shader.usesSceneVideo;
+    AVPlayerItem *item = local ? _scenePlayer.currentItem : SGRShaderMotionItem();
+    if (local && !item && !_sceneChecked) {
+        _sceneChecked = YES;
+        NSURL *url = SGPortSceneVideoURL(_shader);
+        if (url) item = [AVPlayerItem playerItemWithURL:url];
+    }
     if (_item != item || (!item && _output)) {
         [self detachVideo];
+        _sceneChecked = local;
         if (!item || CVMetalTextureCacheCreate(NULL,NULL,_renderer.device,NULL,&_cache) != kCVReturnSuccess) return;
         _item = item;
         _output = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
             (id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferMetalCompatibilityKey:@YES}];
         [item addOutput:_output];
+        if (local) {
+            _scenePlayer = [AVPlayer playerWithPlayerItem:item];
+            _scenePlayer.muted = YES;
+            _scenePlayer.preventsDisplaySleepDuringVideoPlayback = NO;
+            _scenePlayer.allowsExternalPlayback = NO;
+            [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(loopScene:)
+                name:AVPlayerItemDidPlayToEndTimeNotification object:item];
+            [_scenePlayer play];
+        }
     }
     if (!_output) return;
     CMTime when = [_output itemTimeForHostTime:time];
@@ -580,7 +636,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if (!shaderVisible(self.superview)) {
         if (_ownsField) ShaderHostOwnField(self, nil, NO);
         _ownsField = NO;
-        self.replacesCover = NO;
+        // The player may be transparent for the opening transition. Keep
+        // its cover masked until the host actually moves offscreen.
         if (_shader.spot == SGShaderPortSpotLyrics) [activeLyrics removeObject:self];
         if (_backdrop && !_backdrop.hidden) _backdrop.hidden = YES;
         [self readInputs:NO];
@@ -648,7 +705,11 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         frame.gyro = (simd_float4){rate.x,rate.y,rate.z,0};
     }
     if (!_shader.builtInPrism) [_renderer takeFeed:feed];
-    if (playing && _renderer.wantsClip) [self videoAt:link.targetTimestamp];
+    if (playing && _renderer.wantsClip) {
+        if (_shader.usesSceneVideo && frame.reduceMotion) {
+            if (_scenePlayer) [self detachVideo];
+        } else [self videoAt:link.targetTimestamp];
+    }
     if (playing && _renderer.wantsLyrics) [self playerLyrics:&frame at:now];
     [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
@@ -685,24 +746,28 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         [activeLyrics addObject:self];
     }
     __weak SGShaderPortView *weak = self;
-    BOOL player = _shader.workshop && _shader.spot == SGShaderPortSpotPlayer;
+    __weak CADisplayLink *session = link;
     BOOL first = _index++ == 0;
     BOOL takeField = !_ownsField && (!_shader.linePass || background);
-    BOOL reveal = player && !_replacesCover;
     CVMetalTextureRef held = _video ? (CVMetalTextureRef)CFRetain(_video) : NULL;
     [command addCompletedHandler:^(id<MTLCommandBuffer> result) {
         if (held) CFRelease(held);
         if (result.status == MTLCommandBufferStatusError) {
             NSString *error = result.error.localizedDescription;
-            dispatch_async(dispatch_get_main_queue(), ^{ [weak fail:error]; });
-        } else if (first || reveal || takeField) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 SGShaderPortView *view = weak;
-                if (takeField && view && view->_link && view.window && !view.hidden && shaderVisible(view.superview) && !ShaderHostOffscreen(view.superview)) {
-                    ShaderHostOwnField(view, view.shader.backgroundPass ? view->_canvas : view.superview, view->_renderer.wantsClip);
+                if (view && view->_link && view->_link == session) [view fail:error];
+            });
+        } else if (first || takeField) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                SGShaderPortView *view = weak;
+                if (!view || !view->_link || view->_link != session) return;
+                if (takeField && view.window && !view.hidden && shaderVisible(view.superview) && !ShaderHostOffscreen(view.superview)) {
+                    if (view.replacesCover) view.alpha = 1;
+                    ShaderHostOwnField(view, view.shader.backgroundPass ? view->_canvas : view.superview,
+                        view->_renderer.wantsClip && !view.shader.usesSceneVideo);
                     view->_ownsField = YES;
                 }
-                if (reveal && view && view->_link && view.window) view.replacesCover = YES;
                 if (first) SGLog(@"shader port: first frame %@ on %@", weak.shader.identifier, NSStringFromClass(weak.superview.class));
             });
         }

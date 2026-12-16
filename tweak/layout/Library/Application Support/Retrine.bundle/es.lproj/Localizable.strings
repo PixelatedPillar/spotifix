@@ -821,6 +821,10 @@
 "settings.clover.trust" = "Importa solo efectos de confianza. Los archivos se compilan en este dispositivo.";
 "settings.clover.try_prism" = "Elige una escena en Reproductor y toca la imagen mientras suena la música para interactuar.";
 "settings.clover.use" = "Usar ahora";
+"settings.clover.video" = "Elegir vídeo para la escena";
+"settings.clover.video_error" = "No se pudo guardar el vídeo. Elige un MP4 o MOV reproducible de hasta 30 segundos y 100 MB.";
+"settings.clover.video_hint" = "Reproduce en bucle un vídeo sin sonido de Archivos de hasta 30 segundos. Se guarda en este dispositivo.";
+"settings.clover.video_remove" = "Eliminar vídeo de la escena";
 "settings.clover.web_layout" = "Usar el diseño original";
 "settings.clover.web_layout_note" = "Por defecto, Clover usa un diseño nativo simplificado. Mostrar el diseño importado con WebKit puede consumir más batería.";
 "settings.common.new" = "Nuevo";

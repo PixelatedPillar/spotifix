@@ -314,11 +314,15 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     return texture;
 }
 
+- (void)resetScene {
+    _previous = nil;
+    _state = _nextState = nil;
+}
+
 - (void)takeFeed:(SGShaderPortFeed *)feed {
     if (_track != feed.trackURI && ![_track isEqual:feed.trackURI]) {
         _track = feed.trackURI;
-        _previous = nil;
-        _state = _nextState = nil;
+        [self resetScene];
     }
     if (_wantsText && _labels != feed.labels && ![_labels isEqual:feed.labels]) {
         _labels = feed.labels.copy;
