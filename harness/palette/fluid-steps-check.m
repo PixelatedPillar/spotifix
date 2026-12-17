@@ -74,7 +74,7 @@ static void checkPreviewPixels(SGRFluidGPULayer *gpu) {
 }
 
 UIColor *SGRAccentColor(void) { return UIColor.greenColor; }
-BOOL SGRPlayerIsTransitioning(void) { return NO; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return 0; }
 void SGRObservePlayerTransition(id owner, void (^changed)(id)) {}
 void SGRBackdropInkFollow(CFTimeInterval duration) {}
 void SGMusicSpectrumAddReader(void) { HARNESS_FAIL(@"layout started audio analysis"); }

@@ -197,8 +197,7 @@ static NSData *alsongEnvelope(NSString *action, NSString *ns, NSArray<NSArray<NS
 }
 
 static SGLyricsRequestContext *alsongChildContext(SGLyricsRequestContext *parent) {
-    SGLyricsRequestContext *child = [SGLyricsRequestContext new];
-    child.bulk = parent.bulk;
+    SGLyricsRequestContext *child = [SGLyricsRequestContext childOf:parent];
     __weak SGLyricsRequestContext *weakChild = child;
     [parent onCancel:^{ [weakChild cancelRequests]; }];
     return child;
@@ -692,6 +691,7 @@ void SGAlsongSheetIn(SGLyricsRequestContext *context, NSString *identifier, void
 
 SGLyricsRequestContext *SGAlsongSearch(NSString *title, NSString *artist, NSInteger seconds, void (^done)(NSArray<NSDictionary *> *records)) {
     SGLyricsRequestContext *context = [SGLyricsRequestContext new];
+    context.userInitiated = YES;
     NSString *askedTitle = [title ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *askedArtist = [artist ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!askedTitle.length) {
@@ -717,6 +717,7 @@ SGLyricsRequestContext *SGAlsongSearch(NSString *title, NSString *artist, NSInte
 
 void SGAlsongGetID(NSString *identifier, void (^done)(SGLyricsResult *result)) {
     SGLyricsRequestContext *context = [SGLyricsRequestContext new];
+    context.userInitiated = YES;
     SGAlsongSheetIn(context, identifier, ^(SGLyricsResult *result) {
         [context finishRequests];
         done(result);

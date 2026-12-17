@@ -1696,8 +1696,10 @@ static void PathUpdated(NSString *signature, BOOL satisfied) {
 
 static void RetryPendingStart(BOOL credentialsChanged) {
     SGWGState state = SGWGCurrentState();
-    if (credentialsChanged && state == SGWGStateFailed && gRetryStart) {
-        RetryBootstrap();
+    if (state == SGWGStateFailed && gRetryStart) {
+        if (credentialsChanged) RetryBootstrap();
+        else if (gStartRetries > MaxStartRetries && !gOfflinePaused && gPathSatisfied)
+            StartEngine();
         return;
     }
     if (state != SGWGStateWaitingProfile &&

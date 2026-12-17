@@ -277,10 +277,11 @@ static void updateBars(UIView *cell, UIView *row) {
 // kChipFade of scroll past where it was held and takes no touch, and comes back as the list brings its place back.
 // Duplicate and Select are nowhere else, so the row itself stays whatever Hide the curation pills says.
 static const CGFloat kChipFade = 24;
-static char kChipRowKey, kChipYKey, kChipPlaceKey, kChipFadedKey;
+static char kChipRowKey, kChipFadedKey;
 
 @interface SGRWeakChipRow : NSObject
 @property (nonatomic, weak) UIView *view;
+@property (nonatomic) CGFloat y, place, rest;
 @end
 @implementation SGRWeakChipRow
 @end
@@ -301,6 +302,7 @@ static void followChipRow(UIScrollView *list) {
                 objc_setAssociatedObject(list, &kChipRowKey, cached, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
             cached.view = row;
+            cached.rest = CGRectGetMinY(row.frame) + list.contentOffset.y;
         } else if (cached) {
             objc_setAssociatedObject(list, &kChipRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
@@ -309,12 +311,11 @@ static void followChipRow(UIScrollView *list) {
     // Where the row is in the list's content. While it moves with the list that stays the same, and is its place;
     // held, the row stands still and the difference is how far the list has gone on.
     CGFloat y = CGRectGetMinY(row.frame), place = y + list.contentOffset.y;
-    NSNumber *lastY = objc_getAssociatedObject(list, &kChipYKey), *rest = objc_getAssociatedObject(list, &kChipPlaceKey);
-    if (!rest || !lastY || fabs(lastY.doubleValue - y) > 0.01) {
-        objc_setAssociatedObject(list, &kChipPlaceKey, rest = @(place), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (!lastY || lastY.doubleValue != y) objc_setAssociatedObject(list, &kChipYKey, @(y), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    CGFloat past = place - rest.doubleValue;
+    // A jump across the pin moves the row up by less than the list scrolled.
+    if (y > cached.y || place < cached.rest || (y < cached.y && place == cached.place)) cached.rest = place;
+    cached.y = y;
+    cached.place = place;
+    CGFloat past = place - cached.rest;
     CGFloat alpha = past <= 0 ? 1 : MAX(0, 1 - past / kChipFade);
     // Spotify's own alpha is left alone until the row has been faded here.
     BOOL faded = objc_getAssociatedObject(row, &kChipFadedKey) != nil;
@@ -326,12 +327,34 @@ static void followChipRow(UIScrollView *list) {
 }
 
 // The playlist's own list class, so no other scroll view pays for this.
-%hook _TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView
+%group PlaylistChips
+%hook SGRPlaylistChipList
 - (void)setContentOffset:(CGPoint)offset {
     %orig;
     followChipRow((UIScrollView *)self);
 }
 %end
+%end
+
+%group PlaylistLegacyChips
+%hook SGRPlaylistLegacyChipList
+- (void)setContentOffset:(CGPoint)offset {
+    %orig;
+    followChipRow((UIScrollView *)self);
+}
+%end
+%end
+
+static void installChipRow(void) {
+    Class list = SGRPlaylistListClass();
+    if (list) {
+        %init(PlaylistChips, SGRPlaylistChipList = list);
+    }
+    Class legacy = SGRPlaylistLegacyListClass();
+    if (legacy && legacy != list) {
+        %init(PlaylistLegacyChips, SGRPlaylistLegacyChipList = legacy);
+    }
+}
 
 // The rows of the songs liked by one artist are another cell (a UITableView's, Track.Row painted the base surface)
 // with the same row kit in it, so they get the playlist's row: no paint, rounded artwork, the hairline.
@@ -360,6 +383,7 @@ static void followChipRow(UIScrollView *list) {
     if (!SGRedesignedUI()) return;
     sg_hideCuration = SGEnabled(SGRKeyPlaylistHideCuration);
     sg_hideRecommendations = SGFlag(SGRKeyPlaylistHideRecommendations, NO);
+    installChipRow();
     %init;
     SGRequireClasses(@[@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell", @"SPTEncoreSwipeableTableViewCell"]);
 }

@@ -26,11 +26,16 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             // start; the rest wait for the player to name the track before they can search.
             provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:SGSpicyLyricsKey];
             provider.untimed = [key isEqualToString:@"genius"];
+            provider.lineTimingOnly = [key isEqual:@"bugs"] || [key isEqual:@"genie"] || [key isEqual:@"alsong"];
+            provider.parallelWords = !provider.untimed && !provider.lineTimingOnly && ![key isEqual:SGImportedLRCKey]
+                && ![key isEqual:@"lrclib"] && ![key isEqual:@"musixmatch"];
             provider.ask = ask;
             return provider;
         };
         all = @[
+            make(SGImportedLRCKey, SGL(@"settings.lyricssources.importedlrc.title", @"Imported lyrics"), SGL(@"settings.lyricssources.importedlrc.subtitle", @"Your own LRC, TTML or text files"), SGImportedLRCAsk),
             make(@"binilyrics", @"BiniLyrics", SGL(@"settings.lyricssources.binilyrics.subtitle", @"Apple Music word timing"), SGBiniLyricsAsk),
+            make(@"open-lyrics", @"Open Lyrics", SGL(@"settings.lyricssources.openlyrics.subtitle", @"Word and line timing, including Apple Music"), SGOpenLyricsAsk),
             make(@"lyricsplus", @"LyricsPlus", SGL(@"settings.lyricssources.lyricsplus.subtitle", @"Word and line timing, multiple catalogs"), SGLyricsPlusAsk),
             make(@"musixmatch", @"Musixmatch", SGL(@"settings.lyricssources.musixmatch.subtitle", @"Spotify's licensed catalog"), SGMusixmatchAsk),
             make(@"unison", @"Unison", SGL(@"settings.lyricssources.unison.subtitle", @"Hand-timed, few tracks"), SGUnisonAsk),
@@ -44,7 +49,6 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             make(@"qqmusic", @"QQ Music", SGL(@"settings.lyricssources.qqmusic.subtitle", @"Line timing, Chinese catalog"), SGQQMusicAsk),
             make(@"kugou", @"KuGou", SGL(@"settings.lyricssources.kugou.subtitle", @"Word timing, Chinese catalog"), SGKuGouAsk),
             make(@"deezer", @"Deezer", SGL(@"settings.lyricssources.deezer.subtitle", @"Word and line timing, your own ARL"), SGDeezerAsk),
-            make(SGImportedLRCKey, SGL(@"settings.lyricssources.importedlrc.title", @"Imported lyrics"), SGL(@"settings.lyricssources.importedlrc.subtitle", @"Your own LRC, TTML or text files"), SGImportedLRCAsk),
             make(@"genius", @"Genius", SGL(@"settings.lyricssources.genius.subtitle", @"Untimed, when no other has lyrics"), SGGeniusAsk),
         ];
     });
@@ -67,48 +71,30 @@ static NSArray<NSString *> *fromLegacyKeys(void) {
     return order;
 }
 
-// With nothing stored and nothing to carry over, every source is on: the user's own files first,
-// word timing ahead of line timing, and the two Chinese catalogs after the rest.
-// The catalog before known-source tracking is the bootstrap for old saved orders.
-// Keep this historical set fixed: missing members were deliberately disabled.
-static NSArray<NSString *> *sourcesBeforeCatalogTracking(void) {
-    return @[SGImportedLRCKey, SGSpicyLyricsKey, @"binilyrics", @"lyricsplus", @"musixmatch",
-             @"unison", @"deezer", @"netease", @"lrclib", @"bugs", @"genie", @"qqmusic", @"kugou", @"genius"];
+static NSArray<NSString *> *defaultOrder(void) {
+    NSMutableArray *order = [@[SGImportedLRCKey, @"binilyrics", @"open-lyrics", @"lyricsplus", @"musixmatch"] mutableCopy];
+    if (SGSpicyLyricsKeySet()) [order addObject:SGSpicyLyricsKey];
+    if (SGDeezerARLSet()) [order addObject:@"deezer"];
+    [order addObject:@"lrclib"];
+    NSString *language = [NSLocale componentsFromLocaleIdentifier:NSLocale.preferredLanguages.firstObject ?: @""][NSLocaleLanguageCode];
+    if ([language isEqual:@"ko"]) return [order arrayByAddingObject:@"genie"];
+    if ([language isEqual:@"ja"]) return [order arrayByAddingObject:@"petitlyrics"];
+    if ([language isEqual:@"zh"]) return [order arrayByAddingObject:@"kugou"];
+    return order;
 }
 
-static NSArray<NSString *> *defaultOrder(void) {
-    NSMutableArray *order = [sourcesBeforeCatalogTracking() mutableCopy];
-    [order insertObject:@"petitlyrics" atIndex:[order indexOfObject:@"lrclib"]];
-    [order insertObject:@"alsong" atIndex:[order indexOfObject:@"genie"] + 1];
-    return order;
+static void rememberCatalog(NSUserDefaults *defaults) {
+    NSArray *known = [defaults arrayForKey:SGKeyLyricsKnownProviders];
+    NSMutableOrderedSet *seen = [NSMutableOrderedSet orderedSetWithArray:known ?: @[]];
+    for (SGLyricsProvider *provider in SGLyricsAllProviders()) [seen addObject:provider.key];
+    if (seen.count != known.count) [defaults setObject:seen.array forKey:SGKeyLyricsKnownProviders];
 }
 
 NSArray<NSString *> *SGLyricsOrder(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSArray *stored = [defaults arrayForKey:SGKeyLyricsProviders];
-    if (stored) {
-        NSArray *known = [defaults arrayForKey:SGKeyLyricsKnownProviders] ?: sourcesBeforeCatalogTracking();
-        NSArray *catalog = defaultOrder();
-        NSMutableArray *updated = [stored mutableCopy];
-        NSMutableOrderedSet *seen = [NSMutableOrderedSet orderedSetWithArray:known];
-        for (NSUInteger i = 0; i < catalog.count; i++) {
-            NSString *key = catalog[i];
-            if ([seen containsObject:key]) continue;
-            [seen addObject:key];
-            if (!stored.count || [updated containsObject:key]) continue;
-            NSUInteger insertion = updated.count;
-            for (NSUInteger j = i + 1; j < catalog.count; j++) {
-                NSUInteger next = [updated indexOfObject:catalog[j]];
-                if (next != NSNotFound) { insertion = next; break; }
-            }
-            [updated insertObject:key atIndex:insertion];
-        }
-        if (![updated isEqual:stored]) [defaults setObject:updated forKey:SGKeyLyricsProviders];
-        if (![[defaults arrayForKey:SGKeyLyricsKnownProviders] isEqual:seen.array])
-            [defaults setObject:seen.array forKey:SGKeyLyricsKnownProviders];
-        stored = updated;
-    }
-    // A reset leaves sources off until the user saves an order, including an explicitly empty one.
+    if (stored) rememberCatalog(defaults);
+    // Stock mode leaves sources off until the user saves an order.
     if (!stored && SGHidden(SGKeyStock)) return @[];
     NSArray *legacy = fromLegacyKeys();
     NSArray *keys = [stored isKindOfClass:NSArray.class] ? stored : legacy.count ? legacy : defaultOrder();
@@ -121,7 +107,7 @@ NSArray<NSString *> *SGLyricsOrder(void) {
 
 void SGLyricsSetOrder(NSArray<NSString *> *keys) {
     [NSUserDefaults.standardUserDefaults setObject:keys ?: @[] forKey:SGKeyLyricsProviders];
-    [NSUserDefaults.standardUserDefaults setObject:defaultOrder() forKey:SGKeyLyricsKnownProviders];
+    rememberCatalog(NSUserDefaults.standardUserDefaults);
     if (NSThread.isMainThread) SGLyricsRevokeChangedRefreshes();
 }
 

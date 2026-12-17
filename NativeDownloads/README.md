@@ -16,9 +16,9 @@ build. Run `python3 tools/discover_target.py Spotify.ipa` to print the profile.
 | --- | --- | --- | --- |
 | 9.1.90 | 919002269 | Enabled | Verified old target |
 | 9.2.0 | 920002054 | Compatibility IPA enabled | Runtime admitted using pinned Eevee layout and static setter proofs below |
-| 9.2.2 | 920202587 | Primary IPA enabled | Runtime admitted using pinned Eevee `8c08046` layout (field shift 136, tail-padding caves) and static setter proofs; downloads, persistence, offline play, export and deletion checked on a phone |
+| 9.2.2 | 920202587 | Compatibility IPA enabled | Runtime admitted using pinned Eevee `8c08046` layout (field shift 136, tail-padding caves) and static setter proofs; downloads, persistence, offline play, export and deletion checked on a phone |
 | 9.2.4 | 920402656 | Compatibility IPA enabled | Sites from upstream Vitrine `f4cb858` discovery, Retrine caves, field shift 144 from setter loads; a download checked on a phone |
-| 9.2.6 | 920602785 | Compatibility IPA enabled | As 9.2.4 with field shift 152 and the outlined descriptor helper guarded; download and export checked on a phone |
+| 9.2.6 | 920602785 | Primary IPA enabled | As 9.2.4 with field shift 152 and the outlined descriptor helper guarded; downloads, persistence, offline play, export and sustained power/CPU checked on a phone |
 
 IPA packaging may patch a 9.2.0, 9.2.2, 9.2.4 or 9.2.6 executable, or one with a discovered profile. Jailbreak remains 9.1.90-only.
 Changing the profile's enabled flag is not runtime-layout verification.
@@ -30,7 +30,7 @@ transformer alone does not enable the delegates, even on a supported Spotify
 version. Install the matching tweak and companion together, as shipped in the IPA.
 
 IPA builds include Pixie by default and require an enabled exact or discovered profile.
-The primary 9.2.2 artifact is
+The primary 9.2.6 artifact is
 `out/retrine-<version>-pixie.ipa`; the compatibility artifacts are
 `out/retrine-<version>-pixie-spotify-<spotify-version>.ipa`. Make's Pixie default input follows
 the JSON primary target if present, then the first `ipa/*.ipa`; an explicit `IPA` overrides discovery.

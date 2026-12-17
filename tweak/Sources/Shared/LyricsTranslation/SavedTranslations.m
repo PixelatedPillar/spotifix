@@ -9,6 +9,7 @@
 #import "Core/TranslationStore/SGTranslationFiles.h"
 #import "Core/TranslationStore/SGTranslationTransfer.h"
 #import "TranslationLibrary.h"
+#import "TranslationInventory.h"
 
 // Store-queue ordering stops at delivery to main. A mutation requested meanwhile
 // also retires read results waiting to be applied to the live lyric objects.
@@ -246,6 +247,31 @@ static NSDictionary *readTranslation(NSURL *file) {
     sg_readFailed = error != nil;
     return value;
 }
+static void inventory(NSArray *tracks, NSString *language, NSProgress *progress, NSMutableSet *saved, void (^done)(NSSet *)) {
+    dispatch_async(storeQueue(), ^{
+        // Yield to playback reads and pending saves between groups on large playlists.
+        NSUInteger end = MIN(tracks.count, (NSUInteger)progress.completedUnitCount + 64);
+        for (NSUInteger i = progress.completedUnitCount; i < end; i++) @autoreleasepool {
+            if (progress.cancelled) return;
+            NSURL *file = fileFor(tracks[i], language);
+            if (readTranslation(file).count) [saved addObject:tracks[i]];
+            if (!file || sg_readFailed) {
+                dispatch_async(dispatch_get_main_queue(), ^{ if (!progress.cancelled) done(nil); });
+                return;
+            }
+        }
+        progress.completedUnitCount = end;
+        if (end < tracks.count) inventory(tracks, language, progress, saved, done);
+        else dispatch_async(dispatch_get_main_queue(), ^{ if (!progress.cancelled) done(saved); });
+    });
+}
+
+NSProgress *SGLyricsSavedTracks(NSArray *tracks, NSString *language, void (^done)(NSSet *)) {
+    NSProgress *progress = [NSProgress discreteProgressWithTotalUnitCount:tracks.count];
+    inventory([tracks copy], language, progress, [NSMutableSet set], done);
+    return progress;
+}
+
 static void applyTranslation(NSDictionary *saved, NSArray<SGKaraokeLine *> *lines) {
     for (SGKaraokeLine *line in lines) {
         id translation = saved[SGKaraokeLineText(line) ?: @""];
@@ -451,9 +477,9 @@ static NSDictionary *readAI(NSURL *file, NSError **problem) {
     if (sg_unsavedTranslations[file]) return sg_unsavedTranslations[file];
     NSError *error = prepareColdRead(file);
     if (error) { if (problem) *problem = error; return nil; }
-    if (!prepareStore()) { if (problem) *problem = sg_storageError; return nil; }
     NSDictionary *saved = [store() read:@"AI" key:file.lastPathComponent error:&error];
-    if (error) { sg_storageError = error; if (problem) *problem = error; }
+    sg_storageError = error;
+    if (error && problem) *problem = error;
     return saved;
 }
 NSDictionary<NSString *, NSString *> *SGLyricsSavedAI(NSString *kind, NSString *track, NSString *variant) {

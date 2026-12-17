@@ -283,9 +283,11 @@ static NSArray<SGKaraokeLine *> *qrcLines(NSString *text) {
     NSRange marker = [text rangeOfString:@"LyricContent=\""];
     if (marker.location == NSNotFound) return nil;
     NSUInteger from = NSMaxRange(marker);
-    NSRange end = [text rangeOfString:@"\"" options:0 range:NSMakeRange(from, text.length - from)];
+    // QQ leaves sung quotes unescaped. Only the quote closing the tag ends the sheet.
+    NSRange end = [text rangeOfString:@"\"\\s*/?>" options:NSRegularExpressionSearch range:NSMakeRange(from, text.length - from)];
     if (end.location == NSNotFound) return nil;
     NSString *attribute = [text substringWithRange:NSMakeRange(from, end.location - from)];
+    attribute = [attribute stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
     attribute = [[attribute stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"]
         stringByReplacingOccurrencesOfString:@"\n" withString:@"&#10;"];
     NSXMLParser *xml = [[NSXMLParser alloc] initWithData:
@@ -377,8 +379,8 @@ SGLyricsResult *SGQQMusicResult(id payload) {
     } else if (hex) return nil;
     else text = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
     if (!text.length) return nil;
-    NSArray *lines = qrcLines(text);
-    return lines ? SGLyricsResultWithLines(lines, nil) : SGLyricsLRCResult(text);
+    if ([text containsString:@"LyricContent="]) return SGLyricsResultWithLines(qrcLines(text), nil);
+    return SGLyricsLRCResult(text);
 }
 
 static void lyricsFor(SGLyricsRequestContext *context, NSNumber *song, BOOL qrc, void (^done)(SGLyricsResult *)) {

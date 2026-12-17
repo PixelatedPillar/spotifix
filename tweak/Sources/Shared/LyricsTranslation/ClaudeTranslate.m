@@ -121,6 +121,10 @@ void SGLyricsTranslateWithClaude(NSString *trackID, NSArray<SGKaraokeLine *> *li
 }
 void SGLyricsTranslateWithClaudeFormat(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSString *languageTag,
                                       SGLyricsReplyFormat format, void (^done)(NSArray<NSString *> *, NSString *)) {
+    SGClaudeTranslateLyrics(trackID, lines, languageTag, format, nil, done);
+}
+void SGClaudeTranslateLyrics(NSString *trackID, NSArray *lines, NSString *languageTag, SGLyricsReplyFormat format,
+                             SGTranslationTransport transport, SGLyricsTranslated done) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSArray *texts = SGLyricsAITexts(lines);
         NSString *prompt = texts ? SGLyricsTranslationPromptForFormat(texts, languageTag, format) : nil;
@@ -136,8 +140,8 @@ void SGLyricsTranslateWithClaudeFormat(NSString *trackID, NSArray<SGKaraokeLine 
         NSUInteger generation = SGLyricsCredentialGeneration(SGLyricsAIClaude);
         SGLyricsTranslateAIRows(texts, format, ^(NSArray *rows, void (^receive)(NSArray *, NSString *)) {
             if (generation != SGLyricsCredentialGeneration(SGLyricsAIClaude)) { receive(nil, SGLyricsKeyChangedProblem()); return; }
-            SGLyricsAIAskWithFormat(SGLyricsAIClaude, instruction,
-                SGLyricsTranslationPromptForFormat(rows, languageTag, format), rows.count, format, receive);
+            SGLyricsAIAskUsing(SGLyricsAIClaude, instruction,
+                SGLyricsTranslationPromptForFormat(rows, languageTag, format), rows.count, format, transport, receive);
         }, ^(NSArray *answer, NSString *problem) {
             if (generation != SGLyricsCredentialGeneration(SGLyricsAIClaude)) { done(nil, SGLyricsKeyChangedProblem()); return; }
             if (answer && !problem) {

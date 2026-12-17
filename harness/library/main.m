@@ -58,7 +58,7 @@ static CGFloat spotifyHeaderHeight(UIView *view) {
 @interface _TtC21YourLibrary_CommonKit25YourLibraryCollectionView : UICollectionView @end
 @implementation _TtC21YourLibrary_CommonKit25YourLibraryCollectionView @end
 
-// Encore's button: a 48pt box with its 24pt glyph in the middle.
+// Encore's 24pt glyph in a 48pt button, 40pt for Download Center.
 @interface MockEncoreButton : UIControl @end
 @implementation MockEncoreButton @end
 
@@ -243,14 +243,15 @@ static void pinSize(UIView *view, CGFloat width, CGFloat height) {
 }
 
 static UIView *button(NSString *identifier, NSString *symbol) {
-    UIView *control = box(nil, MockEncoreButton.class, CGRectMake(0, 0, 48, 48), identifier);
+    CGFloat side = [identifier isEqual:@"YourLibraryHeader.downloadCenter"] ? 40 : 48;
+    UIView *control = box(nil, MockEncoreButton.class, CGRectMake(0, 0, side, side), identifier);
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
     UIImageView *glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol withConfiguration:config]];
-    glyph.frame = CGRectMake(12, 12, 24, 24);
+    glyph.frame = CGRectMake((side - 24) / 2, (side - 24) / 2, 24, 24);
     glyph.contentMode = UIViewContentModeCenter;
     glyph.tintColor = UIColor.whiteColor;
     [control addSubview:glyph];
-    pinSize(control, 48, 48);
+    pinSize(control, side, side);
     return control;
 }
 
@@ -696,7 +697,7 @@ void SGRRunSettingsChecks(UIWindow *window);
 // What the header's model says: which buttons it shows. Setting them is all Spotify's header does on a render;
 // the stack places what changed on its own, later.
 - (void)render:(NSArray<NSString *> *)shown {
-    for (NSString *name in @[@"recents", @"search", @"plus"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus"]) {
         BOOL hidden = ![shown containsObject:name];
         UIView *control = self.controls[name];
         if (control.hidden != hidden) control.hidden = hidden;
@@ -707,7 +708,7 @@ void SGRRunSettingsChecks(UIWindow *window);
 - (void)report:(NSString *)moment {
     UIView *header = self.page.header;
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
-    for (NSString *name in @[@"recents", @"search", @"plus", @"face"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus", @"face"]) {
         UIView *control = self.controls[name];
         if (control.hidden) {
             [parts addObject:[NSString stringWithFormat:@"%@ hidden", name]];
@@ -751,6 +752,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     NSArray<NSString *> *model = @[@"recents", @"search", @"plus"];
     if ([args containsObject:@"nocreate"]) model = @[@"recents", @"search"];
     if ([args containsObject:@"norecents"]) model = @[@"search", @"plus"];
+    if ([args containsObject:@"download"]) model = @[@"download", @"search", @"plus"];
 
     UIViewController *root = [UIViewController new];
 
@@ -818,14 +820,15 @@ void SGRRunSettingsChecks(UIWindow *window);
     [spacer setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     [spacer setContentCompressionResistancePriority:1 forAxis:UILayoutConstraintAxisHorizontal];
     UIView *recents = button(@"YourLibraryHeader.recents", @"clock.arrow.circlepath");
+    UIView *download = button(@"YourLibraryHeader.downloadCenter", @"arrow.down.circle");
     UIView *search = button(@"YourLibraryHeader.search", @"magnifyingglass");
     UIView *plus = button(@"YourLibraryHeader.plus", @"plus");
-    self.controls = @{@"recents": recents, @"search": search, @"plus": plus, @"face": avatarBox, @"title": title};
+    self.controls = @{@"recents": recents, @"download": download, @"search": search, @"plus": plus, @"face": avatarBox, @"title": title};
 
     // Built with what the header knows before its model arrives -- Search alone -- unless `steady`.
     NSArray<NSString *> *initial = steady ? model : @[@"search"];
-    for (NSString *name in @[@"recents", @"search", @"plus"]) self.controls[name].hidden = ![initial containsObject:name];
-    stack.arrangedSubviews = @[avatarBox, title, spacer, recents, search, plus];
+    [self render:initial];
+    stack.arrangedSubviews = @[avatarBox, title, spacer, recents, download, search, plus];
 
     root.view = page;
     self.window.rootViewController = root;
@@ -909,7 +912,7 @@ void SGRRunSettingsChecks(UIWindow *window);
 
 // The header's row in reading order from its leading edge -- the title, the menu button, the controls shown, the
 // avatar flush with the trailing edge's 8pt inset -- each starting where the one before it ends, mirrored right to
-// left (`rtl`); the menu as tall as the controls; read out by VoiceOver.
+// left (`rtl`); the menu as tall as the row; read out by VoiceOver.
 - (void)expectMenuButton:(NSString *)moment {
     UIView *header = self.page.header;
     UIButton *menu = menuButtonIn(header);
@@ -918,7 +921,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     if (rtl != [NSProcessInfo.processInfo.arguments containsObject:@"rtl"]) HARNESS_FAIL(@"%@: the header reads %@", moment, rtl ? @"right to left" : @"left to right");
     NSMutableArray<NSValue *> *row = [NSMutableArray arrayWithObject:[NSValue valueWithCGRect:menu.frame]];
     NSMutableArray<NSString *> *names = [NSMutableArray arrayWithObject:@"menu"];
-    for (NSString *name in @[@"recents", @"search", @"plus", @"face"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus", @"face"]) {
         UIView *control = self.controls[name];
         if (control.hidden) continue;
         [row addObject:[NSValue valueWithCGRect:SGFrameIn(control, header)]];
@@ -931,11 +934,12 @@ void SGRRunSettingsChecks(UIWindow *window);
         CGFloat gap = rtl ? CGRectGetMinX(before) - CGRectGetMaxX(next) : CGRectGetMinX(next) - CGRectGetMaxX(before);
         if (!near(gap, 0)) HARNESS_FAIL(@"%@: %@ does not follow %@ in reading order:%@", moment, names[i], names[i - 1], read);
     }
-    CGRect last = row.lastObject.CGRectValue, first = row[1].CGRectValue;
+    CGRect last = row.lastObject.CGRectValue;
     CGFloat inset = rtl ? CGRectGetMinX(last) : header.bounds.size.width - CGRectGetMaxX(last);
     if (!near(inset, 8)) HARNESS_FAIL(@"%@: the avatar %.1fpt from the trailing edge:%@", moment, inset, read);
-    if (!near(menu.frame.size.height, first.size.height) || !near(CGRectGetMidY(menu.frame), CGRectGetMidY(first))) {
-        HARNESS_FAIL(@"%@: menu %@, first control %@", moment, NSStringFromCGRect(menu.frame), NSStringFromCGRect(first));
+    UIView *controlRow = [header valueForKey:@"row"];
+    if (!near(menu.frame.size.height, controlRow.frame.size.height) || !near(CGRectGetMidY(menu.frame), CGRectGetMidY(controlRow.frame))) {
+        HARNESS_FAIL(@"%@: menu %@, row %@", moment, NSStringFromCGRect(menu.frame), NSStringFromCGRect(controlRow.frame));
     }
     UILabel *title = titleIn(header);
     BOOL clear = rtl ? CGRectGetMinX(title.frame) >= CGRectGetMaxX(menu.frame) - 0.5 : CGRectGetMaxX(title.frame) <= CGRectGetMinX(menu.frame) + 0.5;
@@ -951,12 +955,13 @@ void SGRRunSettingsChecks(UIWindow *window);
            NSStringFromCGRect(menu.frame).UTF8String, menu.accessibilityLabel.UTF8String);
 }
 
-// The header restyled: the scrim and Spotify's own small title gone, the large title with Spotify's text at the
+// The header restyled: Spotify's own small title gone, the large title with Spotify's text at the
 // leading edge, and the controls after it with the avatar last, 8pt from the trailing edge.
 - (void)expectRedesignedHeader:(NSString *)moment {
     UIView *header = self.page.header;
     UIView *scrim = [header valueForKey:@"gradient"], *spotify = self.controls[@"title"];
-    if (scrim.alpha > 0.01 || spotify.alpha > 0.01) HARNESS_FAIL(@"%@: scrim alpha %.2f, Spotify's title alpha %.2f", moment, scrim.alpha, spotify.alpha);
+    BOOL legacy = [NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"];
+    if ((legacy && scrim.alpha > 0.01) || spotify.alpha > 0.01) HARNESS_FAIL(@"%@: scrim alpha %.2f, Spotify's title alpha %.2f", moment, scrim.alpha, spotify.alpha);
     UILabel *title = titleIn(header);
     if (![title.text isEqualToString:@"Your Library"] || title.font.pointSize <= 21) {
         HARNESS_FAIL(@"%@: the large title \"%@\" at %.1fpt", moment, title.text, title.font.pointSize);
@@ -964,7 +969,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     CGRect face = SGFrameIn(self.controls[@"face"], header);
     CGFloat inset = header.bounds.size.width - CGRectGetMaxX(face);
     if (!near(inset, 8)) HARNESS_FAIL(@"%@: the avatar %.1fpt from the trailing edge", moment, inset);
-    for (NSString *name in @[@"recents", @"search", @"plus"]) {
+    for (NSString *name in @[@"recents", @"download", @"search", @"plus"]) {
         UIView *control = self.controls[name];
         if (control.hidden) continue;
         CGRect frame = SGFrameIn(control, header);
@@ -976,6 +981,89 @@ void SGRRunSettingsChecks(UIWindow *window);
     printf("PASS %s: the large title at %.0f, the avatar 8pt from the trailing edge\n", moment.UTF8String, CGRectGetMinX(title.frame));
 }
 
+- (void)checkHeaderPass {
+    _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView *header = (id)self.page.header;
+    UIView *search = self.controls[@"search"];
+    CGFloat before = CGRectGetMidY(SGFrameIn(search, header));
+    header.rowDisplacement = 33;
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    CGFloat control = CGRectGetMidY(SGFrameIn(search, header));
+    UILabel *title = titleIn(header);
+    UIButton *menu = menuButtonIn(header);
+    HARNESS_CHECK(near(control - before, header.rowDisplacement));
+    HARNESS_CHECK(CGRectGetMinY(title.frame) >= header.safeAreaInsets.top);
+    HARNESS_CHECK(fabs(CGRectGetMidY(title.frame) - control) <= 0.5);
+    if (menu) HARNESS_CHECK(near(CGRectGetMidY(menu.frame), control));
+}
+
+- (void)checkLateSafeArea {
+    UIViewController *root = self.window.rootViewController;
+    UICollectionView *list = self.page.list;
+    UIView *filters = [self.page.header valueForKey:@"filters"];
+    CGFloat normal = self.page.safeAreaInsets.top;
+    for (NSString *scenario in @[@"old inset", @"old offset", @"scrolled"]) {
+        self.page.omitInset = NO;
+        root.additionalSafeAreaInsets = UIEdgeInsetsMake(-normal, 0, 0, 0);
+        [self.window layoutIfNeeded];
+        [self.page setNeedsLayout];
+        [self.page layoutIfNeeded];
+        CGFloat previous = CGRectGetMaxY(SGFrameIn(filters, self.page));
+        HARNESS_CHECK(near(list.adjustedContentInset.top, previous));
+        self.page.omitInset = YES;
+        BOOL scrolled = [scenario isEqual:@"scrolled"];
+        if ([scenario isEqual:@"old offset"]) {
+            UIEdgeInsets inset = list.contentInset;
+            inset.top += normal;
+            list.contentInset = inset;
+        }
+        CGFloat y = -previous + (scrolled ? 20 : 0);
+        list.contentOffset = CGPointMake(0, y);
+        root.additionalSafeAreaInsets = UIEdgeInsetsZero;
+        [self.window layoutIfNeeded];
+        [self.page.header setNeedsLayout];
+        [self.page.header layoutIfNeeded];
+        CGFloat bottom = CGRectGetMaxY(SGFrameIn(filters, self.page));
+        HARNESS_CHECK(near(bottom - previous, normal));
+        HARNESS_CHECK(near(list.adjustedContentInset.top, bottom));
+        HARNESS_CHECK(near(list.contentOffset.y, scrolled ? y : -bottom));
+    }
+    self.page.omitInset = NO;
+}
+
+- (void)checkSortUnderChips {
+    UICollectionView *list = self.page.list;
+    UIView *filters = [self.page.header valueForKey:@"filters"];
+    CGRect chips = SGFrameIn(filters, self.page);
+    for (NSUInteger toggle = 0; toggle < 2; toggle++) {
+        CGFloat y = -CGRectGetMidY(chips) + CGRectGetMidY([self sortCell].frame);
+        list.contentOffset = CGPointMake(0, y);
+        [list layoutIfNeeded];
+        HARNESS_CHECK(near(list.contentOffset.y, y) && CGRectIntersectsRect(chips, SGFrameIn([self sortCell].sort, self.page)));
+        // The gap before the first chip must completely occlude the scrolling controls.
+        uint8_t pixel[4] = {};
+        CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+        CGContextRef context = CGBitmapContextCreate(pixel, 1, 1, 8, 4, rgb, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(rgb);
+        CGContextTranslateCTM(context, -1, -CGRectGetMidY(filters.frame));
+        [self.page.header.layer renderInContext:context];
+        CGContextRelease(context);
+        HARNESS_CHECK(pixel[3] == 255);
+        [self.chips collectionView:self.chipsView didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+        [list reloadData];
+        [list layoutIfNeeded];
+        SGRHarnessSortCell *cell = [self sortCell];
+        HARNESS_CHECK(cell && CGRectGetMinY(SGFrameIn(cell, self.page)) >= CGRectGetMaxY(chips) - 0.5);
+    }
+    UIEdgeInsets inset = list.contentInset;
+    inset.top = CGRectGetMinY(chips);
+    list.contentInset = inset;
+    list.contentOffset = CGPointMake(0, -inset.top);
+    [list setNeedsLayout];
+    [list layoutIfNeeded];
+    HARNESS_CHECK(near(list.adjustedContentInset.top, CGRectGetMaxY(chips)) && near(list.contentOffset.y, -CGRectGetMaxY(chips)));
+}
+
 - (void)runChecks {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     spin(0.3);
@@ -984,6 +1072,7 @@ void SGRRunSettingsChecks(UIWindow *window);
         [self pass];
         HARNESS_CHECK(CGRectEqualToRect(page.content.frame, page.bounds) && CGRectEqualToRect(page.list.frame, page.content.bounds));
         HARNESS_CHECK(near(page.list.adjustedContentInset.top, CGRectGetMaxY(page.header.frame)));
+        [self checkSortUnderChips];
         page.list.contentOffset = CGPointMake(0, 80);
         [self pass];
         HARNESS_CHECK(near(page.list.contentOffset.y, 80) && near(page.list.contentInset.top, CGRectGetMaxY(page.header.frame)));
@@ -1024,6 +1113,17 @@ void SGRRunSettingsChecks(UIWindow *window);
         if (menuButtonIn(page.header)) HARNESS_FAIL(@"Compact library off, the header has a menu button");
         [self expectRedesignedHeader:page.wrapper ? @"off, the header in 9.2.0's stack" : @"off"];
         [self expectChipsShown:@"off"];
+        _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView *header = (id)page.header;
+        CGRect chips = SGFrameIn(header.filters, page);
+        HARNESS_CHECK(CGRectGetMinY(SGFrameIn([self sortCell], page)) >= CGRectGetMaxY(chips) - 0.5);
+        [self checkSortUnderChips];
+        page.list.contentOffset = CGPointMake(0, -page.list.adjustedContentInset.top + chips.size.height);
+        [page.list layoutIfNeeded];
+        HARNESS_CHECK(CGRectIntersectsRect(chips, SGFrameIn([self sortCell], page)));
+        HARNESS_CHECK(!header.gradient.hidden && header.gradient.alpha == 1 &&
+                      CGRectContainsPoint(SGFrameIn(header.gradient, page), CGPointMake(CGRectGetMidX(chips), CGRectGetMidY(chips))));
+        [self checkLateSafeArea];
+        [self checkHeaderPass];
         printf("PASS all off\n");
         exit(0);
     }
@@ -1089,6 +1189,15 @@ void SGRRunSettingsChecks(UIWindow *window);
     }
     [self expectChipsFolded:@"loaded"];
     [self expectMenuButton:@"loaded"];
+    if ([args containsObject:@"download"]) {
+        UIView *row = [page.header valueForKey:@"row"];
+        CGRect download = SGFrameIn(self.controls[@"download"], page.header);
+        HARNESS_CHECK(self.controls[@"recents"].hidden && !self.controls[@"download"].hidden);
+        HARNESS_CHECK(near(CGRectGetMaxY(row.frame) - CGRectGetMaxY(download), 4));
+        HARNESS_CHECK(near(page.list.contentInset.top, CGRectGetMaxY(row.frame)));
+        printf("PASS Download Center first, compact %s\n", page.wrapper ? "wrapped" : "unwrapped");
+        exit(0);
+    }
     [self expectCreateMenuKeepsPlaces];
     expectMenu(page, @"Sort (Recents) | List, Grid*", @"loaded");
     // Spotify states the list's inset again on every pass of its page.
@@ -1097,18 +1206,8 @@ void SGRRunSettingsChecks(UIWindow *window);
 
     if ([args containsObject:@"noclear"]) [self checkFilterWithoutClearChip];
     if ([args containsObject:@"headerpass"]) {
-        _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView *header = (id)page.header;
-        UIView *search = self.controls[@"search"];
-        CGFloat before = CGRectGetMidY(SGFrameIn(search, header));
-        header.rowDisplacement = 33;
-        [header setNeedsLayout];
-        [header layoutIfNeeded];
-        CGFloat control = CGRectGetMidY(SGFrameIn(search, header));
-        CGFloat title = CGRectGetMidY(titleIn(header).frame), menu = CGRectGetMidY(menuButtonIn(header).frame);
-        HARNESS_CHECK(near(control - before, header.rowDisplacement));
-        if (fabs(title - control) > 0.5 || !near(menu, control))
-            HARNESS_FAIL(@"header-only pass: title %.1f, menu %.1f, controls %.1f", title, menu, control);
-        printf("PASS all headerpass: title %.1f, menu %.1f, controls %.1f\n", title, menu, control);
+        [self checkHeaderPass];
+        printf("PASS all headerpass\n");
         exit(0);
     }
     if ([args containsObject:@"safearea"]) [self checkSafeAreaChange];
@@ -1203,6 +1302,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     spin(0.3);
     [self expectChipsShown:@"a filter on with no clear chip, on the chips' pass"];
     HARNESS_CHECK(near(page.list.contentOffset.y, -kHeaderHeight));
+    [self checkLateSafeArea];
 
     [self.chips collectionView:self.chipsView didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
     spin(0.3);

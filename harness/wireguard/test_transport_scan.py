@@ -5,12 +5,14 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 SPEC = importlib.util.spec_from_file_location("transport_scan", ROOT / "scripts/spotify-transport-scan.py")
 SCAN = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SCAN)
@@ -36,14 +38,20 @@ class TransportPreflightTests(unittest.TestCase):
             root = Path(directory)
             for name in ("scripts", "extension", "plist", "icons", "tweak/Sources", "out/quick/Payload/Spotify.app"):
                 (root / name).mkdir(parents=True, exist_ok=True)
-            for name in ("scripts/quick.sh", "scripts/spotify-transport-scan.py"):
+            for name in ("scripts/quick.sh", "scripts/spotify-transport-scan.py", "scripts/macho_inspect.py"):
                 shutil.copyfile(ROOT / name, root / name)
             app = root / "out/quick/Payload/Spotify.app"
             (app / "Retrine.bundle").mkdir()
             built_app(app, None)
             (root / "out/quick/.from").write_text(str(root / "out/moved.ipa"))
-            result = subprocess.run(["bash", str(root / "scripts/quick.sh")],
-                                    env=dict(os.environ, WIREGUARD="1", PIXIE="0"), capture_output=True, text=True)
+            quick = lambda: subprocess.run(["bash", str(root / "scripts/quick.sh")],
+                                           env=dict(os.environ, WIREGUARD="1", PIXIE="0"), capture_output=True, text=True)
+            result = quick()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("the cached app has no flag catalog", result.stderr)
+            self.assertNotIn("building tweak", result.stdout)
+            (app / "Retrine.bundle/flags.plist").write_bytes(b"")
+            result = quick()
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("recorded WireGuard target is missing", result.stderr)
             self.assertNotIn("building tweak", result.stdout)

@@ -54,7 +54,14 @@ int main(int argc, const char **argv) {
         CHECK(SGMotionArtistMatch(@[withTitles], @"Same Name", @[@"Anchor", @"Stay (with Guest"]) == nil);
 
         __block NSUInteger done = 0;
+        __block BOOL firstAssetReady = NO;
         SGMotionArtistArtwork(@"Fixture Echo", @[@"Signals", @"Quiet"], 720, YES, YES, ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome waiting) {
+            if (waiting == SGMotionArtistArtworkPartial) {
+                CHECK((image != nil) != (file != nil));
+                firstAssetReady = YES;
+                return;
+            }
+            CHECK(firstAssetReady);
             CHECK(!waiting);
             CHECK(image.size.width == 1 && [file.path isEqual:@"/fixture/clip.mp4"]); done++;
         });
@@ -72,6 +79,7 @@ int main(int argc, const char **argv) {
         CHECK(done == 3 && CatalogMediaRequests == media);
         CatalogLowData = YES;
         SGMotionArtistArtwork(@"Fixture Still", @[@"First", @"Second"], 720, YES, YES, ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome waiting) {
+            if (waiting == SGMotionArtistArtworkPartial) return;
             CHECK(!waiting);
             CHECK(image.size.width == 1 && file == nil); done++;
         });
@@ -84,6 +92,7 @@ int main(int argc, const char **argv) {
         CHECK(CatalogAlbumRequests == 8 && CatalogArtistRequests == 2);
         SGMotionArtistArtwork(@"The Weeknd", @[@"After Hours", @"Out Of Time with Tomoko Aran", @"Starboy"], 720, YES, YES,
             ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome waiting) {
+                if (waiting == SGMotionArtistArtworkPartial) return;
                 CHECK(!waiting && image.size.width == 1 && [file.path isEqual:@"/fixture/clip.mp4"]); done++;
             });
         CatalogWait(^BOOL { return done == 6; });

@@ -62,7 +62,7 @@ static NSString *songFor(id root, NSString *wantedTitle, NSString *wantedArtist,
 
 static void lyrics(SGLyricsRequestContext *context, NSString *song, BOOL timed, BOOL priorConfirmedEmpty, void (^done)(SGLyricsResult *)) {
     NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://music.bugs.co.kr/player/lyrics/%@/%@", timed ? @"T" : @"N", song]];
-    SGLyricsSourceRequestIn(context, url, nil, nil, ^(NSData *data, NSInteger status) {
+    SGLyricsSourceRequestIn(context, url, @{@"User-Agent": SGLyricsBrowserAgent}, nil, ^(NSData *data, NSInteger status) {
         SGLyricsTransform(^id {
             id root = status == 200 && data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
             id rawLyrics = [root isKindOfClass:NSDictionary.class] ? root[@"lyrics"] : nil;
@@ -96,6 +96,7 @@ SGLyricsAsk SGBugsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) 
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ SGBugsAsk(query, done); }); return; }
     if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(query.artist).length) { done(nil); return; }
     if (NSProcessInfo.processInfo.systemUptime < sg_searchRefusedUntil) {
+        query.requestContext.recoveryUnavailable = YES;
         [query.requestContext noteFailure:YES];
         done(nil);
         return;
@@ -104,9 +105,10 @@ SGLyricsAsk SGBugsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) 
     NSString *title = [query.title copy], *artist = [query.artist copy];
     NSInteger seconds = query.seconds;
     NSURL *url = SGLyricsURL(@"https://m.bugs.co.kr/api/getSearchList", @{@"type": @"track", @"query": [NSString stringWithFormat:@"%@ %@", title, SGLyricsLeadArtist(artist)], @"page": @"1", @"size": @"30"});
-    SGLyricsSourceRequestIn(query.requestContext, url, nil, nil, ^(NSData *data, NSInteger status) {
+    SGLyricsSourceRequestIn(query.requestContext, url, @{@"User-Agent": SGLyricsBrowserAgent}, nil, ^(NSData *data, NSInteger status) {
         if (status == 403) {
             sg_searchRefusedUntil = NSProcessInfo.processInfo.systemUptime + SGLyricsCredentialPauseSeconds;
+            query.requestContext.recoveryUnavailable = YES;
             [query.requestContext noteFailure:YES];
             done(nil);
             return;

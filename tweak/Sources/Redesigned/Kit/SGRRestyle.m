@@ -928,10 +928,11 @@ static InkRead captureHierarchy(UIView *source, BOOL settled) {
     format.scale = 1;
     format.opaque = YES;
     __block BOOL drawn = NO;
-    UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kInkColumns, kInkRows) format:format]
+    CGRect grid = CGRectMake(0, 0, kInkColumns, kInkRows);
+    UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:grid.size format:format]
         imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGContextScaleCTM(context.CGContext, kInkColumns / bounds.width, kInkRows / bounds.height);
-        drawn = [source drawViewHierarchyInRect:source.bounds afterScreenUpdates:settled];
+        // Scaling the context alone still asks UIKit to snapshot video at the field's full size.
+        drawn = [source drawViewHierarchyInRect:grid afterScreenUpdates:settled];
     }];
     if (sg_inkSource != source) return InkSkipped;
     CGImageRef cg = image.CGImage;
@@ -942,7 +943,7 @@ static InkRead captureHierarchy(UIView *source, BOOL settled) {
     CGContextRef bitmap = CGBitmapContextCreate(pixels, kInkColumns, kInkRows, 8, kInkColumns * 4, space,
                                                 kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
     if (!bitmap) return InkSkipped;
-    CGContextDrawImage(bitmap, CGRectMake(0, 0, kInkColumns, kInkRows), cg);
+    CGContextDrawImage(bitmap, grid, cg);
     CGContextRelease(bitmap);
     return publishInk(pixels);
 }

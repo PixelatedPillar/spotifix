@@ -1,6 +1,7 @@
 // Lyrics translated on this iPhone or by the selected service. API keys stay in the Keychain so a
 // settings export never carries them. AI pronunciation and cultural notes use the same services.
 #import <UIKit/UIKit.h>
+#import "TranslationInventory.h"
 
 @class SGKaraokeLine, SGModRow;
 
@@ -102,7 +103,6 @@ void SGLyricsSaveAIWithCompletion(NSString *kind, NSString *track, NSString *var
                                  void (^done)(BOOL durable, NSError *error));
 // Main-thread job tokens shared by all views: a newer job or deletion invalidates earlier callbacks.
 NSUInteger SGLyricsBeginTranslation(NSString *track, NSString *language);
-BOOL SGLyricsTranslationIsCurrent(NSString *track, NSString *language, NSUInteger token);
 void SGLyricsEndTranslation(NSString *track, NSString *language, NSUInteger token);
 // Delete only this song/language's generated translation asynchronously; immediately invalidates jobs.
 // Completion runs on main after storage finishes. Neither variant posts a notification.

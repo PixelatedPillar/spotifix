@@ -37,7 +37,9 @@ static UIColor *sg_spotifyColor;
 
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChangeNotification";
 static BOOL sg_disappeared, sg_wasVisible;
+static BOOL sg_closing, sg_wasClosing;
 static BOOL sg_appeared, sg_resigned, sg_enteringForeground;
+static BOOL sg_inkHidden;
 static NSHashTable *sg_backgroundedScenes;
 static __weak id sg_followedMorph;
 static __weak UIWindow *sg_coveredWindow;
@@ -58,8 +60,21 @@ static BOOL fieldSceneBackgrounded(UIWindow *window) {
 BOOL SGRPlayerIsVisible(void) {
     UIWindow *window = sg_field.window;
     if (sg_disappeared || !window) return NO;
-    for (UIView *view = sg_field; view; view = view.superview)
-        if (view.hidden || view.alpha <= 0.01) return NO;
+    UIView *draggedOverlay = nil;
+    if (sg_closing) {
+        UIResponder *owner = sg_field.superview.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class]) {
+            id<UIViewControllerTransitionCoordinator> coordinator = ((UIViewController *)owner).transitionCoordinator;
+            if (coordinator.initiallyInteractive) draggedOverlay = [coordinator viewForKey:UITransitionContextFromViewKey];
+        }
+    }
+    for (UIView *view = sg_field; view; view = view.superview) {
+        if (view.hidden) return NO;
+        // The compact animator writes the overlay's offscreen endpoint as
+        // soon as the drag begins; its descendants are still being displayed.
+        if (view == draggedOverlay) return YES;
+        if (view.alpha <= 0.01) return NO;
+    }
     return CGRectIntersectsRect(window.bounds, [sg_field convertRect:sg_field.bounds toView:window]);
 }
 
@@ -68,11 +83,8 @@ CGRect SGRSettledPlayerRect(UIWindow *window) {
 }
 
 // The player's close has begun (viewWillDisappear) and is not over: a drag that may yet be let go, or a close on its
-// way. Spotify's animator gives the player its end alpha as the drag starts, so the player reads as not visible for
-// all of it. The close is over at viewDidDisappear, viewDidAppear (a drag let go back) or the coordinator's end,
+// way. The close is over at viewDidDisappear, viewDidAppear (a drag let go back) or the coordinator's end,
 // and each posts the visibility notification, so what waited for it (PlayerMotion.x) learns which it was.
-static BOOL sg_closing, sg_wasClosing;
-
 BOOL SGRPlayerClosePending(void) {
     return sg_closing && !sg_disappeared && sg_field.window != nil;
 }
@@ -83,11 +95,17 @@ static void updateFieldVisibility(BOOL visible) {
     // the field leaving its window), each of which calls visibilityChanged again. A separate window can hide the
     // portrait player while its own view stays onscreen.
     sg_field.offscreen = (!visible && !SGRPlayerClosePending()) || SGRPlayerLandscapeCovers(sg_field.window);
-    BOOL sampling = visible && !sg_field.offscreen && sg_appeared && !sg_resigned &&
+    BOOL sampling = visible && !sg_field.offscreen && sg_appeared && !sg_resigned && !sg_inkHidden &&
         !fieldSceneBackgrounded(sg_field.window) &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     SGRBackdropInkSetSource(sampling ? sg_field : nil, sampling && !sg_field.backdropCovered &&
         (sg_field.artworkMoving || SGRPlayerMotionMoving() || SGRPlayerVisualiserMoving()));
+}
+
+void SGRPlayerInkHidden(BOOL hidden) {
+    if (sg_inkHidden == hidden) return;
+    sg_inkHidden = hidden;
+    updateFieldVisibility(SGRPlayerIsVisible());
 }
 
 static void visibilityChanged(void) {
@@ -350,7 +368,7 @@ static NSString *sg_followedCoverID;
 static NSUInteger sg_coverGeneration;
 
 static BOOL fieldAppIsActive(void) {
-    return (!sg_resigned && SGRArtworkAppIsActive()) || (sg_enteringForeground && SGRArtworkAppCanPrepare());
+    return SGRArtworkAppCanPrepare(sg_resigned, sg_enteringForeground) && SGRArtworkSceneCanPrepare(sg_field.window);
 }
 
 static void readCoverAccent(UIImage *image) {
@@ -400,12 +418,14 @@ static void showArtwork(SGRArtworkField *field, BOOL animated) {
     NSString *owner = nil, *identity = nil;
     UIImage *image = SGRNowPlayingArtwork(&owner, &identity);
     NSString *playing = SGURIString(SGPlayerState().track.URI);
-    if ((SGRPlayerPageOpen() || SGRPlayerTwoColumns()) && playing && ![owner isEqualToString:playing]) {
+    BOOL waitingForOwner = (SGRPlayerPageOpen() || SGRPlayerTwoColumns()) && playing && ![owner isEqualToString:playing];
+    if (waitingForOwner) {
         image = nil;
         identity = nil;
     }
     if (image) [field setArtwork:image identity:identity animated:animated];
     else [field clearArtwork];
+    if (!waitingForOwner) [field setProvisionalColor:sg_spotifyColor];
     followCover(image, identity);
 }
 
@@ -433,7 +453,6 @@ static SGRArtworkField *fieldIn(UIView *plane) {
         SGRBackdropInkFollow(duration);
     };
     SGRObserveVisibility(field, ^{ visibilityChanged(); });
-    [field setProvisionalColor:sg_spotifyColor];
     // Made while the player is about to open: whatever is read lands in the first frames of the
     // animation, where a crossfade would only add work.
     showArtwork(field, NO);
@@ -475,6 +494,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     if (!plane || plane.bounds.size.height < 200) return;
     SGRArtworkField *field = fieldIn(plane);
     sg_field = field;
+    SGRSetNowPlayingArtworkHost(field);
     if (field.superview != plane) {
         // didMoveToWindow can resume a deferred cover during addSubview:. Give the field
         // its opaque backdrop (or the clip's actual fade state) before it reaches the window.

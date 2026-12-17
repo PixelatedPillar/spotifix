@@ -34,6 +34,7 @@ typedef void (^CoverAnswer)(id result, BOOL keep);
 
 @interface SGMotionSelection : NSObject
 @property(nonatomic, copy) NSString *video;
+@property(nonatomic, copy) NSDictionary *detail;
 @property(nonatomic) BOOL uniqueRelease;
 @end
 @implementation SGMotionSelection
@@ -53,6 +54,12 @@ static void selectIdentifierCover(NSArray *records, BOOL allowUnique, CoverAnswe
     SGMotionSelection *selection = [SGMotionSelection new];
     selection.video = video;
     selection.uniqueRelease = unique;
+    if (unique && records.count == 1) {
+        NSDictionary *detail = dig(records.firstObject, @"attributes/editorialVideo/motionDetailTall");
+        id url = dig(detail, @"video");
+        if ([url isKindOfClass:NSString.class] && [url length] && detailBackground(dig(detail, @"previewFrame")))
+            selection.detail = detail;
+    }
     answer(selection, NO); // Only a verified, downloaded clip is kept for the release.
 }
 
@@ -325,6 +332,14 @@ static void askUPCInStorefront(NSString *storefront, NSString *upc, NSString *fi
     });
 }
 
+static NSString *upcKey(NSString *storefront, NSString *uri) {
+    return [NSString stringWithFormat:@"release-upc\n%@\n%@", storefront, uri];
+}
+
+static NSString *recordingKey(NSString *storefront, NSString *uri, NSString *recording, NSString *album) {
+    return [NSString stringWithFormat:@"album\nrecording\n%@\n%@\n%@\n%@", storefront, uri, recording, coverKey(album)];
+}
+
 static void identifierCover(NSString *uri, NSString *album, NSString *track, CGFloat pixels, void (^done)(NSURL *, SGMotionIdentifierOutcome)) {
     NSString *path = SGSpotifyAlbumMetadataPath(uri);
     if (!path || !SGMotionAppleMusicOn()) { done(nil, SGMotionIdentifierUnavailable); return; }
@@ -339,7 +354,11 @@ static void identifierCover(NSString *uri, NSString *album, NSString *track, CGF
             SGMotionSelection *selection = result;
             masterFile(selection.video, pixels, ^(NSURL *file) {
                 if (generation != sg_generation || !file) done(nil, SGMotionIdentifierUnavailable);
-                else done(file, selection.uniqueRelease ? SGMotionIdentifierClip : SGMotionIdentifierAmbiguous);
+                else {
+                    if (!track && selection.detail)
+                        keepValue([@"identified-" stringByAppendingString:pageDetailKey(album, file, pixels)], selection.detail);
+                    done(file, selection.uniqueRelease ? SGMotionIdentifierClip : SGMotionIdentifierAmbiguous);
+                }
             });
         }
         else if (isStillAnswer(result)) done(nil, SGMotionIdentifierStill);
@@ -347,10 +366,10 @@ static void identifierCover(NSString *uri, NSString *album, NSString *track, CGF
         else if ([result isEqual:@(SGMotionIdentifierAmbiguous)]) done(nil, SGMotionIdentifierAmbiguous);
         else done(nil, miss ? SGMotionIdentifierMiss : SGMotionIdentifierUnavailable);
     };
-    lookUp([NSString stringWithFormat:@"release-upc\n%@\n%@", storefront, uri], ^(id result) {
+    lookUp(upcKey(storefront, uri), ^(id result) {
         if (generation != sg_generation || ![result isKindOfClass:NSString.class]) { deliver(result, NO); return; }
         NSString *recording = track ?: result;
-        NSString *key = [NSString stringWithFormat:@"album\nrecording\n%@\n%@\n%@\n%@", storefront, uri, recording, coverKey(album)];
+        NSString *key = recordingKey(storefront, uri, recording, album);
         lookUp(key, ^(id record) { deliver(record, sg_kept[key] == NSNull.null); }, ^(CoverAnswer resolve) {
             recordingCover(storefront, recording, album, uri, generation, resolve);
         });
@@ -375,7 +394,7 @@ static void keepDownloadedRelease(NSString *uri, NSURL *remote) {
     NSString *key = identifierKey(uri);
     if (![sg_kept[key] isEqual:remote]) {
         keepValue(key, remote);
-        keepAlbumAnswer(key, remote);
+        keepAlbumAnswer(key, remote, nil);
         [NSNotificationCenter.defaultCenter postNotificationName:SGMotionLocalAvailabilityChanged object:uri];
     }
 }

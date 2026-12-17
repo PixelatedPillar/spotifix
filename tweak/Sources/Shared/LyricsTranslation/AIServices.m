@@ -476,6 +476,10 @@ void SGLyricsAIAsk(SGLyricsAI service, NSString *system, NSString *prompt, NSUIn
     SGLyricsAIAskWithFormat(service, system, prompt, count, SGLyricsReplyJSON, done);
 }
 void SGLyricsAIAskWithFormat(SGLyricsAI service, NSString *system, NSString *prompt, NSUInteger count, SGLyricsReplyFormat format, void (^done)(NSArray *, NSString *)) {
+    SGLyricsAIAskUsing(service, system, prompt, count, format, nil, done);
+}
+void SGLyricsAIAskUsing(SGLyricsAI service, NSString *system, NSString *prompt, NSUInteger count, SGLyricsReplyFormat format,
+                       SGTranslationTransport transport, SGLyricsTranslated done) {
     NSString *problem = nil;
     NSURLRequest *request = nil;
     if (!system || !prompt || count > 2000) { done(nil, unreadable()); return; }
@@ -487,7 +491,7 @@ void SGLyricsAIAskWithFormat(SGLyricsAI service, NSString *system, NSString *pro
     if (!request || !request.HTTPBody || request.HTTPBody.length > 1024 * 1024) { done(nil, problem ?: unreadable()); return; }
     __block BOOL finished = NO;
     NSUInteger generation = SGLyricsCredentialGeneration(service);   // the request above carries this credential
-    SGLyricsTranslationSendRequest(request, YES, ^BOOL { return generation == SGLyricsCredentialGeneration(service); }, ^(NSData *data, NSInteger status, NSError *error) {
+    SGTranslationSend(transport, request, YES, ^BOOL { return generation == SGLyricsCredentialGeneration(service); }, ^(NSData *data, NSInteger status, NSError *error) {
         if (finished) return;
         finished = YES;
         if (generation != SGLyricsCredentialGeneration(service)) { done(nil, SGLyricsKeyChangedProblem()); return; }

@@ -262,9 +262,7 @@ static void finishClose(UIView *host, SGRPlayerLyricsOverlay *overlay) {
     UIViewController *queuePage = objc_getAssociatedObject(overlay, &kQueuePageKey);
     if (queuePage.viewIfLoaded.superview == overlay.stage) [queuePage.view removeFromSuperview];
     sg_queuePage = NO;
-    // Keep the karaoke view's browsing position until UIKit commits the interactive dismissal.
-    if (overlay == sg_dismissingPage) overlay.hidden = YES;
-    else [overlay removeFromSuperview];
+    [overlay removeFromSuperview];
     [host setNeedsLayout];
 }
 

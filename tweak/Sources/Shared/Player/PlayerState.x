@@ -130,10 +130,13 @@ static BOOL stateChanged(SPTPlayerState *state, NSString *track) {
     SPTPlayerOptions *options = [state respondsToSelector:@selector(options)] ? state.options : nil;
     BOOL shuffling = [options respondsToSelector:@selector(shufflingContext)] && options.shufflingContext;
     BOOL loading = [state respondsToSelector:@selector(isLoading)] && state.isLoading;
+    static double previousSpeed;
+    double speed = [state respondsToSelector:@selector(playbackSpeed)] ? state.playbackSpeed : 1.;
     unsigned flags = (state.isPaused ? 1 : 0) | (state.isPlaying ? 2 : 0) | (loading ? 4 : 0) | (shuffling ? 8 : 0);
-    if (sg_hasState && flags == sg_stateFlags &&
+    if (sg_hasState && speed == previousSpeed && flags == sg_stateFlags &&
         (track == sg_stateTrack || [track isEqualToString:sg_stateTrack]) &&
         (context == sg_stateContext || [context isEqualToString:sg_stateContext])) return NO;
+    previousSpeed = speed;
     sg_hasState = YES;
     sg_stateFlags = flags;
     sg_stateTrack = [track copy];

@@ -19,7 +19,8 @@ from patch_key_request_mode import patch as patch_key_mode, key_header
 from patch_native_trace import patch as patch_native_trace,header as native_trace_header
 from pixie_target import V9190, PROFILES, select_profile, artifact_name, bundle_metadata
 from generate_target import generate_headers, validate_headers, headers as generate_target_headers
-from companion_build import build_companion
+from companion_build import build_companion, copy_prebuilt_companion
+import assembled_template
 from signing_metadata import sign_preserving_entitlements
 from fix_sideload_dependencies import substrate_dependencies, pin_substrate_dependency
 from package_licenses import required_licenses, IPA_LICENSE_DIRECTORY
@@ -28,6 +29,8 @@ from patch_key_request_mode import trampoline as key_code, _offset
 from patch_native_trace import trampoline as trace_code
 from patch_layout import validate_allocations
 from patch_lyrics_offline_cache import patch as patch_lyrics_offline_cache, find as find_offline_lyrics_patch
+from patch_offline_access_default import patch as patch_offline_access, reject_existing as reject_offline_access
+from patch_offline_backup_default import patch as patch_offline_backup, find as find_offline_backup
 import patch_export
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +62,15 @@ def prepare_native(native, profile=V9190):
     key["implementation"] = "verified static observation boundary restores fixed w2=0 before the original indirect call"
     key["configuration_source"] = "verified_static_trace_argument"
     return patched, audio, limits, key, native_trace
+
+
+def offline_backup(executable):
+    """Both Offline Backup defaults, or neither: without the access default the core turns Offline access on by
+    itself, the server refuses that token (7028) and every download is removed."""
+    patched, access = patch_offline_access(executable)
+    patched, backup = patch_offline_backup(patched)
+    applied = access["applied"] and backup["applied"]
+    return (patched if applied else executable), {"applied": applied, "access_default": access, "backup_default": backup}
 
 
 def prepare_foundation(native, profile):
@@ -102,6 +114,8 @@ def reject_native_overlay(native, segments):
                 raise ValueError("Existing Pixie instruction patch or partial overlay")
     if find_offline_lyrics_patch(native)[1]:
         raise ValueError("Existing Pixie instruction patch or partial overlay")
+    reject_offline_access(native)
+    find_offline_backup(native)
 
 
 def app_members(app):
@@ -240,7 +254,14 @@ def main():
     parser.add_argument("--in-place", action="store_true", help="Apply Pixie directly to a staged .app")
     parser.add_argument("--package-only", action="store_true", help="Archive a finished staged .app without patching")
     parser.add_argument("--check-packaged-host", action="store_true", help="Validate transport before publishing")
+    parser.add_argument("--kit", type=Path, help="Extracted prebuilt kit: its templates and companions replace Xcode")
     args = parser.parse_args()
+    if args.kit:
+        sys.path.insert(0, str(ROOT.parent / "scripts"))
+        from prebuilt_kit import verify_kit
+        if verify_kit(args.kit, check_inputs=True)[1] != "ready":
+            raise SystemExit("The prebuilt kit was compiled from other sources; build on a Mac without --kit")
+        assembled_template.use_kit(args.kit)
     source = args.ipa.resolve()
     output = args.output.resolve() if args.output else None
     if args.artifact_name and not args.check_input:
@@ -291,6 +312,7 @@ def main():
         output = output or ROOT.parent / "out" / artifact_name((ROOT.parent / "version.txt").read_text().strip(), profile)
     patched, exports = patch_export.patch(patched, profile)
     patched, offline_lyrics = patch_lyrics_offline_cache(patched, profile.version)
+    patched, backup = offline_backup(patched)
     retrine = args.retrine_dylib.resolve() if args.retrine_dylib else None
     if retrine:
         run("codesign", "--verify", "--strict", retrine)
@@ -313,18 +335,31 @@ def main():
             run("xcrun", "dyld_info", "-validate_only", staged_retrine)
             retrine = staged_retrine
         companion = temporary / "SpotifyAudioProbe.dylib"
-        build_companion(companion, temporary, profile, offline_lyrics_patched=offline_lyrics["applied"])
+        if args.kit:
+            copy_prebuilt_companion(companion, args.kit, profile, offline_lyrics_patched=offline_lyrics["applied"],
+                                    offline_backup_patched=backup["applied"])
+        else:
+            build_companion(companion, temporary, profile, offline_lyrics_patched=offline_lyrics["applied"],
+                            offline_backup_patched=backup["applied"])
         binary = temporary / "Spotify"
         # Preserve cyan's existing application entitlements, including App Groups.
         entitlement_file = temporary / "entitlements.plist"
         binary.write_bytes(patched)
         binary.chmod(0o755)
         sign_preserving_entitlements(binary, native, entitlement_file)
-        run("codesign", "--verify", "--strict", binary)
-        run("xcrun", "dyld_info", "-validate_only", binary)
-        imports = subprocess.check_output(["xcrun", "dyld_info", "-imports", str(binary)], text=True)
+        if args.kit:
+            sys.path.insert(0, str(ROOT.parent / "scripts"))
+            from macho_inspect import MachO
+            image = MachO(binary.read_bytes())
+            if image.code_signature is None:
+                raise RuntimeError("The re-signed Spotify executable has no code signature")
+            imports = [f"{entry.name} {entry.library}" for entry in image.imports()]
+        else:
+            run("codesign", "--verify", "--strict", binary)
+            run("xcrun", "dyld_info", "-validate_only", binary)
+            imports = subprocess.check_output(["xcrun", "dyld_info", "-imports", str(binary)], text=True).splitlines()
         for change in audio["changes"]:
-            matches = [line for line in imports.splitlines() if change["symbol"] in line]
+            matches = [line for line in imports if change["symbol"] in line]
             if not matches or not all("SpotifyAudioProbe" in line for line in matches):
                 raise RuntimeError(f"Audio import not redirected: {change['symbol']}")
         replacements = {APP_PREFIX + "Spotify": binary,
@@ -348,7 +383,7 @@ def main():
     print(json.dumps({**result,
                       "spotify_uuid": profile.main_uuid.hex(), "audio_imports": audio,
                       "native_limits": limits, "key_request_mode": key, "native_observation": native_trace,
-                      "export": exports, "offline_lyrics": offline_lyrics}, indent=2))
+                      "export": exports, "offline_lyrics": offline_lyrics, "offline_backup": backup}, indent=2))
 
 
 if __name__ == "__main__":

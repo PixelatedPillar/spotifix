@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import nullcontext, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType, SimpleNamespace
@@ -116,6 +116,31 @@ class BuildInputSelection(unittest.TestCase):
                                             for key, value in entry.items()})
                           for entry in planner.build_index())
 
+    def test_fast_shared_header_selection_keeps_host_and_catalyst(self):
+        with patch.dict(os.environ, HEAD_GESTURES_SIM="1"):
+            paths = ["tweak/Sources/Core/SGPrefs.h"]
+            full, _, _ = planner.plan(self.index, paths, False)
+            fast, matrix, _ = planner.plan(self.index, paths, False, tier="fast")
+        deferred = {"Tab organizer backup", "Head gestures", "Sing model-free"}
+        self.assertTrue(deferred <= {h["name"] for h in full})
+        names = {h["name"] for h in fast}
+        self.assertTrue({"Player title notification", "Flag catalog"} <= names)
+        self.assertTrue(deferred.isdisjoint(names))
+        self.assertFalse(any(shard["simulator"] for shard in matrix))
+
+    def test_fast_defers_even_direct_sing_changes(self):
+        paths = ["tweak/Sources/Shared/Sing/SGSingEngine.m"]
+        full, _, _ = planner.plan(self.index, paths, False, tier="full")
+        fast, _, _ = planner.plan(self.index, paths, False, tier="fast")
+        self.assertIn("Sing model-free", [h["name"] for h in full])
+        self.assertNotIn("Sing model-free", [h["name"] for h in fast])
+
+    def test_bulk_translation_session_and_page_layout_select_host_check(self):
+        for source in ("Redesigned/BulkTranslation/BulkSession.m", "Redesigned/BulkTranslation/BulkTracks.m",
+                       "Shared/ContextMenu/MenuLayout.m"):
+            selected, _, _ = planner.plan(self.index, ["tweak/Sources/" + source], False)
+            self.assertIn("Bulk lyrics translation", {entry["name"] for entry in selected}, source)
+
     def test_local_cover_election_inputs(self):
         for name in ("Kit/SGRAnimatedCovers.m", "Kit/SGRPlayingBarsView.m", "Kit/SGRHeaderClip.m", "Library/LibraryRows.x",
                      "NowPlayingBar/NowPlayingBar.x", "Player/PlayerQueue.m", "Player/PlayerMorph.x"):
@@ -174,6 +199,13 @@ class BuildInputSelection(unittest.TestCase):
             with self.subTest(path=path):
                 selected, _, _ = planner.plan(self.index, [path], False)
                 self.assertEqual(expected, "Sing model-free" in {entry["name"] for entry in selected})
+
+    def test_clover_host_checks_cover_rust_and_native_inputs(self):
+        for path in ("vendor/clover-wgsl/src/lib.rs", "vendor/clover-wgsl/Cargo.lock",
+                     "tweak/CloverShaders/Fonts/bungee/OFL.txt",
+                     "tweak/Sources/Shared/ShaderPort/SGPortRenderer.m", "tweak/Sources/Shared/ShaderPort/Draft.m"):
+            with self.subTest(path=path):
+                self.assertIn("Clover shaders", planner.selected_for(path, self.index))
 
     def test_player_python_runner_keeps_its_compiled_inputs(self):
         paths = [
@@ -256,10 +288,11 @@ class SimulatorLifecycle(unittest.TestCase):
         for tool, body in [("plutil", "cat"), ("sh", "exit 0"), ("xcrun", """
 cd "$HOME/devices"
 case "$2" in
-    create) id=$(mktemp -d "$4-$5.XXXXXX"); echo "$id" ;;
+    create) echo create >> "$HOME/events"; id=$(mktemp -d "$4-$5.XXXXXX"); echo "$id" ;;
     clone) test -d "$3"; mktemp -d clone.XXXXXX ;;
     list)
         case "$3" in
+            -j) if test -f "$HOME/inventory"; then cat "$HOME/inventory"; else echo '{}'; fi ;;
             runtimes) echo '{"runtimes":[{"isAvailable":true,"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-5"}]}' ;;
             devices) echo '{"devices":{"ios":[{"name":"iPad Pro 13-inch (M5)","udid":"source"}]}}' ;;
         esac ;;
@@ -268,7 +301,7 @@ case "$2" in
     listapps) cat "$HOME/apps" ;;
     uninstall) rmdir "$3/$4" ;;
     ui) echo "$5" > "$3/$4" ;;
-    delete) mv "$3" "$HOME/" ;;
+    delete) mv "$3" "$HOME/"; echo delete >> "$HOME/events" ;;
     *) exit 2 ;;
 esac
 if [ "$2" = "${INTERRUPT_AT:-}" ]; then
@@ -284,12 +317,13 @@ fi
         env.start()
         self.addCleanup(env.stop)
 
-    def run_scripts(self, *commands):
+    def run_scripts(self, *commands, fail_fast=False):
         entries = [dict(name=str(i), dir="pool", run=command, simulator=True)
                    for i, command in enumerate(commands)]
         with patch.object(planner, "HARNESSES", entries), patch.object(planner, "CRASH_REPORT_WAIT_SECONDS", 0), \
                 redirect_stdout(io.StringIO()):
-            return planner.main(["run", "--names", *(entry["name"] for entry in entries)])
+            flags = ["--fail-fast"] if fail_fast else []
+            return planner.main(["run", *flags, "--names", *(entry["name"] for entry in entries)])
 
     def test_reuse_booted_phone_only_after_container_and_ui_reset(self):
         acquire = 'set -e; id=$(python3 harness/sim-pool.py create Test phone ios); cd "$HOME/devices/$id"; '
@@ -302,12 +336,66 @@ fi
         self.assertEqual(list(self.devices.iterdir()), [])
 
     def test_distinct_device_types_and_runtimes(self):
-        self.assertEqual(self.run_scripts(*[
-            f'python3 harness/sim-pool.py create Test {profile} >> "$HOME/ids"'
-            for profile in ("phone ios", "tablet ios", "phone newer")
-        ]), 0)
+        self.assertEqual(self.run_scripts(
+            'mkdir -p "$HARNESS_APP_CACHE" && touch "$HARNESS_APP_CACHE/app" && '
+            'python3 harness/sim-pool.py create Test phone ios >> "$HOME/ids"',
+            'python3 harness/sim-pool.py create Test tablet ios >> "$HOME/ids"',
+            'python3 harness/sim-pool.py create Test tablet newer >> "$HOME/ids" && '
+            'test -f "$HARNESS_APP_CACHE/app"'), 0)
         self.assertEqual(len(set((self.home / "ids").read_text().splitlines())), 3)
+        self.assertEqual((self.home / "events").read_text().splitlines(), ["create", "delete"] * 3)
         self.assertEqual(list(self.devices.iterdir()), [])
+
+    def test_interrupt_during_eviction_stops_before_replacement(self):
+        with patch.dict(os.environ, INTERRUPT_AT="delete", INTERRUPT_SIGNAL="TERM"):
+            self.assertEqual(self.run_scripts(
+                'python3 harness/sim-pool.py create Test phone ios',
+                'python3 harness/sim-pool.py create Test tablet ios'), 143)
+        self.assertEqual(list(self.devices.iterdir()), [])
+        self.assertEqual(list(self.home.glob("tablet-*")), [])
+
+    def test_simulator_profiles_group_execution_not_summary(self):
+        names = ["Player settings", "Legacy tab bar", "Player CD cover", "Legacy sheet menus",
+                 "Tab organizer editor", "Player lyrics layout"]
+        out = io.StringIO()
+        with patch.object(planner, "run_harness", return_value=0), \
+                patch.object(planner, "harness_locks", return_value=nullcontext()), redirect_stdout(out):
+            self.assertEqual(planner.main(["run", "--names", *names]), 0)
+        lines = out.getvalue().splitlines()
+        order = [line.split(":")[0][4:] for line in lines if ": PASS (" in line]
+        self.assertEqual(order, ["Player lyrics layout", "Legacy tab bar", "Legacy sheet menus", "Player settings",
+                                 "Player CD cover", "Tab organizer editor"])
+        self.assertEqual([line.split(" | ")[0][2:] for line in lines if "| PASS |" in line], names)
+
+    def test_resolved_profiles_share_boot_across_runtime_selectors(self):
+        phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
+        older = "com.apple.CoreSimulator.SimRuntime.iOS-26-4"
+        newer = "com.apple.CoreSimulator.SimRuntime.iOS-26-5"
+        (self.home / "inventory").write_text(json.dumps({
+            "runtimes": [{"identifier": identifier, "version": version, "isAvailable": True,
+                          "platform": "iOS", "supportedDeviceTypes": [{"identifier": phone}]}
+                         for identifier, version in [(older, "26.4"), (newer, "26.5")]],
+            "devicetypes": [{"identifier": phone, "productFamily": "iPhone"}],
+        }))
+        profiles = [("Legacy tab bar", newer), ("Artist logo editor", older),
+                    ("Player settings", newer), ("Page playing bars", newer)]
+        entries = [dict(planner.find_harness(name, planner.HARNESSES),
+                        run=f'set -e; id=$(python3 harness/sim-pool.py create Test {phone} {runtime}); '
+                            'mkdir "$HOME/devices/$id/fixture"') for name, runtime in profiles]
+        out = io.StringIO()
+        with patch.object(planner, "HARNESSES", entries), \
+                patch.object(planner, "harness_locks", return_value=nullcontext()), redirect_stdout(out):
+            self.assertEqual(planner.main(["run", "--names", *(name for name, _ in profiles)]), 0)
+        self.assertEqual((self.home / "events").read_text().splitlines(), ["create", "delete"] * 2)
+        self.assertEqual([line.split(" | ")[0][2:] for line in out.getvalue().splitlines()
+                          if "| PASS |" in line], [name for name, _ in profiles])
+
+    def test_fail_fast_releases_failed_simulator_and_skips_next(self):
+        self.assertEqual(self.run_scripts(
+            'python3 harness/sim-pool.py create Test phone ios && exit 1',
+            'touch "$HOME/unexpected"', fail_fast=True), 1)
+        self.assertEqual((self.home / "events").read_text().splitlines(), ["create", "delete"])
+        self.assertFalse((self.home / "unexpected").exists())
 
     def test_failed_and_interrupted_runs_delete_owned_devices(self):
         for ending, code in [("exit 1", 1), ("kill -TERM $PPID", 143), ("kill -INT $PPID", 130)]:
@@ -353,6 +441,23 @@ fi
 
 
 class ShardMatrix(unittest.TestCase):
+    def test_tier_env_cli_override_and_invalid_values(self):
+        entries = [dict(name="Host", dir="a", weight=1, always=False),
+                   dict(name="Sim", dir="b", weight=1, always=False, simulator=True)]
+        with patch.object(planner, "HARNESSES", entries), patch.object(planner, "build_index", return_value=entries), \
+                patch.dict(os.environ, HARNESS_PLAN_TIER="fast"), redirect_stderr(io.StringIO()):
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(planner.main(["plan", "--all"]), 0)
+            self.assertIn("tier fast: selected 1, deferred 1", out.getvalue())
+            os.environ["HARNESS_PLAN_TIER"] = "invalid"
+            self.assertEqual(planner.main(["plan", "--all"]), 2)
+            with self.assertRaises(SystemExit) as error:
+                planner.main(["plan", "--all", "--tier", "invalid"])
+            self.assertEqual(error.exception.code, 2)
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(planner.main(["plan", "--all", "--tier", "full"]), 0)
+            self.assertIn("selected (2 of 2)", out.getvalue())
+
     def test_full_matrix_balances_across_five_shards(self):
         entries = [dict(name=name, weight=weight, theos=name == "F")
                    for name, weight in zip("ABCDEF", (5, 4, 3, 2, 1, 1))]
@@ -398,6 +503,33 @@ class ShardMatrix(unittest.TestCase):
         unweighted = [h["name"] for h in planner.HARNESSES
                       if h.get("simulator") is True and h.get("weight", 0) < 8]
         self.assertEqual(unweighted, [])
+
+
+class HarnessEnvironment(unittest.TestCase):
+    def test_sdk_lookup_failure_stops_sequential_and_parallel_runs(self):
+        entries = [dict(name=name, dir=name, run="true") for name in ("Alpha", "Beta")]
+        with patch.object(sys, "platform", "darwin"), TemporaryDirectory() as tmp:
+            xcrun = Path(tmp) / "xcrun"
+            xcrun.write_text("#!/bin/sh\nexit 7\n")
+            xcrun.chmod(0o700)
+            for jobs in ("1", "2"):
+                err = io.StringIO()
+                with self.subTest(jobs=jobs), patch.object(planner, "HARNESSES", entries), \
+                        patch.dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], HOME=tmp), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(err):
+                    self.assertEqual(planner.main(["run", "-j", jobs, "--names", "Alpha", "Beta"]), 2)
+                    self.assertIn("xcrun", err.getvalue())
+                    self.assertIn("exit status 7", err.getvalue())
+
+    def test_only_host_commands_use_xcode_macos_sdk(self):
+        with patch.object(sys, "platform", "darwin"), TemporaryDirectory() as tmp:
+            xcrun = Path(tmp) / "xcrun"
+            xcrun.write_text('#!/bin/sh\n[ "$*" = "--sdk macosx --show-sdk-path" ] && echo /Xcode/MacOSX.sdk\n')
+            xcrun.chmod(0o700)
+            with patch.dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], SDKROOT="/caller.sdk"):
+                self.assertEqual(planner.run_harness('test "$SDKROOT" = /Xcode/MacOSX.sdk'), 0)
+                with planner.simulator_pool() as pool:
+                    self.assertEqual(planner.run_harness('test "$SDKROOT" = /caller.sdk', pool=pool), 0)
 
 
 class AppBuildCache(unittest.TestCase):
@@ -455,6 +587,43 @@ class AppBuildCache(unittest.TestCase):
 
 
 class ParallelExecution(unittest.TestCase):
+    def test_fail_fast_stops_hosts_and_simulators_and_summarizes_in_input_order(self):
+        for jobs in (1, 2):
+            with self.subTest(jobs=jobs), TemporaryDirectory() as home:
+                summary = Path(home) / "summary"
+                entries = [
+                    dict(name="Fail", dir="first", run="exit 1"),
+                    dict(name="Sim", dir="sim", run='touch "$HOME/unexpected"', simulator=True),
+                    dict(name="Later", dir="first", run='touch "$HOME/unexpected"'),
+                ]
+                if jobs == 2:
+                    os.mkfifo(Path(home) / "ready")
+                    entries[0]["run"] = 'read -t 10 ready <>"$HOME/ready" && exit 1'
+                    entries.append(dict(name="Sibling", dir="second", run=(
+                        'sleep 30 & echo "$$ $!" > "$HOME/pids"; echo ready > "$HOME/ready"; wait')))
+                out = io.StringIO()
+                with patch.dict(os.environ, HOME=home, GITHUB_STEP_SUMMARY=str(summary)), \
+                        patch.object(planner, "HARNESSES", entries), redirect_stdout(out):
+                    self.assertEqual(planner.main(["run", "--fail-fast", "-j", str(jobs), "--names",
+                                                   *(h["name"] for h in entries)]), 1)
+                self.assertFalse((Path(home) / "unexpected").exists())
+                expected = ["| Fail | FAIL", "| Sim | SKIPPED", "| Later | SKIPPED"]
+                if jobs == 2:
+                    expected.append("| Sibling | SKIPPED")
+                    for pid in (Path(home) / "pids").read_text().split():
+                        with self.assertRaises(ProcessLookupError):
+                            os.kill(int(pid), 0)
+                for text in (out.getvalue(), summary.read_text()):
+                    self.assertEqual([line.rsplit(" | ", 1)[0] for line in text.splitlines()
+                                      if line.startswith("| ")][2:], expected)
+
+    def test_external_interrupt_is_not_fail_fast(self):
+        entries = [dict(name="Interrupt", dir="first", run="kill -INT $PPID"),
+                   dict(name="Later", dir="first", run="true")]
+        with patch.object(planner, "HARNESSES", entries), redirect_stdout(io.StringIO()), \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(planner.main(["run", "--fail-fast", "-j", "2", "--names", "Interrupt,Later"]), 130)
+
     def test_parallel_host_harnesses_overlap_and_preserve_summary_and_blocks(self):
         entries = [
             {"name": "Alpha", "dir": "alpha-unique", "run": "alpha"},
@@ -557,7 +726,8 @@ class ParallelExecution(unittest.TestCase):
                     patch.object(planner, "check_preference_lock_coverage"), \
                     patch.object(planner, "harness_locks", return_value=nullcontext()), \
                     patch.object(planner, "run_harness", side_effect=fake_run), redirect_stdout(io.StringIO()):
-                rc = planner.cmd_run(SimpleNamespace(names=["Host1,Sim1,Host2,Sim2"], shard="unit", jobs=4))
+                with patch.object(subprocess, "check_output", return_value=b"{}"):
+                    rc = planner.cmd_run(SimpleNamespace(names=["Host1,Sim1,Host2,Sim2"], shard="unit", jobs=4))
         self.assertEqual(rc, 0)
         self.assertEqual(sim_overlaps, [])
 

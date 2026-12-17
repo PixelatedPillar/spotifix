@@ -488,7 +488,9 @@ static void replyEdition(NSURL *file) {
 @implementation OverlayApp
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
-        lists([NSProcessInfo.processInfo.arguments[2] isEqual:@"lists-all"]);
+        NSString *mode = NSProcessInfo.processInfo.arguments[2];
+        lists([mode isEqual:@"lists-all"]);
+        printf("PASS album covers %s\n", mode.UTF8String);
         exit(0);
     }];
     return YES;

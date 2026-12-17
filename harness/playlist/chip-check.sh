@@ -6,7 +6,9 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 {
     printf '#import <UIKit/UIKit.h>\n#import <objc/runtime.h>\n#import "Core/SGViewTree.h"\n'
-    sed -n '/^#pragma mark - Spotify.s chip row/,/^%end/p' "$SRC/Redesigned/Playlist/PlaylistRows.x"
+    printf '#import "Playlist.h"\n'
+    awk '/^#pragma mark - Spotify.s chip row/ { chip=1 } chip; /^static void installChipRow/ { init=1 } init && /^}/ { exit }' "$SRC/Redesigned/Playlist/PlaylistRows.x"
+    printf '%%ctor {\n    installChipRow();\n}\n'
 } > "$OUT/chip.x"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$OUT/chip.x" > "$OUT/chip.m"
 sed '/^%ctor/,$d' "$SRC/Redesigned/Playlist/PlaylistChips.x" > "$OUT/toolbar.inc"
@@ -28,9 +30,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></array></dict></dict>
 </dict></plist>
 PLIST
-xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \
-    -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Playlist" -I"$OUT" \
-    "$HERE/chip-check.m" "$HERE/../scene.m" "$OUT/chip.m" "$SRC/Core/SGViewTree.m" \
-    -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -o "$APP/Contents/MacOS/playlist-chip"
-codesign -f -s - "$APP" >/dev/null 2>&1
-"$APP/Contents/MacOS/playlist-chip"
+for legacy in 0 1; do
+    xcrun clang -DLEGACY_LIST=$legacy -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \
+        -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Playlist" -I"$OUT" \
+        "$HERE/chip-check.m" "$HERE/../scene.m" "$OUT/chip.m" "$SRC/Core/SGViewTree.m" \
+        -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -o "$APP/Contents/MacOS/playlist-chip"
+    codesign -f -s - "$APP" >/dev/null 2>&1
+    "$APP/Contents/MacOS/playlist-chip"
+done

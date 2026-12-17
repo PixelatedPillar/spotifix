@@ -37,6 +37,8 @@ run "PASS floating library" check -harness.below26 YES -spotifyglass.redesign.un
 if [ "${1:-}" = playing-colour ]; then exit 0; fi
 run "PASS all off" check
 run "PASS all off" check wrapped
+run "PASS Download Center first, compact unwrapped" check compact download
+run "PASS Download Center first, compact wrapped" check compact wrapped download
 run "PASS all compact" check compact late
 run "PASS all compact" check compact samesize
 run "PASS all earlyfold" check compact earlyfold

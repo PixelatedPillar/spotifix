@@ -238,7 +238,9 @@ void SGLrcLibSearch(NSString *title, NSString *artist, NSInteger seconds, void (
         NSMutableDictionary *query = [NSMutableDictionary dictionary];
         if (title.length) query[@"track_name"] = title;
         if (artist.length) query[@"artist_name"] = artist;
-        getJSON(nil, SGLyricsURL(kSearch, query), NO, ^id(id reply) { return searchRecords(reply, seconds); }, done);
+        SGLyricsRequestContext *context = [SGLyricsRequestContext new];
+        context.userInitiated = YES;
+        getJSON(context, SGLyricsURL(kSearch, query), NO, ^id(id reply) { return searchRecords(reply, seconds); }, done);
     };
     if (NSThread.isMainThread) search();
     else dispatch_async(dispatch_get_main_queue(), search);

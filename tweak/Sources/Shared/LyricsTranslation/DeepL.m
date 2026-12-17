@@ -171,6 +171,7 @@ static NSDictionary *keyQuery(void) {
 // key was read under, and drops its next batch, its retry and its kept answer once it is no longer current.
 // Main queue only: sendRequest's retry timer and its completions run there.
 static NSUInteger sg_credentialGeneration;
+NSUInteger SGDeepLCredentialGeneration(void) { return sg_credentialGeneration; }
 static NSNumber *sg_keyAvailable;
 static NSString *storedKey(void) {
     NSMutableDictionary *query = [keyQuery() mutableCopy];
@@ -214,6 +215,7 @@ static NSString *unreadable(void) {
 }
 
 @interface SGDeepLTranslation : NSObject
+@property (nonatomic, copy) SGTranslationTransport transport;
 @property (nonatomic, copy) NSString *key, *target;
 @property (nonatomic, copy) NSArray<NSString *> *texts;
 @property (nonatomic, copy) NSArray<NSArray<NSNumber *> *> *batches;
@@ -237,7 +239,7 @@ static NSString *unreadable(void) {
     [request setValue:[@"DeepL-Auth-Key " stringByAppendingString:self.key] forHTTPHeaderField:@"Authorization"];
     request.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{@"text": texts, @"target_lang": self.target} options:0 error:nil];
     if (!request.HTTPBody || request.HTTPBody.length > 128 * 1024) { self.done(nil, unreadable()); return; }
-    SGLyricsTranslationSendRequest(request, NO, ^BOOL { return self.generation == sg_credentialGeneration; }, ^(NSData *data, NSInteger status, NSError *error) {
+    SGTranslationSend(self.transport, request, NO, ^BOOL { return self.generation == sg_credentialGeneration; }, ^(NSData *data, NSInteger status, NSError *error) {
         if (self.generation != sg_credentialGeneration) { self.done(nil, SGLyricsKeyChangedProblem()); return; }
         NSString *problem = nil;
         NSArray *translated = nil;
@@ -266,11 +268,11 @@ static NSString *unreadable(void) {
 // Runs the job for texts already checked. `memo` is the song and language a kept answer belongs to; prose that is
 // not a song's lyrics passes nil, and nothing is kept for it.
 static void startDeepL(NSString *key, NSString *target, NSArray<NSString *> *texts,
-                       NSArray<NSArray<NSNumber *> *> *batches, NSString *memo,
-                       void (^done)(NSArray<NSString *> *, NSString *)) {
+                       NSArray<NSArray<NSNumber *> *> *batches, NSString *memo, SGTranslationTransport transport, SGLyricsTranslated done) {
     NSMutableArray *out = [NSMutableArray array];
     for (NSUInteger i = 0; i < texts.count; i++) [out addObject:@""];
     SGDeepLTranslation *job = [SGDeepLTranslation new];
+    job.transport = transport;
     job.generation = sg_credentialGeneration;   // the key was read in this ask, on main
     job.key = key; job.target = target; job.texts = texts; job.out = out; job.batches = batches;
     job.done = ^(NSArray *translated, NSString *problem) {
@@ -286,6 +288,9 @@ static void startDeepL(NSString *key, NSString *target, NSArray<NSString *> *tex
 
 void SGLyricsTranslateWithDeepL(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSString *languageTag,
                                void (^done)(NSArray<NSString *> *, NSString *)) {
+    SGDeepLTranslateLyrics(trackID, lines, languageTag, nil, done);
+}
+void SGDeepLTranslateLyrics(NSString *trackID, NSArray *lines, NSString *languageTag, SGTranslationTransport transport, SGLyricsTranslated done) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *key = storedKey(), *target = SGDeepLTargetLanguage(languageTag);
         if (!key) { done(nil, SGL(@"settings.translation.deepl.error.nokey", @"Add a DeepL API key in Lyrics › Translation & AI first.")); return; }
@@ -301,7 +306,7 @@ void SGLyricsTranslateWithDeepL(NSString *trackID, NSArray<SGKaraokeLine *> *lin
         NSString *memo = trackID ? [NSString stringWithFormat:@"%@|%@", trackID, languageTag] : nil;
         NSDictionary *cached = memo ? sg_done[memo] : nil;
         if ([cached[@"texts"] isEqual:texts]) { done(cached[@"translations"], nil); return; }
-        startDeepL(key, target, texts, batches, memo, done);
+        startDeepL(key, target, texts, batches, memo, transport, done);
     });
 }
 
@@ -314,7 +319,7 @@ void SGDeepLTranslateTexts(NSArray<NSString *> *texts, NSString *languageTag, vo
         SGLyricsTranslateSegments(texts, maxTextUTF16Units, SGProseSegmentUTF16, ^(NSArray *segments, void (^finish)(NSArray *, NSString *)) {
             NSArray *batches = SGLyricsTranslationBatches(segments, 50, maxTextUTF16Units);
             if (!batches) { finish(nil, SGLyricsProseTooLong()); return; }
-            startDeepL(key, target, segments, batches, nil, finish);
+            startDeepL(key, target, segments, batches, nil, nil, finish);
         }, done);
     });
 }

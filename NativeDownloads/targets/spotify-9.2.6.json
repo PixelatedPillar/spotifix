@@ -5,7 +5,7 @@
   "uuid": "e6a02ac3684837989354259cb0f381e9",
   "shared_uuid": "fd45c813211d3e86a880c9df77ce0d28",
   "pixie_version": "1.4",
-  "primary": false,
+  "primary": true,
   "minimum_ios": "15.0",
   "preferred_address": "0x100000000",
   "provenance": {
@@ -20,7 +20,7 @@
         "render": "render_callback is 0 as in upstream discovery: the 9.2.2 callback body has no match, so the diagnostic source graph reports an unknown callback instead of reading its layout."
       },
       "local_static_proof": "NativeDownloads/tests/profiles.py:StaticProfile92x pins clean IPA setter bytes: LDR at setter+0x30 -> +0x358, +0x34 -> +0x350, +0x44 -> +0x368, +0x54 -> +0x360, +0x64 -> +0x370 (9.2.2 offsets +0x10), and provider+0x28 mov x28,x8.",
-      "device_check": "iPhone 13 Pro, 2026-12-12: the quota read 0/1000000 at the shifted block; a single-track download, the downloaded-tracks list and an export to a prepared file worked.",
+      "device_check": "iPhone 13 Pro, iOS 27.2.1, 2026-12-16: quota incremented 30->31/1000000 at the shifted block and persisted across cold restart; offline playback of a downloaded track (Passionfruit) advanced cleanly with seeking in both Spotify in-app Offline Mode and DVT SlowNetwork100PctLoss (WireGuard off); non-FLEX sustained active playback (202s, screen-on) averaged 5.34% CPU, thermal state 0 (nominal), 31.69->32.09C, and background/paused soak (205s) averaged 0.01% CPU, thermal state 0 (nominal). Prior 2026-12-12 check also verified export.",
       "unverified": "Queue flags keep the unshifted 0x220 base as on 9.2.2; they remain unproven on every target and downloads do not depend on them."
     }
   },

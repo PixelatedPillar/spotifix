@@ -69,6 +69,7 @@ static UILabel *wordLabel(NSString *text, UIFont *font, UIColor *color, CGRect f
 // from the edge its script starts at.
 @interface SGRKaraokeWordView : UIView
 @property (nonatomic, readonly) SGKaraokeWord *word;
+@property (nonatomic, readonly) UIView *dim;
 @property (nonatomic, readonly) UIView *lit;   // a label, or for a word that waves a view of its letters
 @property (nonatomic) CGFloat offset;   // where the word starts along its line, rows laid end to end
 // Lit with the rest of its line at once rather than swept, and floated up with it over riseStart to
@@ -568,6 +569,7 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     NSUInteger _blurTurn;     // counts the blur's changes, so a sharpening cut short leaves the filter on
 }
 
+
 // VoiceOver's actions on the line: Meaning first where it has one, then Copy line, Share line, Share as card and Edit
 // line, each the menu's own item. A line with nothing to copy, and a backing row, offer none.
 - (void)buildActions {
@@ -828,17 +830,22 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }
     NSUInteger turn = ++_blurTurn;
     [CATransaction begin];
-    if (blur == 0) {
-        __weak SGRKaraokeLineView *weakSelf = self;
-        [CATransaction setCompletionBlock:^{
-            SGRKaraokeLineView *line = weakSelf;
-            if (!line || line->_blurTurn != turn) return;
-            [CATransaction begin];
-            [CATransaction setDisableActions:YES];
-            line.layer.filters = nil;
-            [CATransaction commit];
-        }];
-    }
+    // A dim row moves over the backdrop without changing its pixels. Reuse the filtered
+    // surface between eases, but never rasterize the sweep or a sharpening line.
+    self.layer.shouldRasterize = NO;
+    __weak SGRKaraokeLineView *weakSelf = self;
+    [CATransaction setCompletionBlock:^{
+        SGRKaraokeLineView *line = weakSelf;
+        if (!line || line->_blurTurn != turn) return;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        if (blur == 0) line.layer.filters = nil;
+        else {
+            line.layer.rasterizationScale = line.traitCollection.displayScale;
+            line.layer.shouldRasterize = YES;
+        }
+        [CATransaction commit];
+    }];
     [self.layer setValue:@(blur) forKeyPath:kBlurPath];
     CABasicAnimation *ease = [CABasicAnimation animationWithKeyPath:kBlurPath];
     ease.fromValue = @(from);

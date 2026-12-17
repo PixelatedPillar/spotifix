@@ -64,6 +64,11 @@ SGShownTrack *SGShownTrackNow(void) {
     return last ? [[SGShownTrack alloc] initWith:last current:NO] : nil;
 }
 
+SGShownTrack *SGShownTrackUpcoming(SPTPlayerTrack *track) {
+    NSDictionary *next = describe(track);
+    return next ? [[SGShownTrack alloc] initWith:next current:NO] : nil;
+}
+
 #pragma mark - the last track, stored
 
 @interface SGLastTrackRecorder : NSObject <SGPlayerStateObserver>

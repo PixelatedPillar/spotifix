@@ -19,10 +19,11 @@ mkdir -p "$OUT/gen" "$OUT/PlayerHarness.app"
 
 for f in Redesigned/Player/PlayerLyrics.x Redesigned/Player/PlayerLyricLine.x Redesigned/Player/PlayerArtwork.x Redesigned/Player/PlayerCoverSlot.x Redesigned/Player/PlayerMorph.x Redesigned/Player/PlayerFooter.x \
          Redesigned/Player/PlayerScroll.x Redesigned/Player/PlayerField.x Redesigned/Player/PlayerMotion.x Redesigned/Player/PlayerLandscape.x Redesigned/Player/PlayerControls.x Redesigned/Player/PlayerHeader.x Redesigned/Player/PlayerCoverAccent.x Redesigned/Player/DJPlayer.x Redesigned/Player/PlayerMix.x Redesigned/Kit/SGRBridges.x \
-         Redesigned/NowPlayingBar/BarTransition.x Shared/Player/AudioQuality.x Shared/Player/VideoSwitch.x Shared/AnimatedArtwork/SGListCoverHook.x; do
+         Redesigned/Kit/SGRAmoled.x Redesigned/NowPlayingBar/BarTransition.x Redesigned/NowPlaying/MoreSheetsGlass.x Shared/Player/AudioQuality.x Shared/Player/VideoSwitch.x Shared/AnimatedArtwork/SGListCoverHook.x; do
     name=$(basename "$f" .x)
     {
         if [ "$name" = PlayerControls ]; then printf '#import "seek-deadline.inc"\n'; fi
+        if [ "$name" = MoreSheetsGlass ]; then printf '#define SGRedesignAvailable SGRHarnessSheetRedesignAvailable\n'; fi
         "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/$f"
     } > "$OUT/gen/$name.m.new"
     if ! cmp -s "$OUT/gen/$name.m.new" "$OUT/gen/$name.m"; then
@@ -104,6 +105,7 @@ compile -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 -DSG_DRIVE
     -Wno-deprecated-declarations \
     "${PLAYER_MAIN:-$(dirname "$0")/main.m}" "$(dirname "$0")/preview-tap-check.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/stubs.m" "$(dirname "$0")/../tabbar/touch.m" \
     "$(dirname "$0")/keep-paused-check.m" \
+    "$(dirname "$0")/artist-sheet-check.m" "$SRC"/Redesigned/Kit/SGRSurface.m \
     "$(dirname "$0")/stubs-automix.m" "$(dirname "$0")/automix-scenario.m" "$(dirname "$0")/share-check.m" "$(dirname "$0")/background-check.m" \
     "$(dirname "$0")/../sponsorblock/markers-check.m" "$SRC"/Shared/SponsorBlock/SponsorBlockMarkers.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockModel.m "$SRC"/Shared/SponsorBlock/SponsorBlockPrefs.m \

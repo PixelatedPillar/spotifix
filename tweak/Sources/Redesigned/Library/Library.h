@@ -44,6 +44,7 @@ NSArray<UIMenuElement *> *SGRLibraryMenuElements(UIView *page);
 // controls have been seen, a filter that is on has Spotify's clear chip to clear it, and nothing the menu fired on
 // the page has failed.
 BOOL SGRLibraryMenuStandsIn(UIView *page, UIView *filters);
+void SGRLibraryWatchFilterChanges(UIView *filters);
 // LibraryMenu.m, after every layoutSubviews of a collection view while Compact library is on. The root's chips have
 // the page look again when whether a filter of theirs can be cleared changes; the list watches for its sort and
 // view controls until seen and fires what the menu left for it once back at its top. Any other collection view is

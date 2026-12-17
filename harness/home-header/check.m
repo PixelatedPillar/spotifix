@@ -54,6 +54,10 @@ extern BOOL harnessTopPicksColour;
 @end
 @implementation _TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton
 @end
+@interface _TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView : UIView
+@end
+@implementation _TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView
+@end
 @interface _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton : UIButton
 @end
 @implementation _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton
@@ -124,11 +128,20 @@ typedef void (^HarnessCellContent)(UIView *content);
 }
 @end
 
+@interface HarnessHomeWindow : UIWindow
+@property UIEdgeInsets exclusions;
+@end
+@implementation HarnessHomeWindow
+- (UIEdgeInsets)safeAreaInsets { return self.exclusions; }
+@end
+
 @interface HarnessHomeHeaderView : UIView
 @property (nonatomic, strong) UIStackView *stack;
 @property BOOL recentersAfterStackPass;
+@property UIEdgeInsets exclusions;
 @end
 @implementation HarnessHomeHeaderView
+- (UIEdgeInsets)safeAreaInsets { return self.exclusions; }
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect frame = CGRectMake(0, kStackTop, self.bounds.size.width, kStackHeight);
@@ -364,6 +377,36 @@ static NSString *rowError(HarnessHomePage *page) {
                 NSStringFromCGRect(page.avatarAtHeaderLayout), NSStringFromCGRect(page.avatar.frame)];
     }
     return nil;
+}
+
+static void checkHorizontalInsets(void) {
+    HarnessHomePage *page = openPage(CGSizeMake(390, 844), YES);
+    HarnessHomeHeaderView *header = page.element.header;
+    HarnessHomeWindow *window = (id)header.window;
+    for (NSNumber *direction in @[@NO, @YES]) {
+        header.semanticContentAttribute = direction.boolValue ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        for (NSNumber *edge in @[@59, @-59, @0]) {
+            BOOL rtl = direction.boolValue && edge.doubleValue != 0;
+            CGFloat left = MAX(0, -edge.doubleValue), right = 390 - MAX(0, edge.doubleValue);
+            UIEdgeInsets insets = UIEdgeInsetsMake(0, left, 0, 390 - right);
+            window.exclusions = direction.boolValue ? insets : UIEdgeInsetsZero;
+            header.exclusions = direction.boolValue ? UIEdgeInsetsZero : insets;
+            [header setNeedsLayout];
+            [header layoutIfNeeded];
+            [header.stack layoutIfNeeded];
+            SGRHomePillButtons *buttons = objc_getAssociatedObject(header, &kButtonsKey);
+            CGRect filter = inPage(buttons.filter, page), face = inPage(page.avatar, page);
+            CGRect pill = inPage(objc_getAssociatedObject(header, &kGlassKey), page);
+            CGRect title = inPage(objc_getAssociatedObject(header, &kTitleKey), page);
+            HARNESS_CHECK(pill.size.width == 94 && pill.size.height == 44 && CGRectContainsRect(pill, face) && CGRectContainsRect(pill, filter));
+            HARNESS_CHECK((rtl ? CGRectGetMinX(pill) - left : right - CGRectGetMaxX(pill)) == kExpectedTrailingInset);
+            HARNESS_CHECK((rtl ? CGRectGetMinX(filter) - CGRectGetMaxX(face) : CGRectGetMinX(face) - CGRectGetMaxX(filter)) == kExpectedGap);
+            HARNESS_CHECK((rtl ? right - CGRectGetMaxX(title) : CGRectGetMinX(title) - left) == 16);
+            HARNESS_CHECK((rtl ? CGRectGetMinX(title) - CGRectGetMaxX(pill) : CGRectGetMinX(pill) - CGRectGetMaxX(title)) == kExpectedTitleGap);
+        }
+    }
+    closePage(page);
+    puts("[harness] PASS Home horizontal insets 59 left/right and portrait, LTR/RTL");
 }
 
 static void checkRow(HarnessHomePage *page, NSString *when) {
@@ -992,6 +1035,38 @@ static void checkFridayHomes(void) {
     answerWeekday(0);
 }
 
+extern __weak UIView *harnessSettledPlayerField;
+static void checkCoveredShortcut(void) {
+    HarnessHomePage *page = openPage(kPortrait, NO);
+    UIImageView *cover = [UIImageView new];
+    arrive(page, @[tileRow(kOtherCard, cover)]);
+    UIView *tile = cover.superview.superview;
+    UIView *indicator = [[_TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView alloc] initWithFrame:CGRectMake(0, 0, 12, 12)];
+    [tile addSubview:indicator];
+    UIView *field = [[UIView alloc] initWithFrame:tile.window.bounds];
+    [tile.window addSubview:field];
+    void (^settlePlayer)(UIView *) = ^(UIView *player) {
+        harnessSettledPlayerField = player;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+    };
+    settlePlayer(field);
+    HARNESS_CHECK(indicator.layer.speed == 0);
+    UIView *replacement = [_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton new];
+    replacement.accessibilityIdentifier = @"Shortcut.Card.Home";
+    [replacement addSubview:indicator];
+    HARNESS_CHECK(indicator.layer.speed == 1);
+    [tile addSubview:replacement];
+    HARNESS_CHECK(indicator.layer.speed == 0);
+    settlePlayer(nil);
+    HARNESS_CHECK(indicator.layer.speed == 1);
+    indicator.layer.speed = 0;
+    settlePlayer(field);
+    settlePlayer(nil);
+    HARNESS_CHECK(indicator.layer.speed == 0);
+    [field removeFromSuperview];
+    closePage(page);
+}
+
 // One Spotify image view taken from a large New Music Friday card in Top picks into a shortcut tile, then into an
 // ordinary-width New Music Friday card; Top picks and the tile each watch it in the view's one default place (stubs.m).
 // The ring reads Spotify's image view, which Top picks has made transparent, never its copy, by a watcher of its own
@@ -1491,8 +1566,10 @@ static void run(void) {
         exit(0);
     }
     withPage(^{ checkPageWash(); });
+    withPage(^{ checkHorizontalInsets(); });
     withPage(^{ checkFriday(); });
     withPage(^{ checkFridayHomes(); });
+    withPage(^{ checkCoveredShortcut(); });
     withPage(^{ checkFridayCoverShared(YES); });
     withPage(^{ checkFridayCoverShared(NO); });
     withPage(^{ checkFridayFilterSwap(); });
@@ -1521,7 +1598,7 @@ static void run(void) {
 @end
 @implementation HomeHeaderApp
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
-    self.window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    self.window = [[HarnessHomeWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
     self.window.rootViewController = [UIViewController new];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sceneActivated:) name:UISceneDidActivateNotification object:nil];
     return YES;

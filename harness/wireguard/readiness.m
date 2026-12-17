@@ -492,7 +492,8 @@ static void checkLyricsRouting(void) {
         @"https://auth.deezer.com/login/arl", @"https://api.deezer.com/search",
         @"https://www.genie.co.kr/search/searchMain", @"https://dn.genie.co.kr/app/purchase/get_msl.asp",
         @"https://krcs.kugou.com/search", @"https://lyrics.kugou.com/download",
-        @"https://lyricsplus.binimum.org/v2/lyrics/get", @"https://lyricsplus.prjktla.my.id/v2/lyrics/get",
+        @"https://lyricsplus.binimum.org/v2/lyrics/get", @"https://api.liriqo-alfarrizi.my.id/v1/lyrics",
+        @"https://api.lrcmux.dev/get", @"https://itunes.apple.com/search", @"https://lyrics.paxsenix.org/apple-music/lyrics",
         @"https://apic-appmobile.musixmatch.com/ws/1.1/", @"https://music.163.com/api/",
         @"https://p1.petitlyrics.com/api/GetPetitLyricsData.php", @"https://u.y.qq.com/cgi-bin/musicu.fcg",
         @"https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg",
@@ -1242,8 +1243,7 @@ int main(int argc, char **argv) {
             sharedImageLoaded = true;
             dispatch_async(gQueue, ^{
                 PathUpdated(@"wifi", YES);
-                // This attempt parks on failure: no backoff timer can satisfy
-                // either the foreground-only or same-signature path check.
+                // Exhaust fast retries so only the selected recovery trigger can restart.
                 gStartRetries = MaxStartRetries;
                 StartEngine();
             });
@@ -1274,6 +1274,8 @@ int main(int argc, char **argv) {
                     CHECK(SGWGImportProfile(@"working", nil));
                 } else if (getenv("SGWG_TEST_SAME_PATH")) {
                     dispatch_async(gQueue, ^{ PathUpdated(@"wifi", YES); });
+                } else if (getenv("SGWG_TEST_TIMER_RETRY")) {
+                    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 1); });
                 } else {
                     [NSNotificationCenter.defaultCenter postNotificationName:@"UIApplicationWillEnterForegroundNotification" object:nil];
                 }

@@ -1,8 +1,18 @@
 #import "../shared/redesigned-page-stubs.m"
 
 #import "motion-player-double.h"
-#import "../motion/automatic-covers.h"
 #if __has_include("Shared/AnimatedArtwork/SGAlbumCovers.h")
+#import "../album-covers/automatic-stills.h"
+NSString *fixtureEditionURI;
+void (^fixtureEditionResult)(NSURL *);
+NSDictionary *SGAlbumCoverChoice(NSString *uri, NSError **error) {
+    return [uri isEqual:fixtureEditionURI] ? @{@"kind": @"edition"} : nil;
+}
+SGMotionTicket *SGAlbumCoverResolve(NSString *uri, CGFloat pixels, void (^done)(NSURL *)) {
+    if (!SGAlbumCoverChoice(uri, nil)) return nil;
+    fixtureEditionResult = [done copy];
+    return [SGMotionTicket new];
+}
 // The cover's menu (AlbumCoverMenu.m) is checked by harness/album-cover-menu/; nothing here edits a choice.
 @implementation SGAlbumCoverEdit
 + (instancetype)beginForAlbum:(NSString *)albumURI { return nil; }

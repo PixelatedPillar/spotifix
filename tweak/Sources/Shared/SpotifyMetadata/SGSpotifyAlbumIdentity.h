@@ -34,9 +34,9 @@ static inline BOOL SGSpotifyValidURI(NSString *uri, NSString *kind) {
     return YES;
 }
 
-static inline NSString *SGSpotifyAlbumMetadataPath(NSString *albumURI) {
-    if (!SGSpotifyValidURI(albumURI, @"album")) return nil;
-    NSString *identifier = [albumURI substringFromIndex:@"spotify:album:".length];
+static inline NSString *SGSpotifyMetadataPath(NSString *uri, NSString *kind) {
+    if (!SGSpotifyValidURI(uri, kind)) return nil;
+    NSString *identifier = [uri substringFromIndex:uri.length - 22];
     uint8_t gid[16] = {0};
     for (NSUInteger i = 0; i < identifier.length; i++) {
         NSUInteger carry = [SGSpotifyBase62 rangeOfString:[identifier substringWithRange:NSMakeRange(i, 1)]].location;
@@ -49,5 +49,9 @@ static inline NSString *SGSpotifyAlbumMetadataPath(NSString *albumURI) {
     }
     NSMutableString *hex = [NSMutableString string];
     for (NSUInteger i = 0; i < sizeof(gid); i++) [hex appendFormat:@"%02x", gid[i]];
-    return [NSString stringWithFormat:@"/metadata/4/album/%@?market=from_token", hex];
+    return [NSString stringWithFormat:@"/metadata/4/%@/%@?market=from_token", kind, hex];
+}
+
+static inline NSString *SGSpotifyAlbumMetadataPath(NSString *albumURI) {
+    return SGSpotifyMetadataPath(albumURI, @"album");
 }

@@ -1,5 +1,6 @@
-// The redesign's Search page: what the Browse page collapses (SearchSections.x) and the category cards' glass
-// (SearchCards.x), read at launch, and Spotify's camera in the header (SearchPage.x),
+// The redesign's Search page: what the Browse page collapses (SearchSections.x), the category cards' glass
+// (SearchCards.x) and the results page's top result color (SearchResultColor.x), each on until switched off and read
+// at launch, and Spotify's camera in the header (SearchPage.x),
 // off until switched on and read as the page lays out. It leads with a preview of the Browse page
 // (Kit/SGRPagePreview.h) that follows the first three.
 #import "Core/SGCore.h"

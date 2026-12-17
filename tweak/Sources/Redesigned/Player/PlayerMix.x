@@ -1049,7 +1049,9 @@ static BOOL mixIsInactive(void) {
     UICollectionView *pager = (id)SGRPlayerCoverList();
     SGRMixPage *observed = SGRPlayerCandidatePage(pager);
     BOOL verified = SGRPlayerPageMatches(observed, sg_playURI, sg_playUID ?: _plan.fromUID);
-    if ((position < start || _interrupted) && SGRPlayerIsVisible()) {
+    // A crossfade clamped to the song's start has no earlier position to anchor on.
+    BOOL firstPosition = start == 0 && position == 0;
+    if ((position < start || firstPosition || _interrupted) && SGRPlayerIsVisible()) {
         if (!verified) observed = nil;
         if (observed != _anchor) {
             [_link invalidate];
@@ -1059,7 +1061,7 @@ static BOOL mixIsInactive(void) {
             _renderBoundaries = observed ? 2 : 0;
         }
     }
-    if (!_interrupted && ((!_anchor && position >= start) ||
+    if (!_interrupted && !firstPosition && ((!_anchor && position >= start) ||
         (position >= _plan.outStart && seen(pager) && !SGRPlayerPagerMoving(pager) && !verified))) {
         _missed = YES;
         [self endInto:MixReleased];
@@ -1072,6 +1074,8 @@ static BOOL mixIsInactive(void) {
             _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(frame:)];
             [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         }
+    } else if (firstPosition && !_anchor) {
+        if (seen(pager)) [self waitSeconds:kHeldRetry];
     } else if (position < start) {
         double wait = (start - position) / state.playbackSpeed;
         [self waitSeconds:_anchor ? wait : MIN(wait, kHeldRetry)];

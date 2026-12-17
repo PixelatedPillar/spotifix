@@ -16,6 +16,8 @@
 #import "Redesigned/Artist/Artist.h"
 #import "Core/SGDataRoot.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRStretchHero.h"
+#import <objc/runtime.h>
 
 #pragma mark - Spotify's classes, by name
 
@@ -55,6 +57,86 @@
     return result;
 }
 @end
+
+@interface MockArtistsDNAPageStructuredData : UIView @end
+@implementation MockArtistsDNAPageStructuredData @end
+
+@interface FlingOverlay : UIScrollView
+@property BOOL flinging;
+@property CGFloat measuredHeight;
+@property CGFloat measuredOffset;
+@end
+@implementation FlingOverlay
+- (BOOL)isDecelerating { return self.flinging; }
+- (CGSize)contentSize { return _measuredHeight ? CGSizeMake(390, _measuredHeight) : super.contentSize; }
+- (CGPoint)contentOffset { return _measuredHeight ? CGPointMake(0, _measuredOffset) : super.contentOffset; }
+@end
+
+static void checkPageIndicator(UIView *host) {
+    FlingOverlay *scroll = [[FlingOverlay alloc] initWithFrame:CGRectMake(0, 0, 390, 800)];
+    scroll.traitOverrides.displayScale = 3;
+    scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    scroll.accessibilityIdentifier = @"PCFFTabLayoutViewController.overlayScrollView";
+    [host addSubview:scroll];
+    scroll.contentSize = CGSizeMake(390, 3200);
+    [scroll flashScrollIndicators];
+    [scroll layoutIfNeeded];
+    UIView *indicator = nil;
+    for (UIView *view in scroll.subviews)
+        if ([view isKindOfClass:NSClassFromString(@"_UIScrollViewScrollIndicator")] &&
+            view.bounds.size.height > view.bounds.size.width) indicator = view;
+    HARNESS_CHECK(indicator);
+    indicator.hidden = NO;
+    indicator.alpha = 1;
+    SGRStretchHero *first = [SGRStretchHero new], *replacement = [SGRStretchHero new];
+    [scroll addSubview:first];
+    [scroll addSubview:replacement];
+    [first removeFromSuperview];
+    scroll.flinging = YES;
+    scroll.measuredHeight = 3200;
+    scroll.measuredOffset = 800;
+    CGRect initial = CGRectMake(384, 200, 3, 200);
+    indicator.frame = initial;
+    scroll.measuredHeight = 4000;
+    CGRect expanded = CGRectMake(384, 160, 3, 160);
+    indicator.frame = expanded;
+    HARNESS_CHECK(CGRectEqualToRect(indicator.frame, initial));
+    scroll.flinging = NO;
+    indicator.frame = expanded;
+    HARNESS_CHECK(CGRectEqualToRect(indicator.frame, initial));
+    scroll.flinging = YES;
+    scroll.measuredOffset = 1200;
+    indicator.frame = CGRectMake(384, 240, 3, 160);
+    CGRect moved = indicator.frame;
+    HARNESS_CHECK(moved.origin.y > initial.origin.y);
+    scroll.measuredHeight = 2000;
+    scroll.measuredOffset = 1000;
+    indicator.frame = CGRectMake(384, 400, 3, 320);
+    HARNESS_CHECK(CGRectEqualToRect(indicator.frame, moved));
+    scroll.measuredHeight = 1280;
+    scroll.measuredOffset = 400;
+    CGRect shrunk = CGRectMake(384, 250, 3, 500);
+    indicator.frame = shrunk;
+    HARNESS_CHECK(CGRectEqualToRect(indicator.frame, moved));
+    indicator.hidden = YES;
+    indicator.frame = shrunk;
+    indicator.hidden = NO;
+    indicator.frame = shrunk;
+    HARNESS_CHECK(CGRectEqualToRect(indicator.frame, shrunk));
+    scroll.measuredHeight = 3200;
+    indicator.frame = CGRectMake(384, 100, 3, 200);
+    scroll.measuredOffset = 2400;
+    CGRect end = CGRectMake(384, 600, 3, 200);
+    HARNESS_CHECK(CGRectEqualToRect(SGRPageIndicatorFrame(indicator, end), end));
+    scroll.measuredOffset = 800;
+    indicator.frame = initial;
+    HARNESS_CHECK(CGRectEqualToRect(indicator.frame, initial));
+    [replacement removeFromSuperview];
+    scroll.measuredHeight = 4000;
+    indicator.frame = expanded;
+    HARNESS_CHECK(CGRectEqualToRect(indicator.frame, expanded));
+    [scroll removeFromSuperview];
+}
 
 @interface MockButton : UIControl @end
 @implementation MockButton @end
@@ -229,6 +311,10 @@ static NSArray<NSArray *> *musicList(void) {
         HARNESS_CHECK(![cell.contentView conformsToProtocol:@protocol(UIContentView)]);
     }
     for (UIView *old in cell.contentView.subviews) [old removeFromSuperview];
+    if ([kind isEqual:@"Fixture.CoTrack"]) {
+        box(cell.contentView, MockArtistsDNAPageStructuredData.class, cell.contentView.bounds, nil);
+        return cell;
+    }
     UIView *content = box(cell.contentView, UIView.class, CGRectMake(0, 0, view.bounds.size.width, height), nil);
     if (!kind.length) return cell;
     UIView *element = box(content, UIView.class, content.bounds, kind);
@@ -283,6 +369,41 @@ static NSArray<NSArray *> *musicList(void) {
 @end
 
 #pragma mark - the row's Play
+
+static void checkCoTrackAnchor(UIView *host) {
+    Class blend = objc_allocateClassPair(UIViewController.class, "SongDNAPages_ArtistsDNAPageImpl.BlendViewController", 0);
+    HARNESS_CHECK(blend);
+    objc_registerClassPair(blend);
+    UIViewController *controller = [blend new];
+    controller.view.frame = CGRectMake(0, 0, 390, 206);
+    controller.traitOverrides.displayScale = 3;
+    [host addSubview:controller.view];
+    NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
+                                                               heightDimension:[NSCollectionLayoutDimension estimatedDimension:120]];
+    NSCollectionLayoutGroup *group = [NSCollectionLayoutGroup verticalGroupWithLayoutSize:size
+        subitems:@[[NSCollectionLayoutItem itemWithLayoutSize:size]]];
+    UICollectionViewCompositionalLayout *layout = [[UICollectionViewCompositionalLayout alloc]
+        initWithSection:[NSCollectionLayoutSection sectionWithGroup:group]];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:controller.view.bounds collectionViewLayout:layout];
+    list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [controller.view addSubview:list];
+    [list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"cell"];
+    SGRListSource *source = [SGRListSource new];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSInteger i = 0; i < 30; i++) [items addObject:@[@"Fixture.CoTrack", @103]];
+    source.items = items;
+    list.dataSource = source;
+    [list layoutIfNeeded];
+    NSIndexPath *first = [NSIndexPath indexPathForItem:0 inSection:0];
+    HARNESS_AWAIT([list cellForItemAtIndexPath:first].bounds.size.height == 103);
+    list.contentOffset = CGPointMake(0, 1800);
+    [list layoutIfNeeded];
+    HARNESS_CHECK(![list.indexPathsForVisibleItems containsObject:first]);
+    [layout invalidateLayout];
+    [list layoutIfNeeded];
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:first].size.height == 103);
+    [controller.view removeFromSuperview];
+}
 
 #import "listeners-check.h"
 
@@ -646,6 +767,8 @@ static void verifyTitle(UIView *root, BOOL rtl) {
     [self.window makeKeyAndVisible];
 
     if (barsCase) {
+        checkPageIndicator(root.view);
+        checkCoTrackAnchor(root.view);
         UIView *jam = barsSignal(root.view, YES);
         HarnessWhen(@"artist list materialized", ^BOOL { return list.visibleCells.count == 3; }, ^{
             UIView *track = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];

@@ -155,8 +155,7 @@ static void withToken(SGLyricsRequestContext *context, void (^use)(NSString *tok
         else dispatch_async(dispatch_get_main_queue(), detach);
     }];
     if (sg_tokenWaiting.count > 1) return;
-    SGLyricsRequestContext *request = sg_tokenRequest = [SGLyricsRequestContext new];
-    request.bulk = context.bulk;
+    SGLyricsRequestContext *request = sg_tokenRequest = [SGLyricsRequestContext childOf:context];
     call(request, @"token.get", @{}, ^(NSDictionary *message) {
         if (sg_tokenRequest != request) return;
         sg_tokenRequest = nil;
@@ -166,7 +165,7 @@ static void withToken(SGLyricsRequestContext *context, void (^use)(NSString *tok
         SGLog(@"musixmatch: token %@ (status %@, hint %@)", usable ? @"received" : @"refused", dig(message, @"header/status_code"), dig(message, @"header/hint"));
         if (usable) [NSUserDefaults.standardUserDefaults setObject:fresh forKey:kTokenKey];
         else if (!SGLyricsRemotePathBlocked() &&
-                 (request.rateLimitUntil <= 0 || !SGLyricsHostCooldownActive(@"apic-appmobile.musixmatch.com", request.bulk))) {
+                 (request.rateLimitUntil <= 0 || !SGLyricsHostCooldownActive(@"apic-appmobile.musixmatch.com", request.batch == SGLyricsBatchPixie))) {
             sg_tokenRefused = NSDate.date;
             sg_tokenFailed = request.failed;
         }
@@ -416,8 +415,7 @@ SGLyricsAsk SGMusixmatchAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
     BOOL start = lookup == nil;
     if (start) {
         lookup = [SGMusixmatchLookup new];
-        lookup.transport = [SGLyricsRequestContext new];
-        lookup.transport.bulk = query.requestContext.bulk;
+        lookup.transport = [SGLyricsRequestContext childOf:query.requestContext];
         lookup.subscribers = [NSMutableArray array];
         sg_waiting[trackID] = lookup;
     }
@@ -593,8 +591,7 @@ SGLyricsRequestContext *SGMusixmatchTranslationsIn(SGLyricsRequestContext *conte
     BOOL start = lookup == nil;
     if (start) {
         lookup = [SGMusixmatchLookup new];
-        lookup.transport = [SGLyricsRequestContext new];
-        lookup.transport.bulk = context.bulk;
+        lookup.transport = [SGLyricsRequestContext childOf:context];
         lookup.subscribers = [NSMutableArray array];
         sg_translationsWaiting[memo] = lookup;
     }

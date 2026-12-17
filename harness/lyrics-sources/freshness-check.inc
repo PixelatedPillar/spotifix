@@ -291,7 +291,7 @@ static void checkOfflineFreshness(void) {
         if (pixie.boolValue) {
             SGLyricsStoreDelete(track);
             __block BOOL done = NO;
-            SGLyricsStoreAddAutomatic(track, intervening, SGLyricsLease.new, ^(SGBulkWrite outcome) {
+            SGLyricsStoreSaveAutomatic(track, intervening, SGLyricsLease.new, NO, ^(SGBulkWrite outcome) {
                 HARNESS_CHECK(outcome == SGBulkWritten); done = YES;
             });
             pumpUntil(^BOOL { return done; });
@@ -423,7 +423,7 @@ static void checkOfflineFreshness(void) {
     forgetKeeper(pinned); SGLyricsForgetAnswer(pinned);
     SGLyricsStoreDelete(pinned);
     __block BOOL filled = NO;
-    SGLyricsStoreAddAutomatic(pinned, linkedReply(@"UnrelatedPixie"), SGLyricsLease.new, ^(SGBulkWrite result) {
+    SGLyricsStoreSaveAutomatic(pinned, linkedReply(@"UnrelatedPixie"), SGLyricsLease.new, NO, ^(SGBulkWrite result) {
         HARNESS_CHECK(result == SGBulkWritten); filled = YES;
     });
     pumpUntil(^BOOL { return filled; });

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from pixie_target import V9190, V9200, V9202, V9204, V9206
 from generate_target import generate_headers, validate_headers
-from build_retrine_9190 import prepare_foundation, verify_caves, reject_native_overlay
+from build_retrine_9190 import prepare_foundation, verify_caves, reject_native_overlay, offline_backup
 from patch_native_restrictions import layout
 from patch_lyrics_offline_cache import patch as patch_offline_lyrics
 import patch_export
@@ -233,6 +233,34 @@ int main(void) {
                     patch_offline_lyrics(patched, profile.version)
                 with self.assertRaisesRegex(ValueError, "partial overlay"):
                     reject_native_overlay(patched, layout(patched)[2])
+
+    def test_offline_backup_defaults(self):
+        # The primary target takes both patches; 9.2.0 has no automatic Offline access default, so neither is applied.
+        expected = {V9200.version: False, V9206.version: True}
+        for profile in (V9200, V9206):
+            with self.subTest(version=profile.version), ZipFile(ROOT.parent / f"ipa/Spotify-{profile.version}.ipa") as z:
+                base = z.read("Payload/Spotify.app/Spotify")
+                patched, report = offline_backup(base)
+                self.assertEqual(report["applied"], expected[profile.version], report)
+                if not report["applied"]:
+                    self.assertIs(patched, base)
+                    continue
+                sites = report["access_default"]["sites"] + report["backup_default"]["sites"]
+                self.assertEqual((len(report["access_default"]["sites"]), len(report["backup_default"]["sites"])), (3, 2))
+                for site in sites:
+                    at = site["file_offset"]
+                    self.assertEqual(base[at:at + 4].hex(), site["old_bytes"])
+                    self.assertEqual(patched[at:at + 4].hex(), site["new_bytes"])
+                for kind in ("access_default", "backup_default", "both"):
+                    with self.subTest(existing=kind):
+                        existing = bytearray(base)
+                        for site in sites if kind == "both" else report[kind]["sites"]:
+                            at = site["file_offset"]
+                            existing[at:at + 4] = patched[at:at + 4]
+                        with self.assertRaisesRegex(ValueError, "partial overlay"):
+                            reject_native_overlay(existing, layout(existing)[2])
+                with self.assertRaisesRegex(ValueError, "partial overlay"):
+                    offline_backup(patched)
 
 
 if __name__ == "__main__":

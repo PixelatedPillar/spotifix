@@ -1,6 +1,7 @@
 // Spotify 9.1.90 puts its scrolled title in _UINavigationBarTitleControl under SPNavigationBar.
 // Its Back and grouped action buttons are separate _UIButtonBarButton trees, never visited here.
 #import "Core/SGCore.h"
+#import "SGRActionRow.h"
 #import "SGRHeaderInfo.h"
 #import "Redesigned/Playlist/Playlist.h"
 #import "Redesigned/Artist/Artist.h"
@@ -76,7 +77,7 @@ static void restoreTitle(UIView *title) {
 
 static void applyTitle(UIView *title) {
     if (!title) return;
-    if (sg_showTitles && !objc_getAssociatedObject(title, &kTitleStateKey)) return;
+    if (sg_showTitles && SGBelowiOS26() && !objc_getAssociatedObject(title, &kTitleStateKey)) return;
     UINavigationController *navigation = navigationOf(title);
     id<UIViewControllerTransitionCoordinator> transition = navigation.transitionCoordinator;
     if (transition) {
@@ -96,7 +97,10 @@ static void applyTitle(UIView *title) {
         return;
     }
     if (!sg_showTitles && isContentPage(navigation.topViewController)) concealTitle(title);
-    else restoreTitle(title);
+    else {
+        restoreTitle(title);
+        if (!SGBelowiOS26()) SGRLayoutNavigationTitle(navigation, title);
+    }
 }
 
 %hook _UINavigationBarTitleControl

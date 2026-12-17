@@ -63,16 +63,18 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$SRC/Settings/SGPageStyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
     "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" "$HERE/../no-restart.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
-    -o "$APP/Contents/MacOS/Check"
+    "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/Check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Check</string>
+<key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>com.retrine.player.floatingpillscheck</string>
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
 codesign -f -s - "$APP" >/dev/null 2>&1
-HARNESS_LYRIC_LINE=0 "$APP/Contents/MacOS/Check"
-HARNESS_LYRIC_LINE=1 "$APP/Contents/MacOS/Check"
+for line in 0 1; do
+    sh "$HERE/../launch-catalyst.sh" "$APP" "floating-pills checks (lyricLine=$line): .* right -- PASS" --env "HARNESS_LYRIC_LINE=$line"
+done

@@ -53,6 +53,9 @@ static UIImage *expected;
 @implementation _TtC12Element_List18CollectionViewCell @end
 @interface _TtC18Search_FeatureImpl29TouchCancellingCollectionView : UICollectionView
 @property(nonatomic) BOOL empty;
+@property(nonatomic) BOOL suggestionsOnly;
+@property(nonatomic) BOOL splitSections;
+@property(nonatomic) BOOL emptyFirstSection;
 @property(nonatomic, strong) UICollectionViewCell *first;
 @property(nonatomic, strong) UICollectionViewCell *suggestion;
 @end
@@ -60,11 +63,14 @@ static UIImage *expected;
 - (void)layoutSubviews {}
 - (void)reloadData {}
 - (void)reconfigureItemsAtIndexPaths:(NSArray *)paths {}
-- (NSInteger)numberOfSections { return 1; }
-- (NSInteger)numberOfItemsInSection:(NSInteger)s { return _empty ? 0 : 10; }
+- (NSInteger)numberOfSections { return _splitSections ? 2 : 1; }
+- (NSInteger)numberOfItemsInSection:(NSInteger)s {
+    if (_empty || (!s && _emptyFirstSection)) return 0;
+    return _splitSections && (!s || _suggestionsOnly) ? 1 : 10;
+}
 - (UICollectionViewCell *)cellForItemAtIndexPath:(NSIndexPath *)path {
-    if (path.section) return nil;
-    if (_suggestion) return path.item == 0 ? _suggestion : path.item == 1 ? _first : nil;
+    if (_splitSections && (!path.section || _suggestionsOnly)) return _suggestion;
+    if (_suggestion && !_splitSections) return path.item == 0 ? _suggestion : path.item == 1 ? _first : nil;
     return path.item == 0 ? _first : nil;
 }
 @end
@@ -111,6 +117,8 @@ int main(void) { @autoreleasepool {
     cover.image = a;
     take()(UIColor.redColor);
     expectColor(list, UIColor.redColor);
+    for (int frame = 0; frame < 3; frame++) [list layoutSubviews];
+    HARNESS_CHECK(pending.count == 0);
     list.first = nil;
     [list layoutSubviews];
     expectColor(list, UIColor.redColor);
@@ -200,7 +208,36 @@ int main(void) { @autoreleasepool {
     list.first = nil;
     [list layoutSubviews];
     HARNESS_CHECK(!list.backgroundView);
+    list.splitSections = YES;
     list.first = row;
+    [list reloadData];
+    expected = b;
+    [list layoutSubviews];
+    take()(UIColor.greenColor);
+    expectColor(list, UIColor.greenColor);
+    list.emptyFirstSection = YES;
+    list.first = nil;
+    [list layoutSubviews];
+    expectColor(list, UIColor.greenColor);
+    list.emptyFirstSection = NO;
+    list.first = row;
+    expected = a;
+    late.image = a;
+    void (^dropped)(UIColor *) = take();
+    list.suggestionsOnly = YES;
+    [list layoutSubviews];
+    HARNESS_CHECK(!list.backgroundView);
+    dropped(UIColor.redColor);
+    HARNESS_CHECK(!list.backgroundView);
+    list.suggestionsOnly = NO;
+    late.image = b;
+    expected = b;
+    [list layoutSubviews];
+    list.suggestionsOnly = YES;
+    take()(UIColor.blueColor);
+    HARNESS_CHECK(!list.backgroundView);
+    list.suggestionsOnly = NO;
+    list.splitSections = NO;
     list.suggestion = nil;
     page.accessibilityIdentifier = @"FilterSERPViewController";
     expected = b;

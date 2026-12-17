@@ -375,6 +375,84 @@ static void checkArtistFollow(UIWindow *window) {
     NSLog(@"[harness] PASS artist Follow taps and late title after an external change");
 }
 
+static void checkPinnedTitle(BOOL rtl) {
+    static char moreKey, downloadKey;
+    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 428, 900)];
+    page.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 428, 80)];
+    [page addSubview:bar];
+    CGRect native = CGRectMake(56, 0, 316, 44);
+    UIView *title = [[UIView alloc] initWithFrame:native];
+    [bar addSubview:title];
+    UILabel *text = [[UILabel alloc] initWithFrame:title.bounds];
+    text.textAlignment = NSTextAlignmentCenter;
+    text.lineBreakMode = NSLineBreakByClipping;
+    text.font = [UIFont boldSystemFontOfSize:22];
+    text.text = @"Heaven Adores You Soundtrack";
+    [title addSubview:text];
+    UIButton *source = [UIButton new];
+    SGRMirrorButton *more = SGRPinnedMore(page, &moreKey, source);
+    SGRMirrorButton *download = SGRPinnedDownload(page, &downloadKey, source);
+    SGRLayoutPinnedTitle(page, title, text);
+    CGRect pair = SGFrameIn(text, page);
+    HARNESS_CHECK(CGRectGetWidth(pair) > 0 && CGRectContainsRect(native, pair));
+    HARNESS_CHECK(rtl ? CGRectGetMinX(pair) > CGRectGetMaxX(download.frame) : CGRectGetMaxX(pair) < CGRectGetMinX(download.frame));
+    HARNESS_CHECK(text.lineBreakMode == NSLineBreakByTruncatingTail && text.intrinsicContentSize.width > pair.size.width);
+    SGRPinnedDownload(page, &downloadKey, nil);
+    SGRLayoutPinnedTitle(page, title, text);
+    CGRect single = SGFrameIn(text, page);
+    HARNESS_CHECK(single.size.width > pair.size.width);
+    HARNESS_CHECK(rtl ? CGRectGetMinX(single) > CGRectGetMaxX(more.frame) : CGRectGetMaxX(single) < CGRectGetMinX(more.frame));
+    text.text = @"Home";
+    SGRLayoutPinnedTitle(page, title, text);
+    HARNESS_CHECK(CGRectGetMidX(SGFrameIn(text, page)) == CGRectGetMidX(native));
+    SGRPinnedMore(page, &moreKey, nil);
+    SGRLayoutPinnedTitle(page, title, text);
+    HARNESS_CHECK(CGRectEqualToRect(SGFrameIn(text, page), native));
+}
+
+static void checkNavigationTitle(UIViewController *host, BOOL rtl) {
+    UIViewController *album = [UIViewController new];
+    album.navigationItem.title = @"Heaven Adores You Soundtrack (Original Motion Picture Soundtrack)";
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:album];
+    [host addChildViewController:navigation];
+    navigation.view.frame = CGRectMake(0, 0, 390, host.view.bounds.size.height);
+    album.view.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    [host.view addSubview:navigation.view];
+    [navigation didMoveToParentViewController:host];
+    [navigation.view layoutIfNeeded];
+    UINavigationBar *bar = navigation.navigationBar;
+    UILabel *label = (id)SGFirstView(bar, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqual:album.navigationItem.title];
+    });
+    HARNESS_CHECK(label.window && !CGRectIsEmpty(label.bounds));
+    CGRect original = SGFrameIn(label, album.view);
+    static char moreKey, downloadKey;
+    UIButton *source = [UIButton new];
+    SGRMirrorButton *more = SGRPinnedMore(album.view, &moreKey, source);
+    SGRMirrorButton *download = SGRPinnedDownload(album.view, &downloadKey, source);
+    HARNESS_CHECK(CGRectIntersectsRect(original, download.frame));
+    [bar layoutIfNeeded];
+    CGRect pair = SGFrameIn(label, album.view);
+    HARNESS_CHECK(!CGRectIsEmpty(pair) && label.lineBreakMode == NSLineBreakByTruncatingTail);
+    HARNESS_CHECK(rtl ? CGRectGetMinX(pair) > CGRectGetMaxX(download.frame) : CGRectGetMaxX(pair) < CGRectGetMinX(download.frame));
+    [label.superview setNeedsLayout];
+    [bar setNeedsLayout];
+    [bar layoutIfNeeded];
+    HARNESS_CHECK(CGRectEqualToRect(pair, SGFrameIn(label, album.view)));
+    SGRPinnedDownload(album.view, &downloadKey, nil);
+    [bar layoutIfNeeded];
+    CGRect single = SGFrameIn(label, album.view);
+    HARNESS_CHECK(single.size.width > pair.size.width);
+    HARNESS_CHECK(rtl ? CGRectGetMinX(single) > CGRectGetMaxX(more.frame) : CGRectGetMaxX(single) < CGRectGetMinX(more.frame));
+    SGRPinnedMore(album.view, &moreKey, nil);
+    [bar layoutIfNeeded];
+    HARNESS_CHECK(CGRectEqualToRect(original, SGFrameIn(label, album.view)));
+    [navigation willMoveToParentViewController:nil];
+    [navigation.view removeFromSuperview];
+    [navigation removeFromParentViewController];
+}
+
 @implementation ActionRowApp
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
@@ -425,6 +503,10 @@ static void checkArtistFollow(UIWindow *window) {
         puts("PASS pinned-glass");
         exit(0);
     }
+    checkPinnedTitle(NO);
+    checkPinnedTitle(YES);
+    checkNavigationTitle(window.rootViewController, NO);
+    checkNavigationTitle(window.rootViewController, YES);
     if (!SGRSpotifyControlWords()[@"AccessibilityPause"].count) HARNESS_FAIL(@"Spotify's words: none read from SPTStrings.bundle");
     NSLog(@"[harness] language %@: Play %@, Pause %@", sg_language, SGRSpotifyControlWords()[@"AccessibilityPlay"], SGRSpotifyControlWords()[@"AccessibilityPause"]);
     sg_header = [[UIView alloc] initWithFrame:CGRectMake(0, 120, window.bounds.size.width, 300)];

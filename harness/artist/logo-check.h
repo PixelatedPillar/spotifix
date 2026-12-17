@@ -43,16 +43,12 @@ static void verifyUnoccludedMidScroll(UIView *stack, UIView *container, UIView *
     container.layer.zPosition = 1;
     CGRect heroInStack = [stack convertRect:hero.bounds fromView:hero];
     CGRect subjectInStack = [stack convertRect:subject.bounds fromView:subject];
-    if (CGRectGetMaxY(heroInStack) > CGRectGetMinY(subjectInStack) - 7.5)
-        HARNESS_FAIL(@"%@: hero bottom %.1f overlapped subject top %.1f at +%.0f",
-                     label, CGRectGetMaxY(heroInStack), CGRectGetMinY(subjectInStack), collapseY);
     NSData *withHero = logoRegion(stack, subjectInStack);
-    hero.hidden = YES;
-    NSData *withoutHero = logoRegion(stack, subjectInStack);
-    hero.hidden = NO;
+    container.layer.zPosition = 0;
+    NSData *behindTitle = logoRegion(stack, subjectInStack);
     container.layer.zPosition = savedZ;
-    HARNESS_CHECK(hasPaint(withoutHero));
-    if (![withHero isEqual:withoutHero])
+    HARNESS_CHECK(hasPaint(behindTitle));
+    if (![withHero isEqual:behindTitle])
         HARNESS_FAIL(@"%@: visible pixels occluded by hero at +%.0f (hero %@, subject %@)",
                      label, collapseY, NSStringFromCGRect(heroInStack), NSStringFromCGRect(subjectInStack));
 }
@@ -92,7 +88,7 @@ static void verifyLogoHero(UIView *header, SGRHeaderInfo *info, UIScrollView *sc
     CGFloat overhang = MIN(36, MAX(0, container.window.safeAreaInsets.top));
     CGFloat expectedArt = round(width);
     CGFloat contentH = [info contentHeightForWidth:width];
-    CGFloat expectedTotal = expectedArt + 8 + contentH + SGRHeaderInfoBottom;
+    CGFloat expectedTotal = expectedArt - 56 + contentH + SGRHeaderInfoBottom;
     CGFloat expectedExtra = MAX(0, round(expectedTotal - nativeH));
     if (CGRectGetMaxY(hero.frame) != expectedArt || CGRectGetMinY(hero.frame) != -overhang)
         HARNESS_FAIL(@"resting hero missed %.0f (frame %@)", expectedArt, NSStringFromCGRect(hero.frame));
@@ -107,12 +103,12 @@ static void verifyLogoHero(UIView *header, SGRHeaderInfo *info, UIScrollView *sc
     HARNESS_CHECK(fabs(CGRectGetMaxY(info.frame) - CGRectGetMinY(tabs.frame)) < 0.5);
     UIView *play = [info valueForKey:@"play"];
     CGPoint playInStack = [stack convertPoint:CGPointMake(CGRectGetMidX(play.frame), CGRectGetMidY(play.frame)) fromView:info];
-    HARNESS_CHECK(playInStack.y > nativeH && playInStack.y < CGRectGetMinY(tabs.frame));
+    HARNESS_CHECK(playInStack.y > expectedArt && playInStack.y < CGRectGetMinY(tabs.frame));
     UIView *hit = [stack hitTest:playInStack withEvent:nil];
     HARNESS_CHECK(hit == play || [hit isDescendantOfView:play]);
 
-    // Partial (+100/+200/+260) and full (+332) collapse keep hero clear of text and restore tabs smoothly; repeated passes do not drift.
     UIView *titleLabel = [info valueForKey:@"title"];
+    HARNESS_CHECK(CGRectGetMinY([stack convertRect:titleLabel.bounds fromView:titleLabel]) < expectedArt);
     CGRect restHero = hero.frame, restInfo = info.frame, restTabs = tabs.frame;
     for (int i = 0; i < 2; i++) {
         for (NSNumber *step in @[@100, @200, @260]) {
@@ -374,7 +370,7 @@ static void verifyLogos(MockArtistPageController *root, UIView *header, UIScroll
     HARNESS_CHECK([[hero valueForKey:@"restHeight"] doubleValue] == shortHero);
     HARNESS_CHECK(fabs((tabs.transform.ty - shortShift) - 32) < 0.5);
     CGFloat tallShift = tabs.transform.ty;
-    // With a tall logo shown at nativeH=432, partial collapse (+100/+200/+260) must keep hero clear of logo pixels,
+    // With a tall logo shown at nativeH=432, partial collapse must keep the logo over the hero,
     // full collapse must restore tabs to native y, and return to rest must restore exact geometry.
     UIView *stack = container.superview;
     CGRect logoRestHero = hero.frame, logoRestInfo = info.frame, logoRestTabs = tabs.frame;

@@ -89,6 +89,7 @@ hero "$OUT/hero"
 export SGR_COVER_ROOT="$OUT/data"
 HERO_BIN="$OUT/hero/CoverHero.app/Contents/MacOS/cover-hero-check"
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO
+"$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.hero.scrollVeil YES
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO
 "$HERO_BIN" rebuilt
 "$HERO_BIN" motion-row
@@ -99,6 +100,7 @@ HERO_BIN="$OUT/hero/CoverHero.app/Contents/MacOS/cover-hero-check"
 "$HERO_BIN" tall-page -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO
 "$HERO_BIN" tall-page -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.adaptiveCover YES
 "$HERO_BIN" tall-page -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO
+"$HERO_BIN" tall-page -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.adaptiveCover YES -spotifyglass.redesign.hero.scrollVeil YES
 SGR_COVER_ROOT="$OUT/verified" "$HERO_BIN" motion-verified
 "$HERO_BIN" on -spotifyglass.redesign.album.adaptiveCover YES
 "$HERO_BIN" swap -spotifyglass.redesign.album.adaptiveCover YES

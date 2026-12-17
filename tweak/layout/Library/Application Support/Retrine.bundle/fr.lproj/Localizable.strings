@@ -1,5 +1,53 @@
 /* Spotifix — Français. */
 
+"bulk.all_saved" = "All songs already have a saved translation in this language.";
+
+"bulk.auth" = "The translator refused access. Check your API key or account.";
+
+"bulk.busy" = "The service is still busy. Please try again later.";
+
+"bulk.cancelled" = "Translation cancelled";
+
+"bulk.changed" = "The translator, API key or language changed. Check your settings and start again.";
+
+"bulk.complete" = "Translation complete";
+
+"bulk.confirm" = "Unique songs: %lu\nTo translate: %lu\nAlready saved: %lu (skipped)";
+
+"bulk.cost" = "API usage: Lyrics for up to %lu songs will be sent to this provider. Each song may require multiple requests, use quota and incur charges.";
+
+"bulk.empty" = "No Spotify songs were found.";
+
+"bulk.kept" = "Translations already saved are kept.";
+
+"bulk.load_error" = "Spotify could not load the complete track list. Try again.";
+
+"bulk.loading" = "Loading tracks…";
+
+"bulk.pages" = "Pages: %lu · Unique songs: %lu";
+
+"bulk.pause" = "Service busy. Retrying in %.0f seconds…";
+
+"bulk.progress" = "Translating %lu / %lu";
+
+"bulk.provider" = "%@ · %@";
+
+"bulk.quota" = "Your translation quota or credit is used up. Check your provider account.";
+
+"bulk.read_error" = "Saved translations could not be checked. Try again after unlocking your iPhone.";
+
+"bulk.setup" = "Enable or configure a translator for this language in Settings › Lyrics › Translation & AI.";
+
+"bulk.spotify" = "Spotify access is unavailable. Play a song online, then try again.";
+
+"bulk.start" = "Start Translation";
+
+"bulk.storage" = "Could not save the translation. Check free space and retry unsaved results in Saved Translations.";
+
+"bulk.summary" = "Translated: %lu · Failed: %lu\nAlready saved: %lu\nSkipped (no lyrics or no translation needed): %lu";
+
+"bulk.title" = "Translate Lyrics in Bulk";
+
 "common.add" = "Ajouter";
 
 "common.cancel" = "Annuler";
@@ -70,9 +118,26 @@
 "home.welcome.back" = "Bon retour";
 "home.welcome.evening" = "Bonsoir";
 "home.welcome.morning" = "Bonjour";
+
+"liked.confirm" = "Remove from Liked Songs? (%lu)";
+
+"liked.failed" = "Couldn’t update the selected songs.";
+
+"liked.queue_failed" = "Couldn’t confirm the selection was queued. Check the queue before trying again.";
+
+"liked.remove" = "Remove from Liked Songs";
+
+"liked.selected" = "Selected: %lu";
+
+"menu.album" = "Album menu";
+
+"menu.album_discover_hint" = "Open the ⋯ menu on an album to list its Spotify options here.";
+
 "menu.automix_transition" = "Transition AutoMix";
 
 "menu.chapters" = "Chapitres";
+
+"menu.custom" = "Custom";
 
 "menu.default" = "Par défaut";
 
@@ -82,6 +147,10 @@
 "menu.dropdown.title" = "Menu";
 
 "menu.edit_hint" = "Appuyez sur un élément pour le déplacer entre les menus. Faites glisser la poignée pour changer sa commande.";
+
+"menu.hidden" = "Hidden";
+
+"menu.hidden_count" = "%lu hidden";
 
 "menu.hide" = "Cacher la chanson";
 
@@ -96,18 +165,40 @@
 "menu.main" = "Menu principal";
 
 "menu.manage" = "Gérer";
+
 "menu.more" = "Plus";
 
 "menu.more_count" = "%lu dans Plus";
 
 "menu.player" = "Menu du lecteur";
 
+"menu.playlist" = "Playlist menu";
+
+"menu.playlist_discover_hint" = "Open the ⋯ menu on a playlist to list its Spotify options here.";
+
 "menu.reset" = "Réinitialiser par défaut";
 
 "menu.section" = "Menus";
 
+"menu.sheet_hint" = "Tap to hide or restore an item. Drag to reorder. If no items remain, the original menu is shown.";
+
+"menu.song_album.keywords" = "track context menu subtitle playlist player";
+"menu.song_album.subtitle" = "Show the album name next to the artist in a song’s More menu";
+"menu.song_album.title" = "Album in song menus";
+
 "menu.song_options" = "Options du titre";
+
 "menu.spotify" = "Options Spotify";
+
+"menu.spotify_discover_hint" = "Open the ⋯ menu on a song once to list individual Spotify options here.";
+
+"menu.spotify_item_fallback" = "Spotify option (%@)";
+
+"menu.spotify_other" = "Other Spotify options";
+
+"menu.track" = "Track menu";
+
+"menu.track_discover_hint" = "Open ⋯ next to a track in an album or playlist to list its options here.";
 
 "player.audio_quality.about_kbps" = "Environ %ld kbps";
 "player.audio_quality.accessibility" = "Qualité de l'audio, %@";
@@ -147,6 +238,7 @@
 "player.grabber.close" = "Fermer le lecteur";
 
 "player.heart.like" = "Ajouter aux Titres likés";
+
 "player.menu.add.save" = "Enregistrer dans votre bibliothèque";
 "player.menu.add.saved" = "Changer d'endroit où il est enregistré";
 
@@ -341,6 +433,8 @@
 "settings.appearance.play_page_color.title" = "Jouer dans la couleur de la page";
 "settings.appearance.playing_bars.subtitle" = "Marquez la piste actuelle avec des barres animées dans les files d'attente, les playlists, les pages d'artiste et les albums";
 "settings.appearance.playing_bars.title" = "Jouer les bars dans les listes";
+"settings.appearance.playing_track_page_color.subtitle" = "The playing song's title and indicator in albums and playlists take the page's color. Off, they take the accent color";
+"settings.appearance.playing_track_page_color.title" = "Playing track in the page's color";
 "settings.appearance.preview_note" = "Les changements apparaissent ici au fur et à mesure que vous les faites.";
 "settings.appearance.round_artist_play.subtitle" = "Sur les pages d'artiste, Play est un bouton rond avec son seul symbole";
 "settings.appearance.round_artist_play.title" = "Artiste ronde Jouer";
@@ -356,9 +450,9 @@
 "settings.appearance.scrolled_title.title" = "Titre de la page lorsqu'elle est défilée";
 "settings.appearance.text.header" = "Texte";
 "settings.appearance.theme.header" = "Thème";
-
 "settings.appearance.tint.detail" = "Ajoutez une teinte douce à Spotify. Chaque couleur conserve son réglage.";
 "settings.appearance.tint.title" = "Teinter les arrière-plans";
+
 "settings.appicon.choice.default" = "Par défaut";
 "settings.appicon.edit" = "Modifier";
 "settings.appicon.error.alert.title" = "L'icône n'a pas changé";
@@ -376,8 +470,8 @@
 "settings.appicon.group.remixes" = "Remix";
 "settings.appicon.no_results" = "Aucune icône trouvée";
 "settings.appicon.title" = "Icône de l’app";
-
 "settings.appicon.visible" = "Icônes visibles";
+
 "settings.artist.accent_play.title" = "Bouton de lecture Accent";
 "settings.artist.adaptive_photo.subtitle" = "Choisit la couleur de la page dans la photo, laissant les visages dehors";
 "settings.artist.adaptive_photo.title" = "Photo-connaissante";
@@ -390,10 +484,10 @@
 "settings.artist.fanart.error" = "Impossible de mettre à jour la clé dans le trousseau. Réessayez.";
 "settings.artist.fanart.get" = "Obtenir une clé personnelle";
 "settings.artist.fanart.lookup" = "Retrouve les logos manquants avec le lien Spotify public de l’artiste, MusicBrainz et fanart.tv.";
-"settings.artist.fanart.optional" = "Facultative";
-"settings.artist.fanart.project_message" = "Spotifix inclut une clé de projet. Vous pouvez ajouter votre clé personnelle ici. Supprimez-la pour réutiliser la clé du projet.";
 "settings.artist.fanart.message" = "Ajoutez votre clé personnelle pour rechercher le lien Spotify de l’artiste sur MusicBrainz et son logo sur fanart.tv. Supprimez la clé pour désactiver cette option.";
+"settings.artist.fanart.optional" = "Facultative";
 "settings.artist.fanart.placeholder" = "Clé API personnelle";
+"settings.artist.fanart.project_message" = "Spotifix inclut une clé de projet. Vous pouvez ajouter votre clé personnelle ici. Supprimez-la pour réutiliser la clé du projet.";
 "settings.artist.fanart.subtitle" = "Recherche un logo en l’absence de logo personnalisé ou Apple Music.";
 "settings.artist.fanart.title" = "Logos fanart.tv";
 "settings.artist.header.header" = "En-tête";
@@ -827,6 +921,7 @@
 "settings.clover.video_remove" = "Supprimer la vidéo de la scène";
 "settings.clover.web_layout" = "Utiliser le design d’origine";
 "settings.clover.web_layout_note" = "Par défaut, Clover utilise une mise en page native simplifiée. Afficher le design importé avec WebKit peut consommer plus de batterie.";
+
 "settings.common.new" = "Nouveau";
 
 "settings.context_menu.options_not_loaded" = "Les options de Spotify n'ont pas été chargées";
@@ -887,6 +982,7 @@
 "settings.echo.thinking" = "Organisation des titres…";
 "settings.echo.title" = "Quelle ambiance ?";
 "settings.echo.undo" = "Annuler la dernière modification";
+
 "settings.edit_info.cover.change" = "Changement";
 "settings.edit_info.cover.change_a11y" = "Changement de couverture";
 "settings.edit_info.cover.choose_files" = "Choisissez parmi les fichiers";
@@ -1410,6 +1506,7 @@
 
 "settings.layout.later" = "Tu peux changer ce réglage dans Spotifix → Disposition de l’app.";
 "settings.layout.reopen" = "Rouvre Spotify après sa fermeture pour utiliser cette disposition.";
+
 "settings.library.compact.note" = "Les dossiers gardent leurs jetons. Chaque fois que le menu ne peut pas atteindre les commandes de Spotify, les jetons restent.";
 "settings.library.compact.subtitle" = "Cacher les puces de filtre sous le titre. Un menu à côté de celui-ci trie, bascule entre liste et grille, et efface un filtre, à travers les propres contrôles de Spotify.";
 "settings.library.compact.title" = "Bibliothèque compacte";
@@ -1866,6 +1963,7 @@
 "settings.lyricssources.netease.subtitle" = "Calendrier des mots, censuré";
 "settings.lyricssources.offers.empty" = "Aucune source n'a de lyriques";
 "settings.lyricssources.offers.loading" = "Je demande…";
+"settings.lyricssources.openlyrics.subtitle" = "Word and line timing, including Apple Music";
 "settings.lyricssources.petitlyrics.subtitle" = "Temps de parole et de ligne, catalogue japonais";
 "settings.lyricssources.pick.automatic" = "Automatique";
 "settings.lyricssources.pick.menu" = "Source";
@@ -2037,11 +2135,11 @@
 "settings.main.listening_stats.title" = "Statistiques d’écoute";
 "settings.main.live_activity.title" = "Activité en direct";
 "settings.main.lock_screen.title" = "Écran verrouillé";
-"settings.main.optimized.title" = "Mode optimisé";
-"settings.main.optimized.detail" = "Suspend les effets visuels en mode économie d’énergie d’iOS. La musique et les paroles synchronisées continuent.";
 "settings.main.look.header" = "Apparence et navigation";
 "settings.main.look.summary" = "Apparence, disposition, onglets et langue";
 "settings.main.lyrics.title" = "Paroles";
+"settings.main.optimized.detail" = "Suspend les effets visuels en mode économie d’énergie d’iOS. La musique et les paroles synchronisées continuent.";
+"settings.main.optimized.title" = "Mode optimisé";
 "settings.main.outside.header" = "Hors de Spotify et appareils";
 "settings.main.outside.summary" = "Écran verrouillé, AirPods et vibrations";
 "settings.main.pip.title" = "Image dans l’image";
@@ -2196,6 +2294,7 @@
 "settings.mod.keychain.failed.message" = "Le porte-clés ne pouvait pas supprimer toutes les clés, donc certains sont encore enregistrés sur cet iPhone. Utilisez à nouveau Clear Keychain.";
 "settings.mod.keychain.failed.title" = "Porte-clés non effacé";
 "settings.mod.keychain.title" = "Vider le trousseau";
+"settings.mod.language.chinese" = "简体中文";
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Seul le menu Spotifix change de langue. Redémarrez Spotify pour appliquer la modification.";
 "settings.mod.language.french" = "Français";
@@ -2204,6 +2303,7 @@
 "settings.mod.language.spanish" = "Español";
 "settings.mod.language.system" = "Système";
 "settings.mod.language.title" = "Langue";
+"settings.mod.language.vietnamese" = "Tiếng Việt";
 "settings.mod.licenses.autoeq.subtitle" = "Corrections concernant les écouteurs (licence MIT)";
 "settings.mod.licenses.bs2b.subtitle" = "Entretien croisé (licence MIT)";
 "settings.mod.licenses.eevee.note" = "Par wholeevee (whoevee/EeveeSpotify), sous la licence publique générale GNU v3.0, comme le fait Spotifix.\n\nPorté de celui-ci, sur la page Premium, annonces & confidentialité: Cacher les annonces (les services publicitaires gardés au début, les composants publicitaires sortis de Home and Search, les sections publicitaires hors des flux, les demandes de publicité répondues vides), Cacher les upsells (les pop-ups Premium, et les drapeaux publicitaires et upseller qu'il s'éteint) et Spoof Premium (les attributs de compte et les règles de drapeau qu'il réécrit, et crossfade sous elle).";
@@ -2392,6 +2492,16 @@
 "settings.pixie.audio.snapshot" = "%@\nRévocations : %llu · Cadres : %llu\nPCM: %llu octets · tampons non nuls: %llu\n%.0f Hz · %u ch · %u bit · %@\nSource: %@\nProduit : %@";
 "settings.pixie.auto_like.title" = "Ajouter des téléchargements à une seule piste aux chansons aimées";
 "settings.pixie.back" = "Retour";
+"settings.pixie.backup.changing" = "Changing…";
+"settings.pixie.backup.count" = "%@ tracks · open in Spotify";
+"settings.pixie.backup.no_answer" = "Spotify did not answer";
+"settings.pixie.backup.off" = "Off";
+"settings.pixie.backup.off_confirm.action" = "Turn off";
+"settings.pixie.backup.off_confirm.message" = "You won't be able to play content when you're offline on this device. All your downloads will be removed.";
+"settings.pixie.backup.off_confirm.title" = "Turn off offline access?";
+"settings.pixie.backup.open" = "Open in Spotify";
+"settings.pixie.backup.title" = "Offline Backup";
+"settings.pixie.backup.unchanged" = "Spotify did not change Offline access. %@";
 "settings.pixie.cache.busy" = "La clairière est déjà en cours.";
 "settings.pixie.cache.clear" = "Effacer le cache Spotify";
 "settings.pixie.cache.clear_failed" = "Impossible d'effacer le cache";
@@ -2686,18 +2796,21 @@
 "settings.pixie.export.wait_requested" = "En attendant que Spotify termine les téléchargements demandés…";
 "settings.pixie.export.wait_selected" = "En attente des fichiers sélectionnés…";
 "settings.pixie.export.zip" = "Archive ZIP";
+"settings.pixie.footer.backup" = "New tracks show up in Offline Backup after Spotify is restarted. The switch is Spotify's own Offline access.";
 "settings.pixie.footer.diagnostics" = "Activer les diagnostics pour les événements passifs détaillés.";
 "settings.pixie.footer.download_export" = "Les téléchargements restent dans Spotify. Ouvrez les titres téléchargés pour partager ou enregistrer un fichier.";
 "settings.pixie.footer.export" = "Les prochains exports utiliseront le format M4A si Ogg est désactivé.";
 "settings.pixie.footer.init_failed" = "Pixie n'a pas pu initialiser les téléchargements (%@). Spotify supporté: %@. Détecté : %@. Le menu et les journaux restent disponibles.";
+"settings.pixie.footer.lyrics" = "Download lyrics for downloaded songs and manage the saved lyrics.";
 "settings.pixie.footer.troubleshooting" = "%@\n\nNe changez les paramètres de ce menu que si les téléchargements ne fonctionnent pas.";
 "settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.4.";
+"settings.pixie.header.about" = "About";
 "settings.pixie.header.compatibility" = "Télécharger la compatibilité";
 "settings.pixie.header.diagnostics" = "Diagnostic";
 "settings.pixie.header.download" = "Télécharger";
-"settings.pixie.header.me" = "À propos de Pixie";
+"settings.pixie.header.download_backup" = "Download and Offline Backup";
+"settings.pixie.header.lyrics" = "Lyrics";
 "settings.pixie.header.status" = "État";
-"settings.pixie.header.tools" = "Appareils et assistance";
 "settings.pixie.journal.add_errors_format" = "Ajouter des erreurs de téléchargement: %@\n";
 "settings.pixie.journal.allowed" = "admis";
 "settings.pixie.journal.blocked" = "BLOCKED";
@@ -2809,6 +2922,30 @@
 "settings.pixie.log.reset_recording" = "Précédent Pixie logs effacé. Un journal frais enregistre maintenant.";
 "settings.pixie.log.reset_title" = "Réinitialiser le journal ?";
 "settings.pixie.log.unknown_file_error" = "erreur de fichier inconnue";
+"settings.pixie.lyrics.all_saved" = "All lyrics are downloaded";
+"settings.pixie.lyrics.checking" = "Checking saved lyrics…";
+"settings.pixie.lyrics.count" = "Lyrics for %lu songs";
+"settings.pixie.lyrics.delete" = "Delete saved lyrics";
+"settings.pixie.lyrics.delete_confirm.action" = "Delete lyrics";
+"settings.pixie.lyrics.delete_confirm.message" = "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.";
+"settings.pixie.lyrics.delete_confirm.title" = "Delete all saved lyrics?";
+"settings.pixie.lyrics.download_missing" = "Download missing lyrics";
+"settings.pixie.lyrics.footer.saved" = "Deleting lyrics keeps your music. Removing a downloaded song also removes its saved lyrics.";
+"settings.pixie.lyrics.footer.source" = "Source: %@. Lyrics are saved with downloaded songs so Spotify's lyrics page and the player show them offline. Turning this off keeps saved lyrics. Songs are asked for one at a time, in the order of your lyrics sources.";
+"settings.pixie.lyrics.missing" = "Missing lyrics for %@ songs";
+"settings.pixie.lyrics.no_downloads" = "Spotify reported no downloaded songs";
+"settings.pixie.lyrics.no_songs" = "No downloaded songs";
+"settings.pixie.lyrics.no_source" = "Turn on a lyrics source in Retrine's Lyrics settings first";
+"settings.pixie.lyrics.progress.checking" = "Checking downloads · %lu / %lu";
+"settings.pixie.lyrics.progress.counts" = "Saved %@ · failed %@ · not found %@";
+"settings.pixie.lyrics.progress.downloading" = "Downloading lyrics · %lu / %lu";
+"settings.pixie.lyrics.progress.preparing" = "Preparing lyrics download…";
+"settings.pixie.lyrics.progress.updating" = "Updating lyrics · %lu / %lu";
+"settings.pixie.lyrics.row" = "Lyrics downloads";
+"settings.pixie.lyrics.saved" = "Saved lyrics";
+"settings.pixie.lyrics.scan_failed" = "Could not verify downloaded songs";
+"settings.pixie.lyrics.toggle" = "Download lyrics";
+"settings.pixie.lyrics.unpatched" = "This Spotify version cannot show saved lyrics offline yet";
 "settings.pixie.manager.title" = "Gestionnaire de téléchargement Pixie";
 "settings.pixie.menu.download" = "Télécharger";
 "settings.pixie.native.album_handler_missing" = "Le gestionnaire de téléchargement d'album natif de Spotify n'est pas disponible.";
@@ -3033,8 +3170,6 @@
 "settings.pixie.temporary.restore_unconfirmed" = "Spotify n'a pas confirmé la restauration des drapeaux de la bibliothèque sauvegardée. Aucun retrait n'a été envoyé à nouveau; le nettoyage est incertain.";
 "settings.pixie.temporary.state_missing" = "Spotify n'a pas retourné l'état exact du téléchargement. La préparation temporaire a été refusée.";
 "settings.pixie.temporary.too_many_identities" = "Le partage temporaire prend en charge au plus 64 identités de bibliothèques distinctes. Choisissez une sélection plus petite.";
-"settings.pixie.tools.detail" = "Compatibilité, diagnostic et journaux";
-"settings.pixie.tools.title" = "Dépannage";
 "settings.pixie.track.accepted_not_started" = "L'API a accepté la commande, mais la piste n'a pas commencé à télécharger en 30 secondes. La raison est inconnue; une piste complète n'est pas confirmée.";
 "settings.pixie.track.add_download_code_format" = "Hors ligne.AjouterTélécharger retourné %@ (%@). Il s'agit du code du téléchargeur réel; la piste n'a pas été marquée comme téléchargée.";
 "settings.pixie.track.add_download_invalid" = "Non valide Offline.AjouterTéléchargement réponse. Le téléchargement n'est pas confirmé.";
@@ -3082,6 +3217,8 @@
 "settings.pixie.transport.no_verified_stream" = "Aucun candidat de flux Spotify n'a passé la vérification en lecture seule.";
 "settings.pixie.transport.not_verified" = "Aucun transport Spotify vérifié. Rafraîchir d'abord l'état de l'appareil.";
 "settings.pixie.transport.request_unanswered" = "Spotify n'a pas répondu à la demande";
+"settings.pixie.troubleshooting.detail" = "Quotas, offline devices and logs";
+"settings.pixie.troubleshooting.title" = "Troubleshooting";
 "settings.pixie.ui.allowed" = "Autorisé";
 "settings.pixie.ui.audio" = "Audio";
 "settings.pixie.ui.checking" = "Vérification…";
@@ -3173,9 +3310,9 @@
 "settings.player.connect_bottom_sheet.title" = "Se connecter comme une feuille inférieure";
 "settings.player.connect_sheet_switcher.title" = "Connectez la feuille du commutateur vidéo";
 "settings.player.controls.footer" = "Volume met un curseur sous les commandes de cet iPhone, ou celui de l'enceinte pendant que Spotify joue sur un autre appareil. Suivez la couverture peinte comme, mélanger et répéter dans la couleur de la chanson en jouant. Icônes de l'application musicale et couleur, le bouton de l'appareil s'applique immédiatement. Certaines autres commandes nécessitent le redémarrage de Spotify.";
-"settings.player.controls_blur.title" = "Flou derrière les commandes";
-"settings.player.controls_blur.subtitle" = "Adoucit l’arrière-plan pour mieux distinguer le titre et les commandes de lecture.";
 "settings.player.controls.header" = "Contrôles";
+"settings.player.controls_blur.subtitle" = "Adoucit l’arrière-plan pour mieux distinguer le titre et les commandes de lecture.";
+"settings.player.controls_blur.title" = "Flou derrière les commandes";
 "settings.player.cover_cd.subtitle" = "Cd tournant à côté de la pochette de l'album";
 "settings.player.cover_cd.title" = "Avec CD";
 "settings.player.disable_canvas.title" = "Désactiver la toile";
@@ -3491,7 +3628,6 @@
 "settings.search.backup.keywords" = "export import backup restaurer réinitialiser le rapport de diagnostic de la chaîne clé";
 "settings.search.home.keywords" = "gradient de page d'accueil";
 "settings.search.labs.keywords" = "drapeaux d'expériences expérimentales";
-"settings.search.optimized.keywords" = "batterie énergie économie animations performances";
 "settings.search.language.keywords" = "language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык";
 "settings.search.listening_stats.keywords" = "statistiques histoire des chansons top stries graphiques";
 "settings.search.live_activity.keywords" = "dynamique île verrou écran pomme montre carplay activité carte";
@@ -3499,6 +3635,7 @@
 "settings.search.lyrics.keywords" = "karaoké traduction romanisation furigana retard de synchronisation";
 "settings.search.mixdj.keywords" = "dj mix disco voice host talk next chant vibe";
 "settings.search.none" = "Aucun résultat. Essayez un autre mot.";
+"settings.search.optimized.keywords" = "batterie énergie économie animations performances";
 "settings.search.pip.keywords" = "Vidéo de paroles flottantes PiP";
 "settings.search.placeholder" = "Rechercher";
 "settings.search.plan_label.keywords" = "abonnement spotify gratuit premium menu latéral badge fond étiquette compte texte couleur contraste masquer";

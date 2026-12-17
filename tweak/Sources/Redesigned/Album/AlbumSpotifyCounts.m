@@ -1,5 +1,7 @@
 #import "AlbumSpotifyCounts.h"
+#import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
 #import "Core/SGDataRoot.h"
+#import "Core/SGLog.h"
 
 static const NSUInteger kMaxTracksPerAlbum = 500, kMaxCachedAlbums = 64, kMaxCacheBytes = 2 * 1024 * 1024;
 static const NSUInteger kMaxPendingAlbums = 16, kMaxAlbumWaiters = 16;
@@ -25,7 +27,7 @@ NSString *SGRAlbumTrackURIFromMenuIdentifier(NSString *identifier) {
     NSMutableOrderedSet *tracks = [NSMutableOrderedSet orderedSet];
     NSMutableDictionary *uris = [NSMutableDictionary dictionary], *names = [NSMutableDictionary dictionary];
     BOOL allTitlesKnown = YES;
-    NSUInteger highest = 0;
+    NSUInteger highest = 0, count = 0;
     for (id disc in album[@"disc"]) {
         if (![disc isKindOfClass:NSDictionary.class] || ![disc[@"track"] isKindOfClass:NSArray.class]) return nil;
         NSUInteger position = 0;
@@ -43,10 +45,14 @@ NSString *SGRAlbumTrackURIFromMenuIdentifier(NSString *identifier) {
             if (tracks.count > kMaxTracksPerAlbum) return nil;
         }
         highest = MAX(highest, position);
+        count += position;
     }
     if (!tracks.count) return nil;
     SGRAlbumTrackIndex *index = [self new];
     index->_tracks = tracks.array;
+    index->_trackCount = count;
+    id year = [album[@"date"] isKindOfClass:NSDictionary.class] ? album[@"date"][@"year"] : nil;
+    if ([year isKindOfClass:NSNumber.class] && [year integerValue] > 0) index->_releaseYear = year;
     index->_highestNumber = highest;
     index->_byURI = uris;
     index->_byTitle = allTitlesKnown ? names : nil;
@@ -263,6 +269,50 @@ static BOOL validCounts(id counts) {
         });
     });
 }
+- (void)loadExplicitRating:(SGRAlbumTrackIndex *)index completion:(void (^)(NSNumber *))done {
+    NSData *body = SGSpotifyExtensionRequest(index.tracks, @[@(SGSpotifyTrackV4)]);
+    _transport(SGSpotifyExtendedMetadataPath, body, ^(NSData *reply, NSInteger status, NSError *error) {
+        dispatch_async(self->_queue, ^{
+            enum { kTrackExplicit = 9 };
+            NSSet *wanted = [NSSet setWithArray:index.tracks];
+            NSMutableDictionary<NSString *, NSNumber *> *ratings = [NSMutableDictionary dictionary];
+            __block NSUInteger explicit = 0, clean = 0, omitted = 0;
+            __block NSString *invalid = nil;
+            NSString *failure = error ? @"transport error" : status != 200 ? @"HTTP error" : nil;
+            if (!failure) failure = SGSpotifyVisitTracks(reply, wanted, ^BOOL(NSString *uri, NSArray *track) {
+                if (!track.count) { invalid = @"empty Track"; return NO; }
+                // Track.explicit is an optional proto2 bool: absent means false on a decoded Track.
+                SGPBField *flag = nil;
+                for (SGPBField *field in track) {
+                    if (field.number != kTrackExplicit) continue;
+                    if (field.wire != 0 || field.varint > 1 || (flag && flag.varint != field.varint)) {
+                        invalid = @"invalid or conflicting explicit field";
+                        return NO;
+                    }
+                    flag = field;
+                }
+                NSNumber *value = @(flag.varint == 1);
+                if (ratings[uri]) {
+                    if (![ratings[uri] isEqual:value]) invalid = @"conflicting track ratings";
+                    return NO;
+                }
+                ratings[uri] = value;
+                if (!flag) omitted++;
+                else if (value.boolValue) explicit++;
+                else clean++;
+                return NO;
+            });
+            failure = failure ?: invalid;
+            if (!failure && (!wanted.count || ratings.count != wanted.count)) failure = @"incomplete track coverage";
+            NSNumber *rating = failure ? nil : @(explicit > 0);
+            SGLog(@"album notes: TRACK_V4 HTTP=%ld error=%ld matched=%lu/%lu explicit=%lu clean=%lu omitted=%lu outcome=%@",
+                (long)status, (long)error.code, (unsigned long)ratings.count, (unsigned long)wanted.count,
+                (unsigned long)explicit, (unsigned long)clean, (unsigned long)omitted,
+                failure ?: (explicit ? @"explicit" : @"clean"));
+            dispatch_async(dispatch_get_main_queue(), ^{ done(rating); });
+        });
+    });
+}
 - (void)loadAlbum:(NSString *)uri completion:(SGRAlbumCountsReply)done {
     NSString *path = SGSpotifyAlbumMetadataPath(uri);
     if (!path) { done(nil); return; }
@@ -289,7 +339,7 @@ static BOOL validCounts(id counts) {
                 NSArray *tracks = index.tracks;
                 if (!tracks) { [self finishAlbum:uri counts:nil]; return; }
                 // TRACK_V4 alongside count metadata is the established request shape; titles are never read.
-                NSData *body = SGSpotifyExtensionRequest(tracks, @[@10, @(kPlayCountExtension)]);
+                NSData *body = SGSpotifyExtensionRequest(tracks, @[@(SGSpotifyTrackV4), @(kPlayCountExtension)]);
                 self->_transport(SGSpotifyExtendedMetadataPath, body, ^(NSData *reply, NSInteger result, NSError *failure) {
                     dispatch_async(self->_queue, ^{
                         NSDictionary *counts = result == 200 && !failure ? SGRAlbumCountsInReply(reply, tracks) : nil;

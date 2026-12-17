@@ -71,6 +71,7 @@ static void askMissing(SGLyricsOfferAsk *ask) {
         if (ask.answers[key] || [ask.asking containsObject:key]) continue;
         // A query each, so what one source learns does not change what the next is asked.
         SGLyricsQuery *query = SGLyricsQueryFor(trackID);
+        query.userInitiated = YES;
         if (SGLyricsProviderFor(key).needsName && !(query.title.length && query.artist.length)) continue;
         queries[key] = query;
         [keys addObject:key];

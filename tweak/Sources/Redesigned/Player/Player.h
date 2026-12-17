@@ -165,6 +165,7 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase);
 - (void)retire;
 @end
 BOOL SGRCompactMorphSupported(Class compact);
+void SGRPlayerMorphLeavingPage(UIView *player);
 // The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
@@ -469,17 +470,16 @@ void SGRProgressRailChanged(UISlider *slider, BOOL tracking);
 void SGRProgressPlaybackChanged(double seconds, double rate);
 void SGRProgressVisibilityChanged(void);
 void SGRProgressControlsFaded(BOOL finished);
+void SGRPlayerInkHidden(BOOL hidden);
 // A cover in the player laid out: hides it while a clip plays.
 void SGRPlayerMotionCoverLaidOut(void);
-// A clip is playing in place of the cover, which is then hidden: the lyrics' thumbnail and the open's
-// flown cover fade where they are rather than flying to or from it.
+// A clip is playing in place of the cover, which is then hidden.
 BOOL SGRPlayerMotionShowing(void);
 BOOL SGRPlayerMotionMoving(void);
 // The Visualizer's Poster or Cut shows a line (PlayerVisualiser.m): the cover fades away by the clip's own mask so the
 // type owns its place, and fades back when `takes` is NO, unless a clip holds it.
 void SGRPlayerLyricStageTakesCover(BOOL takes);
-// The player's cover card is hidden, by a clip or by a lyric stage's line: the open's and close's flown cover fades
-// out rather than landing on an empty slot (PlayerMorph.x).
+// The player's cover card is hidden by a clip or a lyric stage's line; there is no sleeve to fly.
 BOOL SGRPlayerCoverHidden(void);
 // A view of its own playing that clip, drawn as the player draws it (its foot, the blur under the controls),
 // for the Player page's showcase. It plays only in a window, like the player's. While the player has no clip

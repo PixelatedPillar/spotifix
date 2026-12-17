@@ -34,11 +34,16 @@ NSSet<NSString *> *SGLyricsBlockedProviderHosts(void) {
     return hosts;
 }
 
+NSArray<NSString *> *SGLyricsPlusHosts(void) {
+    return @[@"lyricsplus.binimum.org"];
+}
+
 NSSet<NSString *> *SGLyricsProviderHosts(void) {
     static NSSet *hosts;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSMutableSet *all = [SGLyricsBlockedProviderHosts() mutableCopy];
+        [all addObjectsFromArray:SGLyricsPlusHosts()];
         [all addObjectsFromArray:@[
             @"lyrics-api.binimum.org", kBiniFileHost, // BiniLyrics
             @"music.bugs.co.kr", @"m.bugs.co.kr", // Bugs
@@ -47,8 +52,8 @@ NSSet<NSString *> *SGLyricsProviderHosts(void) {
             @"www.genie.co.kr", @"dn.genie.co.kr",
             @"krcs.kugou.com", @"lyrics.kugou.com",
             @"lrclib.net",
-            @"itunes.apple.com", // ALSong's catalogue spelling of a track (Alsong.m)
-            @"lyricsplus.binimum.org", @"lyricsplus.prjktla.my.id",
+            @"itunes.apple.com", // ALSong and Open Lyrics
+            @"api.liriqo-alfarrizi.my.id", @"api.lrcmux.dev", @"lyrics.paxsenix.org",
             @"apic-appmobile.musixmatch.com",
             @"music.163.com", // NetEase
             @"p1.petitlyrics.com",

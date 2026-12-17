@@ -40,17 +40,51 @@ void SGShaderPortChanged(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:nil];
 }
 
-NSString *SGShaderPortImportDir(void) {
-    static NSString *dir;
+static NSString *const currentFolder = @"CloverShaders";
+static NSString *const legacyFolder = @"ChromaShaders";
+
+static NSURL *localRoot(NSString *name) {
+    static NSURL *documents;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSArray *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-        dir = [documents.firstObject stringByAppendingPathComponent:@"ChromaShaders"];
+        NSArray *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+        documents = [NSURL fileURLWithPath:paths.firstObject isDirectory:YES];
     });
+    return [documents URLByAppendingPathComponent:name isDirectory:YES];
+}
+
+NSString *SGShaderPortImportDir(void) {
+    NSString *dir = localRoot(currentFolder).path;
     NSError *error = nil;
     if (![NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:&error])
         SGLog(@"shader port: cannot create import folder: %@", error);
     return dir;
+}
+
+static NSArray<NSURL *> *shaderRoots(void) {
+    NSMutableOrderedSet *roots = [NSMutableOrderedSet orderedSet];
+    NSURL *resources = SGResourceBundle().resourceURL;
+    NSURL *app = NSBundle.mainBundle.resourceURL;
+    NSArray *names = @[legacyFolder, currentFolder];
+    for (NSString *name in names) {
+        if (resources) [roots addObject:[resources URLByAppendingPathComponent:name isDirectory:YES].URLByResolvingSymlinksInPath];
+        if (app) [roots addObject:[app URLByAppendingPathComponent:name isDirectory:YES].URLByResolvingSymlinksInPath];
+    }
+    for (NSString *name in names) [roots addObject:localRoot(name)];
+    return roots.array;
+}
+
+NSArray<NSURL *> *SGShaderPortFontFiles(void) {
+    NSMutableDictionary *files = [NSMutableDictionary dictionary];
+    for (NSURL *root in shaderRoots()) {
+        NSURL *fonts = [root URLByAppendingPathComponent:@"Fonts" isDirectory:YES];
+        for (NSURL *url in [NSFileManager.defaultManager enumeratorAtURL:fonts includingPropertiesForKeys:nil
+            options:NSDirectoryEnumerationSkipsHiddenFiles errorHandler:nil]) {
+            if ([@[@"ttf", @"otf"] containsObject:url.pathExtension.lowercaseString])
+                files[url.lastPathComponent.lowercaseString] = url;
+        }
+    }
+    return files.allValues;
 }
 
 static SGShaderPortSpot spotOfFolder(NSString *folder) {
@@ -217,7 +251,8 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             NSMutableArray *roots = [NSMutableArray arrayWithObject:folder];
 #if TARGET_OS_IOS
             // Prefer the assets packaged alongside this version of the scene.
-            [roots addObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]]];
+            for (NSString *name in @[currentFolder, legacyFolder])
+                [roots addObject:[localRoot(name) URLByAppendingPathComponent:@"Player" isDirectory:YES]];
 #endif
             for (NSURL *base in roots) {
                 for (NSString *dir in @[packageID,stem,@""]) {
@@ -290,13 +325,13 @@ static NSArray<NSURL *> *contents(NSURL *folder) {
     return items;
 }
 
-static void collect(NSURL *folder, BOOL root, BOOL bundled, NSMutableDictionary<NSString *, SGPortShader *> *byID) {
+static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableDictionary<NSString *, SGPortShader *> *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
     }]) {
         if (item.hasDirectoryPath) {
-            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundled, byID);
+            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundleFolder, byID);
             continue;
         }
         NSString *ext = item.pathExtension.lowercaseString;
@@ -312,10 +347,11 @@ static void collect(NSURL *folder, BOOL root, BOOL bundled, NSMutableDictionary<
         if (previous && !previous.problem && shader.problem) continue;
         // An older manual import shouldn't hide a revised bundled scene.
         // Unversioned effects still follow the ordinary local override rule.
-        if (previous.collection && !previous.problem && sidecarFloat(previous.manifest, @"revision", 0) >
+        if (previous.film && !previous.problem && sidecarFloat(previous.manifest, @"revision", 0) >
             sidecarFloat(shader.manifest, @"revision", 0)) continue;
-        BOOL cinema = bundled && !root && shader.spot == SGShaderPortSpotPlayer;
-        shader.collection = cinema ? folder.lastPathComponent : previous.collection;
+        BOOL cinema = [bundleFolder isEqual:legacyFolder] && !root && shader.spot == SGShaderPortSpotPlayer;
+        BOOL workshop = [bundleFolder isEqual:currentFolder] && shader.spot == SGShaderPortSpotPlayer;
+        shader.collection = cinema ? folder.lastPathComponent : workshop ? @"Workshop" : previous.collection;
         shader.film = cinema ? item.lastPathComponent.stringByDeletingPathExtension : previous.film;
         byID[key] = shader;
     }
@@ -323,10 +359,11 @@ static void collect(NSURL *folder, BOOL root, BOOL bundled, NSMutableDictionary<
 
 static void scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
-    NSString *dir = SGShaderPortImportDir();
-    collect([SGResourceBundle().resourceURL URLByAppendingPathComponent:@"ChromaShaders"], YES, YES, byID);
-    collect([NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders"], YES, NO, byID);
-    collect([NSURL fileURLWithPath:dir], YES, NO, byID); // local updates win, even with a renamed file
+    NSString *resources = SGResourceBundle().resourceURL.URLByResolvingSymlinksInPath.path;
+    for (NSURL *root in shaderRoots()) {
+        BOOL bundled = [root.URLByDeletingLastPathComponent.path isEqual:resources];
+        collect(root, YES, bundled ? root.lastPathComponent : nil, byID);
+    }
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
         return [a.name localizedStandardCompare:b.name];

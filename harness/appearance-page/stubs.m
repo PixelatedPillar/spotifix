@@ -17,6 +17,7 @@ BOOL SGRReduceTransparency(void) { return harnessSolidGlass || systemReduceTrans
 UIView *SGRAlbumPageOf(UIView *view) { return nil; }
 UIView *SGRArtistPageOf(UIView *view) { return nil; }
 UIView *SGRPlaylistPageOf(UIView *view) { return nil; }
+void SGRLayoutPinnedTitle(UIView *page, UIView *title, UILabel *text) {}
 
 static NSInteger valid(NSInteger rgb) {
     return rgb >= 0 && rgb <= 0xFFFFFF ? rgb : -1;

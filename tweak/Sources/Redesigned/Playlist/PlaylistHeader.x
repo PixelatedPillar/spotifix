@@ -30,6 +30,9 @@
 // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/ContextMenu/MenuLayout.h"
+#import "Redesigned/ContextMenu/PageURI.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Redesigned/Kit/SGRCoverViewer.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Playlist.h"
@@ -80,6 +83,59 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
         return [v isKindOfClass:wanted];
     });
 }
+
+// The bar is a sibling of the page. Bind its navigation item to the FTP child, not to
+// whichever playlist happens to be foremost during a transition.
+static Class sg_barPlayContent;
+static char kBarPlayKey;
+
+@interface SGRPlaylistBarPlay : NSObject
+@property (nonatomic, weak) UIViewController *page;
+@end
+@implementation SGRPlaylistBarPlay
+@end
+
+static UINavigationItem *playlistItem(UIViewController *controller) {
+    while (controller.parentViewController && ![controller.parentViewController isKindOfClass:UINavigationController.class])
+        controller = controller.parentViewController;
+    return controller.navigationItem;
+}
+
+static BOOL ownsPlaylistItem(UINavigationItem *item) {
+    SGRPlaylistBarPlay *binding = objc_getAssociatedObject(item, &kBarPlayKey);
+    return binding && playlistItem(binding.page) == item;
+}
+
+static void concealBarPlay(NSArray<UIBarButtonItem *> *buttons) {
+    for (UIBarButtonItem *button in buttons) {
+        UIView *custom = button.customView;
+        if (!firstOfClass(custom, sg_barPlayContent)) continue;
+        if (!button.hidden) button.hidden = YES;
+        SGRConcealView(custom);
+    }
+}
+
+static void bindBarPlay(UIView *page) {
+    UIViewController *owner = (UIViewController *)page.nextResponder;
+    if (!sg_barPlayContent || !owner || !SGClassNamed(owner.class, @"FTPViewController")) return;
+    UINavigationItem *item = playlistItem(owner);
+    SGRPlaylistBarPlay *binding = objc_getAssociatedObject(item, &kBarPlayKey);
+    if (!binding) {
+        binding = [SGRPlaylistBarPlay new];
+        objc_setAssociatedObject(item, &kBarPlayKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    binding.page = owner;
+    concealBarPlay(item.rightBarButtonItems);
+}
+
+// Animated insertion need not notify KVO or lay out a reused Play again. Hide the
+// item before UIKit builds its glass platter, not just the contents of the platter.
+%hook UINavigationItem
+- (void)setRightBarButtonItems:(NSArray<UIBarButtonItem *> *)items animated:(BOOL)animated {
+    if (items.count && ownsPlaylistItem(self)) concealBarPlay(items);
+    %orig;
+}
+%end
 
 #pragma mark - the cover, full bleed
 
@@ -519,6 +575,19 @@ static BOOL isCollectionArtist(UIView *root) {
     return SGClassEndsWith(SGRPlaylistHeaderOf(root).class, @"CollectionArtistHeaderViewController");
 }
 
+static NSString *playlistURI(UIView *page, UIView *root, id model, UIView *more) {
+    for (id owner in @[model ?: NSNull.null, SGRPlaylistHeaderOf(root) ?: NSNull.null, page.nextResponder ?: NSNull.null]) {
+        for (NSString *key in @[@"playlistURL", @"playlistURI", @"spt_pageURI", @"URI"]) {
+            NSString *uri = SGRPageURI(owner, key);
+            if (SGSpotifyValidURI(uri, @"playlist")) return uri;
+        }
+    }
+    NSString *identifier = more.accessibilityIdentifier;
+    if (![identifier hasPrefix:SGAlbumQueueButtonPrefix]) return nil;
+    NSString *uri = [@"spotify:playlist:" stringByAppendingString:[identifier substringFromIndex:SGAlbumQueueButtonPrefix.length]];
+    return SGSpotifyValidURI(uri, @"playlist") ? uri : nil;
+}
+
 // The name on the songs liked by one artist: the page's big label. Not the first text of the block, which is the
 // word on Spotify's Follow button for as long as the name has not been filled in.
 static NSString *artistTitle(UIView *block) {
@@ -573,8 +642,12 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     // More, pinned over the page rather than left in the block, which is concealed and scrolls away; and
     // Spotify's own Sort, from the find-on-page toolbar this header conceals, for the ⋯ sheet to fire.
     UIView *page = SGRPlaylistPageOf(root);
-    SGRPinnedMore(page, &kPinnedMoreKey, SGRFindByIdentifier(block, @"Components.UI.ContextMenuButton*", &kMoreKey));
+    UIView *more = SGRFindByIdentifier(block, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    SGRMirrorButton *pinned = SGRPinnedMore(page, &kPinnedMoreKey, more);
+    pinned.menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
+    pinned.menuURI = artistPage || liked ? nil : playlistURI(page, root, model, more);
     SGRPinnedDownload(page, &kPinnedDownloadKey, independent ? download : nil);
+    bindBarPlay(page);
     SGRPlaylistTakeSort(page, SGRFindByIdentifier(root, @"Components.Header.UI.Toolbar.Button", &kSortKey));
 
     static BOOL logged;
@@ -946,8 +1019,18 @@ static UIView *layoutIn(UIView *root) {
 - (void)layoutSubviews {
     %orig;
     UIView *button = (UIView *)self;
-    if (button.layer.hidden || ![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
-    if (SGRPlaylistHeaderOf(button)) SGRConcealView(button);
+    if (![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
+    if (SGRPlaylistHeaderOf(button)) {
+        if (!button.layer.hidden) SGRConcealView(button);
+        return;
+    }
+    // Element can populate the custom view after insertion.
+    for (UIView *v = button.superview; v; v = v.superview) {
+        if (![v isKindOfClass:UINavigationBar.class]) continue;
+        UINavigationItem *item = ((UINavigationBar *)v).topItem;
+        if (ownsPlaylistItem(item)) concealBarPlay(item.rightBarButtonItems);
+        break;
+    }
 }
 %end
 
@@ -970,6 +1053,7 @@ static UIView *layoutIn(UIView *root) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    sg_barPlayContent = SGFileprivateViewClass("_TtC35NavigationUI_PlayButtonAnchoringKitP33_40EB37F091A87E4BD2B6ABB8A1ED66A520BarButtonContentView", UIView.class);
     sg_coverViewer = SGEnabled(SGRKeyPlaylistCoverViewer);
     sg_creatorLine = SGEnabled(SGRKeyPlaylistCreatorLine);
     sg_creatorPicture = SGEnabled(SGRKeyPlaylistCreatorPicture);

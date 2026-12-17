@@ -28,6 +28,8 @@ void SGLockMotionShowPlain(BOOL plain);
 // Records recent lock-screen animated artwork demand (from LockScreenMotion or LyricsArtwork)
 // so speculative next-track motion prefetch only runs when the lock screen is actively asking.
 void SGLockMotionNoteDemand(void);
+@class MPMediaItemArtwork;
+MPMediaItemArtwork *SGLockMotionStillForInfo(NSDictionary *info) API_AVAILABLE(ios(26.0));
 static inline BOOL SGLockArtworkShowsLyrics(SGLockArtwork artwork) {
     return artwork == SGLockArtworkLyrics || artwork == SGLockArtworkMotionLyrics;
 }
@@ -139,13 +141,14 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
 // showing came from a source above Canvas. `begin` runs as a walk starts, to take the last clip off, and
 // says whether to walk at all; `found` gets the walk's clip, nil for none, and never runs for a walk a newer
 // one overtook. The next track's clip follows queue changes independently of the current walk. Main queue.
-@class SPTPlayerState;
+@class SPTPlayerState, SPTPlayerTrack;
 @interface SGMotionFollower : NSObject
 // Valid inside found, including when the selected cover supplied no file.
 @property (nonatomic, readonly) BOOL foundChosenCover;
 @property (nonatomic, readonly) NSString *foundSource;
 // Optional gate for speculative next-track prefetch; nil preserves the default policy.
 @property (nonatomic, copy) BOOL (^allowFetchAhead)(void);
+@property (nonatomic, copy) void (^prepareAhead)(SPTPlayerTrack *track);
 - (instancetype)initWithBegin:(BOOL (^)(NSString *uri, SPTPlayerState *state))begin
                         found:(void (^)(NSString *uri, NSURL *file))found;
 // The track is walked again from the player's last state: a setting it depends on changed.
@@ -168,7 +171,7 @@ NSURL *SGMotionMadeFile(NSString *key);
 // The supplied URL pins a ready file until its last consumer releases that URL.
 void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL));
 
-// The clips the store keeps on disk: their bytes (`done` on main), and removal of every one no consumer holds. Removal
+// Clips and companion posters: their bytes (`done` on main), and removal of all but retained clips. Removal
 // is main queue; it cancels the downloads in flight, whose consumers get nil, and `done(complete)` on main is NO
 // when a clip could not be removed.
 void SGMotionStoreBytes(void (^done)(uint64_t bytes));
@@ -182,6 +185,8 @@ void SGMotionCacheClear(void (^done)(BOOL complete));
 
 // The first frame of a local video. Main queue.
 void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster));
+// Main queue. Inline on memory hit. Never wait for video decoding; a miss warms the next opening.
+void SGMotionOpeningPoster(NSURL *file, void (^done)(UIImage *poster));
 
 // Settings: what the lock screen shows and the lyrics' style; below iOS 26 the one row
 // SGLockScreenArtworkNeedsRow, which says the setting needs iOS 26 and, tapped, why.

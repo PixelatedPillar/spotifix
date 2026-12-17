@@ -32,7 +32,6 @@ static void checkNestedToolbar(UIView *page) {
 @interface MockDefaultToolbarElement : UIView @end
 @implementation MockDefaultToolbarElement @end
 
-__attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView")))
 @interface TestList : UICollectionView
 @property(nonatomic, weak) UIView *toolbar;
 @end
@@ -44,9 +43,18 @@ __attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTP
 }
 @end
 
-static void check(Class rowClass) {
+__attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView")))
+@interface LegacyList : TestList @end
+@implementation LegacyList @end
+#if !LEGACY_LIST
+__attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView")))
+@interface PlaylistList : TestList @end
+@implementation PlaylistList @end
+#endif
+
+static void check(Class listClass, Class rowClass) {
     UIView *page = [UIView new];
-    TestList *list = [[TestList alloc] initWithFrame:CGRectMake(0, 0, 320, 400)
+    TestList *list = [[listClass alloc] initWithFrame:CGRectMake(0, 0, 320, 400)
                                 collectionViewLayout:[UICollectionViewFlowLayout new]];
     UIView *row = [rowClass new];
     [page addSubview:list];
@@ -57,7 +65,8 @@ static void check(Class rowClass) {
     if (!isChip) row.alpha = 0.75;
     const struct { CGFloat offset, alpha; } steps[] = {
         {0, 1}, {20, 1}, {40, 1}, {52, 0.5}, {64, 0}, {80, 0},
-        {52, 0.5}, {41, 23./24}, {40, 1}, {39, 1}, {0, 1}
+        {52, 0.5}, {41, 23./24}, {40, 1}, {39, 1}, {0, 1},
+        {20, 1}, {64, 0}, {52, 0.5}, {20, 1}
     };
     for (size_t i = 0; i < sizeof steps / sizeof steps[0]; i++) {
         list.contentOffset = CGPointMake(0, steps[i].offset);
@@ -74,8 +83,12 @@ static void check(Class rowClass) {
 @implementation ChipPage
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    check(MockDefaultToolbarElement.class);
-    check(UIView.class);
+    check(LegacyList.class, MockDefaultToolbarElement.class);
+    check(LegacyList.class, UIView.class);
+#if !LEGACY_LIST
+    check(PlaylistList.class, MockDefaultToolbarElement.class);
+    check(PlaylistList.class, UIView.class);
+#endif
     checkNestedToolbar(self.view);
     puts("Playlist chip row: passed");
     exit(0);

@@ -12,7 +12,7 @@ drawing="$SRC/Shared/LockScreenLyrics/SGLyricsClipDrawing.m"
 if [ -f "$drawing" ]; then
     set -- "$@" "$drawing"
 fi
-xcrun clang -fobjc-arc -O2 -Wno-deprecated-declarations -I "$SRC" \
+xcrun --sdk macosx clang -fobjc-arc -O2 -Wno-deprecated-declarations -I "$SRC" \
     -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreImage \
     -framework CoreText -framework CoreGraphics -framework ImageIO -framework UniformTypeIdentifiers -framework Accelerate \
     -framework AppKit \

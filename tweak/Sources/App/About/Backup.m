@@ -17,6 +17,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Player/SpeedPitchSongs.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -255,9 +256,10 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.pageTitleWhenScrolled redesign.pageZoom redesign.pages.coverBeside redesign.plainCheck redesign.playInPageColour redesign.player.animatedStill "
             "redesign.player.animatedVisualizer redesign.player.holdNoClip redesign.player.noClipBackground redesign.player.background redesign.player.background.artwork redesign.player.controlsBlur redesign.player.followsCover redesign.player.headerGlass "
             "redesign.player.hideContext redesign.player.hideRepeat redesign.player.hideShuffle redesign.player.landscape redesign.player.lyricLine redesign.player.movingBackground "
-            "redesign.player.musicIcons redesign.player.litDevice redesign.player.queueHistory redesign.player.rollingDigits redesign.player.starAdd redesign.player.addStyle redesign.player.volume redesign.playlist.coverViewer redesign.playlist.creatorLine "
+            "redesign.player.musicIcons redesign.player.litDevice redesign.player.queueHistory redesign.player.rollingDigits redesign.player.starAdd redesign.player.addStyle redesign.player.volume "
+            "redesign.playingTrackInPageColour redesign.playlist.coverViewer redesign.playlist.creatorLine "
             "redesign.playlist.creatorPicture redesign.playlist.description redesign.playlist.menuSortMix redesign.savedMark redesign.search.glassCards showCacheLimit simplifyTitles "
-            "sing sing.button sing.ignoreHeat sing.ignoreMemory sing.prepareAhead sing.runsOn sing.spatial sleepTimer.fade speed.pitchFollows speed.remember sponsorblock.enabled sponsorblock.haptics "
+            "sing sing.button sing.ignoreHeat sing.ignoreMemory sing.prepareAhead sing.runsOn sing.spatial sleepTimer.fade songMenu.album speed.pitchFollows speed.remember sponsorblock.enabled sponsorblock.haptics "
             "sponsorblock.minDuration sponsorblock.overlay sponsorblock.respectManualSeek stats.recap.announce stats.record stock visualizer.ignoreHeat visualizer.shuffle "
             "dsp dsp.bass dsp.bass.gain dsp.compander dsp.compander.time dsp.convolver dsp.convolver.mode dsp.crossfeed dsp.crossfeed.mode dsp.ddc dsp.eq dsp.geq dsp.limiterRelease "
             "dsp.limiterThreshold dsp.liveprog dsp.postGain dsp.reverb dsp.reverb.amount dsp.reverb.preset dsp.tube dsp.tube.drive dsp.wide dsp.wide.level "
@@ -272,12 +274,13 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
         stringLists = [NSSet setWithArray:@[@"motion.sources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];
     });
+    if (SGIsMenuLayoutKey(key)) return NSDictionary.class;
     if ([strings containsObject:name]) return NSString.class;
     if ([numberLists containsObject:name] || [stringLists containsObject:name] ||
         [@[@"artistBlock.list", @"navbar.layout", @"redesign.navbar.layout", @"redesign.navbar.apart"] containsObject:name]) return NSArray.class;
     if ([@[@"lyrics.sourceTypes", @"lyrics.trackLanguages", @"lyrics.trackOffsets",
            @"gestures.zones", @"blockedSongs", @"lyrics.languageRules", @"lyrics.pins", @"lyrics.alsongPins",
-           @"redesign.lyricsLook", @"redesign.playerMenuLayout", @"speedPitch.songs", @"visualizer.params", @"redesign.artist.hiddenReleases"] containsObject:name]) return NSDictionary.class;
+           @"redesign.lyricsLook", @"speedPitch.songs", @"visualizer.params", @"redesign.artist.hiddenReleases"] containsObject:name]) return NSDictionary.class;
     if ([numbers containsObject:name] || [name hasPrefix:@"hide."] || [name hasPrefix:@"sponsorblock.behavior."] ||
         [name hasPrefix:@"sponsorblock.category."] || ([name hasPrefix:@"redesign."] && [name containsString:@".hide."])) return NSNumber.class;
     return Nil;
@@ -350,7 +353,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key hasPrefix:SGFlagOverridePrefix]) {
         NSString *flag = [key substringFromIndex:SGFlagOverridePrefix.length];
         if (!flag.length || [flag containsString:@"\0"]) return NO;
-        const SGFlagDef *def = bsearch(flag.UTF8String, SGFlagTable, SGFlagCount, sizeof *SGFlagTable, compareFlag);
+        SGFlagCatalog catalog = SGGetFlagCatalog();
+        if (!catalog.count) return NO;
+        const SGFlagDef *def = bsearch(flag.UTF8String, catalog.entries, catalog.count, sizeof *catalog.entries, compareFlag);
         if (!def) return NO;
         if (def->type == SGFlagBool) return [value isEqual:@0] || [value isEqual:@1];
         return def->type == SGFlagEnum ? [value isKindOfClass:NSString.class] :
@@ -358,7 +363,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
-    if ([key isEqual:SGKeySpeedPitchSongs]) {
+    if (SGIsMenuLayoutKey(key)) {
+        if (!SGRMenuLayoutValid(key, value)) return NO;
+    } else if ([key isEqual:SGKeySpeedPitchSongs]) {
         if (!songRecords(value)) return NO;
     } else if ([key isEqual:SGKeyLyricsPins] || [key isEqual:SGKeyLyricsAlsongPins]) {
         for (NSString *track in value) {
@@ -391,8 +398,6 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
             } else if ([key isEqual:@"spotifyglass.lyrics.languageRules"]) {
                 if (![entry isKindOfClass:NSDictionary.class] || ![entry[@"translation"] isKindOfClass:NSNumber.class] ||
                     ![entry[@"pronunciation"] isKindOfClass:NSNumber.class]) return NO;
-            } else if ([key isEqual:@"spotifyglass.redesign.playerMenuLayout"]) {
-                if (!listOf(entry, NSString.class)) return NO;
             } else if ([key isEqual:SGRKeyVisualiserParams]) {
                 if (![entry isKindOfClass:NSDictionary.class]) return NO;
                 for (NSString *param in entry) {

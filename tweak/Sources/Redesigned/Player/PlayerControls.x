@@ -362,7 +362,6 @@ static void playTapped(void) {
 void SGRPlayerPlayGlyphIn(UIView *host) {
     // A state that lands after the layout asks this unit to lay out again (the watcher below).
     sg_controlsHost = host;
-    if (deferLayout(host)) return;
     UIView *play = SGRFindByIdentifier(host, @"SPTNowPlayingPlayButton", &kPlayKey);
     SGRPlayerNoteRhythmLeaf(host, SGRRhythmPlay, play);
     if (!play) {
@@ -413,7 +412,6 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     UIView *host = ((UIViewController *)self).viewIfLoaded;
     if (!host) return;
     // The unit lays out before its row does, and the glyphs are centered on the buttons in it.
-    if (deferLayout(host)) return;
     UIStackView *row = (UIStackView *)SGFindRemembered(host, &kRowKey, ^BOOL(UIView *v) { return SGIsRow(v); });
     [row layoutIfNeeded];
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, SGRTransportSkipSymbol(NO), SGRPressNudgeBack);

@@ -37,9 +37,8 @@ void SGPortCardsReset(void) {
 static NSDictionary *setupFor(NSDictionary *style, UIImage *image) {
     NSMutableString *css = [NSMutableString string];
     NSArray *fonts = style[@"fonts"];
-    NSURL *root = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders/Fonts"];
     if ([fonts isKindOfClass:NSArray.class] && fonts.count) {
-        for (NSURL *url in [NSFileManager.defaultManager enumeratorAtURL:root includingPropertiesForKeys:nil options:0 errorHandler:nil]) {
+        for (NSURL *url in SGShaderPortFontFiles()) {
             if (![@[@"ttf",@"otf"] containsObject:url.pathExtension.lowercaseString]) continue;
             NSString *file = url.lastPathComponent.stringByDeletingPathExtension;
             for (NSString *family in fonts) {

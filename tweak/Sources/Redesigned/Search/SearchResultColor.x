@@ -7,11 +7,12 @@
 static const CGFloat kWashHeight = 480;
 // The cover is 48pt; the other images in a result row are small glyphs.
 static const CGFloat kMinimumArtwork = 40;
-static char kState, kRow;
+static char kState, kRow, kSuggestion;
 
 @interface SGRSearchWash : UIView
 @property(nonatomic, weak) UICollectionView *list;
 @property(nonatomic, weak) UICollectionViewCell *row;
+@property(nonatomic, strong) NSIndexPath *resultPath;
 @property(nonatomic, strong) UIImage *image;
 @property(nonatomic, strong) UIImage *displayedImage;
 @property(nonatomic) NSUInteger generation;
@@ -31,52 +32,60 @@ static BOOL autocomplete(UICollectionView *list) {
 }
 
 static BOOL hasResults(UICollectionView *list) {
+    if (autocomplete(list)) return list.numberOfSections > 0;
     return ([list.accessibilityIdentifier isEqual:@"search.results"] ||
-            [list.superview.accessibilityIdentifier isEqual:@"FilterSERPViewController"] || autocomplete(list)) &&
+            [list.superview.accessibilityIdentifier isEqual:@"FilterSERPViewController"]) &&
         list.numberOfSections && [list numberOfItemsInSection:0];
 }
 
 static BOOL suggestion(UICollectionViewCell *cell) {
-    __block BOOL found = NO;
-    SGForEachView(cell.contentView, ^(UIView *view) {
-        if ([view.accessibilityIdentifier isEqual:@"Components.UI.AutocompleteRowSearch"]) found = YES;
-    });
-    return found;
+    return SGFindRemembered(cell.contentView, &kSuggestion, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqual:@"Components.UI.AutocompleteRowSearch"];
+    }) != nil;
 }
 
-// While typing, Spotify lists the query suggestions above the results; nil until the first result is on screen.
-static NSIndexPath *topPath(UICollectionView *list) {
+// A missing cell may be offscreen. Only a complete scan proves there are no results.
+static NSIndexPath *topPath(UICollectionView *list, BOOL *none) {
     if (!autocomplete(list)) return [NSIndexPath indexPathForItem:0 inSection:0];
+    SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
+    NSIndexPath *cached = wash.resultPath;
+    if (!wash.row || (cached && [list cellForItemAtIndexPath:cached] != wash.row)) cached = nil;
     for (NSInteger section = 0, sections = list.numberOfSections; section < sections; section++) {
         for (NSInteger item = 0, items = [list numberOfItemsInSection:section]; item < items; item++) {
             NSIndexPath *path = [NSIndexPath indexPathForItem:item inSection:section];
+            if ([cached isEqual:path]) return path;
             UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
             if (!cell) {
+                if (cached) continue;
                 // Scrolled past the suggestions: the result found while they showed keeps its place.
-                SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
                 return wash.row ? [list indexPathForCell:wash.row] : nil;
             }
             if (!suggestion(cell)) return path;
         }
     }
+    if (none) *none = YES;
     return nil;
 }
 
-static UICollectionViewCell *top(UICollectionView *list) {
-    NSIndexPath *path = topPath(list);
+static UICollectionViewCell *top(UICollectionView *list, BOOL *none) {
+    NSIndexPath *path = topPath(list, none);
     return path ? [list cellForItemAtIndexPath:path] : nil;
 }
 
 static BOOL samePath(NSIndexPath *a, NSIndexPath *b) { return a && b && a.section == b.section && a.item == b.item; }
 
 static BOOL affectsTop(UICollectionView *list, NSArray<NSIndexPath *> *paths) {
-    NSIndexPath *first = topPath(list);
+    NSIndexPath *first = topPath(list, NULL);
+    SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
+    wash.resultPath = nil;
     for (NSIndexPath *path in paths) if (samePath(path, first)) return YES;
     return NO;
 }
 
 static BOOL affectsTopSection(UICollectionView *list, NSIndexSet *sections) {
-    NSIndexPath *first = topPath(list);
+    NSIndexPath *first = topPath(list, NULL);
+    SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
+    wash.resultPath = nil;
     return first && [sections containsIndex:first.section];
 }
 
@@ -102,7 +111,9 @@ static void sample(SGRSearchWash *wash, UIImage *image) {
         UICollectionView *owner = current.list;
         if (!current || generation != current.generation || objc_getAssociatedObject(owner, &kState) != current ||
             !hasResults(owner)) return;
-        UICollectionViewCell *visible = top(owner);
+        BOOL none = NO;
+        UICollectionViewCell *visible = top(owner, &none);
+        if (none) { clear(owner); return; }
         if (visible && visible != current.row) return;
         if (owner.backgroundView && owner.backgroundView != current) return;
         UIColor *color = palette.fieldColor;
@@ -138,7 +149,7 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
         SGRObserveImageForKey(art, &kState, ^(UIImageView *changed) {
             SGRSearchWash *current = weak;
             UICollectionViewCell *first = current.row;
-            if (first && [changed isDescendantOfView:first] && hasResults(current.list) && top(current.list) == first)
+            if (first && [changed isDescendantOfView:first] && hasResults(current.list) && top(current.list, NULL) == first)
                 inspect(current, first, changed);
         });
         UIImage *image = art.image;
@@ -156,10 +167,16 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     %orig;
     UICollectionView *list = (UICollectionView *)self;
     if (!hasResults(list)) { clear(list); return; }
-    UICollectionViewCell *row = top(list);
-    if (!row) return; // Offscreen is not a change of results.
+    BOOL none = NO;
+    NSIndexPath *path = topPath(list, &none);
+    UICollectionViewCell *row = path ? [list cellForItemAtIndexPath:path] : nil;
+    if (!row) {
+        if (none) clear(list);
+        return;
+    }
     SGRSearchWash *wash = objc_getAssociatedObject(list, &kState);
-    if (wash.row == row || (list.backgroundView && list.backgroundView != wash)) return;
+    if (wash.row == row) { wash.resultPath = path; return; }
+    if (list.backgroundView && list.backgroundView != wash) return;
     // While typing, another result can take the top without a reload; a reused row has already left wash.row.
     BOOL replaced = wash.row && autocomplete(list);
     if (!wash) {
@@ -171,6 +188,7 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     }
     objc_setAssociatedObject(wash.row, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     wash.row = row;
+    wash.resultPath = path;
     objc_setAssociatedObject(row, &kRow, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!inspect(wash, row, nil) && replaced) forget(wash);
 }
@@ -223,6 +241,7 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     SGRSearchWash *wash = objc_getAssociatedObject(self, &kRow);
     if (wash) {
         wash.row = nil;
+        wash.resultPath = nil;
         ++wash.generation;
         wash.image = wash.displayedImage;
         objc_setAssociatedObject(self, &kRow, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -239,7 +258,7 @@ static BOOL inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
     for (UIView *v = self.superview; v; v = v.superview) {
         if (![v isKindOfClass:UICollectionViewCell.class]) continue;
         SGRSearchWash *wash = objc_getAssociatedObject(v, &kRow);
-        if (wash && hasResults(wash.list) && top(wash.list) == v) inspect(wash, (UICollectionViewCell *)v, self);
+        if (wash && hasResults(wash.list) && top(wash.list, NULL) == v) inspect(wash, (UICollectionViewCell *)v, self);
         break;
     }
 }

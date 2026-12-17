@@ -197,8 +197,8 @@ after Next on “Reminder” (0 → 9.1 s), after seek to 65 s (65.0 → 73.1 s)
 after a second Next on “Rockin’” (0 → 9.1 s), with Spotify lyrics returning
 HTTP 200. Lock-screen/background playback, Native UI relaunch, device
 file/clipboard import, and broken-profile recovery remain untested on 9.2.4.
-Pixie separately supports 9.2.4 and 9.2.6 as compatibility builds alongside
-9.2.0 (primary: 9.2.2), and tries automatic discovery for unknown executables.
+Pixie separately supports 9.2.0, 9.2.2 and 9.2.4 as compatibility builds alongside
+primary 9.2.6, and tries automatic discovery for unknown executables.
 
 Both runtime and preflight validate version, **CFBundleVersion and both UUIDs**.
 Unlisted versions can pass automatic transport preflight. It requires the original bundle

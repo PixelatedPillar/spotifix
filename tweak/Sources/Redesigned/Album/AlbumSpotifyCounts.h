@@ -7,6 +7,8 @@ NSArray<NSString *> *SGRAlbumMetadataTracks(NSData *json);
 @interface SGRAlbumTrackIndex : NSObject
 + (instancetype)fromMetadata:(NSData *)json;
 @property (nonatomic, copy, readonly) NSArray<NSString *> *tracks;
+@property (nonatomic, readonly) NSUInteger trackCount;
+@property (nonatomic, readonly) NSNumber *releaseYear;
 // The largest number any disc gives a track.
 @property (nonatomic, readonly) NSUInteger highestNumber;
 - (NSNumber *)numberForURI:(NSString *)uri title:(NSString *)title;
@@ -25,6 +27,7 @@ typedef void (^SGRAlbumCountsReply)(NSDictionary<NSString *, NSNumber *> *counts
 - (instancetype)initWithCacheURL:(NSURL *)url transport:(SGRAlbumCountsTransport)transport;
 - (void)loadAlbum:(NSString *)albumURI completion:(SGRAlbumCountsReply)done;
 - (void)loadTrackIndex:(NSString *)uri completion:(void (^)(SGRAlbumTrackIndex *index))done;
+- (void)loadExplicitRating:(SGRAlbumTrackIndex *)index completion:(void (^)(NSNumber *explicit))done;
 @end
 SGRAlbumCountsStore *SGRAlbumSpotifyCountsStore(void);
 

@@ -1,53 +1,27 @@
 #import "LyricsSources.h"
+#import "RetryAfter.h"
 #import <os/lock.h>
-#import <stdatomic.h>
+
+@interface SGLyricsHostLimit : NSObject
+@property (nonatomic) NSTimeInterval until;
+@property (nonatomic) BOOL originUnavailable;
+@end
+@implementation SGLyricsHostLimit
+@end
 
 static os_unfair_lock sg_hostRateLimitLock = OS_UNFAIR_LOCK_INIT;
-static NSMutableDictionary<NSString *, NSNumber *> *sg_hostRateLimits;
+static NSMutableDictionary<NSString *, SGLyricsHostLimit *> *sg_hostRateLimits;
 static const NSUInteger kMaxRateLimitedHosts = 64;
-// -1 unknown, 0 inactive/background, 1 active. Written on main; safe to read from any queue.
-static _Atomic int sg_appActiveState = -1;
 
 // Standalone host checks that omit Core/SGOptionalWork.m link against this fallback.
 __attribute__((weak)) BOOL SGOptionalWorkPathKnownUnsatisfied(void) { return NO; }
-
-static void ensureAppStateObserver(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-        [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            atomic_store(&sg_appActiveState, 1);
-        }];
-        [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            atomic_store(&sg_appActiveState, 0);
-        }];
-        [center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            atomic_store(&sg_appActiveState, 0);
-        }];
-    });
-}
-
-__attribute__((constructor)) static void registerAppStateObserver(void) {
-    ensureAppStateObserver();
-}
-
-static BOOL lyricsAppActive(void) {
-    ensureAppStateObserver();
-    if (NSThread.isMainThread) {
-        BOOL active = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-        atomic_store(&sg_appActiveState, active ? 1 : 0);
-        return active;
-    }
-    int cached = atomic_load(&sg_appActiveState);
-    return cached < 0 ? YES : cached == 1;
-}
 
 static NSString *normalizedHost(NSString *host) {
     NSString *lower = host.lowercaseString;
     return lower.length ? lower : nil;
 }
 
-static void noteHostRateLimit(NSString *host, NSTimeInterval until) {
+static void noteHostRateLimit(NSString *host, NSTimeInterval until, BOOL originUnavailable) {
     NSString *key = normalizedHost(host);
     if (!key || until <= 0) return;
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
@@ -55,29 +29,32 @@ static void noteHostRateLimit(NSString *host, NSTimeInterval until) {
     os_unfair_lock_lock(&sg_hostRateLimitLock);
     if (!sg_hostRateLimits) sg_hostRateLimits = [NSMutableDictionary dictionary];
     for (NSString *existing in [sg_hostRateLimits.allKeys copy]) {
-        if (sg_hostRateLimits[existing].doubleValue <= now) [sg_hostRateLimits removeObjectForKey:existing];
+        if (sg_hostRateLimits[existing].until <= now) [sg_hostRateLimits removeObjectForKey:existing];
     }
     if (!sg_hostRateLimits[key] && sg_hostRateLimits.count >= kMaxRateLimitedHosts) {
         NSString *earliestKey = nil;
         NSTimeInterval earliest = DBL_MAX;
         for (NSString *existing in sg_hostRateLimits) {
-            NSTimeInterval deadline = sg_hostRateLimits[existing].doubleValue;
+            NSTimeInterval deadline = sg_hostRateLimits[existing].until;
             if (deadline < earliest) { earliest = deadline; earliestKey = existing; }
         }
         if (earliestKey) [sg_hostRateLimits removeObjectForKey:earliestKey];
     }
-    NSTimeInterval current = sg_hostRateLimits[key].doubleValue;
-    sg_hostRateLimits[key] = @(MAX(current, until));
+    SGLyricsHostLimit *limit = sg_hostRateLimits[key];
+    if (!limit) sg_hostRateLimits[key] = limit = [SGLyricsHostLimit new];
+    limit.originUnavailable = originUnavailable && (!limit.until || limit.originUnavailable);
+    limit.until = MAX(limit.until, until);
     os_unfair_lock_unlock(&sg_hostRateLimitLock);
 }
 
-NSTimeInterval SGLyricsHostRateLimitUntil(NSString *host) {
+static NSTimeInterval hostLimit(NSString *host, BOOL *originUnavailable) {
     NSString *key = normalizedHost(host);
     if (!key) return 0;
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
     os_unfair_lock_lock(&sg_hostRateLimitLock);
-    NSNumber *stored = sg_hostRateLimits[key];
-    NSTimeInterval until = stored.doubleValue;
+    SGLyricsHostLimit *stored = sg_hostRateLimits[key];
+    NSTimeInterval until = stored.until;
+    if (originUnavailable) *originUnavailable = stored.originUnavailable;
     if (stored && until <= now) {
         [sg_hostRateLimits removeObjectForKey:key];
         until = 0;
@@ -86,16 +63,21 @@ NSTimeInterval SGLyricsHostRateLimitUntil(NSString *host) {
     return until;
 }
 
-BOOL SGLyricsHostCooldownActive(NSString *host, BOOL bulk) {
-    if (bulk || lyricsAppActive()) return NO;
-    return SGLyricsHostRateLimitUntil(host) > 0;
+NSTimeInterval SGLyricsHostRateLimitUntil(NSString *host) {
+    return hostLimit(host, NULL);
+}
+
+BOOL SGLyricsHostCooldownActive(NSString *host, BOOL exempt) {
+    return !exempt && SGLyricsHostRateLimitUntil(host) > 0;
 }
 
 BOOL SGLyricsSkipRateLimitedHost(SGLyricsRequestContext *context, NSURL *url) {
-    if (context.bulk || lyricsAppActive()) return NO;
-    NSTimeInterval until = SGLyricsHostRateLimitUntil(url.host);
+    if (context.batch == SGLyricsBatchPixie || context.userInitiated) return NO;
+    BOOL originUnavailable = NO;
+    NSTimeInterval until = hostLimit(url.host, &originUnavailable);
     if (until <= 0) return NO;
     [context noteFailure:YES];
+    context.originUnavailable = originUnavailable;
     context.rateLimitUntil = MAX(context.rateLimitUntil, until);
     return YES;
 }
@@ -123,6 +105,12 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
     BOOL _cancelled;
     BOOL _finished;
     NSMutableArray<dispatch_block_t> *_cancellations;
+}
++ (SGLyricsRequestContext *)childOf:(SGLyricsRequestContext *)parent {
+    SGLyricsRequestContext *child = [SGLyricsRequestContext new];
+    child.batch = parent.batch;
+    child.userInitiated = parent.userInitiated;
+    return child;
 }
 - (BOOL)failed { @synchronized (self) { return _failed; } }
 - (BOOL)cancelled { @synchronized (self) { return _cancelled; } }
@@ -179,24 +167,13 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
     NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
     if (error || (status && (status < 200 || status >= 300) && status != 404))
         @synchronized (self) { _nameSearchFailed = YES; }
-    if (!error && (status == 429 || (!self.bulk && status >= 500 && status < 600))) {
-        NSString *value = [(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"Retry-After"];
-        NSTimeInterval now = NSDate.date.timeIntervalSince1970, deadline = now + 60;
-        if (value.length) {
-            NSScanner *scanner = [NSScanner scannerWithString:value];
-            long long seconds;
-            if ([scanner scanLongLong:&seconds] && scanner.isAtEnd && seconds >= 0) deadline = now + seconds;
-            else {
-                NSDateFormatter *format = NSDateFormatter.new;
-                format.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-                format.dateFormat = @"EEE, dd MMM yyyy HH:mm:ss zzz";
-                NSDate *date = [format dateFromString:value];
-                if (date) deadline = date.timeIntervalSince1970;
-            }
-        }
-        NSTimeInterval until = MAX(now + 1, deadline);
-        if (status == 429) self.rateLimitUntil = MAX(self.rateLimitUntil, until);
-        if (!self.bulk) noteHostRateLimit(response.URL.host, until);
+    BOOL pixie = self.batch == SGLyricsBatchPixie;
+    self.originUnavailable = !error && status == 530 && ![(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"Retry-After"].length;
+    if (!error && (status == 429 || (!pixie && status >= 500 && status < 600))) {
+        NSTimeInterval seconds = SGRetryAfterSeconds((NSHTTPURLResponse *)response, 60);
+        NSTimeInterval until = NSDate.date.timeIntervalSince1970 + MAX(1, seconds);
+        self.rateLimitUntil = MAX(self.rateLimitUntil, until);
+        if (!pixie) noteHostRateLimit(response.URL.host, until, self.originUnavailable);
     }
 }
 @end

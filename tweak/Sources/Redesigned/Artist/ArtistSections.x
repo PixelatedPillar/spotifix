@@ -142,41 +142,51 @@ static BOOL onPageList(UICollectionViewCell *cell) {
     return page != nil;
 }
 
-// The cell `back` items before `path` in the list, across the end of a section if it has to.
-static NSIndexPath *before(UICollectionView *list, NSIndexPath *path, NSInteger back) {
-    NSInteger section = path.section, item = path.item - back;
-    while (item < 0 && section > 0) {
-        section--;
-        item += [list numberOfItemsInSection:section];
+static NSIndexPath *neighbor(UICollectionView *list, NSIndexPath *path, NSInteger step) {
+    NSInteger section = path.section, item = path.item + step;
+    if (step < 0) {
+        while (item < 0 && section > 0) item += [list numberOfItemsInSection:--section];
+        if (item < 0) return nil;
+    } else {
+        while (section < list.numberOfSections && item >= [list numberOfItemsInSection:section]) {
+            section++;
+            item = 0;
+        }
+        if (section >= list.numberOfSections) return nil;
     }
-    return item >= 0 ? [NSIndexPath indexPathForItem:item inSection:section] : nil;
+    return [NSIndexPath indexPathForItem:item inSection:section];
 }
 
-// Derive suppression from the current kinds, not from index paths that used to hold hidden content.
-// A heading can be measured before or after its content; either order reaches the same answer.
-static void recordKind(UICollectionView *list, NSIndexPath *path, SGRArtistCell kind) {
-    NSMutableDictionary *kinds = kindsOf(list);
-    if (kinds[path] && [kinds[path] integerValue] == kind) return;
-    kinds[path] = @(kind);
-    NSMutableSet *dropped = [NSMutableSet set];
-    for (NSIndexPath *content in kinds) {
-        if ([kinds[content] integerValue] < SGRArtistCellVideos) continue;
-        [dropped addObject:content];
-        NSIndexPath *heading = before(list, content, 1);
-        if (!heading || [kinds[heading] integerValue] != SGRArtistCellHeading) continue;
-        [dropped addObject:heading];
-        NSIndexPath *spacer = before(list, content, 2);
-        if (spacer && [kinds[spacer] integerValue] == SGRArtistCellSpacer) [dropped addObject:spacer];
-    }
-    NSSet *previous = droppedOf(list);
-    if ([dropped isEqualToSet:previous]) return;
-    objc_setAssociatedObject(list, &kDroppedKey, dropped, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+// A heading follows its content's suppression, and a spacer follows its heading's.
+static void updateSuppression(UICollectionView *list, NSIndexPath *path) {
+    NSDictionary *kinds = kindsOf(list);
+    NSMutableSet *dropped = droppedOf(list);
     NSMutableSet *pending = objc_getAssociatedObject(list, &kInvalidateKey);
     BOOL scheduled = pending != nil;
-    if (!pending) pending = [NSMutableSet set];
-    for (NSIndexPath *old in previous) if (![dropped containsObject:old]) [pending addObject:old];
-    for (NSIndexPath *added in dropped) if (![previous containsObject:added]) [pending addObject:added];
     [pending removeObject:path];
+    NSIndexPath *next = nil;
+    for (NSIndexPath *item = path; item; item = neighbor(list, item, -1)) {
+        SGRArtistCell kind = [kinds[item] integerValue];
+        BOOL heading = kind == SGRArtistCellHeading, spacer = kind == SGRArtistCellSpacer;
+        if (next && !heading && !spacer) break;
+        BOOL hide = kind >= SGRArtistCellVideos;
+        if (heading || spacer) {
+            if (!next) next = neighbor(list, item, 1);
+            NSInteger following = next ? [kinds[next] integerValue] : SGRArtistCellOther;
+            hide = heading ? following >= SGRArtistCellVideos :
+                following == SGRArtistCellHeading && [dropped containsObject:next];
+        }
+        if ([dropped containsObject:item] != hide) {
+            if (hide) [dropped addObject:item];
+            else [dropped removeObject:item];
+            if (item != path) {
+                if (!pending) pending = [NSMutableSet set];
+                [pending addObject:item];
+            }
+        } else if (item != path) break;
+        if (item != path && spacer) break;
+        next = item;
+    }
     if (scheduled || !pending.count) return;
     objc_setAssociatedObject(list, &kInvalidateKey, pending, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UICollectionView *weakList = list;
@@ -185,14 +195,21 @@ static void recordKind(UICollectionView *list, NSIndexPath *path, SGRArtistCell 
         if (objc_getAssociatedObject(current, &kInvalidateKey) != pending) return;
         objc_setAssociatedObject(current, &kInvalidateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if ([current.collectionViewLayout isKindOfClass:UICollectionViewCompositionalLayout.class]) {
-            for (NSIndexPath *item in pending) {
+            for (NSIndexPath *item in pending.allObjects) {
                 if (![droppedOf(current) containsObject:item]) continue;
                 SGRFitHeight(current.collectionViewLayout, item, 0);
+                [pending removeObject:item];
             }
-            [pending minusSet:droppedOf(current)];
         }
         SGRRefitItems(current, pending.allObjects);
     });
+}
+
+static void recordKind(UICollectionView *list, NSIndexPath *path, SGRArtistCell kind) {
+    NSMutableDictionary *kinds = kindsOf(list);
+    if (kinds[path] && [kinds[path] integerValue] == kind) return;
+    kinds[path] = @(kind);
+    updateSuppression(list, path);
 }
 
 @interface SGRReleaseSizes : NSObject
@@ -224,6 +241,7 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
             [droppedOf(list) removeObject:path];
             [objc_getAssociatedObject(list, &kInvalidateKey) removeObject:path];
         }
+        updateSuppression(list, first);
         return;
     }
     objc_setAssociatedObject(list, &kKindsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

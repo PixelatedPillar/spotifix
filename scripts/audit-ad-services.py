@@ -6,11 +6,13 @@ import json
 import plistlib
 import re
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 SOURCE = ROOT / "tweak/Sources/Shared/AdBlock/AdServices.x"
 EXPECTED_GATES = json.loads((ROOT / "harness/adblock/service-gates.json").read_text())
 spec = importlib.util.spec_from_file_location("transport", ROOT / "scripts/spotify-transport-scan.py")
@@ -148,7 +150,7 @@ def binary_classes(ipa):
             raise ValueError(f"Spotify build differs from the inspected {version} IPA")
         for image in ("Spotify", "Frameworks/SpotifyShared.framework/SpotifyShared"):
             data = transport.bounded_member(archive, "Payload/Spotify.app/" + image, transport.MAX_IMAGE_BYTES)
-            if transport.macho(data)["uuid"] != expected[image]:
+            if transport.macho(transport.MachO(data))["uuid"] != expected[image]:
                 raise ValueError(f"Spotify image differs from the inspected {version} IPA: {image}")
             binary = Path(temp) / "image"
             binary.write_bytes(data)

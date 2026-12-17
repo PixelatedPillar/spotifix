@@ -286,6 +286,16 @@ static void hookClocks(Class cls) {
     getPause = (void *)class_getMethodImplementation(cls, @selector(isPaused));
     setRange = (void *)class_getMethodImplementation(cls, @selector(setPreferredFrameRateRange:));
     getRange = (void *)class_getMethodImplementation(cls, @selector(preferredFrameRateRange));
+    // The rail and both time labels share the native tracker. Its default-mode
+    // registration otherwise receives no callbacks while a pan tracks.
+    for (NSString *name in @[@"addToRunLoop:forMode:", @"removeFromRunLoop:forMode:"]) {
+        SEL sel = NSSelectorFromString(name);
+        void (*schedule)(CADisplayLink *, SEL, NSRunLoop *, NSRunLoopMode) = (void *)class_getMethodImplementation(cls, sel);
+        replace(cls, sel, ^(CADisplayLink *l, NSRunLoop *loop, NSRunLoopMode mode) {
+            BOOL tracker = objc_getAssociatedObject(l, &kClock) && loop == NSRunLoop.mainRunLoop && [mode isEqual:NSDefaultRunLoopMode];
+            schedule(l, sel, loop, tracker ? NSRunLoopCommonModes : mode);
+        });
+    }
     replace(cls, @selector(setPreferredFrameRateRange:), ^(CADisplayLink *l, CAFrameRateRange range) {
         if (l == settingFPS) { setRange(l, @selector(setPreferredFrameRateRange:), range); return; }
         SGRProgressClock *c = objc_getAssociatedObject(l, &kClock);

@@ -96,7 +96,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     NSMutableString *_word;                      // the characters of the span being read
     NSInteger _wordStart, _wordEnd;
     NSUInteger _spanDepth, _bgDepth, _wordDepth, _elementDepth, _elements;
-    BOOL _byModel;
+    BOOL _byModel, _untimed;
 }
 
 - (instancetype)init {
@@ -133,6 +133,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         return;
     }
     if (_elementDepth == 1 && [element isEqualToString:@"tt"]) {
+        _untimed = [attributes[@"lrc:timing"] isEqual:@"None"];
         for (NSString *name in attributes) {
             if (([name isEqualToString:@"byModel"] || [name hasSuffix:@":byModel"]) &&
                 [attributes[name] isEqualToString:@"true"]) _byModel = YES;
@@ -254,9 +255,14 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     // A document timed only by the line has no spans: its words are estimated, as Spotify's are.
     if (!line) {
         NSString *text = [_plain stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (!text.length || _lineStart < 0) return;
-        NSInteger end = MAX(_lineEnd, _lineStart);
-        line = [SGKaraokeEstimatedLines(@[@(_lineStart), @(end)], @[text, @""]) firstObject];
+        if (!text.length) return;
+        if (_lineStart < 0) {
+            if (!_untimed) return;
+            line = SGKaraokeStaticLines(@[text]).firstObject;
+        } else {
+            NSInteger end = MAX(_lineEnd, _lineStart);
+            line = [SGKaraokeEstimatedLines(@[@(_lineStart), @(end)], @[text, @""]) firstObject];
+        }
         if (!line) return;
     }
     if (_lineStart >= 0) line.start = _lineStart;

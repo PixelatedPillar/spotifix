@@ -198,6 +198,11 @@ CGRect SGRLegacyNowPlayingTouchRect(UIView *host) {
     return sg_cardGlass.window && sg_cardGlass.window == host.window ? [host convertRect:sg_cardGlass.bounds fromView:sg_cardGlass] : CGRectNull;
 }
 
+UIView *SGRNowPlayingCardSource(UIView **glass) {
+    *glass = sg_cardGlass;
+    return sg_card ?: sgr_nowPlayingRoot;
+}
+
 UIView *SGRInlineGlassSource(CGFloat *shift) {
     if (!SGBelowiOS26() || !sg_inline.window || !sg_cardGlass.window) return nil;
     if (shift) *shift = sg_inline.transform.ty;
@@ -269,14 +274,14 @@ static BOOL isGoodCard(UIView *card, UIView *bar, UIView *marker) {
     return SGIsInside(card, bar) && !inStrip(card, bar) && (!marker || [marker isDescendantOfView:card]);
 }
 
-static UIView *chooseCard(UIView *bar, UIView *marker) {
+static UIView *chooseCard(UIView *bar, UIView *marker, UIView *strip) {
     UIView *best = nil;
     BOOL bestHasStrip = NO;
     CGFloat bestArea = 0;
     for (UIView *v in sgr_nowPlayingPainted) {
         // Card sized: the paint itself has gone clear by now.
         if (!SGLooksLikeCard(v, UIColor.whiteColor.CGColor) || !isGoodCard(v, bar, marker)) continue;
-        BOOL hasStrip = stripIn(v) != nil;
+        BOOL hasStrip = [strip isDescendantOfView:v];
         CGFloat area = v.bounds.size.width * v.bounds.size.height;
         BOOL better = !best || (hasStrip != bestHasStrip ? !hasStrip : area > bestArea);
         if (!better) continue;
@@ -659,12 +664,14 @@ static SGRBarNextButton *makeNextButton(void) {
     return next;
 }
 
-// Spotify's row: the stack of the track's information and the stack of the buttons, play's item among them; nil, and
-// `buttons` and `playItem` too, when the bar is not built that way.
-static UIStackView *buttonRow(UIView *bar, UIStackView **buttons, UIView **playItem) {
-    __block UIView *play = nil;
-    SGForEachView(bar, ^(UIView *v) {
-        if (!play && [v.accessibilityIdentifier isEqualToString:kPlayId] && !inStrip(v, bar)) play = v;
+typedef struct {
+    UIStackView *row, *buttons;
+    UIView *item, *play;
+} SGRBarButtons;
+
+static SGRBarButtons buttonRow(UIView *bar) {
+    UIView *play = SGFirstView(bar, ^BOOL(UIView *v) {
+        return [v.accessibilityIdentifier isEqualToString:kPlayId] && !inStrip(v, bar);
     });
     UIView *item = play;
     while (item.superview && item.superview != bar && ![item.superview isKindOfClass:UIStackView.class]) item = item.superview;
@@ -672,26 +679,19 @@ static UIStackView *buttonRow(UIView *bar, UIStackView **buttons, UIView **playI
     UIStackView *row = (UIStackView *)stack.superview;
     BOOL found = [stack isKindOfClass:UIStackView.class] && [stack.arrangedSubviews containsObject:item]
         && [row isKindOfClass:UIStackView.class] && [row.arrangedSubviews containsObject:stack];
-    if (buttons) *buttons = found ? stack : nil;
-    if (playItem) *playItem = found ? item : nil;
-    if (found) return row;
+    if (found) return (SGRBarButtons){row, stack, item, play};
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"now playing bar: play's button stack is not in a row stack (%@)", play.class); });
-    return nil;
+    return (SGRBarButtons){0};
 }
 
 // The button right after Spotify's buttons, last in the row, while the switch is on, out of it while it is off; the iPad
 // capsule's buttons come after it. In the minimized row tuckExtras hides it with the device and add buttons.
-static void placeNextButton(UIView *bar) {
+static void placeNextButton(UIView *bar, SGRBarButtons layout) {
     SGRBarNextButton *next = objc_getAssociatedObject(bar, &kNextKey);
-    if (!SGFlag(SGRKeyBarNextButton, !SGRFocus())) {
-        [next removeFromSuperview];
-        return;
-    }
-    UIStackView *buttons = nil;
-    UIView *item = nil;
-    UIStackView *row = buttonRow(bar, &buttons, &item);
-    if (!row) {
+    UIStackView *buttons = layout.buttons, *row = layout.row;
+    UIView *item = layout.item;
+    if (!SGFlag(SGRKeyBarNextButton, !SGRFocus()) || !row) {
         // A Next placed before Spotify changed its bar goes with it, so no button is left where it no longer belongs.
         [next removeFromSuperview];
         return;
@@ -728,7 +728,7 @@ BOOL SGRBarRowKeepsConnect(void) {
 }
 
 // The device button the full card hides (BarConnect.x) is placed again for the new state in the same pass.
-static void tuckExtras(UIView *bar, SGRBarTuck tuck) {
+static void tuckExtras(UIView *bar, SGRBarButtons layout, SGRBarTuck tuck) {
     if (!sg_tucked) sg_tucked = [NSHashTable weakObjectsHashTable];
     // A stack hides an item only once the animation it was hidden in ends, so the buttons also fade on
     // their own, out as the card heads for the row and back in after it leaves.
@@ -742,7 +742,7 @@ static void tuckExtras(UIView *bar, SGRBarTuck tuck) {
     SGRBarPlaceConnect(bar);
     if (tuck == SGRBarTuckNone) return;
     BOOL keepConnect = SGRBarRowKeepsConnect(), keepNext = tuck == SGRBarTuckCapsule;
-    SGForEachView(bar, ^(UIView *v) {
+    SGForEachView(layout.row ?: bar, ^(UIView *v) {
         NSString *name = v.accessibilityIdentifier;
         BOOL connect = [name isEqualToString:@"Components.ConnectButtonOutputSwitcher"];
         BOOL next = [name isEqualToString:kNextId];
@@ -997,25 +997,21 @@ static void showPlayerOptions(void) {
 @end
 
 // The four after Spotify's buttons and Next while the card is the capsule, out of the row while it is not.
-static void placeCapsuleButtons(UIView *bar, BOOL capsule) {
+static void placeCapsuleButtons(UIView *bar, SGRBarButtons layout, BOOL capsule) {
     NSArray<SGRBarCapsuleButton *> *buttons = objc_getAssociatedObject(bar, &kCapsuleKey);
-    UIStackView *spotify = nil;
-    UIView *playItem = nil;
-    UIStackView *row = capsule ? buttonRow(bar, &spotify, &playItem) : nil;
+    UIStackView *row = capsule ? layout.row : nil;
     if (!row) {
         for (UIView *button in buttons) [button removeFromSuperview];
         return;
     }
-    SGForEachView(playItem, ^(UIView *view) {
-        if ([view.accessibilityIdentifier isEqualToString:kPlayId]) view.tintColor = SGRPrimary();
-    });
+    layout.play.tintColor = SGRPrimary();
     if (!buttons) {
         buttons = makeCapsuleButtons();
         objc_setAssociatedObject(bar, &kCapsuleKey, buttons, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSArray<UIView *> *arranged = row.arrangedSubviews;
     UIView *next = sg_nextButton;
-    UIView *before = [arranged containsObject:next] ? next : spotify;
+    UIView *before = [arranged containsObject:next] ? next : layout.buttons;
     NSUInteger at = [arranged indexOfObject:before] + 1;
     BOOL placed = NO;
     for (SGRBarCapsuleButton *button in buttons) {
@@ -1121,9 +1117,8 @@ static CGFloat rowButtonsWidth(UIStackView *row) {
 // The capsule's sides: Spotify's, the side toward the tab bar moved out until the title has kCapsuleTextWidth, but never
 // nearer the tab bar's glass than kCapsuleTabGap. Spotify's own when it has room, nothing beside it to grow toward, or its
 // sides cannot be read.
-static BOOL widenCapsule(UIView *bar) {
+static BOOL widenCapsule(UIView *bar, UIStackView *row) {
     CGFloat left = 0, right = 0;
-    UIStackView *row = buttonRow(bar, NULL, NULL);
     if (!row) return NO;
     if (!spotifyEdges(bar, &left, &right)) {
         static dispatch_once_t once;
@@ -1561,20 +1556,19 @@ static void placeTexts(UIView *bar) {
 // layout leaves alone. Outside a Jam only: its strip has no room in the row. Above the bar the card takes the
 // expanded glass row's edges (SGRTabBarGlassRow) the same way, as the Music app's mini player stands as wide as its
 // tab bar, and Spotify's own edges where there is no row (a regular width) or its edges cannot be set (right to left).
-static CGFloat placeInline(UIViewController *container) {
+static CGFloat placeInline(UIViewController *container, SGRBarButtons layout, UIView *strip) {
     UIView *view = container.view;
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
-    UIView *strip = bar ? stripIn(bar) : nil;
     BOOL jam = strip && !strip.hidden && strip.alpha >= 0.01 && strip.window && strip.bounds.size.height >= 1;
     CGRect slot = !bar || bar.superview != view || jam ? CGRectNull : SGRTabBarInlineSlot(view.superview, bar.bounds.size.height);
     // Where the view stands untransformed, in the slot's coordinates.
     CGPoint origin = CGPointMake(view.center.x - view.bounds.size.width / 2, view.center.y - view.bounds.size.height / 2);
     if (!edgesTo(bar, slot, origin)) {
         sg_inline = nil;
-        if (bar) tuckExtras(bar, sg_capsule ? SGRBarTuckCapsule : SGRBarTuckNone);
+        if (bar) tuckExtras(bar, layout, sg_capsule ? SGRBarTuckCapsule : SGRBarTuckNone);
         CGRect row = bar && bar.superview == view ? SGRTabBarGlassRow(view.superview) : CGRectNull;
         BOOL aligned = edgesTo(bar, row, origin);
-        if (!aligned && !(sg_capsule && bar.superview == view && widenCapsule(bar))) restoreEdges(bar);
+        if (!aligned && !(sg_capsule && bar.superview == view && widenCapsule(bar, layout.row))) restoreEdges(bar);
         // Take up to 4 pt off the top and bottom of the 56 pt pane, keeping Spotify's content
         // and hit areas at full size. Lower the group by the same inset so the gap
         // above the tabs stays fixed. Leave the Jam strip and accessibility sizes alone.
@@ -1590,7 +1584,7 @@ static CGFloat placeInline(UIViewController *container) {
     }
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(bar.frame));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
-    tuckExtras(bar, SGRBarTuckRow);
+    tuckExtras(bar, layout, SGRBarTuckRow);
     sg_inline = view;
     placeTexts(bar);
     static dispatch_once_t once;
@@ -1609,7 +1603,8 @@ void SGRNowPlayingBarFollowTabBar(void) {
     }
     UIViewController *container = sg_container;
     if (!container.isViewLoaded) return;
-    placeInline(container);
+    UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
+    placeInline(container, bar ? buttonRow(bar) : (SGRBarButtons){0}, bar ? stripIn(bar) : nil);
     [container.view setNeedsLayout];
     [container.view layoutIfNeeded];
 }
@@ -1697,13 +1692,13 @@ static void styleNowPlayingBar(UIViewController *container) {
     });
     // The card stays while it still holds the track with no strip in it, whatever Spotify paints after.
     UIView *marker = trackMarker(bar);
+    UIView *strip = stripIn(bar);
     UIView *card = sg_card;
-    if (!card || !isGoodCard(card, bar, marker) || stripIn(card)) card = sg_card = chooseCard(bar, marker);
+    if (!card || !isGoodCard(card, bar, marker) || [strip isDescendantOfView:card]) card = sg_card = chooseCard(bar, marker, strip);
 
     container.view.layer.backgroundColor = NULL;
     SGStripBackgrounds(bar);
 
-    UIView *strip = stripIn(bar);
     if (strip && (strip.hidden || strip.alpha < 0.01 || !strip.window)) strip = nil;
     // Spotify lays the strip out after the bar and moves it in, so the bar is styled again a moment after
     // the strip has moved, until it stays put.
@@ -1722,9 +1717,10 @@ static void styleNowPlayingBar(UIViewController *container) {
         sg_capsule = capsule;
         SGLog(@"now playing bar: %@", capsule ? @"the iPad capsule" : @"the card");
     }
-    placeNextButton(bar);
-    placeCapsuleButtons(bar, capsule);
-    CGFloat trim = placeInline(container);
+    SGRBarButtons layout = buttonRow(bar);
+    placeNextButton(bar, layout);
+    placeCapsuleButtons(bar, layout, capsule);
+    CGFloat trim = placeInline(container, layout, strip);
 
     // A Jam's autoresizing host can have its new width before its constrained card has it.
     if (card.superview != bar && [card isDescendantOfView:bar]) [card.superview layoutIfNeeded];
@@ -1876,6 +1872,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     %orig;
     UIViewController *parent = ((UIViewController *)self).parentViewController;
     if ([NSStringFromClass(parent.class) containsString:@"NowPlayingBarContainer"]) styleNowPlayingBar(parent);
+    else SGRBarPlaceConnect(((UIViewController *)self).view);
 }
 %end
 

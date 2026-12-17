@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 
 #define SGRHomeFilterAnchorID @"retrine.home.filter"
+#define SGRPlayerMenuID @"com.retrine.systemmenu.top"
 @protocol SGRDropdownSessionSource
 @end
 typedef void (^SGRMenuProvider)(void (^reply)(NSArray<UIMenuElement *> *elements));

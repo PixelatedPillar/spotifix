@@ -134,11 +134,6 @@ static void clear(BOOL animated) {
     forget();
 }
 
-static void clearForReplacement(BOOL animated, BOOL fieldClipFollows) {
-    rebuilds++;
-    forget();
-}
-
 static NSString *sg_noClip, *sg_handoverTimedOut;
 static const NSTimeInterval kHandOver = 0.4;
 static int visualiserUpdates;
@@ -170,6 +165,8 @@ static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
 }
 
 static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMotionView *motion)) {
+    rebuilds++;
+    forget();
     sg_motion = [SGRPlayerMotionView new];
     sg_shown = track;
     draw(sg_motion);
@@ -187,6 +184,7 @@ static void showBehind(NSString *track, NSString *name, void (^draw)(SGRPlayerMo
 
 @interface FixtureTransitionCoordinator : NSObject
 @property (nonatomic) NSTimeInterval transitionDuration;
+@property (nonatomic) BOOL initiallyInteractive;
 @property (nonatomic, copy) void (^completion)(id);
 - (BOOL)animateAlongsideTransition:(void (^)(id))animation completion:(void (^)(id))completion;
 @end
@@ -225,6 +223,7 @@ static void transitionProducer(void) {
     vc.fixtureCoordinator = closeCoord;
     announceTransition(vc, YES, NO, @"closes");
     HARNESS_CHECK(SGPlayerTransitionEnds() > 0 && started == 1 && ended == 1 && closeCoord.completion != nil);
+    HARNESS_CHECK(SGPlayerRenderHoldEnds() == SGPlayerTransitionEnds());
     vc.fixtureCoordinator = nil;
     announceTransition(vc, YES, YES, @"opens");
     HARNESS_CHECK(SGPlayerTransitionEnds() == 0 && started == 1 && ended == 2);
@@ -235,9 +234,11 @@ static void transitionProducer(void) {
     // 3. Cancelled animated close restores open state so a following non-animated close notifies ended.
     FixtureTransitionCoordinator *cancelCoord = [FixtureTransitionCoordinator new];
     cancelCoord.transitionDuration = 0.3;
+    cancelCoord.initiallyInteractive = YES;
     vc.fixtureCoordinator = cancelCoord;
     announceTransition(vc, YES, NO, @"closes");
     HARNESS_CHECK(SGPlayerTransitionEnds() > 0 && started == 2 && ended == 2);
+    HARNESS_CHECK(!SGPlayerRenderHoldEnds());
     FixtureTransitionContext *cancelledCtx = [FixtureTransitionContext new];
     cancelledCtx.cancelled = YES;
     cancelCoord.completion(cancelledCtx);
@@ -245,6 +246,16 @@ static void transitionProducer(void) {
     vc.fixtureCoordinator = nil;
     announceTransition(vc, NO, NO, @"closes");
     HARNESS_CHECK(SGPlayerTransitionEnds() == 0 && ended == 4);
+
+    vc.fixtureCoordinator = closeCoord;
+    announceTransition(vc, YES, YES, @"opens");
+    HARNESS_CHECK(SGPlayerRenderHoldEnds() > 0);
+    closeCoord.completion(staleCtx);
+    vc.fixtureCoordinator = cancelCoord;
+    announceTransition(vc, YES, NO, @"closes");
+    HARNESS_CHECK(!SGPlayerRenderHoldEnds() && SGPlayerTransitionEnds() > 0);
+    cancelCoord.completion(staleCtx);
+    HARNESS_CHECK(!SGPlayerTransitionEnds() && !SGPlayerRenderHoldEnds() && ended == 6);
 
     [NSNotificationCenter.defaultCenter removeObserver:startToken];
     [NSNotificationCenter.defaultCenter removeObserver:endToken];
@@ -257,6 +268,15 @@ static UIView *overlay;
 static int posts;
 static NSURL *fileA, *fileB;
 static NSString *const kTrack = @"spotify:track:a";
+
+@interface InteractiveFieldController : FixtureFieldController @end
+@implementation InteractiveFieldController
+- (id<UIViewControllerTransitionCoordinator>)transitionCoordinator { return (id)self; }
+- (BOOL)initiallyInteractive { return YES; }
+- (UIView *)viewForKey:(UITransitionContextViewKey)key {
+    return [key isEqual:UITransitionContextFromViewKey] ? overlay : nil;
+}
+@end
 
 static UIImage *imageOf(size_t width, size_t height) {
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -341,6 +361,17 @@ static void fieldThroughDrag(void) {
     seat();
     SGRArtworkField *field = sg_field;
     HARNESS_CHECK(!field.offscreen);
+    FixtureFieldController *automatic = fieldController;
+    fieldController = [InteractiveFieldController new];
+    fieldController.view = overlay;
+    field_viewWillDisappear();
+    overlayAlpha(0);
+    HARNESS_CHECK(SGRPlayerIsVisible() && !field.offscreen);
+    overlayAlpha(1);
+    field_viewWillAppear();
+    field_viewDidAppear();
+    fieldController.view = nil;
+    fieldController = automatic;
     field_viewWillDisappear();
     overlayAlpha(0);
     HARNESS_CHECK(!SGRPlayerIsVisible() && SGRPlayerClosePending() && !field.offscreen);
@@ -729,6 +760,19 @@ static void posterFailureFallsBackToStill(void) {
     holdPoster = NO;
     HARNESS_CHECK(SGRPlayerTrackHasNoClip() && sg_motion != nil && [sg_stillOf isEqualToString:@"id-poster-fail"]
                   && sg_motion.stillImage == cover && visualiserUpdates > updates);
+    harnessPlayingURI = @"spotify:track:failed-poster-before-art";
+    HARNESS_CHECK(beginTrack(harnessPlayingURI));
+    holdPoster = YES;
+    motion_found(harnessPlayingURI, fileB);
+    HARNESS_CHECK(pendingPoster != nil);
+    pendingPoster(nil);
+    pendingPoster = nil;
+    holdPoster = NO;
+    HARNESS_CHECK(sg_motion.stillImage == cover && SGRPlayerCoverHidden());
+    harnessArtworkURI = harnessPlayingURI;
+    harnessArtworkIdentity = @"id-new-art";
+    harnessArtwork = imageOf(600, 600);
+    HARNESS_CHECK(showStill() && sg_motion.stillImage == harnessArtwork);
     stillOn = NO;
     harnessPlayingURI = nil;
     harnessArtwork = nil;
@@ -817,6 +861,22 @@ static void stillSurvivesBackgroundAndHandover(void) {
     harnessAppState = UIApplicationStateActive;
     post(UIApplicationDidBecomeActiveNotification);
     HARNESS_CHECK(sg_motion != nil && [sg_stillOf isEqualToString:@"id-bg-a"] && SGRPlayerCoverHidden());
+
+    // The artwork source and the clip follower observe the same state in either order.
+    harnessPlayingURI = harnessArtworkURI = @"spotify:track:same-record";
+    HARNESS_CHECK(!showStill() && SGRPlayerCoverHidden());
+    SGRPlayerMotionView *sameRecord = sg_motion;
+    HARNESS_CHECK(beginTrack(harnessPlayingURI));
+    motion_found(harnessPlayingURI, nil);
+    HARNESS_CHECK(sg_motion == sameRecord && sg_motion.stillImage == coverA && SGRPlayerCoverHidden());
+    harnessPlayingURI = @"spotify:track:miss-before-art";
+    HARNESS_CHECK(beginTrack(harnessPlayingURI));
+    motion_found(harnessPlayingURI, nil);
+    HARNESS_CHECK(SGRPlayerCoverHidden() && sg_motion.stillImage == coverA);
+    harnessArtworkURI = harnessPlayingURI;
+    harnessArtwork = coverA2;
+    harnessArtworkIdentity = @"id-miss-before-art";
+    HARNESS_CHECK(showStill() && sg_motion.stillImage == coverA2 && SGRPlayerCoverHidden());
 
     // Handover to track B: track B's artwork arriving while lookup is pending must not clear track A's outgoing still,
     // and handover timeout transitions to track B's full-screen still instead of snapping to the small cover.

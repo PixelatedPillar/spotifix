@@ -8,7 +8,7 @@ NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 void SGSetInt(NSString *key, NSInteger value) {}
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 UIColor *SGRAccentColor(void) { return UIColor.greenColor; }
-BOOL SGRPlayerIsTransitioning(void) { return NO; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return 0; }
 void SGRObservePlayerTransition(id owner, void (^changed)(id)) {}
 BOOL SGRArtworkAppIsActive(void) { return YES; }
 void SGMusicSpectrumAddReader(void) {}

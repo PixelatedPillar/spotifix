@@ -102,6 +102,9 @@ extern void sg_gate_setLyricsState(BOOL open, BOOL wide, UIView *host, UIImageVi
 extern BOOL sg_gate_isLyricsOpen(void);
 extern void sg_gate_clearLyricsHost(void);
 
+static __weak UIView *leavingPage;
+void SGRPlayerMorphLeavingPage(UIView *player) { leavingPage = player; }
+
 dispatch_time_t sg_gate_clockTime(dispatch_time_t base, int64_t ns) { return HarnessTime(base, ns); }
 void sg_gate_clockAfter(dispatch_time_t when, dispatch_queue_t queue, dispatch_block_t block) { HarnessAfter(when, queue, block); }
 
@@ -254,7 +257,7 @@ NSNotificationName const SGSingChangedNotification = @"gate.singChanged";
 NSNotificationName const SGSingButtonDidChangeNotification = @"gate.singButton";
 NSString *const SGPlayerTransitionNotification = @"gate.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"gate.playerTransitionEnded";
-CFTimeInterval SGPlayerTransitionEnds(void) { return g_transitionEnds; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return g_transitionEnds; }
 
 void SGPlayFeedback(NSInteger feedback) {}
 void SGRPlayFeedback(NSInteger feedback) {}
@@ -808,6 +811,9 @@ static void runSceneGateChecks(void) {
         UIImageView *thumbViewB = nil;
         sg_gate_setLyricsState(YES, NO, hostB, &thumbViewB);
         g_trackedThumbImageView = thumbViewB;
+        SGRPlayerMorphLeavingPage(hostB);
+        [npvB viewWillAppear:YES];
+        HARNESS_CHECK(!leavingPage);
 
         publishTrack(@"spotify:track:1", @"Track 1 line", @"Tr 1", art1);
         [npvB viewDidLayoutSubviews];
