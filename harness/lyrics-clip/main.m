@@ -152,6 +152,20 @@ static void verifyCardMotion(NSString *here, CGImageRef backdrop) {
         if (image) CGImageRelease(image);
     }
     [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    frames = 0;
+    SGLyricsCardOverlay trace = ^(CGContextRef c, CGFloat phase) {
+        if (fabs(phase - frames / 54.) > 1e-6) phases = NO;
+        CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+        CGContextFillRect(c, CGRectMake(0, 0, phase * 200, 30));
+        ++frames;
+    };
+    check(!SGLyricsClipWriteTimedCard(file, backdrop, 9, trace, nil) && !frames, @"reject unbounded lyric clips");
+    wrote = SGLyricsClipWriteTimedCard(file, backdrop, 3, trace, ^BOOL { return YES; });
+    check(wrote && frames == 54 && phases, @"trace follows its own duration at 18 fps");
+    asset = [AVURLAsset URLAssetWithURL:file options:nil];
+    check([asset tracksWithMediaType:AVMediaTypeAudio].count == 0 && fabs(CMTimeGetSeconds(asset.duration) - 3) < .05,
+          @"silent three-second lyric trace");
+    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
 }
 #endif
 

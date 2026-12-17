@@ -200,24 +200,29 @@ you return.
 Choose **Clover → Lock Screen → Match Player** to follow your Player selection.
 You can also choose any of these designs independently.
 
-- **Cinema** uses a 3:4 poster from the selected scene with synced lyrics. Each of the 20 scenes carries its own details into the type. Look for the
-  jukebox strip in **Twist Contest**, the carpet in **Last Floor** and the handwritten lettering in **October Flight**.
+- **Cinema** uses a 3:4 poster from the selected scene. Look for the jukebox strip in **Twist Contest** and the carpet in **Last Floor**.
 - **Listening Room** pairs a record sleeve with a turntable. **Atmospheres** fades the artwork into its own colours.
 - **Typography** sets the lyric like a concert poster. **Visualizers** refracts the cover through glass strips.
 - **Classics** brings back **Messages**, **Duotone** and **Newspaper** as native cards. They use the current cover and work without WebKit.
 - **Prism** plays a six-second loop of shifting light without lyrics.
 - **Synced lyrics card** frames the sleeve in a film strip. This is also the fallback for unmatched effects.
 
-**Clover → Lock Screen → Animate cards** is on by default for the 20 Cinema
-designs, five album cards and three Classics. Each has a four-second silent loop above the
-lyrics. Switch it off for still cards. Pausing, Reduce Motion and a warm phone
-also keep the cards still. Prism has its own loop.
+**Clover → Lock Screen → Animate cards** is on by default. Cinema, album cards,
+Classics and imported lyric cards all use the same word-by-word highlight.
+Upcoming words stay dim. The current phrase fades away after the last word.
+Match Player follows the same rules. Prism and other video-only effects keep
+their original loops without lyrics.
 
-Cards show the title and artist when timed lyrics are unavailable. Long lyrics
-take priority over the translation or next line. Spotifix prepares a preview
-for each lyric and encodes the loop only when iOS requests video. It reuses
-completed clips and cancels outdated work. Player shaders and custom scene
-videos stay in the app.
+Still previews, pauses, Reduce Motion and warm phones show artwork alone.
+Songs without word timing also show artwork alone unless you explicitly enable
+simulated words for line-timed lyrics. Turning off **Animate cards** keeps the
+artwork still and removes the words.
+
+Spotifix encodes a silent clip only when iOS requests video. It samples the song
+clock when encoding starts, cancels outdated work and reuses the background.
+iOS controls when a clip starts and can display only the preview, so word sync
+on the Lock Screen is approximate. Player shaders and custom scene videos
+stay in the app.
 
 When Lock Screen motion is enabled, Spotifix keeps the regular album cover
 available for Control Center. If the cover arrives late, the motion poster

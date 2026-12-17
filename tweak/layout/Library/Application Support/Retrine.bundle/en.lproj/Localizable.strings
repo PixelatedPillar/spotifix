@@ -890,7 +890,7 @@
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Animate cards";
-"settings.clover.card_motion_detail" = "Play a short silent loop above the lyrics. Turn this off for still cards.";
+"settings.clover.card_motion_detail" = "Timed words light up as they’re sung. Still cards and songs without word timing show only the artwork.";
 "settings.clover.classics" = "Classics";
 "settings.clover.clip_note" = "Loops silently during playback. Reduce Motion keeps the still.";
 "settings.clover.dance" = "The dancers move with the music. Add a video only if you want to replace the animation.";

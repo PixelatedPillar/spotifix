@@ -890,7 +890,7 @@
 "settings.clover.background" = "Choisissez Désactivé pour retrouver votre fond habituel.";
 "settings.clover.card" = "Carte avec paroles synchronisées";
 "settings.clover.card_motion" = "Animer les cartes";
-"settings.clover.card_motion_detail" = "Lire une courte boucle silencieuse au-dessus des paroles. Désactivez cette option pour afficher des cartes fixes.";
+"settings.clover.card_motion_detail" = "Les mots s’éclairent au fil du chant. Les cartes fixes et les titres sans synchronisation mot à mot affichent seulement l’image.";
 "settings.clover.classics" = "Classiques";
 "settings.clover.clip_note" = "La vidéo tourne en boucle sans son pendant la lecture. Réduire les animations conserve l’image fixe.";
 "settings.clover.dance" = "Les danseurs suivent la musique. Ajoutez une vidéo si vous souhaitez remplacer l’animation.";

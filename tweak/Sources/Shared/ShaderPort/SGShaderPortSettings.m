@@ -226,14 +226,13 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, rows)];
     if (spot == SGShaderPortSpotLockScreen) {
         SGModRow *motion = SGBlockSwitchRow(SGL(@"settings.clover.card_motion", @"Animate cards"),
-            SGL(@"settings.clover.card_motion_detail", @"Play a short silent loop above the lyrics. Turn this off for still cards."),
+            SGL(@"settings.clover.card_motion_detail", @"Timed words light up as they’re sung. Still cards and songs without word timing show only the artwork."),
             ^BOOL { return SGEnabled(SGKeyShaderPortCardMotion); }, ^(BOOL on) {
                 SGSetEnabled(SGKeyShaderPortCardMotion, on);
                 [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
             });
         motion.visible = ^BOOL {
-            NSDictionary *style = SGShaderPortPick(spot).lockStyle;
-            return !style[@"css"] && (style[@"theme"] || style[@"album"]);
+            return SGShaderPortLockPick().lockStyle != nil;
         };
         [sections addObject:SGSection(nil, @[motion])];
         SGModRow *web = SGBlockSwitchRow(SGL(@"settings.clover.web_layout", @"Use original design"), nil, ^BOOL{

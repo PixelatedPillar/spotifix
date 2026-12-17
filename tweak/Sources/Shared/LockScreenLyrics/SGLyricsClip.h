@@ -80,6 +80,9 @@ CGImageRef SGLyricsClipFrameWithFont(CGImageRef backdrop, CGImageRef cover, NSSt
 enum { SGLyricsCardLoopMs = 4000 };
 typedef void (^SGLyricsCardOverlay)(CGContextRef context, CGFloat phase);
 BOOL SGLyricsClipWriteCardLoop(NSURL *file, CGImageRef card, SGLyricsCardOverlay draw, BOOL (^current)(void));
+// A bounded cue, at 18 frames per second. Phase covers this clip's duration.
+BOOL SGLyricsClipWriteTimedCard(NSURL *file, CGImageRef card, int32_t seconds, SGLyricsCardOverlay draw,
+                                BOOL (^current)(void));
 
 // Writes H.264 on a worker, replacing `file` only after completion. `current`, if supplied, is
 // checked between encoder frames; NO cancels an obsolete render without publishing it.

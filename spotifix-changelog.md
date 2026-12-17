@@ -11,7 +11,7 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 * Open Look & navigation → Clover → Player to explore 20 interactive cinema effects across After Dark, Animation, Drama & Suspense and Sci-Fi.
 * In Wings of Light, tap a wing to start Third Impact. Tap the red sphere to reveal the album cover.
-* Choose Match Player in Clover → Lock Screen to pair your scene with an animated lyric card.
+* Choose Match Player in Clover → Lock Screen to follow your scene. Timed words light up across all lyric cards. Still previews show just the artwork.
 * Try Trace, Levels or Iris in Clover → Full-screen lyrics. Synced words light up with a hint of colour from the album cover.
 * Choose Gallery for large square covers on Home. Swipe through the previews to compare all four layouts.
 * Choose OpenAI (ChatGPT) in DJ → Brain and add your own API key for DJ picks, sets and Ask Echo.

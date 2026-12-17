@@ -7,7 +7,8 @@
 #import "Shared/ShaderPort/SGPortNativeCard.h"
 #import "Shared/ShaderPort/SGPortCardMotion.h"
 #import "Shared/ShaderPort/SGPortCue.h"
-#import "Core/SGFileHash.h"
+#import "Shared/ShaderPort/SGPortTrace.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 #import <MediaPlayer/MediaPlayer.h>
 #import <stdatomic.h>
 
@@ -19,12 +20,13 @@ static NSString *heldArtist, *heldTitle;
 static NSNumber *priorChoice;
 static SGPortShader *selected;
 static NSString *trackURI, *published;
-static NSData *desiredCard;
 static SGPortNativeCard *nativeCards;
 static NSString *cardNamespace;
 // Request callbacks run outside the main queue. A new line or track retires the old request.
 static atomic_uint_fast64_t artworkRevision;
-static NSArray *titleLines;
+static UIImage *webImage;
+static NSInteger cueDelay;
+static NSUInteger timeline;
 static UIImage *fallbackCover;
 static BOOL hadArtworkSupport, waitingForMovie, triedMovie, readingPoster;
 static NSUInteger generation;
@@ -95,8 +97,8 @@ static void yieldArtwork(void) API_AVAILABLE(ios(26.0)) {
     update();
 }
 
-// The card's image is already in UIKit coordinates. Use the same first
-// frame for the still preview as for the on-demand movie.
+// Keep the same scene and light as the movie. The preview can outlive
+// a verse, so only the movie is allowed to carry words.
 static UIImage *previewImage(UIImage *image, CGSize size, SGLyricsCardOverlay overlay) {
     if (size.width < 1 || size.height < 1 || size.width > 2048 || size.height > 2048) size = image.size;
     if (!overlay && CGSizeEqualToSize(image.size, size)) return image;
@@ -124,7 +126,7 @@ static SGPortCardImageRequest readyImage(UIImage *image) {
 }
 
 static void offer(NSURL *file, SGPortCardImageRequest request, NSString *identifier,
-                  NSUInteger round, SGLyricsCardOverlay overlay) API_AVAILABLE(ios(26.0)) {
+                  NSUInteger round, SGLyricsCardOverlay overlay, SGPortTrace *trace) API_AVAILABLE(ios(26.0)) {
     if (SGCloverPaused() || !file || !request || round != generation || selected != SGShaderPortLockPick() ||
         [published isEqualToString:identifier] || ![trackURI isEqual:SGURIString(SGPlayerState().track.URI)]) return;
     NSString *title = SGPlayerState().track.trackTitle;
@@ -134,7 +136,7 @@ static void offer(NSURL *file, SGPortCardImageRequest request, NSString *identif
         // Let observers retire native offers before adding ours.
         uint64_t revision = atomic_load(&artworkRevision);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (revision == atomic_load(&artworkRevision)) offer(file, request, identifier, round, overlay);
+            if (revision == atomic_load(&artworkRevision)) offer(file, request, identifier, round, overlay, trace);
         });
         return;
     }
@@ -159,9 +161,9 @@ static void offer(NSURL *file, SGPortCardImageRequest request, NSString *identif
                 if (!image.CGImage || !current()) { done(nil); return; }
                 SGMotionMakeCardFile(file, ^BOOL{
                     if (!current()) return NO;
-                    if (overlay && SGLyricsClipWriteCardLoop(file, image.CGImage, overlay, current)) return YES;
-                    // Imported cards, paused playback, Reduce Motion, or an
-                    // unavailable animation encoder still get the lyric.
+                    if (trace && [trace writeFile:file artwork:image.CGImage motion:overlay current:current]) return YES;
+                    if (overlay && current() && SGLyricsClipWriteCardLoop(file, image.CGImage, overlay, current)) return YES;
+                    // A still or failed trace must never leave a frozen line.
                     return current() && SGLyricsClipWriteWithLayout(file, image.CGImage, NULL, nil, nil, nil, nil,
                         CGSizeMake(480, 640), SGLyricsClipStill, SGLyricsClipLeft, current);
                 }, ^(BOOL ready) {
@@ -194,11 +196,10 @@ static void resetTrack(SGPortShader *pick, NSString *uri) {
     selected.clipStatus = nil;
     selected = pick;
     trackURI = uri;
-    desiredCard = nil;
     nativeCards = nil;
     cardNamespace = nil;
     artworkChecks = 0;
-    titleLines = nil;
+    webImage = nil;
     fallbackCover = nil;
     hadArtworkSupport = triedMovie = waitingForMovie = readingPoster = NO;
 }
@@ -224,7 +225,7 @@ static void updateMovie(void) API_AVAILABLE(ios(26.0)) {
                 restoreArtwork();
                 return;
             }
-            offer(file, readyImage(image), [@"shaders-" stringByAppendingString:file.lastPathComponent], round, nil);
+            offer(file, readyImage(image), [@"shaders-" stringByAppendingString:file.lastPathComponent], round, nil, nil);
         });
     });
 }
@@ -246,129 +247,112 @@ static UIImage *coverFor(SPTPlayerTrack *track) {
     return fallbackCover;
 }
 
-// Snapshot only the text used by this cue. MediaPlayer may ask for a
-// preview, a video, both or neither. Do not draw until it actually asks.
-static void offerNativeCard(SPTPlayerState *state, SGKaraokeLine *line, SGKaraokeLine *next,
-                            NSInteger start) API_AVAILABLE(ios(26.0)) {
-    SPTPlayerTrack *track = state.track;
-    UIImage *cover = selected.cinemaPoster ? nil : coverFor(track);
-    if (!nativeCards || nativeCards.cover != cover) {
-        nativeCards = [[SGPortNativeCard alloc] initWithStyle:selected.lockStyle cover:cover];
-        cardNamespace = NSUUID.UUID.UUIDString;
-    }
-    NSString *words = line ? SGKaraokeLineText(line) : nil;
-    NSString *translation = SGLyricsShownTranslation(line);
-    NSString *following = next ? SGKaraokeLineText(next) : nil;
-    if (!words.length && !following.length) {
-        words = track.trackTitle;
-        translation = track.artistName;
-    }
-    // Sample the song clock only when the cue changes. Starting each clip
-    // at the lyric's phase avoids restarting the same gesture every line.
-    NSString *theme = nativeCards.motionTheme;
-    BOOL moving = theme.length && state.isPlaying && !state.isPaused &&
-                  NSProcessInfo.processInfo.thermalState == NSProcessInfoThermalStateNominal &&
-                  !UIAccessibilityIsReduceMotionEnabled() && SGEnabled(SGKeyShaderPortCardMotion);
-    NSInteger offset = moving ? (MAX(0, start) % SGLyricsCardLoopMs) : -1;
-    // Different phases and held cards must never share a MediaPlayer ID.
-    NSArray *identity = @[cardNamespace, words ?: @"", translation ?: @"", following ?: @"", @(offset)];
-    NSData *key = [NSJSONSerialization dataWithJSONObject:identity options:0 error:nil];
-    if (!key) return;
-    NSString *identifier = [@"clover-native-" stringByAppendingString:SGDataSHA256(key)];
-    if ([published isEqual:identifier]) return;
-    SGPortCardImageRequest request = [nativeCards requestForIdentifier:identifier line:words
-                                                          translation:translation next:following];
-    SGLyricsCardOverlay overlay = nil;
-    if (moving) {
-        overlay = ^(CGContextRef context, CGFloat phase) {
-            CGFloat t = phase + (CGFloat)offset / SGLyricsCardLoopMs;
-            SGPortDrawCardMotion(context, theme.UTF8String, t - floor(t));
-        };
-    }
-    offer(SGMotionMadeFile(identifier), request, identifier, generation, overlay);
-}
-
 static double cueRate(SPTPlayerState *state) {
     if (!state.isPlaying || state.isPaused) return 0;
     double speed = state.playbackSpeed;
     return isfinite(speed) && speed > 0 ? speed : 1;
 }
 
-static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
-    cueClock = (SGPortCueClock){0};
-    BOOL web = SGPortUsesWebLayout(selected);
-    // The shared lyric source normally stops fetching after lock. Only an
-    // enabled native card following active playback needs a new track then.
-    BOOL playing = state.isPlaying && !state.isPaused;
-    BOOL foreground = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-    SGKaraokeSetCloverLyricDemand(!web && playing);
-    // Only exact HTML layouts depend on foreground snapshots.
-    if (web && !foreground && !SGPortHasCachedCards()) {
-        stopCue();
-        selected.clipStatus = @"Waiting for foreground";
-        return;
-    }
-    NSString *track = SGKaraokePlayingTrack();
+static BOOL canAnimate(SPTPlayerState *state) {
+    return cueRate(state) > 0 && SGEnabled(SGKeyShaderPortCardMotion) &&
+           !UIAccessibilityIsReduceMotionEnabled() &&
+           NSProcessInfo.processInfo.thermalState == NSProcessInfoThermalStateNominal;
+}
+
+// Only schedule changes of artwork, never a timer or Now Playing update per
+// word. Sampling the clock again on every wake handles seeks and late timers.
+static SGPortTrace *traceForState(SPTPlayerState *state, BOOL animate) API_AVAILABLE(ios(26.0)) {
+    SGKaraokeSetCloverLyricDemand(animate);
+    NSString *track = animate ? SGKaraokePlayingTrack() : nil;
     NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
-    if (track && !lines && (foreground || (!web && playing)) && !SGKaraokeLooking(track)) {
-        // The lyrics source may be later in the same player notification.
-        // Wait for its playback identity to advance before starting the lookup.
+    if (track && !lines && !SGKaraokeLooking(track)) {
+        // The source can be later in this same playback notification.
         NSUInteger round = generation;
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (round != generation || !selected || selected != SGShaderPortLockPick() || SGCloverPaused() ||
-                ![track isEqual:SGKaraokePlayingTrack()] || SGKaraokeLooking(track) || SGKaraokeLinesForTrack(track)) return;
-            SPTPlayerState *latest = SGPlayerState();
-            if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive ||
-                (!SGPortUsesWebLayout(selected) && latest.isPlaying && !latest.isPaused))
-                SGKaraokeRequestLyrics(track);
+            if (round != generation || !hadArtworkSupport || !selected || selected != SGShaderPortLockPick() || SGCloverPaused() ||
+                !canAnimate(SGPlayerState()) || ![track isEqual:SGKaraokePlayingTrack()] ||
+                SGKaraokeLooking(track) || SGKaraokeLinesForTrack(track)) return;
+            SGKaraokeRequestLyrics(track);
         });
     }
-    BOOL titleOnly = !lines.count || SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone;
-    if (titleOnly && !web) {
+    BOOL estimates = SGFlag(SGKeyLyricsSimulateWords, NO);
+    SGKaraokeTiming timing = SGKaraokePublishedTiming(lines);
+    if (!lines.count || timing == SGKaraokeTimingNone || (timing == SGKaraokeTimingLine && !estimates)) {
+        cueClock = (SGPortCueClock){0};
         stopCue();
-        offerNativeCard(state, nil, nil, 0);
-        return;
+        return nil;
     }
-    if (titleOnly) {
-        if (!titleLines) {
-            SGKaraokeWord *word = [SGKaraokeWord new];
-            SGKaraokeLine *line = [SGKaraokeLine new];
-            if (!word || !line) return;
-            word.text = state.track.trackTitle ?: @"";
-            line.words = @[word];
-            titleLines = @[line];
-        }
-        lines = titleLines;
+
+    NSInteger position = SGKaraokePositionMs(), delay = SGKaraokeDelayMs();
+    double now = CACurrentMediaTime(), rate = cueRate(state);
+    if (!cueClock.sampledAt || rate != cueClock.rate || delay != cueDelay ||
+        SGPortCueMoved(cueClock, now, position)) {
+        // A seek within this very line needs a different movie, even when
+        // returning to the same words or resuming after a pause.
+        timeline++;
     }
-    if (!titleOnly) cueClock = (SGPortCueClock){SGKaraokePositionMs(), CACurrentMediaTime(), cueRate(state)};
-    NSInteger position = cueClock.positionMs - SGKaraokeDelayMs();
-    NSInteger index = titleOnly ? 0 : SGKaraokeLeadLine(lines, position);
+    cueClock = (SGPortCueClock){position, now, rate};
+    cueDelay = delay;
+    if (position < 0) { stopCue(); return nil; }
+    position -= delay;
+    NSInteger ignored;
+    NSInteger index = SGKaraokePublishedLead(lines, position, &ignored);
     SGKaraokeLine *line = index >= 0 ? lines[index] : nil;
     SGKaraokeLine *next = index + 1 < (NSInteger)lines.count ? lines[index + 1] : nil;
-    SGPortCue timing = titleOnly ? (SGPortCue){false, -1}
-        : SGPortCueAt(position, line != nil, line ? SGKaraokeSungEnd(line) : 0, next != nil, next.start, SGKaraokeBreakMs);
-    if (timing.delayMs > 0 && cueClock.rate > 0)
-        wakeAfter(MAX(.05, (timing.delayMs + 5.) / (1000. * cueClock.rate)));
+    // A backing voice can keep the current lead through the next start.
+    NSInteger handoff = next ? MAX(next.start, line ? SGKaraokeSungEnd(line) : 0) : -1;
+    SGPortTrace *trace = [[SGPortTrace alloc] initWithLine:line nextLead:handoff
+        clock:(SGPortCueClock){position, now, rate} estimates:estimates];
+    double seconds = SGPortTraceWake(position, rate, handoff, trace ? trace.sliceEndMs : -1);
+    if (seconds > 0) wakeAfter(MAX(.03, seconds + .005));
     else stopCue();
-    if (!web) {
-        // SGKaraokeLeadLine lets any earlier vocal keep the lead until it ends.
-        NSInteger previousEnd = 0;
-        for (NSInteger i = 0; i < index; i++) {
-            NSInteger end = SGKaraokeSungEnd(lines[i]);
-            previousEnd = MAX(previousEnd, end);
+    return trace;
+}
+
+static void updateCard(SPTPlayerState *state, BOOL supported) API_AVAILABLE(ios(26.0)) {
+    BOOL web = SGPortUsesWebLayout(selected);
+    UIImage *cover = selected.cinemaPoster ? nil : coverFor(state.track);
+    SGPortCardImageRequest request;
+    NSString *theme = nil;
+    if (web) {
+        UIImage *image = SGPortCardFor(selected, cover, ^{ update(); });
+        if (image && image != webImage) {
+            webImage = image;
+            cardNamespace = NSUUID.UUID.UUIDString;
         }
-        NSInteger start = SGPortCueStart(line != nil, timing.resting, line.start, previousEnd,
-                                         line ? SGKaraokeSungEnd(line) : 0, SGKaraokeBreakMs);
-        offerNativeCard(state, timing.resting ? nil : line, next, start);
-        return;
+        if (!webImage) {
+            stopCue();
+            SGKaraokeSetCloverLyricDemand(NO);
+            if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+                selected.clipStatus = @"Waiting for foreground";
+            return;
+        }
+        request = readyImage(webImage);
+    } else {
+        if (!nativeCards || nativeCards.cover != cover) {
+            nativeCards = [[SGPortNativeCard alloc] initWithStyle:selected.lockStyle cover:cover];
+            cardNamespace = NSUUID.UUID.UUIDString;
+        }
+        theme = nativeCards.motionTheme;
+        request = nativeCards.artworkRequest;
     }
-    NSData *jpeg = SGPortCardFor(selected, lines, coverFor(state.track), index, timing.resting, ^{ update(); });
-    if (!jpeg || (published && desiredCard == jpeg)) return;
-    desiredCard = jpeg;
-    NSString *identifier = [@"shaders-still-v1-" stringByAppendingString:SGDataSHA256(jpeg)];
+
+    BOOL animate = supported && canAnimate(state);
+    SGPortTrace *trace = traceForState(state, animate);
+    BOOL moving = animate && theme.length;
+    // Every instrumental break reuses one clean background for this track.
+    NSString *identifier = [NSString stringWithFormat:@"clover-card-%@-%d-%lu-%@", cardNamespace,
+        moving, (unsigned long)(trace ? timeline : 0), trace.identity ?: @"art"];
     if ([published isEqual:identifier]) return;
-    UIImage *image = [UIImage imageWithData:jpeg];
-    if (image.CGImage) offer(SGMotionMadeFile(identifier), readyImage(image), identifier, generation, nil);
+    SGLyricsCardOverlay overlay = nil;
+    if (moving) {
+        CGFloat offset = trace ? (MAX(0, cueClock.positionMs) % SGLyricsCardLoopMs) / (CGFloat)SGLyricsCardLoopMs : 0;
+        overlay = ^(CGContextRef context, CGFloat phase) {
+            CGFloat t = phase + offset;
+            SGPortDrawCardMotion(context, theme.UTF8String, t - floor(t));
+        };
+    }
+    offer(SGMotionMadeFile(identifier), request, identifier, generation, overlay, trace);
 }
 
 static void update(void) {
@@ -384,9 +368,11 @@ static void update(void) {
     if (nativeChoiceChanged()) { yieldArtwork(); return; }
     if (![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork]) {
         // iOS can briefly withdraw 3:4 support during system transitions.
-        // Keep this track's published offer until support returns. An actual
-        // track, setting or power change still retires it above.
+        // Keep the same picture, but retire a timed clip before its words
+        // can loop through Control Center or a long interruption.
         if (hadArtworkSupport && !published) resetTrack(pick, uri);
+        if (published && pick.lockStyle && hadArtworkSupport) updateCard(state, NO);
+        hadArtworkSupport = NO;
         pick.clipStatus = @"Waiting for 3:4 artwork support";
         if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive && artworkChecks++ < 6) wakeAfter(1);
         else stopCue();
@@ -395,7 +381,7 @@ static void update(void) {
     hadArtworkSupport = YES;
     artworkChecks = 0;
     if (published) pick.clipStatus = pick.lockStyle ? @"Card ready" : @"Clip ready";
-    if (pick.lockStyle) updateCard(state);
+    if (pick.lockStyle) updateCard(state, YES);
     else {
         stopCue();
         if (!state.isPlaying || state.isPaused) {
@@ -441,10 +427,10 @@ void ShaderHostInstallLockScreen(void) {
             selected.clipStatus = @"Waiting for foreground";
             restoreArtwork();
         }];
-        // A title-only fallback has no timer to retry once the lyric source
+        // An artwork-only fallback has no timer to retry once the lyric source
         // is ready. Restrict lyric wakeups to the card for the current track.
         for (NSString *name in @[SGKaraokeLookupReadyNotification, SGKaraokeLinesKeptNotification,
-                                 SGLyricsOffsetsDidChangeNotification]) {
+                                 SGLyricsOffsetsDidChangeNotification, SGLyricsWordTimingDidChangeNotification]) {
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (selected.lockStyle && (!note.object || [note.object isEqual:SGKaraokePlayingTrack()])) update();
@@ -480,8 +466,9 @@ void ShaderHostInstallLockScreen(void) {
         [center addObserverForName:SGNowPlayingInfoDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (waitingForMovie || !SGShaderPortLockPick()) return;
-                if (!published) { update(); return; }
-                // A title-only fallback has no cue timer. Replace it once when
+                if (!published || (!hadArtworkSupport && [MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
+                    containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork])) { update(); return; }
+                // An artwork-only fallback has no cue timer. Replace it once when
                 // matching artwork arrives, ignoring our own metadata writes.
                 if (nativeCards && !nativeCards.cover && !selected.cinemaPoster &&
                     [trackURI isEqual:SGURIString(SGPlayerState().track.URI)] && coverFor(SGPlayerState().track)) update();

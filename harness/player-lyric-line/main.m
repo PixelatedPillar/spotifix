@@ -9,6 +9,7 @@
 #import "Redesigned/Player/PlayerLyricFit.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
+#import "Shared/ShaderPort/SGPortTrace.h"
 #import "../harness-fail.h"
 
 static const CGFloat kWidth = 200;
@@ -54,6 +55,58 @@ static SGKaraokeLine *makeLine(NSArray<NSString *> *texts, NSInteger start, NSIn
     return makeWords(words, start, end, wordTimed);
 }
 
+// The real AVAssetWriter lives in the lyrics-clip harness. Inspect the
+// production trace overlay here, before compression, with UIKit shaping.
+BOOL SGLyricsClipWriteTimedCard(NSURL *file, CGImageRef card, int32_t seconds, SGLyricsCardOverlay draw,
+                                BOOL (^current)(void)) {
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, 480, 640, 8, 480 * 4, rgb,
+        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(rgb);
+    HARNESS_CHECK(c && seconds > 0 && seconds <= 8);
+    unsigned char *pixels = CGBitmapContextGetData(c);
+    // Seek past the first of two identical words. The first must be bright,
+    // the second dim, and the clean tail must contain no glyphs at all.
+    for (int frame = 0; frame < 2; frame++) {
+        CGContextClearRect(c, CGRectMake(0, 0, 480, 640));
+        draw(c, frame ? .999 : 0);
+        unsigned left = 0, right = 0;
+        for (int y = 0; y < 640; y++) {
+            for (int x = 0; x < 480; x++) {
+                unsigned alpha = pixels[(y * 480 + x) * 4 + 3];
+                if (alpha) HARNESS_CHECK(y >= 400 && y <= 550);
+                if (x < 240) left += alpha;
+                else right += alpha;
+            }
+        }
+        if (frame) HARNESS_CHECK(left == 0 && right == 0);
+        else HARNESS_CHECK(right > 0 && left > right * 2);
+    }
+    CGContextRelease(c);
+    return YES;
+}
+
+static void verifyLockTrace(void) {
+    SGPortCueClock clock = {1200, CACurrentMediaTime(), 1};
+    SGKaraokeLine *line = makeWords(@[word(@"moon", 0, 1000, NO), word(@"moon", 4000, 6000, NO)], 0, 6000, YES);
+    SGPortTrace *trace = [[SGPortTrace alloc] initWithLine:line nextLead:6100 clock:clock estimates:NO];
+    HARNESS_CHECK(trace && trace.sliceEndMs == 6100);
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 1)];
+    UIImage *art = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.blackColor setFill];
+        UIRectFill(CGRectMake(0, 0, 1, 1));
+    }];
+    HARNESS_CHECK(![trace writeFile:nil artwork:art.CGImage motion:nil current:^BOOL{ return NO; }]);
+    HARNESS_CHECK([trace writeFile:nil artwork:art.CGImage motion:nil current:^BOOL{ return YES; }]);
+    line.timing = SGKaraokeTimingLine;
+    HARNESS_CHECK(![[SGPortTrace alloc] initWithLine:line nextLead:-1 clock:clock estimates:NO]);
+    HARNESS_CHECK([[SGPortTrace alloc] initWithLine:line nextLead:-1 clock:clock estimates:YES]);
+    line.timing = SGKaraokeTimingNone;
+    HARNESS_CHECK(![[SGPortTrace alloc] initWithLine:line nextLead:-1 clock:clock estimates:YES]);
+    line = makeWords(@[word(@"invalid", 1000, 500, NO)], 1000, 4000, YES);
+    HARNESS_CHECK(![[SGPortTrace alloc] initWithLine:line nextLead:-1 clock:clock estimates:YES]);
+}
+
 static NSString *textOf(SGKaraokeLine *line) { return SGKaraokeLineText(line); }
 
 static SGRLyricWait waitFor(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger delay, double rate) {
@@ -79,6 +132,7 @@ int main(void) {
         HARNESS_CHECK(SGRPlayerCompactRows(2 * row + translation, row, &tr) == 2 && tr == translation);
     }
     @autoreleasepool {
+        verifyLockTrace();
         // The contract's own numbers, not the constants that carry them.
         HARNESS_CHECK(SGRLyricMinScale == 0.85);
         HARNESS_CHECK(SGRLyricMinWait == 0.02 && SGRLyricMaxWait == 0.5 && SGRLyricMaxTolerance == 0.1);

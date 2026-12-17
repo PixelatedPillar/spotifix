@@ -127,12 +127,3 @@ UIImage *SGPortEditionBackground(NSString *layout, UIImage *cover, CGSize size) 
         else messages(c, cover);
     }];
 }
-
-void SGPortDrawEditionCaption(Canvas c, NSString *layout, CGRect bounds, BOOL preview) {
-    if (![layout isEqual:@"Messages"] || CGRectIsEmpty(bounds)) return;
-    CGRect bubble = CGRectInset(bounds, -12, -7);
-    CGContextSaveGState(c);
-    paint(c, preview ? 0x232d40 : 0x1255b5, 1);
-    [[UIBezierPath bezierPathWithRoundedRect:bubble cornerRadius:MIN(23, bubble.size.height * .4)] fill];
-    CGContextRestoreGState(c);
-}
