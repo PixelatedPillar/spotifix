@@ -430,7 +430,10 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSSet<NSSt
         BOOL workshop = [bundleFolder isEqual:currentFolder] && shader.spot == SGShaderPortSpotPlayer;
         shader.collection = cinema ? folder.lastPathComponent : workshop ? @"Workshop" : previous.collection;
         if (shader.spot == SGShaderPortSpotLyrics) {
-            if ([bundleFolder isEqual:@"SpotifixLyrics"]) shader.collection = @"Spotifix";
+            if ([bundleFolder isEqual:@"SpotifixLyrics"]) {
+                shader.collection = @"Spotifix";
+                shader.bundledLyricVisualiser = YES;
+            }
             else if ([bundleFolder isEqual:currentFolder]) shader.collection = @"Workshop";
         }
         if (shader.lockStyle && !bundleFolder) shader.collection = nil;

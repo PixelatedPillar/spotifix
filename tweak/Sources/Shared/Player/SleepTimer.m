@@ -185,9 +185,30 @@ NSDate *SGSleepTimerNextSample(NSDate *__strong *grid, NSTimeInterval beforeBoun
     return [*grid dateByAddingTimeInterval:next * kCheckEvery];
 }
 
+// During a route change the live player may temporarily lose its identity.
+// A missing track or context is not evidence of a skip. Wait for the next
+// player report, including when the previous deadline has already fired.
+static BOOL awaitingIdentity(SPTPlayerState *state) {
+    if (sg_mode != SGSleepTimerEndOfTrack && sg_mode != SGSleepTimerEndOfAlbum) return NO;
+    NSString *track = SGURIString(state.track.URI);
+    BOOL album = sg_mode == SGSleepTimerEndOfAlbum;
+    NSString *context = album ? SGURIString(state.contextURI) : nil;
+    if (track.length && !(album && sg_context.length && !context.length && !isAutoplay(state.track))) {
+        if (!sg_track.length) {
+            sg_track = track;
+            sg_context = context;
+        }
+        return NO;
+    }
+    disarm();
+    sg_trackDue = nil;
+    return YES;
+}
+
 static void scheduleTrack(SPTPlayerState *state) {
     if (sg_mode != SGSleepTimerEndOfTrack && sg_mode != SGSleepTimerEndOfAlbum) return;
-    if ((state && (!state.isPlaying || state.isPaused)) || (sg_trackDue && sg_trackDue.timeIntervalSinceNow <= 0)) {
+    if (awaitingIdentity(state)) return;
+    if (!state.isPlaying || state.isPaused || (sg_trackDue && sg_trackDue.timeIntervalSinceNow <= 0)) {
         disarm();
         sample(state);
         return;
@@ -248,7 +269,7 @@ static void check(void) {
 
 static void sample(SPTPlayerState *state) {
     sg_trackDue = nil;
-    if (sg_mode == SGSleepTimerOff) return;
+    if (sg_mode == SGSleepTimerOff || awaitingIdentity(state)) return;
     NSTimeInterval left = secondsLeft(state);
     BOOL up = left >= 0 && (sg_mode == SGSleepTimerAtTime ? left <= 0 : left < kBeforeEnd);
     if (!up) {

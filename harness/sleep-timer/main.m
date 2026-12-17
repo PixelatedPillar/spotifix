@@ -278,6 +278,18 @@ int main(void) {
         sg_positionMs = 40500;
         HarnessClockAdvance(.5);
         CHECK(near(sg_gain, SGSleepTimerGainAt(59.5)), "speed edit advances the deadline without another player report");
+        SPTPlayerState *beforeReload = sg_player.state;
+        sg_player.state = nil;
+        HarnessClockAdvance(.5); // The outstanding fade sample sees an empty snapshot.
+        CHECK(sg_player.pauses == 2 && SGSleepTimerCurrentMode() == SGSleepTimerEndOfTrack,
+              "an empty output snapshot does not expire an active track timer");
+        sg_player.state = state(a, @[b, c], @[], NO);
+        sg_player.state.track = nil;
+        runFor(0.4);
+        sg_player.state = beforeReload;
+        runFor(0.4);
+        CHECK(sg_player.pauses == 2 && SGSleepTimerCurrentMode() == SGSleepTimerEndOfTrack,
+              "end of track survives a temporarily missing URI");
         sg_player.state = state(b, @[c], @[a], NO);
         runFor(0.4);
         CHECK(sg_player.pauses == 3, "end of track, the next track already on: paused at once");
@@ -309,6 +321,12 @@ int main(void) {
         CHECK(sg_player.pauses == 5, "end of album, autoplay playing already: paused at once");
         sg_player.state = state(a, @[b, c], @[], NO);
         SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+        sg_player.state.contextURI = nil;
+        runFor(0.4);
+        sg_player.state = state(a, @[b, c], @[], NO);
+        runFor(0.4);
+        CHECK(sg_player.pauses == 5 && SGSleepTimerCurrentMode() == SGSleepTimerEndOfAlbum,
+              "end of album survives a temporarily missing context");
         sg_player.state = state(b, @[c], @[a], NO);
         sg_player.state.contextURI = @"spotify:playlist:other";
         runFor(0.4);

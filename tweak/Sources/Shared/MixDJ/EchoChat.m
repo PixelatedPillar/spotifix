@@ -159,53 +159,46 @@ static UIView *replyLine(NSString *text) {
     return line;
 }
 
-// Bound the work even for a large history import. The play log publishes
-// immutable snapshots. Only the small deduplicated set touches the DJ caches.
-static void historyCandidates(void (^done)(NSArray<NSDictionary *> *tracks)) {
-    SGPlayLog *log = SGListeningLog();
-    if (!log) { done(@[]); return; }
-    [log loadWithCompletion:^{
-        NSArray<SGPlay *> *plays = log.plays;
-        NSSet *banned = [NSSet setWithArray:[SGMixDJTasteBans() valueForKey:@"name"]];
-        NSMutableArray *rows = [NSMutableArray array];
-        NSMutableDictionary<NSString *, NSMutableDictionary *> *byURI = [NSMutableDictionary dictionary];
-        NSUInteger first = plays.count - MIN(plays.count, 1500u);
-        for (NSUInteger i = plays.count; i > first && rows.count < 400; i--) {
-            SGPlay *play = plays[i-1];
-            if (!SGMixDJIsTrackURI(play.uri) || !play.artist.length || !play.title.length || [banned containsObject:play.artist]) continue;
-            NSMutableDictionary *row = byURI[play.uri];
-            if (row) {
-                row[@"plays"] = @([row[@"plays"] integerValue]+1);
-                continue;
-            }
-            row = [@{@"uri":play.uri, @"artist":play.artist, @"title":play.title, @"album":play.album ?: @"",
-                     @"tempo":SGMixDJSoundKnown(play.uri)[@"tempo"] ?: @0, @"plays":@1} mutableCopy];
-            byURI[play.uri] = row;
-            [rows addObject:row];
+// Only the bounded, newest-first list touches the main-queue DJ caches.
+static void matchHistory(NSArray<SGPlay *> *plays, void (^done)(NSArray<NSDictionary *> *tracks)) {
+    NSSet *banned = [NSSet setWithArray:[SGMixDJTasteBans() valueForKey:@"name"]];
+    NSMutableArray *rows = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSMutableDictionary *> *byURI = [NSMutableDictionary dictionary];
+    for (SGPlay *play in plays) {
+        if ([banned containsObject:play.artist]) continue;
+        NSMutableDictionary *row = byURI[play.uri];
+        if (row) {
+            row[@"plays"] = @([row[@"plays"] integerValue]+1);
+            continue;
         }
-        if (rows.count >= 15) { done(rows); return; }
-        SPTPlayerTrack *track = SGPlayerState().track;
-        NSString *seed = [track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] ? SGURIString(track.URI) : nil;
-        if (!SGMixDJIsTrackURI(seed)) { done(rows); return; }
-        // The only network seed is the song playing now, never the typed prompt.
-        SGMixDJSongMix(seed, ^(NSString *mix) {
-            if (!mix.length) { done(rows); return; }
-            SGMixDJPlaylistTracks(mix, 24, ^(NSArray<NSString *> *tracks, __unused NSString *name) {
-                if (!tracks.count) { done(rows); return; }
-                SGMixDJTrackInfo(tracks, ^(NSDictionary *info) {
-                    for (NSString *uri in tracks) {
-                        NSDictionary *song = info[uri];
-                        NSString *artist = [song[@"artists"] firstObject];
-                        if (!artist.length || ![song[@"title"] length] || byURI[uri] ||
-                            [banned containsObject:artist] || SGMixDJTasteBanned(song[@"artistIDs"])) continue;
-                        [rows addObject:@{@"uri":uri, @"artist":artist, @"title":song[@"title"],
-                                          @"tempo":SGMixDJSoundKnown(uri)[@"tempo"] ?: @0}];
-                    }
-                    done(rows);
-                });
+        if (rows.count >= 400) continue;
+        row = [@{@"uri":play.uri, @"artist":play.artist, @"title":play.title, @"album":play.album ?: @"",
+                 @"tempo":SGMixDJSoundKnown(play.uri)[@"tempo"] ?: @0, @"plays":@1} mutableCopy];
+        byURI[play.uri] = row;
+        [rows addObject:row];
+    }
+    if (rows.count >= 15) { done(rows); return; }
+    SPTPlayerTrack *track = SGPlayerState().track;
+    NSString *seed = [track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] ? SGURIString(track.URI) : nil;
+    if (!SGMixDJIsTrackURI(seed)) { done(rows); return; }
+    // The only network seed is the song playing now, never the typed prompt.
+    SGMixDJSongMix(seed, ^(NSString *mix) {
+        if (!mix.length) { done(rows); return; }
+        SGMixDJPlaylistTracks(mix, 24, ^(NSArray<NSString *> *tracks, __unused NSString *name) {
+            if (!tracks.count) { done(rows); return; }
+            SGMixDJTrackInfo(tracks, ^(NSDictionary *info) {
+                for (NSString *uri in tracks) {
+                    NSDictionary *song = info[uri];
+                    NSString *artist = [song[@"artists"] firstObject];
+                    if (!artist.length || ![song[@"title"] length] || byURI[uri] ||
+                        [banned containsObject:artist] || SGMixDJTasteBanned(song[@"artistIDs"])) continue;
+                    [rows addObject:@{@"uri":uri, @"artist":artist, @"title":song[@"title"],
+                                      @"tempo":SGMixDJSoundKnown(uri)[@"tempo"] ?: @0}];
+                }
+                done(rows);
             });
         });
-    }];
+    });
 }
 
 @interface SGEchoChat : UIViewController <UITextViewDelegate, UIAdaptivePresentationControllerDelegate>
@@ -213,6 +206,8 @@ static void historyCandidates(void (^done)(NSArray<NSDictionary *> *tracks)) {
 
 @implementation SGEchoChat {
     SGEchoSpotify *_spotify;
+    NSArray<SGPlay *> *_recent;
+    NSUInteger _historyGeneration, _historyCount;
     SGEchoRevision *_current;
     NSMutableArray<SGEchoRevision *> *_earlier;
     UILabel *_draftName;
@@ -502,9 +497,8 @@ static void historyCandidates(void (^done)(NSArray<NSDictionary *> *tracks)) {
 
 - (void)share {
     if (_busy || !_current.draft) return;
-    NSMutableArray *lines = [NSMutableArray arrayWithObject:_current.name];
-    for (NSArray *song in _current.draft[@"songs"]) [lines addObject:[song componentsJoinedByString:@" — "]];
-    [self shareItem:[lines componentsJoinedByString:@"\n"]];
+    NSString *text = _current.shareText;
+    if (text.length) [self shareItem:text];
 }
 
 - (void)shareItem:(id)item {
@@ -742,6 +736,7 @@ static void historyCandidates(void (^done)(NSArray<NSDictionary *> *tracks)) {
 
 - (void)updateAction {
     if (!_current.draft) return;
+    _share.enabled = !_busy && (!_current.uris || _current.selected.count > 0);
     UIButtonConfiguration *c = _action.configuration;
     c.showsActivityIndicator = NO;
     _action.enabled = YES;
@@ -784,6 +779,38 @@ static void historyCandidates(void (^done)(NSArray<NSDictionary *> *tracks)) {
         if (!chat->_current && !chat->_busy && !chat.requestText.length && SGMixDJHasBrain()) chat->_historyMode = NO;
         [chat render:nil];
     });
+}
+
+- (void)historyCandidates:(void (^)(NSArray<NSDictionary *> *tracks))done {
+    SGPlayLog *log = SGListeningLog();
+    if (!log) { done(@[]); return; }
+    __weak typeof(self) weakSelf = self;
+    [log loadWithCompletion:^{
+        SGEchoChat *chat = weakSelf;
+        if (!chat) return;
+        NSArray<SGPlay *> *snapshot = log.plays;
+        NSUInteger generation = log.playsGeneration;
+        if (chat->_recent && chat->_historyGeneration == generation && chat->_historyCount == snapshot.count) {
+            matchHistory(chat->_recent, done);
+            return;
+        }
+        // Older imports and URI-less rows can follow the freshest native play.
+        // Decoding the mapped history must not block playback or scrolling.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSArray *recent = SGRecentPlays(snapshot, 1500, ^BOOL(SGPlay *play) {
+                return SGMixDJIsTrackURI(play.uri) && play.artist.length && play.title.length;
+            });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                SGEchoChat *current = weakSelf;
+                if (!current) return;
+                if (log.playsGeneration != generation) { done(@[]); return; }
+                current->_recent = recent;
+                current->_historyCount = snapshot.count;
+                current->_historyGeneration = generation;
+                matchHistory(recent, done);
+            });
+        });
+    }];
 }
 
 - (void)send {
@@ -832,7 +859,7 @@ static void historyCandidates(void (^done)(NSArray<NSDictionary *> *tracks)) {
     };
     SGEchoRevision *previous = _current;
     if (_historyMode) {
-        historyCandidates(^(NSArray<NSDictionary *> *tracks) {
+        [self historyCandidates:^(NSArray<NSDictionary *> *tracks) {
             if (!weakSelf) return;
             NSString *name = SGL(@"settings.echo.history", @"Listening history");
             NSString *fallback = SGL(@"settings.echo.history_fallback", @"No direct match. Here are some songs from your listening history or song radio.");
@@ -840,7 +867,7 @@ static void historyCandidates(void (^done)(NSArray<NSDictionary *> *tracks)) {
                 SGEchoRevision *next = SGEchoHistoryRevision(tracks, history, previous, name, fallback);
                 dispatch_async(dispatch_get_main_queue(), ^{ finish(next); });
             });
-        });
+        }];
         return;
     }
     SGMixDJAskPlaylist(history, previous.draft, ^(NSDictionary *draft) {

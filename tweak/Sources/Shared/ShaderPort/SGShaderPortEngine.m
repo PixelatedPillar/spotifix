@@ -134,7 +134,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     uint32_t _index;
     uint64_t _analysis;
     NSMutableData *_lyricEnvelope;
-    SGPortShaderParam *_lyricVisualiser;
+    SGPortShaderParam *_lyricVisualiser, *_lyricResponse, *_lyricBrightness;
     float _levels[3];
     float _spectrum[128], _wave[256], _keys[12], _pulse, _average, _bpm, _motion;
     NSUInteger _beats;
@@ -177,8 +177,11 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _shader = shader;
     if (shader.linePass && [shader.manifest[@"smoothAudio"] isEqual:@YES]) {
         _lyricEnvelope = [NSMutableData dataWithLength:sizeof(SGPortLyricAudio)];
-        for (SGPortShaderParam *param in shader.params)
+        for (SGPortShaderParam *param in shader.params) {
             if (param.toggle && [param.identifier isEqual:@"visualiser"]) _lyricVisualiser = param;
+            if ([param.identifier isEqual:@"response"]) _lyricResponse = param;
+            if ([param.identifier isEqual:@"atmosphere"]) _lyricBrightness = param;
+        }
     }
     SGAddPlayerStateObserver(self);
     self.userInteractionEnabled = NO;
@@ -820,12 +823,15 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         }
     }
     if (playing && now - _lastFrame < .92 / _frameRate) return;
-    // A static colour wash still follows the vocal clock without owning an audio tap.
-    BOOL needsAudio = !_lyricVisualiser || _lyricVisualiser.value > .5f;
-    [self readInputs:playing && needsAudio];
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale,
         _shader.spot == SGShaderPortSpotLyrics || _renderer.wantsLyrics);
+    // A static colour wash still follows the vocal clock without owning an audio tap.
+    BOOL needsAudio = !_lyricVisualiser || _lyricVisualiser.value > .5f;
+    if (_shader.bundledLyricVisualiser && _lyricVisualiser && _lyricResponse && _lyricBrightness)
+        needsAudio = SGPortLyricNeedsAudio(frame.reduceMotion, _lyricVisualiser.value,
+                                           _lyricResponse.value, _lyricBrightness.value);
+    [self readInputs:playing && needsAudio];
     frame.delta = MIN(.1, now - _lastFrame);
     frame.time = now - _started;
     frame.index = _index;

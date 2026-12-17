@@ -36,8 +36,18 @@ static void checkHistory(void) {
     HARNESS_CHECK([picker.queryItems.firstObject.name isEqual:@"entities"]);
     NSString *picked = [@[one, four] componentsJoinedByString:@","];
     HARNESS_CHECK([picker.queryItems.firstObject.value isEqual:picked]);
+    // A matched draft can leave out an unchecked song entirely. Its absence
+    // must not be treated as permission to add it when the next edit returns it.
+    SGEchoRevision *away = SGEchoHistoryRevision(tracks, @[@"without rosalia"], first, @"Mix", @"Recent");
+    HARNESS_CHECK(![away.uris containsObject:three] && away.selected.count == 3);
+    SGEchoRevision *back = SGEchoHistoryRevision(tracks, @[@"rosalia"], away, @"Mix", @"Recent");
+    HARNESS_CHECK([back.uris.firstObject isEqual:three] && ![back.selected containsIndex:0]);
+    HARNESS_CHECK(![SGEchoPlaylistPicker(back).absoluteString containsString:three]);
+    [back.selected addIndex:0];
+    SGEchoRevision *again = SGEchoHistoryRevision(tracks, @[@"rosalia"], back, @"Mix", @"Recent");
+    HARNESS_CHECK([again.selected containsIndex:0] && ![first.selected containsIndex:0]);
     [slow.selected removeAllIndexes];
-    HARNESS_CHECK(!SGEchoPlaylistPicker(slow));
+    HARNESS_CHECK(!SGEchoPlaylistPicker(slow) && !slow.shareText);
     SGEchoRevision *fast = SGEchoHistoryRevision(tracks, @[@"faster"], nil, @"Mix", @"Recent");
     HARNESS_CHECK([fast.uris.firstObject isEqual:two] && fast.uris.count == 4);
     SGEchoRevision *album = SGEchoHistoryRevision(tracks, @[@"Motomami"], nil, @"Mix", @"Recent");
@@ -96,10 +106,13 @@ int main(void) {
         NSArray *songs = draft[@"songs"];
         HARNESS_CHECK(songs.count == 3);
         SGEchoRevision *first = [[SGEchoRevision alloc] initWithDraft:draft requests:@[@"focus"] previous:nil];
+        HARNESS_CHECK([first.shareText componentsSeparatedByString:@"\n"].count == 4);
         [first reviewMatches:@[@"a", @"", @"b"]];
         HARNESS_CHECK(first.selected.count == 2 && ![first.selected containsIndex:1]);
         [first.selected removeIndex:0];
         first.customName = @"Quiet afternoon";
+        NSString *shared = [@"Quiet afternoon\n" stringByAppendingString:[songs[2] componentsJoinedByString:@" — "]];
+        HARNESS_CHECK([first.shareText isEqual:shared]);
         HARNESS_CHECK([first.draft[@"name"] isEqual:@"Focus"]);
         SGEchoRevision *revision = first;
         for (NSUInteger i = 1; i <= 5; i++) {

@@ -58,12 +58,15 @@ NSDictionary *SGEchoDraft(NSDictionary *answer) {
     _replies = [replies subarrayWithRange:NSMakeRange(first, replies.count - first)];
     _customName = [previous.customName copy];
     // A song may move to a different row. Carry manual exclusions by confirmed
-    // Spotify URI, even across intermediate drafts the listener never matched.
+    // Spotify URI, including songs absent from an intermediate match. Keep
+    // the preceding version immutable so Undo restores its own checklist.
     if (previous.uris) {
-        NSMutableSet *omitted = [NSMutableSet set];
+        NSMutableSet *omitted = [previous->_omitted mutableCopy] ?: [NSMutableSet set];
         for (NSUInteger i = 0; i < previous.uris.count; i++) {
             NSString *uri = previous.uris[i];
-            if (uri.length && ![previous.selected containsIndex:i]) [omitted addObject:uri];
+            if (!uri.length) continue;
+            if ([previous.selected containsIndex:i]) [omitted removeObject:uri];
+            else [omitted addObject:uri];
         }
         _omitted = [omitted copy];
     } else if (previous) _omitted = previous->_omitted;
@@ -72,6 +75,15 @@ NSDictionary *SGEchoDraft(NSDictionary *answer) {
 
 - (NSString *)name {
     return _customName ?: _draft[@"name"];
+}
+
+- (NSString *)shareText {
+    NSArray *songs = _draft[@"songs"];
+    if (_uris) songs = [songs objectsAtIndexes:_selected];
+    if (!songs.count) return nil;
+    NSMutableArray *lines = [NSMutableArray arrayWithObject:self.name];
+    for (NSArray *song in songs) [lines addObject:[song componentsJoinedByString:@" — "]];
+    return [lines componentsJoinedByString:@"\n"];
 }
 
 - (void)reviewMatches:(NSArray<NSString *> *)uris {

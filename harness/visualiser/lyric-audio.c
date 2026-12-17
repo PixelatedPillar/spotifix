@@ -17,6 +17,12 @@ static SGPortLyricAudio sample(int fps) {
 }
 
 int main(void) {
+    assert(SGPortLyricNeedsAudio(false, 1, 1, .9f));
+    assert(!SGPortLyricNeedsAudio(true, 1, 1, .9f));
+    assert(!SGPortLyricNeedsAudio(false, 0, 1, .9f));
+    assert(!SGPortLyricNeedsAudio(false, 1, 0, .9f));
+    assert(!SGPortLyricNeedsAudio(false, 1, 1, 0));
+    assert(SGPortLyricNeedsAudio(false, 1, .05f, .05f));
     SGPortLyricAudio a = sample(15), b = sample(30);
     assert(a.mid > .08f && a.mid < .13f && fabsf(a.mid - b.mid) < .0001f);
     assert(fabsf(a.spectrum[127] - b.spectrum[127]) < .0001f);

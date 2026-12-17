@@ -1,5 +1,12 @@
 #pragma once
 #include <math.h>
+#include <stdbool.h>
+
+// The bundled visualisers multiply their audio by response and skip it
+// altogether under Reduce Motion or at zero brightness.
+static inline bool SGPortLyricNeedsAudio(bool reduceMotion, float toggle, float response, float brightness) {
+    return !reduceMotion && toggle > .5f && response > 0 && brightness >= .001f;
+}
 
 // Presentation filter only. Keep the raw spectrum, beat detection and lyric clock independent.
 typedef struct {

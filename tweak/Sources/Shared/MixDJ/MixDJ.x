@@ -62,6 +62,7 @@
 #import "Headers/SPTPlayer.h"
 #import "MixDJ.h"
 #import "MixDJPlaybackIdentity.h"
+#import "MixDJSettle.h"
 #import "MixDJSources.h"
 #import "MixDJClaude.h"
 #import "MixDJVoice.h"
@@ -1873,13 +1874,13 @@ static void adoptLeftover(SPTPlayerState *state, SPTPlayerTrack *track);
 // Leave the queue alone when Spotify may be preparing a transition.
 static const NSTimeInterval kReplaceBefore = 20;
 static NSTimer *sg_settleTimer;
-static BOOL sg_awaitingTrack;
+static SGMixDJSettle sg_settle;
 static NSDictionary *sg_retiredCopy;
 
 static void cancelSettle(void) {
     [sg_settleTimer invalidate];
     sg_settleTimer = nil;
-    sg_awaitingTrack = NO;
+    sg_settle = SGMixDJSettleOff;
 }
 
 // Wait for the new queue to settle. Only the same automatic copy, still in first
@@ -1906,6 +1907,8 @@ static void pickFor(SPTPlayerState *state) {
     NSString *why = passOver(state);
     if (why) {
         sg_retiredCopy = nil;
+        if (state.options.repeatingTrack && SGMixDJIsTrackURI(uri) && !spotifyDJPlaying(state))
+            sg_settle = SGMixDJSettleRepeat;
         setStage(SGMixDJStageIdle, why);
         return;
     }
@@ -3466,6 +3469,7 @@ static SGMixDJOwnSkip skipOwn(SPTPlayerState *state, NSString *uri) {
     if (pick) sg_queued = nil;
     SGMixDJTalkOverPick(nil);
     sg_djSkippedAt = CFAbsoluteTimeGetCurrent();
+    cancelSettle();
     NSUInteger generation = ++sg_generation;
     sg_pick = nil;
     setStage(SGMixDJStagePicking, @"Skipping a song the DJ queued before you steered…");
@@ -3562,7 +3566,38 @@ static void songStarted(SPTPlayerState *state, SPTPlayerState *previous) {
     pickAfterSettle(uri);
 }
 
-// What was picked for the last song is gone with it: the DJ picks for `uri` once it has played kSettle seconds.
+// Require one uninterrupted listening interval. Reports and the deadline
+// use the same live player checks, including a pause just as the timer fires.
+static void updateSettle(SPTPlayerState *state, BOOL timerFired) {
+    if (sg_settle == SGMixDJSettleOff) return;
+    if (!SGMixDJOn()) { cancelSettle(); return; }
+    NSString *track = trackURIOf(state.track);
+    BOOL loading = [state respondsToSelector:@selector(isLoading)] && state.isLoading;
+    SGMixDJSettle next = SGMixDJSettleNext(sg_settle, track.length > 0, [sg_for isEqualToString:track],
+        state.options.repeatingTrack, state.isPlaying, state.isPaused, loading, timerFired);
+    if (next == sg_settle) return;
+    SGMixDJSettle previous = sg_settle;
+    cancelSettle();
+    if (next == SGMixDJSettleOff) return;
+    if (next == SGMixDJSettlePick) { pickFor(state); return; }
+    sg_settle = next;
+    if (next == SGMixDJSettleRepeat) {
+        sg_retiredCopy = nil;
+        setStage(SGMixDJStageIdle, passOver(state));
+        return;
+    }
+    if (next == SGMixDJSettleListening) {
+        NSUInteger generation = sg_generation;
+        sg_settleTimer = [NSTimer scheduledTimerWithTimeInterval:kSettle repeats:NO block:^(NSTimer *timer) {
+            if (timer != sg_settleTimer || generation != sg_generation) return;
+            updateSettle(SGPlayerState(), YES);
+        }];
+    }
+    if (previous == SGMixDJSettleRepeat)
+        setStage(SGMixDJStagePicking, SGL(@"settings.mixdj.listening_now", @"Listening…"));
+}
+
+// What was picked for the last song is gone with it.
 static void pickAfterSettle(NSString *uri) {
     cancelSettle();
     NSUInteger generation = ++sg_generation;
@@ -3571,19 +3606,9 @@ static void pickAfterSettle(NSString *uri) {
     sg_pick = nil;
     sg_pickIdentity = nil;
     sg_handover = nil;
+    sg_settle = SGMixDJSettleWaiting;
     setStage(SGMixDJStagePicking, SGL(@"settings.mixdj.listening_now", @"Listening…"));
-    if (generation != sg_generation) return;
-    sg_settleTimer = [NSTimer scheduledTimerWithTimeInterval:kSettle repeats:NO block:^(NSTimer *timer) {
-        if (timer != sg_settleTimer) return;
-        sg_settleTimer = nil;
-        if (generation != sg_generation || !SGMixDJOn()) return;
-        SPTPlayerState *now = SGPlayerState();
-        NSString *playing = trackURIOf(now.track);
-        // Loading can temporarily clear the current track. Resume on the next matching
-        // player report rather than leaving the sheet on Listening indefinitely.
-        if (!playing) sg_awaitingTrack = YES;
-        else if ([playing isEqualToString:uri]) pickFor(now);
-    }];
+    if (generation == sg_generation) updateSettle(SGPlayerState(), NO);
 }
 
 // Whether the DJ was on before the last switch, from launch: Settings' row stores the key before it calls SGMixDJSetOn,
@@ -3760,8 +3785,8 @@ static void noteNextBefore(SPTPlayerState *state) {
         if (sg_retiredCopy && nextOf(state) && ![entryOf(nextOf(state)) isEqualToString:sg_retiredCopy[@"uid"]])
             sg_retiredCopy = nil;
         noteNextBefore(state);
-        if (sg_awaitingTrack && [track isEqualToString:sg_for] && SGMixDJOn()) pickFor(state);
     }
+    updateSettle(state, NO);
     pruneSuperseded(state);
     if (sg_stage == SGMixDJStageQueued) lookAtPick(state);
     // Repeat, speed and seeks can change without a track or play/pause event.
