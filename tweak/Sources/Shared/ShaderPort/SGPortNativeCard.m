@@ -95,15 +95,18 @@ static UIGraphicsImageRenderer *cinemaRenderer(CGSize size) {
     return [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
 }
 
-static UIImage *cinemaBackground(NSURL *url, CGSize size) {
+static UIImage *cinemaBackground(NSURL *url, CGSize size, BOOL bright) {
     UIImage *photo = [UIImage imageWithContentsOfFile:url.path];
     if (!photo.CGImage) return nil;
     return [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [photo drawInRect:(CGRect){CGPointZero, size}];
-        const CGFloat stops[] = { .53, .72, .90, 1 };
-        const CGFloat colors[] = { 0,0,0,0, 0,0,0,.34, 0,0,0,.68, 0,0,0,.81 };
+        // The dance floor and rooftop have bright highlights behind the
+        // second line. Start their local contrast ramp above the text.
+        const CGFloat stops[] = { .52, .675, .75, .90, 1 };
+        const CGFloat colors[] = { 0,0,0,0, 0,0,0,bright ? .61 : .29,
+            0,0,0,bright ? .69 : .46, 0,0,0,.73, 0,0,0,.81 };
         CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-        CGGradientRef shade = CGGradientCreateWithColorComponents(space, colors, stops, 4);
+        CGGradientRef shade = CGGradientCreateWithColorComponents(space, colors, stops, 5);
         CGContextDrawLinearGradient(context.CGContext, shade, CGPointZero, CGPointMake(0, size.height), 0);
         CGGradientRelease(shade);
         CGColorSpaceRelease(space);
@@ -117,6 +120,7 @@ static void drawCaption(NSString *text, CGRect box, NSString *face, CGFloat poin
     paragraph.alignment = alignment;
     paragraph.lineBreakMode = NSLineBreakByWordWrapping;
     NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading;
+    CGFloat minimum = face ? 26 : 21;
     for (;;) {
         UIFont *font = face ? [UIFont fontWithName:face size:points] : nil;
         if (!font) font = [UIFont systemFontOfSize:points weight:face ? UIFontWeightBold : UIFontWeightMedium];
@@ -124,12 +128,12 @@ static void drawCaption(NSString *text, CGRect box, NSString *face, CGFloat poin
                                 NSForegroundColorAttributeName:color};
         CGFloat height = ceil([text boundingRectWithSize:CGSizeMake(box.size.width, CGFLOAT_MAX)
                                                 options:options attributes:attrs context:nil].size.height);
-        if (height <= box.size.height || points <= 19) {
+        if (height <= box.size.height || points <= minimum) {
             if (bottom && height < box.size.height) box.origin.y += box.size.height - height;
             [text drawWithRect:box options:options | NSStringDrawingTruncatesLastVisibleLine attributes:attrs context:nil];
             return;
         }
-        points = MAX(19, points - 2);
+        points = MAX(minimum, points - 2);
     }
 }
 
@@ -143,10 +147,12 @@ static UIImage *cinemaFrame(CGImageRef background, CGSize size, NSDictionary *st
     return [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [[UIImage imageWithCGImage:background] drawAtPoint:CGPointZero];
         // Keep the active baseline stable across single and wrapped lyrics.
-        CGFloat bottom = aside.length ? 546 : 582;
-        drawCaption(line, CGRectMake(28, bottom - 104, size.width - 56, 104), style[@"font"], 39,
+        NSString *main = line.length ? line : aside;
+        BOOL secondary = line.length && aside.length;
+        CGFloat bottom = secondary ? 565 : 599;
+        drawCaption(main, CGRectMake(28, 439, size.width - 56, bottom - 439), style[@"font"], 39,
                     UIColor.whiteColor, align, YES);
-        drawCaption(aside, CGRectMake(28, 555, size.width - 56, 56), nil, 22, accent, align, NO);
+        if (secondary) drawCaption(aside, CGRectMake(28, 575, size.width - 56, 30), nil, 22, accent, align, NO);
     }];
 }
 
@@ -182,7 +188,7 @@ static UIImage *cinemaFrame(CGImageRef background, CGSize size, NSDictionary *st
     }
     if (!_background) {
         CGImageRef cover = _cover.CGImage;
-        if (_cinema) _background = CGImageRetain(cinemaBackground(_cinema[@"poster"], size).CGImage);
+        if (_cinema) _background = CGImageRetain(cinemaBackground(_cinema[@"poster"], size, [_cinema[@"bright"] boolValue]).CGImage);
         if (!_background) _background = cover ? SGLyricsClipDimmedArtwork(cover, size) : SGLyricsClipBackdrop(NULL, size);
         if (!_background || (current && !current())) return nil;
     }

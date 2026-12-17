@@ -154,9 +154,13 @@ to start Third Impact, then tap the red sphere to reveal the album cover.
 [Totem]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Inception.json
 
 **Adjust effect** changes the selected scene's settings.
-For scenes such as **Twist Contest**, select **Choose scene video** below
-the selected scene or in **Adjust effect**. The dancers are a still until you
-add a local MP4 or MOV from Files (up to 30 seconds and 100 MB). It loops
+**Twist Contest** animates the dancers from the diner still in time with
+the music. Tap either dancer for a solo spotlight or the record for album art.
+No video is required. Reduce Motion keeps the original still.
+
+To replace a supported scene’s animation, select **Choose scene video** below
+the selected scene or in **Adjust effect**. Choose a local MP4 or MOV from
+Files (up to 30 seconds and 100 MB). It loops
 silently while the player is visible and the song is playing. Reduce Motion
 keeps the still. **Adjust effect → Remove scene video** restores the original art.
 A newer bundled revision takes priority over an older copy you imported.

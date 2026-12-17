@@ -264,8 +264,19 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
     }
     NSString *track = SGKaraokePlayingTrack();
     NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
-    if (track && !lines && (foreground || (!web && playing)) && !SGKaraokeLooking(track))
-        SGKaraokeRequestLyrics(track);
+    if (track && !lines && (foreground || (!web && playing)) && !SGKaraokeLooking(track)) {
+        // The lyrics source may be later in the same player notification.
+        // Wait for its playback identity to advance before starting the lookup.
+        NSUInteger round = generation;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (round != generation || !selected || selected != SGShaderPortLockPick() || SGCloverPaused() ||
+                ![track isEqual:SGKaraokePlayingTrack()] || SGKaraokeLooking(track) || SGKaraokeLinesForTrack(track)) return;
+            SPTPlayerState *latest = SGPlayerState();
+            if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive ||
+                (!SGPortUsesWebLayout(selected) && latest.isPlaying && !latest.isPaused))
+                SGKaraokeRequestLyrics(track);
+        });
+    }
     BOOL titleOnly = !lines.count || SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone;
     if (titleOnly && !web) {
         stopCue();
@@ -379,6 +390,7 @@ void ShaderHostInstallLockScreen(void) {
             restoreArtwork();
         }];
         for (NSString *name in @[SGShaderPortDidChangeNotification, SGShaderPortPaletteReadyNotification,
+                                 SGShaderPortRenderFailedNotification,
                                  SGKaraokeLinesKeptNotification, UIApplicationDidBecomeActiveNotification,
                                  NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification]) {
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -405,7 +417,12 @@ void ShaderHostInstallLockScreen(void) {
         }];
         [center addObserverForName:SGNowPlayingInfoDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (!published && !waitingForMovie && SGShaderPortLockPick()) update();
+                if (waitingForMovie || !SGShaderPortLockPick()) return;
+                if (!published) { update(); return; }
+                // A title-only fallback has no cue timer. Replace it once when
+                // matching artwork arrives, ignoring our own metadata writes.
+                if (nativeCards && !nativeCards.cover && !selected.cinemaPoster &&
+                    [trackURI isEqual:SGURIString(SGPlayerState().track.URI)] && coverFor(SGPlayerState().track)) update();
             });
         }];
         update();

@@ -22,7 +22,8 @@
       "poster": "case.jpg",
       "font": "Georgia-BoldItalic",
       "accent": "FFBD9C",
-      "align": "center"
+      "align": "center",
+      "bright": true
     },
     "workshop:spotifix.cinema.vol3.knight": {
       "poster": "knight.jpg",
@@ -118,7 +119,8 @@
       "poster": "glass.jpg",
       "font": "Menlo-Bold",
       "accent": "8DFFAF",
-      "align": "left"
+      "align": "left",
+      "bright": true
     }
   },
   "workshop": {

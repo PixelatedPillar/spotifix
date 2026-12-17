@@ -47,6 +47,16 @@ def validate(path, kind):
         check(path, asset, f"missing {name}")
         if image.get("hash"):
             check(path, sha256(asset.read_bytes()).hexdigest() == image["hash"], f"{name} hash mismatch")
+    if shader["id"] == "spotifix.cinema.vol3.case":
+        check(path, manifest.get("danceRig") is True and manifest.get("sceneClip") is True,
+              "Twist Contest needs both its dance rig and the optional clip input")
+        check(path, slots == {0, 1, 2}, "missing dance layer")
+        mask = next(i for i in manifest["images"] if i["slot"] == 2)
+        check(path, mask["file"] == "Steps.png" and mask.get("hash"), "missing joint map")
+        header = (path.with_suffix("") / mask["file"]).read_bytes()[:26]
+        check(path, header[:8] == b"\x89PNG\r\n\x1a\n" and
+              struct.unpack_from(">IIBB", header, 16) == (700, 1280, 8, 2),
+              "expected two RGB planes of 700 by 640 for the joint map")
     return shader["id"]
 
 
@@ -83,6 +93,7 @@ def check_catalog(groups):
         check(path, name not in posters and re.fullmatch(r"[a-z0-9]+[.]jpg", name), "invalid or duplicate poster")
         check(path, style["align"] in {"left", "center"} and style["font"] and
               re.fullmatch(r"[0-9A-F]{6}", style["accent"]), "invalid typography")
+        check(path, isinstance(style.get("bright", False), bool), "invalid contrast flag")
         posters.add(name)
         check_poster(CARDS / name)
     check(path, posters == {p.name for p in CARDS.glob("*.jpg")}, "unused poster")

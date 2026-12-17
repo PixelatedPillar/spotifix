@@ -208,8 +208,10 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         [section addObject:row];
         if (shader.usesSceneVideo && !shader.problem) {
             // Show setup beside the checkmark, even far down a long list.
-            SGModRow *choose = SGActionRow(SGL(@"settings.clover.video", @"Choose scene video"),
-                SGL(@"settings.clover.still", @"This scene uses a still until you add a clip from Files. Choose up to 30 seconds."),
+            NSString *hint = [shader.manifest[@"danceRig"] isEqual:@YES]
+                ? SGL(@"settings.clover.dance", @"The dancers move with the music. Add a video only if you want to replace the animation.")
+                : SGL(@"settings.clover.still", @"This scene uses a still until you add a clip from Files. Choose up to 30 seconds.");
+            SGModRow *choose = SGActionRow(SGL(@"settings.clover.video", @"Choose scene video"), hint,
                 ^{ SGPortChooseSceneVideo(shader); });
             choose.visible = ^BOOL { return SGShaderPortPick(spot) == shader && !SGPortSceneVideoURL(shader); };
             SGModRow *clip = SGPageRow(SGL(@"settings.clover.attached", @"Scene video added"), ^{ return parameters(spot); });

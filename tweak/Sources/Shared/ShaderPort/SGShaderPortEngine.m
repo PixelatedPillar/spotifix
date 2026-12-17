@@ -101,6 +101,7 @@ void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) {
 
 // Main-thread only. A selection does not take over until its lyrics view can render.
 static NSHashTable<UIView *> *activeLyrics;
+static NSHashTable<SGShaderPortView *> *coveredPlayers;
 
 static BOOL shaderVisible(UIView *view) {
     for (UIView *host = view; host; host = host.superview) {
@@ -142,6 +143,10 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     AVQueuePlayer *_scenePlayer;
     AVPlayerLooper *_sceneLoop;
     BOOL _sceneChecked;
+    AVURLAsset *_loadingScene;
+    NSMapTable<AVPlayerItem *, AVPlayerItemVideoOutput *> *_replicaOutputs;
+    CFTimeInterval _lastSceneSample;
+    BOOL _retriedScene;
     CVMetalTextureCacheRef _cache;
     CVMetalTextureRef _video;
     __weak id<SGPortLyricsHost> _page;
@@ -169,7 +174,9 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if (shader.usesSceneVideo)
         [center addObserver:self selector:@selector(sceneVideoChanged:) name:SGPortSceneVideoChanged object:nil];
     for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
-                             UIApplicationDidEnterBackgroundNotification, NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification])
+                             UIApplicationDidEnterBackgroundNotification, NSProcessInfoPowerStateDidChangeNotification,
+                             NSProcessInfoThermalStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
+                             UISceneWillDeactivateNotification, UISceneDidActivateNotification])
         [center addObserver:self selector:@selector(stateChanged:) name:name object:nil];
 
     if (!shader.builtInPrism) {
@@ -224,9 +231,21 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)stateChanged:(NSNotification *)note {
-    if ([note.name isEqualToString:UIApplicationWillResignActiveNotification] && NSThread.isMainThread)
-        [self stop];
-    else dispatch_async(dispatch_get_main_queue(), ^{ [self updateMotion]; });
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self stateChanged:note]; });
+        return;
+    }
+    if ([note.object isKindOfClass:UIScene.class] && note.object != self.window.windowScene) return;
+    if ([note.name isEqual:UIApplicationWillResignActiveNotification] ||
+        [note.name isEqual:UISceneWillDeactivateNotification]) { [self stop]; return; }
+    if ([note.name isEqual:UIAccessibilityReduceMotionStatusDidChangeNotification]) {
+        if (UIAccessibilityIsReduceMotionEnabled()) {
+            [_tilt stopDeviceMotionUpdates];
+            if (_shader.usesSceneVideo) [self detachVideo];
+        } else if (_reading && _tilt.deviceMotionAvailable) [_tilt startDeviceMotionUpdates];
+        [self wakeFrame];
+    }
+    [self updateMotion];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
@@ -261,13 +280,26 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     }
     if (active) {
         if (_tilt.deviceMotionAvailable && !UIAccessibilityIsReduceMotionEnabled()) [_tilt startDeviceMotionUpdates];
-        if (_scenePlayer && !UIAccessibilityIsReduceMotionEnabled()) [_scenePlayer play];
+        if (_scenePlayer && !UIAccessibilityIsReduceMotionEnabled()) {
+            _lastSceneSample = CACurrentMediaTime();
+            [_scenePlayer play];
+        }
     } else {
         [_tilt stopDeviceMotionUpdates];
         // A playback pause freezes the movie at the same frame as the shader.
         // The view still owns the queue until it leaves the screen.
         if (_scenePlayer) [_scenePlayer pause];
         else [self detachVideo];
+    }
+}
+
+- (void)releaseLyricsCover {
+    if (![activeLyrics containsObject:self]) return;
+    [activeLyrics removeObject:self];
+    for (SGShaderPortView *player in coveredPlayers.allObjects) {
+        if (lyricsCoverPlayer(player.window)) continue;
+        [coveredPlayers removeObject:player];
+        [player wakeFrame]; // Also redraw a paused track once after closing lyrics.
     }
 }
 
@@ -286,12 +318,14 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     ShaderHostOwnField(self, nil, NO);
     _ownsField = NO;
     self.hidden = YES;
-    if (_shader.spot == SGShaderPortSpotLyrics) [activeLyrics removeObject:self];
+    if (_shader.spot == SGShaderPortSpotLyrics) [self releaseLyricsCover];
     [_backdrop removeFromSuperlayer];
     _canvas = nil;
     self.replacesCover = NO;
     [self readInputs:NO];
-    if (_scenePlayer) [self detachVideo];
+    [coveredPlayers removeObject:self];
+    if (_shader.usesSceneVideo) [self detachVideo];
+    _retriedScene = NO;
     [_link invalidate];
     _link = nil;
     _frozenAt = 0;
@@ -312,7 +346,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 // Keep the last drawable when paused. Only explicit changes (a skip, newly
 // decoded artwork or a resize) need a fresh still before the next play event.
 - (void)wakeFrame {
-    if (!_link.paused) return;
+    if (!_link.paused || [coveredPlayers containsObject:self]) return;
     CFTimeInterval now = CACurrentMediaTime();
     _started += now - _frozenAt;
     _lastFrame = now - 1. / _frameRate;
@@ -348,6 +382,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     SPTPlayerState *state = SGPlayerState();
     // A frozen lyrics bitmap would cover the user's scrolling or scrubbing.
     if (_shader.problem || !self.window || CGRectIsEmpty(self.bounds) || ShaderHostOffscreen(self.superview) ||
+        (self.window.windowScene && self.window.windowScene.activationState != UISceneActivationStateForegroundActive) ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         SGCloverPaused() || (_shader.spot == SGShaderPortSpotLyrics && (!state.isPlaying || state.isPaused))) {
         [self stop];
@@ -403,7 +438,15 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)detachVideo {
+    [_loadingScene cancelLoading];
+    _loadingScene = nil;
     [_scenePlayer pause];
+    for (AVPlayerItem *replica in _replicaOutputs.keyEnumerator) {
+        AVPlayerItemVideoOutput *output = [_replicaOutputs objectForKey:replica];
+        if ([replica.outputs containsObject:output]) [replica removeOutput:output];
+    }
+    _replicaOutputs = nil;
+    _lastSceneSample = 0;
     [self detachOutput];
     [_sceneLoop disableLooping];
     _sceneLoop = nil;
@@ -418,6 +461,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     // A library rescan during export may have replaced the shader instance.
     SGPortShader *changed = note.object;
     if (![changed.identifier isEqual:_shader.identifier]) return;
+    _retriedScene = NO;
     [self detachVideo];
     [self wakeFrame];
 }
@@ -480,25 +524,67 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     }
 }
 
+static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
+    AVPlayerItemVideoOutput *output = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
+        (id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferMetalCompatibilityKey:@YES}];
+    [item addOutput:output];
+    return output;
+}
+
+// AVPlayerLooper queues copies, each of which needs its own output. Prepare
+// the upcoming copies before the first frame and again at item changes.
+- (void)prepareReplicas {
+    for (AVPlayerItem *replica in _sceneLoop.loopingPlayerItems) {
+        if (![_replicaOutputs objectForKey:replica])
+            [_replicaOutputs setObject:newVideoOutput(replica) forKey:replica];
+    }
+}
+
+- (void)loadScene:(NSURL *)url {
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:nil];
+    _loadingScene = asset;
+    __weak typeof(self) weak = self;
+    NSArray *keys = @[@"duration", @"playable", @"tracks"];
+    [asset loadValuesAsynchronouslyForKeys:keys completionHandler:^{
+        BOOL ready = YES;
+        for (NSString *key in keys)
+            if ([asset statusOfValueForKey:key error:nil] != AVKeyValueStatusLoaded) ready = NO;
+        ready = ready && asset.playable && CMTIME_IS_NUMERIC(asset.duration) &&
+            CMTimeGetSeconds(asset.duration) > 0 && [asset tracksWithMediaType:AVMediaTypeVideo].count;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGShaderPortView *view = weak;
+            if (!view || view->_loadingScene != asset) return;
+            view->_loadingScene = nil;
+            if (!ready || !view.window || SGCloverPaused() || UIAccessibilityIsReduceMotionEnabled()) return;
+            AVQueuePlayer *player = [AVQueuePlayer new];
+            player.muted = YES;
+            player.preventsDisplaySleepDuringVideoPlayback = NO;
+            player.allowsExternalPlayback = NO;
+            view->_scenePlayer = player;
+            view->_replicaOutputs = [NSMapTable weakToStrongObjectsMapTable];
+            view->_sceneLoop = [AVPlayerLooper playerLooperWithPlayer:player templateItem:[AVPlayerItem playerItemWithAsset:asset]];
+            [view prepareReplicas];
+            view->_lastSceneSample = CACurrentMediaTime();
+            if (view->_reading) [player play];
+        });
+    }];
+}
+
 - (AVPlayerItem *)sceneItem {
     if (!_sceneChecked) {
         _sceneChecked = YES;
         NSURL *url = SGPortSceneVideoURL(_shader);
-        if (!url) return nil;
-        _scenePlayer = [AVQueuePlayer new];
-        _scenePlayer.muted = YES;
-        _scenePlayer.preventsDisplaySleepDuringVideoPlayback = NO;
-        _scenePlayer.allowsExternalPlayback = NO;
-        _sceneLoop = [AVPlayerLooper playerLooperWithPlayer:_scenePlayer templateItem:[AVPlayerItem playerItemWithURL:url]];
-        [_scenePlayer play];
+        if (url) [self loadScene:url];
     }
     if (!_scenePlayer) return nil;
     AVPlayerItem *item = _scenePlayer.currentItem;
     if (_sceneLoop.status == AVPlayerLooperStatusFailed || _scenePlayer.status == AVPlayerStatusFailed ||
-        item.status == AVPlayerItemStatusFailed) {
-        // Fall back to the bundled scene. Retry on the next presentation or clip change.
+        item.status == AVPlayerItemStatusFailed || CACurrentMediaTime() - _lastSceneSample > 3.0) {
+        // Recover once from a stalled decoder, then keep the built-in scene.
+        // A normal Spotify pause resets the sample clock on resume.
         [self detachVideo];
-        _sceneChecked = YES;
+        _sceneChecked = _retriedScene;
+        _retriedScene = YES;
         return nil;
     }
     return item;
@@ -509,10 +595,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     AVPlayerItem *item = local ? [self sceneItem] : SGRShaderMotionItem();
     if (local && !item) return;
     if (_item != item || (!item && _output)) {
-        // AVPlayerLooper rotates item replicas. Each needs its own output, but
-        // keep the last Metal frame visible until the next one is decoded.
-        if (local) [self detachOutput];
-        else [self detachVideo];
+        if (!local) [self detachVideo];
         if (!item) return;
         if (!_cache && CVMetalTextureCacheCreate(NULL,NULL,_renderer.device,NULL,&_cache) != kCVReturnSuccess) {
             [self detachVideo];
@@ -520,9 +603,14 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
             return;
         }
         _item = item;
-        _output = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
-            (id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferMetalCompatibilityKey:@YES}];
-        [item addOutput:_output];
+        if (local) {
+            [self prepareReplicas];
+            _output = [_replicaOutputs objectForKey:item];
+            if (!_output) {
+                _output = newVideoOutput(item);
+                [_replicaOutputs setObject:_output forKey:item];
+            }
+        } else _output = newVideoOutput(item);
     }
     if (!_output) return;
     CMTime when = [_output itemTimeForHostTime:time];
@@ -533,6 +621,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if (CVMetalTextureCacheCreateTextureFromImage(NULL,_cache,pixels,NULL,MTLPixelFormatBGRA8Unorm,
         CVPixelBufferGetWidth(pixels),CVPixelBufferGetHeight(pixels),0,&next) == kCVReturnSuccess) {
         if (_video) CFRelease(_video);
+        if (local) _lastSceneSample = CACurrentMediaTime();
         _video = next;
         _renderer.clip = CVMetalTextureGetTexture(next);
     }
@@ -659,7 +748,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _ownsField = NO;
         // The player may be transparent for the opening transition. Keep
         // its cover masked until the host actually moves offscreen.
-        if (_shader.spot == SGShaderPortSpotLyrics) [activeLyrics removeObject:self];
+        if (_shader.spot == SGShaderPortSpotLyrics) [self releaseLyricsCover];
         if (_backdrop && !_backdrop.hidden) _backdrop.hidden = YES;
         [self readInputs:NO];
         return;
@@ -669,9 +758,9 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         BOOL pausedForLyrics = lyricsCoverPlayer(self.window);
         if (self.hidden != pausedForLyrics) self.hidden = pausedForLyrics;
         if (pausedForLyrics) {
-            [self readInputs:NO];
-            _started += now - _lastFrame;
-            _lastFrame = now;
+            if (!coveredPlayers) coveredPlayers = [NSHashTable weakObjectsHashTable];
+            [coveredPlayers addObject:self];
+            [self freeze];
             return;
         }
     }
@@ -728,7 +817,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if (!_shader.builtInPrism) [_renderer takeFeed:feed];
     if (playing && _renderer.wantsClip) {
         if (_shader.usesSceneVideo && frame.reduceMotion) {
-            if (_scenePlayer) [self detachVideo];
+            if (_scenePlayer || _loadingScene) [self detachVideo];
         } else [self videoAt:link.targetTimestamp];
     }
     if (playing && _renderer.wantsLyrics) [self playerLyrics:&frame at:now];

@@ -890,6 +890,7 @@
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.clip_note" = "播放音乐时，视频会静音循环播放。开启“减弱动态效果”后将显示静态画面。";
+"settings.clover.dance" = "舞者会随着音乐起舞。仅在想替换动画时才需要添加视频。";
 "settings.clover.drama" = "Drama & Suspense";
 "settings.clover.effects" = "Effects";
 "settings.clover.failed" = "Import failed";

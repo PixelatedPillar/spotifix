@@ -890,6 +890,7 @@
 "settings.clover.background" = "Elige Desactivado para usar tu fondo habitual.";
 "settings.clover.card" = "Tarjeta con letras sincronizadas";
 "settings.clover.clip_note" = "Se repite sin sonido durante la reproducción. Con Reducir movimiento se muestra la imagen fija.";
+"settings.clover.dance" = "Los bailarines se mueven al ritmo de la música. Añade un vídeo solo si quieres sustituir la animación.";
 "settings.clover.drama" = "Drama y suspense";
 "settings.clover.effects" = "Efectos";
 "settings.clover.failed" = "Error al importar";

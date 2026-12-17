@@ -890,6 +890,7 @@
 "settings.clover.background" = "Choisissez Désactivé pour retrouver votre fond habituel.";
 "settings.clover.card" = "Carte avec paroles synchronisées";
 "settings.clover.clip_note" = "La vidéo tourne en boucle sans son pendant la lecture. Réduire les animations conserve l’image fixe.";
+"settings.clover.dance" = "Les danseurs suivent la musique. Ajoutez une vidéo si vous souhaitez remplacer l’animation.";
 "settings.clover.drama" = "Drame et suspense";
 "settings.clover.effects" = "Effets";
 "settings.clover.failed" = "Échec de l’importation";

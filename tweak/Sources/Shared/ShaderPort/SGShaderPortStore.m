@@ -379,7 +379,10 @@ static void addCinemaCards(NSMutableArray<SGPortShader *> *library) {
     NSMutableSet *retired = [NSMutableSet setWithArray:catalog[@"retired"] ?: @[]];
     for (SGPortShader *player in library.copy) {
         // An imported copy always takes precedence over a retired stock choice.
-        [retired removeObject:player.identifier];
+        if (!player.problem &&
+            ((player.spot == SGShaderPortSpotPlayer && [player.identifier hasPrefix:@"workshop:"]) ||
+             (player.spot == SGShaderPortSpotLockScreen && [player.identifier hasPrefix:@"style:"])))
+            [retired removeObject:player.identifier];
         if (player.spot != SGShaderPortSpotPlayer) continue;
         if ([player.collection isEqual:@"Workshop"])
             player.collection = catalog[@"workshop"][player.identifier] ?: player.collection;
