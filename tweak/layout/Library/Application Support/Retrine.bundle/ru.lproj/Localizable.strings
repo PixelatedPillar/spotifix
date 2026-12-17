@@ -967,6 +967,12 @@
 "settings.echo.focus" = "Помоги сосредоточиться, побольше PinkPantheress";
 "settings.echo.focus_chip" = "Фокус с PinkPantheress";
 "settings.echo.hint" = "Назовите исполнителя, настроение или занятие.";
+"settings.echo.history" = "История прослушивания";
+"settings.echo.history_empty" = "Включите трек или добавьте историю прослушивания и попробуйте снова.";
+"settings.echo.history_fallback" = "Точных совпадений нет. Вот треки из вашей истории или радио по треку.";
+"settings.echo.history_hint" = "Исполнитель, трек или альбом…";
+"settings.echo.history_privacy" = "Поиск исполнителей, треков и альбомов на этом iPhone. Если истории мало, Echo может запросить у Spotify радио по текущему треку. Ваше сообщение остаётся на устройстве.";
+"settings.echo.history_review" = "Отметьте треки и выберите или создайте плейлист в Spotify.";
 "settings.echo.id" = "Идентификатор клиента";
 "settings.echo.limit" = "Spotify ограничивает запросы. Подождите и попробуйте снова.";
 "settings.echo.local" = "Apple Intelligence создаёт черновик на этом iPhone.";

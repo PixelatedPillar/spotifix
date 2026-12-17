@@ -967,6 +967,12 @@
 "settings.echo.focus" = "Help me lock in with lots of PinkPantheress";
 "settings.echo.focus_chip" = "PinkPantheress to focus";
 "settings.echo.hint" = "Start with an artist, a mood or an activity.";
+"settings.echo.history" = "Listening history";
+"settings.echo.history_empty" = "Play a song or add more listening history, then try again.";
+"settings.echo.history_fallback" = "No direct match. Here are some songs from your listening history or song radio.";
+"settings.echo.history_hint" = "Artist, song or album…";
+"settings.echo.history_privacy" = "Matches artists, songs and albums on this iPhone. With little history, Echo can fetch the current song’s radio from Spotify. Your request stays here.";
+"settings.echo.history_review" = "Check the songs you want, then choose or create a playlist in Spotify.";
 "settings.echo.id" = "Client ID";
 "settings.echo.limit" = "Spotify is limiting requests. Wait a bit and try again.";
 "settings.echo.local" = "Apple Intelligence writes your draft on this iPhone.";

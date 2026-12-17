@@ -967,6 +967,12 @@
 "settings.echo.focus" = "Help me lock in with lots of PinkPantheress";
 "settings.echo.focus_chip" = "PinkPantheress to focus";
 "settings.echo.hint" = "Start with an artist, a mood or an activity.";
+"settings.echo.history" = "收听历史";
+"settings.echo.history_empty" = "请播放一首歌或添加更多收听历史，然后重试。";
+"settings.echo.history_fallback" = "没有完全匹配的结果。这里有一些来自你的收听历史或单曲电台的歌曲。";
+"settings.echo.history_hint" = "艺人、歌曲或专辑…";
+"settings.echo.history_privacy" = "在此 iPhone 上匹配艺人、歌曲和专辑。如果收听历史较少，Echo 可以从 Spotify 获取当前歌曲的单曲电台。你的请求仅保留在本机。";
+"settings.echo.history_review" = "勾选想要的歌曲，然后在 Spotify 中选择或创建歌单。";
 "settings.echo.id" = "Client ID";
 "settings.echo.limit" = "Spotify is limiting requests. Wait a bit and try again.";
 "settings.echo.local" = "Apple Intelligence writes your draft on this iPhone.";

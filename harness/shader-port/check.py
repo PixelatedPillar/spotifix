@@ -55,11 +55,14 @@ def validate(path, kind):
               "expected a self-contained lyric visualiser with a background pass")
         check(path, "audio" in manifest["uses"] and "chromaSoundTexture [[texture(3)]]" in source and
               "chromaSoundTexture.sample(" in source, "missing live sound input")
+        check(path, manifest.get("smoothAudio") is True and manifest["font"].get("system") is True
+              and manifest["params"][-1]["type"] == "toggle" and "f.paramSlots[1].z" in source,
+              "missing native lyric styling or visualiser switch")
         check(path, "chromaWordTexture" in source and "chromaLineDataTexture" in source and
               "line.now" in source and "f.reduceMotion" in source,
               "missing word timing or reduced motion handling")
         check(path, [(p["id"], p["slot"]) for p in manifest["params"]] ==
-              [("light", 0), ("atmosphere", 3), ("response", 4), ("tint", 5)],
+              [("light", 0), ("atmosphere", 3), ("response", 4), ("tint", 5), ("visualiser", 6)],
               "lyric controls no longer match the uniform layout")
         check(path, shader["id"] == "spotifix.lyrics." + path.stem.lower() and
               manifest["name"] == path.stem and 0 < manifest["fps"] <= 30,

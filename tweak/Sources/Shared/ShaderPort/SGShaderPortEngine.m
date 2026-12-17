@@ -2,6 +2,7 @@
 // UIKit owns the live surfaces. The same renderer, without a view or display link, writes the
 // Lock Screen movie in SGShaderPortClip.m. All view and library access stays on main.
 #import "SGPortHost.h"
+#import "SGPortLyricAudio.h"
 #import <CoreMotion/CoreMotion.h>
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -132,6 +133,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     float _frameRate;
     uint32_t _index;
     uint64_t _analysis;
+    NSMutableData *_lyricEnvelope;
+    SGPortShaderParam *_lyricVisualiser;
     float _levels[3];
     float _spectrum[128], _wave[256], _keys[12], _pulse, _average, _bpm, _motion;
     NSUInteger _beats;
@@ -172,6 +175,11 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (instancetype)initWithShader:(SGPortShader *)shader {
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _shader = shader;
+    if (shader.linePass && [shader.manifest[@"smoothAudio"] isEqual:@YES]) {
+        _lyricEnvelope = [NSMutableData dataWithLength:sizeof(SGPortLyricAudio)];
+        for (SGPortShaderParam *param in shader.params)
+            if (param.toggle && [param.identifier isEqual:@"visualiser"]) _lyricVisualiser = param;
+    }
     SGAddPlayerStateObserver(self);
     self.userInteractionEnabled = NO;
     self.opaque = NO;
@@ -715,7 +723,16 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     _pulse *= expf(-frame->delta*6);
     if (_renderer.wantsDetailedAudio) {
         memcpy(frame->keys,_keys,sizeof(_keys));
-        [_renderer takeSound:_spectrum wave:_wave];
+        if (_lyricEnvelope) {
+            SGPortLyricAudio *light = _lyricEnvelope.mutableBytes;
+            if (!frame->index) memset(light, 0, sizeof(*light));
+            SGPortSmoothLyrics(light, frame->delta, frame->bass, frame->mid, _spectrum, _wave);
+            frame->bass = light->bass;
+            frame->mid = light->mid;
+            [_renderer takeSound:light->spectrum wave:light->wave];
+        } else {
+            [_renderer takeSound:_spectrum wave:_wave];
+        }
     }
 }
 
@@ -803,7 +820,9 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         }
     }
     if (playing && now - _lastFrame < .92 / _frameRate) return;
-    [self readInputs:playing];
+    // A static colour wash still follows the vocal clock without owning an audio tap.
+    BOOL needsAudio = !_lyricVisualiser || _lyricVisualiser.value > .5f;
+    [self readInputs:playing && needsAudio];
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale,
         _shader.spot == SGShaderPortSpotLyrics || _renderer.wantsLyrics);
@@ -859,7 +878,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         } else [self videoAt:link.targetTimestamp];
     }
     if (playing && _renderer.wantsLyrics) [self playerLyrics:&frame at:now];
-    [self audio:&frame at:now];
+    if (needsAudio) [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
         // A transient shortage during presentation can clear on the next

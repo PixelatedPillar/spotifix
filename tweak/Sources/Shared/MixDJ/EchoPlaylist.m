@@ -1,4 +1,6 @@
 #import "EchoPlaylist.h"
+#include <float.h>
+#include <math.h>
 
 static NSString *stringValue(id value) {
     return [value isKindOfClass:NSString.class] ? value : nil;
@@ -111,4 +113,105 @@ NSString *SGEchoMatchedURI(NSDictionary *response, NSArray<NSString *> *song) {
         }
     }
     return nil;
+}
+
+static BOOL trackURI(NSString *uri) {
+    return [stringValue(uri) hasPrefix:@"spotify:track:"] && SGEchoSpotifyID([uri substringFromIndex:14]);
+}
+
+NSURL *SGEchoPlaylistPicker(SGEchoRevision *revision) {
+    if (!revision.selected.count || revision.selected.lastIndex >= revision.uris.count) return nil;
+    NSArray *uris = [revision.uris objectsAtIndexes:revision.selected];
+    for (NSString *uri in uris) if (!trackURI(uri)) return nil;
+    NSURLComponents *link = [NSURLComponents componentsWithString:@"spotify:add-to-playlist"];
+    link.queryItems = @[[NSURLQueryItem queryItemWithName:@"entities" value:[uris componentsJoinedByString:@","]]];
+    return link.URL;
+}
+
+// Whole words avoid matching "Air" in "stairway". Names are folded the
+// same way in the request and in the catalog, including accented letters.
+static NSArray<NSString *> *tokens(NSString *text) {
+    NSString *folded = [stringValue(text).lowercaseString stringByFoldingWithOptions:
+                        NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch locale:NSLocale.currentLocale];
+    NSMutableArray *words = [NSMutableArray array];
+    for (NSString *word in [folded componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet])
+        if (word.length) [words addObject:word];
+    return words;
+}
+
+static NSString *phrase(NSString *text) {
+    NSArray *words = tokens(text);
+    return words.count ? [NSString stringWithFormat:@" %@ ", [words componentsJoinedByString:@" "]] : nil;
+}
+
+SGEchoRevision *SGEchoHistoryRevision(NSArray<NSDictionary *> *tracks, NSArray<NSString *> *requests,
+                                      SGEchoRevision *previous, NSString *name, NSString *fallback) {
+    if (!requests.count) return nil;
+    NSUInteger limit = 15;
+    NSInteger pace = 0;
+    NSMutableArray *queries = [NSMutableArray array];
+    for (NSString *request in requests) {
+        NSArray<NSString *> *words = tokens(request);
+        for (NSUInteger i = 0; i < words.count; ++i) {
+            NSString *word = words[i];
+            NSInteger count = word.integerValue;
+            if (count >= 3 && count <= 20 && [word isEqual:@(count).stringValue] &&
+                (!i || (i+1 < words.count && [@[@"songs", @"tracks"] containsObject:words[i+1]]))) limit = count;
+            if ([@[@"slow", @"slower", @"calm", @"chill", @"focus", @"quiet", @"sleep", @"relax"] containsObject:word]) pace = -1;
+            if ([@[@"fast", @"faster", @"dance", @"upbeat", @"gym", @"running", @"workout", @"energy"] containsObject:word]) pace = 1;
+        }
+        [queries addObject:phrase(request) ?: @""];
+    }
+    NSMutableSet *seen = [NSMutableSet set], *recordings = [NSMutableSet set];
+    NSMutableArray<NSDictionary *> *pool = [NSMutableArray array];
+    BOOL relevant = NO;
+    for (NSDictionary *row in tracks) {
+        NSString *uri = row[@"uri"], *artist = trimmedString(row[@"artist"]), *title = trimmedString(row[@"title"]);
+        if (!trackURI(uri) || !artist.length || !title.length || [seen containsObject:uri]) continue;
+        [seen addObject:uri];
+        NSString *who = phrase(artist), *what = phrase(title), *album = phrase(row[@"album"]);
+        NSArray *key = @[who ?: artist, what ?: title];
+        if ([recordings containsObject:key]) continue;
+        [recordings addObject:key];
+        double affinity = 0;
+        BOOL excluded = NO;
+        for (NSString *query in queries) {
+            affinity *= .55;
+            for (NSString *term in @[who ?: @"", what ?: @"", album ?: @""]) {
+                if (!term.length || ![query containsString:term]) continue;
+                if ([query containsString:[@" without" stringByAppendingString:term]] ||
+                    [query containsString:[@" no" stringByAppendingString:term]] ||
+                    [query containsString:[@" remove" stringByAppendingString:term]]) excluded = YES;
+                else affinity += [term isEqual:who] ? 65 : 42;
+            }
+        }
+        if (excluded) continue;
+        double bpm = [row[@"tempo"] doubleValue];
+        if (pace && bpm > 30 && bpm < 250) affinity += MAX(0., 20. - fabs(bpm - (pace > 0 ? 135 : 78))*.4);
+        relevant |= affinity > 0;
+        double score = affinity + MIN(6., [row[@"plays"] doubleValue]);
+        [pool addObject:@{@"uri":uri, @"song":@[artist,title], @"artist":key[0], @"score":@(score)}];
+    }
+    // Choose in order, spreading repeat artists out unless requested by name.
+    NSMutableArray *songs = [NSMutableArray array], *uris = [NSMutableArray array];
+    NSCountedSet *used = [NSCountedSet set];
+    while (pool.count && songs.count < limit) {
+        NSUInteger best = 0;
+        double high = -DBL_MAX;
+        for (NSUInteger i = 0; i < pool.count; ++i) {
+            NSDictionary *row = pool[i];
+            double score = [row[@"score"] doubleValue] - 7.*[used countForObject:row[@"artist"]];
+            if (score > high) { best = i; high = score; }
+        }
+        NSDictionary *pick = pool[best];
+        [used addObject:pick[@"artist"]];
+        [uris addObject:pick[@"uri"]];
+        [songs addObject:pick[@"song"]];
+        [pool removeObjectAtIndex:best];
+    }
+    if (!songs.count) return nil;
+    NSDictionary *draft = @{@"name":name, @"songs":songs, @"reply":relevant ? @"" : fallback};
+    SGEchoRevision *result = [[SGEchoRevision alloc] initWithDraft:draft requests:requests previous:previous];
+    [result reviewMatches:uris];
+    return result;
 }

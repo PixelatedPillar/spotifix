@@ -177,12 +177,13 @@ It reuses that loop across songs.
 
 In **Clover → Full-screen lyrics → Spotifix**, choose a visualiser for the music.
 
-- **Trace** draws the live waveform in fine lines.
-- **Levels** uses a separate meter for each frequency band.
+- **Trace** follows the live waveform with soft ribbons of light.
+- **Levels** diffuses the frequency bands into a row of soft lights.
 - **Iris** surrounds the lyrics with two curves that open with the bass.
 
-All three show upcoming words in grey. Words light up in white as they’re sung
-and stay white until the line ends. On songs timed by line, **Adjust effect →
+All three use the iPhone system font. The current line stays sharp while
+nearby lines fade out of focus. Scroll to read them clearly. Grey words
+light up as they’re sung, with a faint tint from the album cover. On songs timed by line, **Adjust effect →
 Simulate word timing** uses estimated word times. It shares the switch in
 Lyrics settings. With it off, those songs highlight one line at a time. Unsynced
 text stays readable without highlights.
@@ -190,8 +191,9 @@ text stays readable without highlights.
 Each visualiser takes a tint from the album cover. With monochrome covers,
 Trace uses silver, Levels uses terracotta and Iris uses champagne. Set
 **Cover tint** to zero in **Adjust effect** to keep your own accent. You
-can also change brightness and response. Reduce Motion keeps the background
-still. The other lyric effects are under **Workshop**
+can also turn off **Visualiser** for a still wash of colour with the same
+word timing. This stops the effect’s audio analysis. Reduce Motion keeps the
+background still. The other lyric effects are under **Workshop**
 and **Imported**. Opening Control Center briefly holds the current scene until
 you return.
 
@@ -274,13 +276,23 @@ for a local build. Use a dedicated project key. Anyone with the IPA can extract 
 ### Ask Echo for a playlist
 
 Open **Spotifix → DJ → Ask Echo** or **Ask Echo for a playlist** on the DJ sheet. You can leave
-the DJ off. Try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
+the DJ off. With an AI model, try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
 first three, make the rest faster”. Echo aims for 15 tracks by default and accepts 3–20.
 Swipe across the suggestions and tap one to fill the message field. Edit it or send it as written.
 Tap the pencil to name the playlist. That name carries through edits and stays out of the AI prompt.
 The undo arrow restores up to four earlier drafts, including your track selections, without asking
 Echo again. This history clears when you create the playlist or close the sheet. The share button
 exports the draft as text. Echo asks before discarding an unsaved draft.
+
+**Without an API key** you can use **Listening history**. Echo selects it
+automatically when no model is available. You can also choose **Listening
+history** from the suggestions before your first request. Try “10 songs with Sade”
+or “without Sade”. Echo ranks recent tracks by artist, title, album, play
+count and available tempo information. It uses local matching, so free-form
+requests work best with an AI model. If there are fewer than 15 usable
+songs, Echo can ask Spotify for the current song’s radio. Your typed request
+stays on the phone. Review the checkboxes and tap **Add to Playlist** to
+choose or create a playlist in Spotify. This path needs no developer app.
 
 - In **DJ → Brain**, choose **OpenAI (ChatGPT)**, then **OpenAI API key → Paste key** on
   the DJ screen. Use an [OpenAI API key](https://platform.openai.com/api-keys). API usage is

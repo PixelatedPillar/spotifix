@@ -967,6 +967,12 @@
 "settings.echo.focus" = "집중할 수 있게 PinkPantheress 곡을 많이 넣어 줘";
 "settings.echo.focus_chip" = "PinkPantheress로 집중";
 "settings.echo.hint" = "아티스트나 분위기, 지금 하는 일을 알려 주세요.";
+"settings.echo.history" = "청취 기록";
+"settings.echo.history_empty" = "곡을 재생하거나 청취 기록을 추가한 후 다시 시도하세요.";
+"settings.echo.history_fallback" = "일치하는 결과가 없어요. 청취 기록이나 곡 라디오에서 고른 곡이에요.";
+"settings.echo.history_hint" = "아티스트, 곡 또는 앨범…";
+"settings.echo.history_privacy" = "이 iPhone에서 아티스트, 곡, 앨범을 찾아요. 기록이 적으면 Echo가 Spotify에서 재생 중인 곡의 라디오를 가져올 수 있어요. 입력한 내용은 기기에만 남아요.";
+"settings.echo.history_review" = "원하는 곡을 선택한 후 Spotify에서 플레이리스트를 선택하거나 만드세요.";
 "settings.echo.id" = "클라이언트 ID";
 "settings.echo.limit" = "Spotify에서 요청을 제한했습니다. 잠시 후 다시 시도하세요.";
 "settings.echo.local" = "Apple Intelligence가 이 iPhone에서 초안을 만듭니다.";

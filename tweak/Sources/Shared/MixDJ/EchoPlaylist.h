@@ -18,3 +18,9 @@ NSString *SGEchoMatchedURI(NSDictionary *response, NSArray<NSString *> *song);
 - (instancetype)initWithDraft:(NSDictionary *)draft requests:(NSArray<NSString *> *)messages previous:(SGEchoRevision *)previous;
 - (void)reviewMatches:(NSArray<NSString *> *)uris;
 @end
+
+// Local candidate rows are in recency order and carry uri, artist, title,
+// optional album, plays and cached tempo. No model-supplied IDs enter this path.
+SGEchoRevision *SGEchoHistoryRevision(NSArray<NSDictionary *> *tracks, NSArray<NSString *> *requests,
+                                      SGEchoRevision *previous, NSString *name, NSString *fallback);
+NSURL *SGEchoPlaylistPicker(SGEchoRevision *revision);

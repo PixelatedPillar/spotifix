@@ -967,6 +967,12 @@
 "settings.echo.focus" = "Ayúdame a concentrarme con mucho PinkPantheress";
 "settings.echo.focus_chip" = "Concéntrate con PinkPantheress";
 "settings.echo.hint" = "Empieza con un artista, un estado de ánimo o una actividad.";
+"settings.echo.history" = "Historial de escucha";
+"settings.echo.history_empty" = "Reproduce una canción o añade más historial y vuelve a intentarlo.";
+"settings.echo.history_fallback" = "No hay coincidencias directas. Prueba estas canciones de tu historial o de la radio de la canción.";
+"settings.echo.history_hint" = "Artista, canción o álbum…";
+"settings.echo.history_privacy" = "Busca artistas, canciones y álbumes en este iPhone. Si hay poco historial, Echo puede pedir a Spotify la radio de la canción actual. Tu mensaje se queda aquí.";
+"settings.echo.history_review" = "Marca las canciones que quieras y elige o crea una playlist en Spotify.";
 "settings.echo.id" = "ID de cliente";
 "settings.echo.limit" = "Spotify está limitando las solicitudes. Espera y vuelve a intentarlo.";
 "settings.echo.local" = "Apple Intelligence crea el borrador en este iPhone.";

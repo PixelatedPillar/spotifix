@@ -967,6 +967,12 @@
 "settings.echo.focus" = "Help me lock in with lots of PinkPantheress";
 "settings.echo.focus_chip" = "PinkPantheress to focus";
 "settings.echo.hint" = "Start with an artist, a mood or an activity.";
+"settings.echo.history" = "Lịch sử nghe";
+"settings.echo.history_empty" = "Hãy phát một bài hát hoặc thêm lịch sử nghe rồi thử lại.";
+"settings.echo.history_fallback" = "Không có kết quả trực tiếp. Đây là một số bài trong lịch sử nghe hoặc radio bài hát.";
+"settings.echo.history_hint" = "Nghệ sĩ, bài hát hoặc album…";
+"settings.echo.history_privacy" = "Tìm nghệ sĩ, bài hát và album trên iPhone này. Nếu lịch sử nghe còn ít, Echo có thể tải radio của bài đang phát từ Spotify. Lời nhắn của bạn chỉ ở trên thiết bị.";
+"settings.echo.history_review" = "Đánh dấu các bài bạn muốn, sau đó chọn hoặc tạo danh sách phát trong Spotify.";
 "settings.echo.id" = "Client ID";
 "settings.echo.limit" = "Spotify is limiting requests. Wait a bit and try again.";
 "settings.echo.local" = "Apple Intelligence writes your draft on this iPhone.";
