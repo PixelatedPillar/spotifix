@@ -902,11 +902,11 @@
 "settings.clover.included" = "Входит в Clover";
 "settings.clover.keywords" = "Clover шейдеры Prism Metal WGSL эффекты анимированный фон плеер текст экран блокировки";
 "settings.clover.listening_room" = "Зал прослушивания";
-"settings.clover.lock_note" = "Не закрывайте Spotify, пока готовится клип. Выберите «Выкл.», чтобы вернуть обычную обложку на экран блокировки.";
+"settings.clover.lock_note" = "Оставьте Spotify открытым, пока Prism готовит первый цикл. Карточки с текстом обновляются по ходу песни.";
 "settings.clover.lock_screen" = "Экран блокировки";
 "settings.clover.lyrics" = "Текст";
 "settings.clover.match" = "Как в плеере";
-"settings.clover.match_note" = "Показывать выбранную киносцену с синхронным текстом песни. Для остальных эффектов используется обложка альбома.";
+"settings.clover.match_note" = "Показывать сцену плеера или карточку с текстом песни из той же коллекции.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover приостановлен";
 "settings.clover.power" = "В режиме энергосбережения Clover приостанавливается. При отключении Clover настройки сохраняются.";

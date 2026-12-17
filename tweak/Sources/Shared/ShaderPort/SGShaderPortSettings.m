@@ -138,18 +138,6 @@ static NSString *failureHint(SGPortShader *shader) {
 }
 @end
 
-static NSString *collectionTitle(NSString *folder) {
-    if ([folder isEqual:@"Sci-Fi"]) return SGL(@"settings.clover.scifi", @"Sci-Fi");
-    if ([folder isEqual:@"After Dark"]) return SGL(@"settings.clover.after_dark", @"After Dark");
-    if ([folder isEqual:@"Drama & Suspense"]) return SGL(@"settings.clover.drama", @"Drama & Suspense");
-    if ([folder isEqual:@"Animation"]) return SGL(@"settings.clover.animation", @"Animation");
-    if ([folder isEqual:@"Listening Room"]) return SGL(@"settings.clover.listening_room", @"Listening Room");
-    if ([folder isEqual:@"Atmospheres"]) return SGL(@"settings.clover.atmospheres", @"Atmospheres");
-    if ([folder isEqual:@"Typography"]) return SGL(@"settings.clover.typography", @"Typography");
-    if ([folder isEqual:@"Visualizers"]) return SGL(@"settings.clover.visualizers", @"Visualizers");
-    return folder;
-}
-
 static UIViewController *pickPage(SGShaderPortSpot spot) {
     // SGModPage's readValues updates value labels, not checked accessories.
     __block __weak SGModPage *picker;
@@ -178,7 +166,8 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         BOOL builtin = [shader.identifier hasPrefix:@"builtin:"];
         NSString *subtitle = [shader.name isEqual:shader.film] ? nil : shader.film;
         if ([shader.identifier isEqual:@"builtin:match"])
-            subtitle = SGL(@"settings.clover.match_note", @"Use the selected cinema scene with synced lyrics. Other players use the album cover.");
+            subtitle = SGL(@"settings.clover.match_note", @"Follow your Player scene or use its collection’s lyric card.");
+        else if ([shader.identifier hasPrefix:@"album:"]) subtitle = nil;
         else if (builtin) subtitle = SGL(@"settings.clover.included", @"Included with Clover");
         else if (shader.lockStyle && !shader.film) subtitle = SGL(@"settings.clover.card", @"Synced lyrics card");
         SGModRow *row = SGActionRow(shader.name, shader.problem ? failureHint(shader) : subtitle, nil);
@@ -240,10 +229,10 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         [sections addObject:SGSection(nil, @[adjust])];
     }
     for (NSString *folder in [groups.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)])
-        [sections addObject:SGSection(collectionTitle(folder), groups[folder])];
+        [sections addObject:SGSection(SGShaderPortCollectionTitle(folder), groups[folder])];
     if (imports.count) [sections addObject:SGSection(SGL(@"settings.clover.imported", @"Imported"), imports)];
     NSString *footer = spot == SGShaderPortSpotLockScreen
-        ? SGL(@"settings.clover.lock_note", @"Keep Spotify open while the clip is prepared. Choose Off to use your usual Lock Screen artwork.")
+        ? SGL(@"settings.clover.lock_note", @"Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.")
         : SGL(@"settings.clover.background", @"Choose Off to use your usual background.");
     SGCloverPicker *page = [[SGCloverPicker alloc] initWithTitle:spotTitle(spot) intro:nil sections:sections footer:footer];
     page.effectRows = effectRows;

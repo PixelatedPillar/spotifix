@@ -822,9 +822,10 @@ static void skipRaceChecks(void) {
     check(artA != nil && [harnessSystem()[MPMediaItemPropertyTitle] isEqual:@"Track A"],
           @"case 1 setup attaches Track A's animated artwork");
     CGSize request = CGSizeMake(24, 32);
-    check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:request], blue) &&
-          sameImage([MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyArtwork] imageWithSize:request], red),
-          @"the system's interim still is the motion poster, not the native cover returned to Spotify");
+    MPMediaItemArtwork *square = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyArtwork];
+    check(harnessSystem()[MPMediaItemPropertyArtwork] == square &&
+          sameImage([square imageWithSize:CGSizeMake(24, 24)], red) && sameImage(preview(artA), blue),
+          @"the native square cover and the lock screen's Canvas preview coexist");
 
     startForwardedCapture();
     NSUInteger lookupsBefore = lookups;
@@ -1302,6 +1303,16 @@ static void lockScreenMotionIssue160Checks(void) {
     finishPosterWith(canvas);
     HARNESS_AWAIT(artwork());
     check(sameImage(preview(artwork()), blue), @"an idle 9:16 Canvas supplies its 3:4 preview");
+    id liveCanvas = artwork();
+    nativeInfo(nil);
+    check(artwork() == liveCanvas &&
+          sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], blue) &&
+          !MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyArtwork],
+          @"a missing native cover can temporarily use the poster without feeding it to Spotify");
+    nativeInfo(red);
+    check(artwork() == liveCanvas &&
+          sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], red),
+          @"the first late cover replaces the poster without restarting the Canvas");
     @synchronized (cacheRoot) { check(diskJobs == jobs, @"idle Canvas preview does not encode a cut"); }
     NSURL *requested = video(artwork());
     check(requested && ![requested isEqual:videoFileA] && [NSFileManager.defaultManager fileExistsAtPath:requested.path],
@@ -1341,6 +1352,8 @@ static void lockScreenMotionIssue160Checks(void) {
     HARNESS_AWAIT(artwork());
     check(artwork() != nil && !artwork1x1(),
           @"issue 160 gate 1: EverySong routes 1:1 square clip to 3x4 animated artwork when 3x4 is supported");
+    check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], red),
+          @"Every Song keeps the album cover in Control Center");
     NSURL *shapedEvery = video(artwork());
     CGFloat shapedRatio = 0;
     @synchronized (cacheRoot) { shapedRatio = harnessLastShapeRatio; }
@@ -1352,6 +1365,8 @@ static void lockScreenMotionIssue160Checks(void) {
     finishPosterWith(squarePoster);
     check(artwork1x1() != nil && !artwork(),
           @"issue 160 gate 1: Motion keeps 1:1 square clip under 1x1 animated artwork");
+    check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], red),
+          @"a square motion preview also leaves the native artwork alone");
     check([video(artwork1x1()) isEqual:squareFile],
           @"issue 160 gate 1: Motion delivers 1:1 square clip directly without cropping");
 
@@ -1371,8 +1386,8 @@ static void lockScreenMotionIssue160Checks(void) {
           @"unsynced MotionLyrics keeps the original widget cover when requested");
     [prefs setVolatileDomain:original forName:NSArgumentDomain];
     choose(SGLockArtworkMotionLyrics);
-    check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], blue),
-          @"changing widget ownership restores the plain motion poster without a new setter");
+    check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], red),
+          @"without a lyric card the widget keeps the native cover in both settings");
 
     // Gate 2: Under EverySong, poster failure, shape failure, and custom crop failure fall back to 3:4 cover.
     nativeInfo(red);
@@ -2673,9 +2688,12 @@ void artworkChecks(void) {
     imp_removeBlock(backgroundOnly);
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
-    nativeInfoForTrack(@"spotify:track:d2-next-3", @"Next 3", blue, nil);
+    nativeInfoForTrack(@"spotify:track:d2-next-3", @"Next 3", nil, nil);
     check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 32)], red),
-          @"a Spotify-first skip gets the prefetched current picture instead of a native placeholder");
+          @"a Spotify-first skip without native artwork gets the prefetched current picture");
+    nativeInfoForTrack(@"spotify:track:d2-next-3", @"Next 3", blue, nil);
+    check(sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], blue),
+          @"prefetch yields to newly arrived native artwork before the player report");
     choose(SGLockArtworkOff);
     check(!artwork() && sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 32)], blue),
           @"Off restores native artwork even when only a prefetched still was installed");
@@ -2691,8 +2709,9 @@ void artworkChecks(void) {
     report();
     HARNESS_AWAIT(posterCallbacks.count);
     finishPosterWith(red);
-    check(artwork() && sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 32)], red),
-          @"a promoted prefetched cover and animation are installed together");
+    check(artwork() && sameImage(preview(artwork()), red) &&
+          sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 24)], blue),
+          @"the promoted animation leaves the matching native cover in Control Center");
     choose(SGLockArtworkOff);
     check(!artwork() && sameImage([harnessSystem()[MPMediaItemPropertyArtwork] imageWithSize:CGSizeMake(24, 32)], blue),
           @"Off cannot reinstall a promoted prefetched cover while clearing animation");

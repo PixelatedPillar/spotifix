@@ -902,11 +902,11 @@
 "settings.clover.included" = "Incluido con Clover";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL efectos fondo animado reproductor letras pantalla de bloqueo";
 "settings.clover.listening_room" = "Sala de escucha";
-"settings.clover.lock_note" = "Mantén Spotify abierto mientras se prepara el clip. Elige Desactivado para volver a tu portada habitual.";
+"settings.clover.lock_note" = "Mantén Spotify abierto mientras Prism prepara su primer bucle. Las tarjetas de letra se actualizan al reproducir la canción.";
 "settings.clover.lock_screen" = "Pantalla de bloqueo";
 "settings.clover.lyrics" = "Letras";
 "settings.clover.match" = "Seguir al reproductor";
-"settings.clover.match_note" = "Muestra la escena de cine seleccionada con la letra sincronizada. Para otros efectos se usa la portada del álbum.";
+"settings.clover.match_note" = "Sigue la escena del reproductor o usa la tarjeta de letra de su colección.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover en pausa";
 "settings.clover.power" = "El modo de bajo consumo pausa Clover. Si desactivas Clover, se guardan tus ajustes.";

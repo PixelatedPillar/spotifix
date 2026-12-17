@@ -902,11 +902,11 @@
 "settings.clover.included" = "Clover 기본 제공";
 "settings.clover.keywords" = "Clover 셰이더 Prism Metal WGSL 효과 움직이는 배경 플레이어 가사 잠금 화면";
 "settings.clover.listening_room" = "음악 감상실";
-"settings.clover.lock_note" = "클립이 준비되는 동안 Spotify를 열어 두세요. 기존 잠금 화면 아트워크를 사용하려면 끄기를 선택하세요.";
+"settings.clover.lock_note" = "Prism이 첫 반복 영상을 준비하는 동안 Spotify를 열어 두세요. 가사 카드는 곡에 맞춰 업데이트됩니다.";
 "settings.clover.lock_screen" = "잠금 화면";
 "settings.clover.lyrics" = "가사";
 "settings.clover.match" = "플레이어에 맞추기";
-"settings.clover.match_note" = "선택한 영화 장면에 동기화된 가사를 표시합니다. 다른 효과에는 앨범 표지를 사용합니다.";
+"settings.clover.match_note" = "플레이어 장면을 따르거나 해당 컬렉션의 가사 카드를 사용합니다.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover 일시 정지됨";
 "settings.clover.power" = "저전력 모드에서는 Clover가 일시 정지됩니다. Clover를 꺼도 설정은 유지됩니다.";

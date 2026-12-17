@@ -902,11 +902,11 @@
 "settings.clover.included" = "Included with Clover";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
 "settings.clover.listening_room" = "Listening Room";
-"settings.clover.lock_note" = "Keep Spotify open while the clip is prepared. Choose Off to use your usual Lock Screen artwork.";
+"settings.clover.lock_note" = "Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.";
 "settings.clover.lock_screen" = "Lock Screen";
 "settings.clover.lyrics" = "Lyrics";
 "settings.clover.match" = "Match Player";
-"settings.clover.match_note" = "Use the selected cinema scene with synced lyrics. Other players use the album cover.";
+"settings.clover.match_note" = "Follow your Player scene or use its collection’s lyric card.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";

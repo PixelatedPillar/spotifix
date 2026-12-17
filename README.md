@@ -89,10 +89,10 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 
 ### Personal touches
 
-- Turn on **Spotifix → Look & navigation → Optimized mode** to follow iOS Low Power Mode.
+- **Spotifix → Look & navigation → Optimized mode** follows iOS Low Power Mode by default.
   Spotifix pauses animated artwork, the visualiser and decorative motion while keeping playback
   and lyrics running. Your visual settings return automatically when Low Power Mode ends.
-  This option is off by default.
+  An explicit opt-out or a reset to stock keeps it off. Clover still pauses independently in Low Power Mode or excessive heat.
 - In the redesigned **Spotifix → Screens → Player → Controls**, **Blur behind controls** is on by
   default. It softens the background behind the song title and controls. Switch it off for a clear
   background. Optimized mode and Reduce Transparency temporarily suppress the effect.
@@ -122,7 +122,7 @@ returns lyrics to their usual scrolling view. Clover slows down as the phone
 warms up and stops in Low Power Mode or when the phone gets hot.
 
 Open **Clover → Player** to find 20 cinema effects and 25 selections from the [Clover library](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1). The other Player collections are **Listening Room**, **Atmospheres**,
-**Typography** and **Visualizers**. Start a song and tap the scene above the playback controls. In **Wings of Light**, tap a wing
+**Typography** and **Visualizers**. In interactive scenes, tap above the playback controls. In **Wings of Light**, tap a wing
 to start Third Impact, then tap the red sphere to reveal the album cover.
 
 | Category | Effects |
@@ -154,9 +154,10 @@ to start Third Impact, then tap the red sphere to reveal the album cover.
 [Totem]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Inception.json
 
 **Adjust effect** changes the selected scene's settings.
-**Twist Contest** animates the dancers from the diner still in time with
-the music. Tap either dancer for a solo spotlight or the record for album art.
-No video is required. Reduce Motion keeps the original still.
+**Twist Contest** animates the diner still with a 16-count routine timed to
+the music. The dancers step toward each other, dip and trade kicks. Tap a
+dancer for the spotlight or the record for album art. No video is required.
+Reduce Motion keeps the original still.
 
 To replace a supported scene’s animation, select **Choose scene video** below
 the selected scene or in **Adjust effect**. Choose a local MP4 or MOV from
@@ -174,13 +175,25 @@ restart Spotify. Lock Screen effects require iOS 26 and support for animated
 artwork. Keep Spotify open with music playing while Prism prepares its loop.
 It reuses that loop across songs.
 
-Choose **Clover → Lock Screen → Match Player** to follow the selected
-cinema scene, or pick any of the 20 scenes independently. Each uses a 3:4
-frame rendered from the Player effect and typesets the current lyric over it.
-For other players, Match Player uses the album cover, as does **Synced lyrics
-card**. If synced lyrics are unavailable, the card shows the title and artist.
-Spotifix draws the card on demand and reuses it for the preview and video.
-The Lock Screen does not run the scene shader or play a local clip.
+Choose **Clover → Lock Screen → Match Player** to follow your Player selection.
+You can also choose any of these designs independently.
+
+- **Cinema** uses a 3:4 poster from the selected scene with synced lyrics. Each of the 20 scenes carries its own details into the type. Look for the
+  jukebox strip in **Twist Contest**, the carpet in **Last Floor** and the handwritten lettering in **October Flight**.
+  The design is drawn when a lyric changes, with no extra timer.
+- **Listening Room** pairs a record sleeve with a turntable. **Atmospheres** fades the artwork into its own colours.
+- **Typography** sets the lyric like a concert poster. **Visualizers** refracts the cover through glass strips.
+- **Prism** plays a six-second loop of shifting light without lyrics.
+- **Synced lyrics card** frames the sleeve in a film strip. This is also the fallback for unmatched effects.
+
+Cards show the title and artist when timed lyrics are unavailable. Long lyrics
+take priority over the translation or next line. Spotifix prepares the background
+once per cover and reuses each cue for the preview and video. The Lock Screen
+does not run the Player shader or play a local clip.
+
+When Lock Screen motion is enabled, Spotifix keeps the regular album cover
+available for Control Center. If the cover arrives late, the motion poster
+can fill in until Spotify supplies it.
 
 The shorter built-in lists leave local imports alone. If an old selection
 is no longer bundled, Player falls back to **Off** and Lock Screen to

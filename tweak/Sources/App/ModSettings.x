@@ -268,7 +268,7 @@ static UIViewController *modSettingsPage(void) {
     language.choiceFooter = SGL(@"settings.mod.language.footer", @"Changes the Spotifix menu only. Restart Spotify to apply.");
     SGWithTile(language, @"globe", UIColor.systemBlueColor);
 
-    SGModRow *power = SGOptionRow(SGL(@"settings.main.optimized.title", @"Optimized mode"),
+    SGModRow *power = SGSwitchRow(SGL(@"settings.main.optimized.title", @"Optimized mode"),
         SGL(@"settings.main.optimized.detail", @"Pause visual effects during iOS Low Power Mode. Music and synced lyrics keep playing."),
         SGKeyOptimizeLowPower);
     SGWithTile(power, @"battery.75percent", UIColor.systemYellowColor);

@@ -3,124 +3,171 @@
     "workshop:spotifix.cinema.vol2.midnight": {
       "poster": "midnight.jpg",
       "font": "AvenirNext-Bold",
-      "accent": "FF9986",
-      "align": "left"
+      "accent": "6CF9F4",
+      "align": "left",
+      "theme": "aquarium",
+      "ink": "FFF0E4"
     },
     "workshop:spotifix.cinema.vol2.ride": {
       "poster": "ride.jpg",
       "font": "AvenirNext-HeavyItalic",
-      "accent": "F2F990",
-      "align": "left"
+      "accent": "CEFFEC",
+      "align": "left",
+      "theme": "tunnel",
+      "ink": "FAFC8F"
     },
     "workshop:spotifix.cinema.vol3.watch": {
       "poster": "watch.jpg",
-      "font": "AvenirNext-DemiBold",
-      "accent": "A2DAFF",
-      "align": "left"
+      "font": "HelveticaNeue-CondensedBold",
+      "accent": "9DD7FF",
+      "align": "left",
+      "theme": "freeway",
+      "ink": "E4F6FF"
     },
     "workshop:spotifix.cinema.vol3.case": {
       "poster": "case.jpg",
       "font": "Georgia-BoldItalic",
-      "accent": "FFBD9C",
+      "accent": "632E20",
       "align": "center",
-      "bright": true
+      "bright": true,
+      "theme": "jukebox",
+      "ink": "711326"
     },
     "workshop:spotifix.cinema.vol3.knight": {
       "poster": "knight.jpg",
-      "font": "HelveticaNeue-CondensedBold",
-      "accent": "FFAB64",
-      "align": "left"
+      "font": "HelveticaNeue-CondensedBlack",
+      "accent": "FFAB7C",
+      "align": "left",
+      "bright": true,
+      "theme": "rain",
+      "ink": "FFE6CF"
     },
     "workshop:spotifix.cinema.vol3.blue": {
       "poster": "blue.jpg",
       "font": "Georgia-Italic",
-      "accent": "FFC1BC",
-      "align": "left"
+      "accent": "FFC77E",
+      "align": "left",
+      "theme": "session",
+      "ink": "FFF1C8"
     },
     "workshop:spotifix.cinema.vol3.tide": {
       "poster": "tide.jpg",
-      "font": "HelveticaNeue-CondensedBold",
-      "accent": "FF977A",
-      "align": "left"
+      "font": "HelveticaNeue-CondensedBlack",
+      "accent": "FFAF74",
+      "align": "left",
+      "theme": "cage",
+      "ink": "FFF0D5"
     },
     "workshop:spotifix.cinema.vol3.flying": {
       "poster": "flying.jpg",
-      "font": "AvenirNext-Heavy",
-      "accent": "FFC166",
-      "align": "center"
+      "font": "ChalkboardSE-Bold",
+      "accent": "78321B",
+      "align": "center",
+      "theme": "pumpkin",
+      "ink": "251A22"
     },
     "workshop:spotifix.cinema.vol3.crossing": {
       "poster": "crossing.jpg",
       "font": "Georgia-Bold",
-      "accent": "FFE1AB",
-      "align": "center"
+      "accent": "FFE2AB",
+      "align": "center",
+      "theme": "rail",
+      "ink": "FFF6DF"
     },
     "workshop:spotifix.cinema.jellyjam": {
       "poster": "jellyjam.jpg",
-      "font": "AvenirNext-Heavy",
-      "accent": "FFF08A",
-      "align": "center"
+      "font": "ChalkboardSE-Bold",
+      "accent": "BCFFEA",
+      "align": "center",
+      "bright": true,
+      "theme": "lagoon",
+      "ink": "FFF080"
     },
     "workshop:spotifix.cinema.wings": {
       "poster": "wings.jpg",
       "font": "TimesNewRomanPS-BoldMT",
-      "accent": "E2C5FF",
-      "align": "center"
+      "accent": "E8D8FF",
+      "align": "center",
+      "bright": true,
+      "theme": "impact",
+      "ink": "FFF9FF"
     },
     "workshop:spotifix.cinema.vol3.ember": {
       "poster": "ember.jpg",
       "font": "Georgia-Italic",
-      "accent": "FFC98B",
-      "align": "center"
+      "accent": "FFD197",
+      "align": "center",
+      "bright": true,
+      "theme": "bonfire",
+      "ink": "FFF0D5"
     },
     "workshop:spotifix.cinema.vol3.floor": {
       "poster": "floor.jpg",
-      "font": "HelveticaNeue-CondensedBold",
-      "accent": "FF9162",
-      "align": "center"
+      "font": "Baskerville-Bold",
+      "accent": "6D2316",
+      "align": "center",
+      "theme": "overlook",
+      "ink": "4D1315"
     },
     "workshop:spotifix.cinema.vol3.rim": {
       "poster": "rim.jpg",
-      "font": "AvenirNextCondensed-Bold",
-      "accent": "FFD181",
-      "align": "left"
+      "font": "AvenirNextCondensed-Heavy",
+      "accent": "FFCE79",
+      "align": "left",
+      "bright": true,
+      "theme": "tempo",
+      "ink": "FFE4AF"
     },
     "workshop:spotifix.cinema.vol3.circuit": {
       "poster": "circuit.jpg",
       "font": "Menlo-Bold",
-      "accent": "FFE097",
-      "align": "center"
+      "accent": "FFBB58",
+      "align": "center",
+      "theme": "dashboard",
+      "ink": "9CFF97",
+      "lift": 80
     },
     "workshop:spotifix.cinema.joi.bridge": {
       "poster": "bridge.jpg",
       "font": "AvenirNext-DemiBold",
-      "accent": "FFB6E4",
-      "align": "center"
+      "accent": "90F7FF",
+      "align": "center",
+      "theme": "projection",
+      "ink": "FFE1FB"
     },
     "workshop:spotifix.cinema.vol2.whisper": {
       "poster": "whisper.jpg",
-      "font": "Georgia-Bold",
-      "accent": "FFC999",
-      "align": "center"
+      "font": "Baskerville-SemiBold",
+      "accent": "6A3016",
+      "align": "center",
+      "theme": "sietch",
+      "ink": "3B1C0B",
+      "lift": 41
     },
     "workshop:spotifix.cinema.vol3.pin": {
       "poster": "pin.jpg",
       "font": "AvenirNext-Medium",
-      "accent": "E7D0AE",
-      "align": "center"
+      "accent": "F7CEAB",
+      "align": "center",
+      "theme": "fold",
+      "ink": "FCE8CE"
     },
     "workshop:spotifix.cinema.vol2.orbit": {
       "poster": "orbit.jpg",
       "font": "AvenirNext-DemiBold",
-      "accent": "F8D5AE",
-      "align": "center"
+      "accent": "EADBC5",
+      "align": "center",
+      "theme": "orbit",
+      "ink": "FFFAEC"
     },
     "workshop:spotifix.cinema.vol3.glass": {
       "poster": "glass.jpg",
       "font": "Menlo-Bold",
-      "accent": "8DFFAF",
+      "accent": "84F7A5",
       "align": "left",
-      "bright": true
+      "bright": true,
+      "theme": "code",
+      "ink": "C9FFD6"
     }
   },
   "workshop": {

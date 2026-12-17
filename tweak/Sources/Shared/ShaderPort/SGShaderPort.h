@@ -92,6 +92,7 @@ void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 NSString *SGShaderPortImportDir(void);
 NSArray<NSURL *> *SGShaderPortFontFiles(void);
 // The imported shaders, scanned once and kept; rescan after files change.
+NSString *SGShaderPortCollectionTitle(NSString *folder);
 NSArray<SGPortShader *> *SGShaderPortLibrary(void);
 void SGShaderPortReloadLibrary(void);
 SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot);

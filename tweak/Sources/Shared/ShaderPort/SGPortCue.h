@@ -7,6 +7,22 @@ typedef struct {
     long delayMs;
 } SGPortCue;
 
+// Keep the clock that scheduled this card, even in the outro where there is
+// no next wake. A later report can be a seek, including while paused.
+typedef struct {
+    long positionMs;
+    double sampledAt;
+    double rate;
+} SGPortCueClock;
+
+static inline bool SGPortCueMoved(SGPortCueClock clock, double now, long positionMs) {
+    if (clock.positionMs < 0 || positionMs < 0) return (clock.positionMs < 0) != (positionMs < 0);
+    if (clock.rate == 0) return positionMs != clock.positionMs;
+    double expected = clock.positionMs + (now - clock.sampledAt) * clock.rate * 1000.;
+    double drift = positionMs - expected;
+    return drift <= -50. || drift >= 50.;
+}
+
 // The caller supplies the lead chosen by SGKaraokeLeadLine. A still card
 // changes only when the lead changes or a gap or outro begins.
 static inline SGPortCue SGPortCueAt(long position, bool hasLine, long sungEnd,

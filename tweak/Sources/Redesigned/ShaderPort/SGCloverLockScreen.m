@@ -10,6 +10,8 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import <stdatomic.h>
 
+extern NSNotificationName const SGKaraokeLookupReadyNotification;
+
 static NSString *const owner = @"shaders.companion";
 static NSString *const artistOwner = @"shaders.artist";
 static NSString *heldArtist, *heldTitle;
@@ -27,6 +29,7 @@ static BOOL hadArtworkSupport, waitingForMovie, triedMovie, readingPoster;
 static NSUInteger generation;
 static NSUInteger artworkChecks;
 static dispatch_source_t cue;
+static SGPortCueClock cueClock;
 
 static void update(void) API_AVAILABLE(ios(26.0));
 
@@ -166,6 +169,7 @@ static void offer(NSURL *file, SGPortCardImageRequest request, NSString *identif
 
 static void resetTrack(SGPortShader *pick, NSString *uri) {
     generation++;
+    cueClock = (SGPortCueClock){0};
     stopCue();
     clearOffer();
     restoreArtwork();
@@ -216,8 +220,13 @@ static UIImage *coverFor(SPTPlayerTrack *track) {
     if (fallbackCover) return fallbackCover;
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
     MPMediaItemArtwork *art = info[MPMediaItemPropertyArtwork];
-    if ([track.trackTitle isEqual:info[MPMediaItemPropertyTitle]] &&
-        [track.artistName isEqual:info[MPMediaItemPropertyArtist]] && [art isKindOfClass:MPMediaItemArtwork.class])
+    // An edition can share the same title and artist with the previous
+    // track, and the artist row may itself be showing lyrics.
+    NSString *uri = info[MPNowPlayingInfoPropertyExternalContentIdentifier];
+    BOOL matches = [uri isKindOfClass:NSString.class] && [uri hasPrefix:@"spotify:"]
+        ? [trackURI isEqual:uri]
+        : [track.trackTitle isEqual:info[MPMediaItemPropertyTitle]] && [track.artistName isEqual:info[MPMediaItemPropertyArtist]];
+    if (matches && [art isKindOfClass:MPMediaItemArtwork.class])
         fallbackCover = [art imageWithSize:CGSizeMake(480, 480)];
     return fallbackCover;
 }
@@ -231,7 +240,7 @@ static void offerNativeCard(SPTPlayerTrack *track, SGKaraokeLine *line, SGKaraok
         cardNamespace = NSUUID.UUID.UUIDString;
     }
     NSString *words = line ? SGKaraokeLineText(line) : nil;
-    NSString *translation = line.translation;
+    NSString *translation = SGLyricsShownTranslation(line);
     NSString *following = next ? SGKaraokeLineText(next) : nil;
     if (!words.length && !following.length) {
         words = track.trackTitle;
@@ -249,7 +258,14 @@ static void offerNativeCard(SPTPlayerTrack *track, SGKaraokeLine *line, SGKaraok
     offer(SGMotionMadeFile(identifier), request, identifier, generation);
 }
 
+static double cueRate(SPTPlayerState *state) {
+    if (!state.isPlaying || state.isPaused) return 0;
+    double speed = state.playbackSpeed;
+    return isfinite(speed) && speed > 0 ? speed : 1;
+}
+
 static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
+    cueClock = (SGPortCueClock){0};
     BOOL web = SGPortUsesWebLayout(selected);
     // The shared lyric source normally stops fetching after lock. Only an
     // enabled native card following active playback needs a new track then.
@@ -294,14 +310,15 @@ static void updateCard(SPTPlayerState *state) API_AVAILABLE(ios(26.0)) {
         }
         lines = titleLines;
     }
-    NSInteger position = SGKaraokePositionMs() - SGKaraokeDelayMs();
+    if (!titleOnly) cueClock = (SGPortCueClock){SGKaraokePositionMs(), CACurrentMediaTime(), cueRate(state)};
+    NSInteger position = cueClock.positionMs - SGKaraokeDelayMs();
     NSInteger index = titleOnly ? 0 : SGKaraokeLeadLine(lines, position);
     SGKaraokeLine *line = index >= 0 ? lines[index] : nil;
     SGKaraokeLine *next = index + 1 < (NSInteger)lines.count ? lines[index + 1] : nil;
     SGPortCue timing = titleOnly ? (SGPortCue){false, -1}
         : SGPortCueAt(position, line != nil, line ? SGKaraokeSungEnd(line) : 0, next != nil, next.start, SGKaraokeBreakMs);
-    if (timing.delayMs > 0 && playing)
-        wakeAfter(MAX(.05, (timing.delayMs + 5.) / (1000. * MAX(.5, state.playbackSpeed))));
+    if (timing.delayMs > 0 && cueClock.rate > 0)
+        wakeAfter(MAX(.05, (timing.delayMs + 5.) / (1000. * cueClock.rate)));
     else stopCue();
     if (!web) {
         offerNativeCard(state.track, timing.resting ? nil : line, next);
@@ -354,20 +371,13 @@ static void update(void) {
 API_AVAILABLE(ios(26.0))
 @interface ShaderHostLockObserver : NSObject <SGPlayerStateObserver>
 @end
-@implementation ShaderHostLockObserver {
-    NSString *_track;
-    NSTimeInterval _position, _reported;
-}
+@implementation ShaderHostLockObserver
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!selected.lockStyle) return;
-    NSString *uri = SGURIString(state.track.URI);
-    NSTimeInterval now = CACurrentMediaTime();
-    NSTimeInterval position = state.position;
-    BOOL seek = [uri isEqual:_track] && fabs(position - _position) > (now - _reported) * MAX(1, state.playbackSpeed) + .5;
-    _track = uri;
-    _position = position;
-    _reported = now;
-    if (seek) update();
+    // Track, pause and rate changes get their own callback after this report.
+    // Only re-arm a timed card if the playhead left its predicted timeline.
+    if (!cueClock.sampledAt || ![trackURI isEqual:SGURIString(state.track.URI)] ||
+        cueClock.rate != cueRate(state)) return;
+    if (SGPortCueMoved(cueClock, CACurrentMediaTime(), SGKaraokePositionMs())) update();
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (selected || SGShaderPortOn()) {
@@ -389,9 +399,18 @@ void ShaderHostInstallLockScreen(void) {
             selected.clipStatus = @"Waiting for foreground";
             restoreArtwork();
         }];
+        // A title-only fallback has no timer to retry once the lyric source
+        // is ready. Restrict lyric wakeups to the card for the current track.
+        for (NSString *name in @[SGKaraokeLookupReadyNotification, SGKaraokeLinesKeptNotification,
+                                 SGLyricsOffsetsDidChangeNotification]) {
+            [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (selected.lockStyle && (!note.object || [note.object isEqual:SGKaraokePlayingTrack()])) update();
+                });
+            }];
+        }
         for (NSString *name in @[SGShaderPortDidChangeNotification, SGShaderPortPaletteReadyNotification,
-                                 SGShaderPortRenderFailedNotification,
-                                 SGKaraokeLinesKeptNotification, UIApplicationDidBecomeActiveNotification,
+                                 SGShaderPortRenderFailedNotification, UIApplicationDidBecomeActiveNotification,
                                  NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification]) {
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{

@@ -9,6 +9,22 @@ static void check(SGPortCue cue, bool resting, long delayMs) {
 }
 
 int main(void) {
+    // A normal position report leaves the timer alone. A seek can move the
+    // song backwards relative to its clock even if the reported position grew.
+    SGPortCueClock playing = {5500, 100., 1.5};
+    assert(!SGPortCueMoved(playing, 104., 11500));
+    assert(!SGPortCueMoved(playing, 104., 11460));
+    assert(SGPortCueMoved(playing, 104., 11700));
+    assert(SGPortCueMoved(playing, 104., 9000));
+    assert(SGPortCueMoved(playing, 104., 1300));
+    SGPortCueClock paused = {5500, 100., 0};
+    assert(!SGPortCueMoved(paused, 180., 5500));
+    assert(SGPortCueMoved(paused, 180., 5499));
+    assert(SGPortCueMoved(paused, 180., 5900));
+    SGPortCueClock loading = {-1, 100., 1};
+    assert(!SGPortCueMoved(loading, 101., -1));
+    assert(SGPortCueMoved(loading, 101., 0));
+
     // Intro, including a negative position from the lyric offset.
     check(SGPortCueAt(-250, false, 0, true, 1000, 4000), true, 1250);
     check(SGPortCueAt(-250, false, 0, false, 0, 4000), true, -1);

@@ -902,11 +902,11 @@
 "settings.clover.included" = "Included with Clover";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
 "settings.clover.listening_room" = "听音室";
-"settings.clover.lock_note" = "Keep Spotify open while the clip is prepared. Choose Off to use your usual Lock Screen artwork.";
+"settings.clover.lock_note" = "Prism 首次准备循环动画时，请保持 Spotify 打开。歌词卡片会随歌曲播放而更新。";
 "settings.clover.lock_screen" = "Lock Screen";
 "settings.clover.lyrics" = "Lyrics";
 "settings.clover.match" = "跟随播放器";
-"settings.clover.match_note" = "显示所选电影场景和同步歌词。使用其他效果时显示专辑封面。";
+"settings.clover.match_note" = "跟随播放器场景，或使用对应系列的歌词卡片。";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";

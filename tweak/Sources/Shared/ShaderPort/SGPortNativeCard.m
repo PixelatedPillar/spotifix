@@ -1,4 +1,5 @@
 #import "SGPortNativeCard.h"
+#import "SGPortCardArt.h"
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 
 // One worker across track changes. All drawing and cached state stay on this queue.
@@ -95,16 +96,22 @@ static UIGraphicsImageRenderer *cinemaRenderer(CGSize size) {
     return [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
 }
 
-static UIImage *cinemaBackground(NSURL *url, CGSize size, BOOL bright) {
+static UIImage *cinemaBackground(NSDictionary *style, CGSize size) {
+    NSURL *url = style[@"poster"];
+    BOOL bright = [style[@"bright"] boolValue];
     UIImage *photo = [UIImage imageWithContentsOfFile:url.path];
     if (!photo.CGImage) return nil;
     return [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [photo drawInRect:(CGRect){CGPointZero, size}];
-        // The dance floor and rooftop have bright highlights behind the
-        // second line. Start their local contrast ramp above the text.
-        const CGFloat stops[] = { .52, .675, .75, .90, 1 };
-        const CGFloat colors[] = { 0,0,0,0, 0,0,0,bright ? .61 : .29,
-            0,0,0,bright ? .69 : .46, 0,0,0,.73, 0,0,0,.81 };
+        // Frame the subjects above the original scene's new foreground.
+        CGFloat lift = [style[@"lift"] doubleValue];
+        [UIColor.blackColor setFill];
+        UIRectFill((CGRect){CGPointZero, size});
+        [photo drawInRect:CGRectMake(0, -lift, size.width, size.height)];
+        // Only deepen the gradient on posters with highlights behind
+        // wrapped lyrics. Leave the focal point above the text clear.
+        const CGFloat stops[] = { .465, .620, .695, .845, 1 };
+        const CGFloat colors[] = { 0,0,0,0, 0,0,0,bright ? .61 : .43,
+            0,0,0,bright ? .69 : .49, 0,0,0,.73, 0,0,0,.81 };
         CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
         CGGradientRef shade = CGGradientCreateWithColorComponents(space, colors, stops, 5);
         CGContextDrawLinearGradient(context.CGContext, shade, CGPointZero, CGPointMake(0, size.height), 0);
@@ -113,52 +120,174 @@ static UIImage *cinemaBackground(NSURL *url, CGSize size, BOOL bright) {
     }];
 }
 
-static void drawCaption(NSString *text, CGRect box, NSString *face, CGFloat points,
-                        UIColor *color, NSTextAlignment alignment, BOOL bottom) {
-    if (!text.length) return;
+// Album layouts share the same cached 480 x 640 canvas as Cinema. Build
+// the sleeve, grooves and optical slices once when the cover arrives.
+static void drawSleeve(CGContextRef ctx, UIImage *cover, CGRect box) {
+    CGContextSaveGState(ctx);
+    CGContextSetShadowWithColor(ctx, CGSizeMake(0, 9), 19, [UIColor colorWithWhite:0 alpha:.52].CGColor);
+    [cover drawInRect:box];
+    CGContextRestoreGState(ctx);
+    CGContextSetRGBStrokeColor(ctx, 1, 1, 1, .19);
+    CGContextStrokeRectWithWidth(ctx, CGRectInset(box, .5, .5), 1);
+}
+
+static void drawRecord(CGContextRef ctx, UIImage *cover) {
+    CGPoint spindle = CGPointMake(294, 228);
+    CGRect disc = CGRectMake(137, 71, 314, 314);
+    CGContextSaveGState(ctx);
+    CGContextSetRGBFillColor(ctx, .043, .043, .055, 1);
+    CGContextFillEllipseInRect(ctx, disc);
+    CGContextSetRGBStrokeColor(ctx, .82, .85, 1, .17);
+    CGContextSetLineWidth(ctx, .8);
+    for (CGFloat r = 62; r < 157; r += 2.45) {
+        CGContextStrokeEllipseInRect(ctx, CGRectMake(spindle.x - r, spindle.y - r, 2*r, 2*r));
+    }
+    // Paired radial reflections, with narrow highlights over a broad sheen.
+    for (int i = 0; i < 2; ++i) {
+        CGFloat angle = i ? .85 : -.86;
+        for (int j = 1; j <= 24; ++j) {
+            CGFloat halfAngle = .00084 * j * j;
+            CGContextMoveToPoint(ctx, spindle.x, spindle.y);
+            CGContextAddArc(ctx, spindle.x, spindle.y, 156, angle-halfAngle, angle+halfAngle, 0);
+            CGContextSetRGBFillColor(ctx, .84, .9, 1, .017);
+            CGContextFillPath(ctx);
+        }
+    }
+    CGContextAddEllipseInRect(ctx, CGRectInset(disc, 100, 100));
+    CGContextClip(ctx);
+    [cover drawInRect:CGRectInset(disc, 100, 100)];
+    CGContextRestoreGState(ctx);
+    drawSleeve(ctx, cover, CGRectMake(29, 92, 272, 272));
+}
+
+static UIImage *albumBackground(NSString *layout, UIImage *cover, CGSize size) {
+    CGImageRef base = SGLyricsClipDimmedArtwork(cover.CGImage, size);
+    if (!base) return nil;
+    UIImage *image = [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef ctx = context.CGContext;
+        [[UIImage imageWithCGImage:base] drawAtPoint:CGPointZero];
+        CGContextSetRGBFillColor(ctx, .02, .02, .04, .35);
+        CGContextFillRect(ctx, (CGRect){CGPointZero, size});
+        if ([layout isEqual:@"Listening Room"]) {
+            drawRecord(ctx, cover);
+        } else if ([layout isEqual:@"Atmospheres"]) {
+            // A full-bleed photograph dissolves into the album's own colours.
+            CGContextSaveGState(ctx);
+            CGContextClipToRect(ctx, CGRectMake(0, 0, size.width, size.width));
+            CGContextBeginTransparencyLayer(ctx, NULL);
+            [cover drawInRect:CGRectMake(0, 0, size.width, size.width)];
+            CGContextSetBlendMode(ctx, kCGBlendModeDestinationIn);
+            const CGFloat stops[] = {0, .46, .66, .84, 1};
+            const CGFloat fade[] = {0,0,0,1, 0,0,0,1, 0,0,0,.71, 0,0,0,.11, 0,0,0,0};
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGGradientRef gradient = CGGradientCreateWithColorComponents(space, fade, stops, 5);
+            CGContextDrawLinearGradient(ctx, gradient, CGPointZero, CGPointMake(0, size.width), 0);
+            CGGradientRelease(gradient);
+            CGColorSpaceRelease(space);
+            CGContextEndTransparencyLayer(ctx);
+            CGContextRestoreGState(ctx);
+        } else if ([layout isEqual:@"Typography"]) {
+            drawSleeve(ctx, cover, CGRectMake(28, 73, 126, 126));
+            CGContextSetRGBFillColor(ctx, 1, 1, 1, .42);
+            CGContextFillRect(ctx, CGRectMake(28, 215, 424, 1));
+        } else if ([layout isEqual:@"Visualizers"]) {
+            // Refract the edges through vertical glass flutes. Keep the
+            // original cover legible in the middle, without inventing levels.
+            for (int i = 0; i < 24; ++i) {
+                CGFloat h = 96 + 218 * sin((i + .5) * M_PI / 24);
+                CGContextSaveGState(ctx);
+                CGRect flute = CGRectMake(i * 20, 228 - h/2, 19, h);
+                CGContextClipToRect(ctx, flute);
+                [cover drawInRect:CGRectMake(i * 20 - (23 - i) * 30, 228 - h/2, 720, h)
+                        blendMode:kCGBlendModeNormal alpha:.76];
+                CGContextSetRGBFillColor(ctx, 1, 1, 1, .18);
+                CGContextFillRect(ctx, CGRectMake(flute.origin.x, flute.origin.y, 1, h));
+                CGContextRestoreGState(ctx);
+            }
+            drawSleeve(ctx, cover, CGRectMake(115, 103, 250, 250));
+        } else {
+            drawSleeve(ctx, cover, CGRectMake(85, 73, 310, 310));
+        }
+    }];
+    CGImageRelease(base);
+    return image;
+}
+
+// Measure both blocks before drawing. Give translations a second line when
+// possible, but never truncate the current lyric to make room for a preview.
+static NSAttributedString *caption(NSString *text, NSString *face, UIColor *ink, NSTextAlignment align,
+                                   CGFloat start, CGFloat minimum, CGSize room, CGFloat *height) {
     NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
-    paragraph.alignment = alignment;
+    paragraph.alignment = align;
     paragraph.lineBreakMode = NSLineBreakByWordWrapping;
-    NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading;
-    CGFloat minimum = face ? 26 : 21;
-    for (;;) {
-        UIFont *font = face ? [UIFont fontWithName:face size:points] : nil;
+    paragraph.lineBreakStrategy = NSLineBreakStrategyPushOut;
+    for (CGFloat points = start; ; points = MAX(minimum, points - 2)) {
+        UIFont *font = face.length ? [UIFont fontWithName:face size:points] : nil;
         if (!font) font = [UIFont systemFontOfSize:points weight:face ? UIFontWeightBold : UIFontWeightMedium];
         NSDictionary *attrs = @{NSFontAttributeName:font, NSParagraphStyleAttributeName:paragraph,
-                                NSForegroundColorAttributeName:color};
-        CGFloat height = ceil([text boundingRectWithSize:CGSizeMake(box.size.width, CGFLOAT_MAX)
-                                                options:options attributes:attrs context:nil].size.height);
-        if (height <= box.size.height || points <= minimum) {
-            if (bottom && height < box.size.height) box.origin.y += box.size.height - height;
-            [text drawWithRect:box options:options | NSStringDrawingTruncatesLastVisibleLine attributes:attrs context:nil];
-            return;
-        }
-        points = MAX(minimum, points - 2);
+                                NSForegroundColorAttributeName:ink};
+        NSAttributedString *words = [[NSAttributedString alloc] initWithString:text attributes:attrs];
+        *height = ceil([words boundingRectWithSize:CGSizeMake(room.width, CGFLOAT_MAX)
+            options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading context:nil].size.height);
+        if (*height <= room.height || points <= minimum) return words;
     }
 }
 
-static UIImage *cinemaFrame(CGImageRef background, CGSize size, NSDictionary *style,
-                            NSString *line, NSString *aside) {
-    unsigned int rgb = 0xffffff;
-    [[NSScanner scannerWithString:style[@"accent"]] scanHexInt:&rgb];
-    UIColor *accent = [UIColor colorWithRed:((rgb >> 16) & 255)/255.0 green:((rgb >> 8) & 255)/255.0
-                                      blue:(rgb & 255)/255.0 alpha:1];
+static UIColor *cardInk(NSString *hex, unsigned int rgb) {
+    if (hex) [[NSScanner scannerWithString:hex] scanHexInt:&rgb];
+    return [UIColor colorWithRed:((rgb >> 16) & 255)/255.0 green:((rgb >> 8) & 255)/255.0
+                            blue:(rgb & 255)/255.0 alpha:1];
+}
+
+static UIImage *cardFrame(CGImageRef background, CGSize size, NSDictionary *style,
+                          NSString *line, NSString *aside, BOOL hasArtwork) {
+    UIColor *accent = cardInk(style[@"accent"], 0xe5e5ec);
+    UIColor *ink = cardInk(style[@"ink"], 0xffffff);
     NSTextAlignment align = [style[@"align"] isEqual:@"center"] ? NSTextAlignmentCenter : NSTextAlignmentNatural;
     return [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [[UIImage imageWithCGImage:background] drawAtPoint:CGPointZero];
-        // Keep the active baseline stable across single and wrapped lyrics.
         NSString *main = line.length ? line : aside;
-        BOOL secondary = line.length && aside.length;
-        CGFloat bottom = secondary ? 565 : 599;
-        drawCaption(main, CGRectMake(28, 439, size.width - 56, bottom - 439), style[@"font"], 39,
-                    UIColor.whiteColor, align, YES);
-        if (secondary) drawCaption(aside, CGRectMake(28, 575, size.width - 56, 30), nil, 22, accent, align, NO);
+        if (!main.length) return;
+        NSString *theme = style[@"theme"] ?: (hasArtwork ? style[@"album"] : nil);
+        SGPortDrawCardArt(context.CGContext, theme.UTF8String, (unsigned)main.hash);
+        BOOL poster = style[@"poster"] != nil;
+        BOOL type = [style[@"album"] isEqual:@"Typography"];
+        // Same 17%–65% safe screen area as SGLyricsClipDrawing. Keep both
+        // lines above the system transport and below the subject.
+        CGFloat top = !poster && !hasArtwork ? 92 : type ? 242 : 404;
+        CGFloat width = size.width - 56, bottom = 572;
+        CGFloat heading = poster ? 45 : (type || !hasArtwork ? 58 : 43);
+        // An intro or instrumental gap can have a next line but no lead.
+        // Keep it visually distinct until its own cue starts.
+        BOOL preview = !line.length;
+        CGFloat subHeight = 0, height = 0;
+        NSAttributedString *sub = nil;
+        if (line.length && aside.length) {
+            sub = caption(aside, nil, accent, align, 22, 21, CGSizeMake(width, 54), &subHeight);
+        }
+        CGFloat reserve = sub ? (subHeight > 30 ? 54 : 30) : 0;
+        for (;;) {
+            CGFloat room = bottom - top - (reserve ? reserve + 8 : 0);
+            NSAttributedString *active = caption(main, preview ? nil : style[@"font"],
+                preview ? accent : ink, align, preview ? 29 : heading,
+                reserve > 30 ? 29 : 26, CGSizeMake(width, room), &height);
+            if (height > room && reserve) {
+                reserve = reserve > 30 ? 30 : 0;
+                continue;
+            }
+            NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading |
+                                             NSStringDrawingTruncatesLastVisibleLine;
+            CGFloat y = top + MAX(0, room - height) * .5;
+            [active drawWithRect:CGRectMake(28, y, width, top + room - y) options:options context:nil];
+            if (reserve) [sub drawWithRect:CGRectMake(28, y + height + 8, width, reserve) options:options context:nil];
+            break;
+        }
     }];
 }
 
 @implementation SGPortNativeCard {
     NSString *_css;
-    NSDictionary *_cinema;
+    NSDictionary *_style;
     CardLook _look;
     CGImageRef _background;
     id _lastKey;
@@ -168,7 +297,8 @@ static UIImage *cinemaFrame(CGImageRef background, CGSize size, NSDictionary *st
 - (instancetype)initWithStyle:(NSDictionary *)style cover:(UIImage *)cover {
     if ((self = [super init])) {
         _cover = cover;
-        if ([style[@"poster"] isKindOfClass:NSURL.class]) _cinema = [style copy];
+        if ([style[@"poster"] isKindOfClass:NSURL.class] || (!style[@"css"] && style[@"album"]))
+            _style = [style copy];
         NSString *css = style[@"css"];
         _css = [css isKindOfClass:NSString.class] && css.length <= 131072 ? [css copy] : @"";
     }
@@ -188,11 +318,14 @@ static UIImage *cinemaFrame(CGImageRef background, CGSize size, NSDictionary *st
     }
     if (!_background) {
         CGImageRef cover = _cover.CGImage;
-        if (_cinema) _background = CGImageRetain(cinemaBackground(_cinema[@"poster"], size, [_cinema[@"bright"] boolValue]).CGImage);
+        if (_style[@"poster"])
+            _background = CGImageRetain(cinemaBackground(_style, size).CGImage);
+        else if (_style && cover)
+            _background = CGImageRetain(albumBackground(_style[@"album"], _cover, size).CGImage);
         if (!_background) _background = cover ? SGLyricsClipDimmedArtwork(cover, size) : SGLyricsClipBackdrop(NULL, size);
         if (!_background || (current && !current())) return nil;
     }
-    if (_cinema) return cinemaFrame(_background, size, _cinema, line, translation.length ? translation : next);
+    if (_style) return cardFrame(_background, size, _style, line, translation.length ? translation : next, _cover.CGImage != NULL);
     if (_look.uppercase) line = line.uppercaseString;
     if (_look.uppercaseAside) {
         translation = translation.uppercaseString;
