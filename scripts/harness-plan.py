@@ -46,6 +46,7 @@ TWEAK = "tweak/Sources"
 HARNESSES = [
     {"name": "Clover shaders", "dir": "shader-port",
      "inputs": ["tweak/CloverShaders", "tweak/layout/Library/Application Support/Retrine.bundle/ChromaShaders",
+                "tweak/layout/Library/Application Support/Retrine.bundle/CinemaCards",
                 "tweak/Sources/Shared/ShaderPort", "tweak/Sources/Redesigned/ShaderPort", "vendor/clover-wgsl"],
      "run": "python3 -B harness/shader-port/check.py"},
     {"name": "DJ queue", "dir": "dj-queue", "theos": True,

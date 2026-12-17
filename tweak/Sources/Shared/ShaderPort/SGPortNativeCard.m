@@ -85,8 +85,74 @@ static CardLook cardLook(NSString *css) {
     return look;
 }
 
+// The lower third of each 3:4 frame is composed for type. Flatten the
+// photograph and its contrast ramp once on the worker, outside the cue loop.
+static UIGraphicsImageRenderer *cinemaRenderer(CGSize size) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    format.opaque = YES;
+    format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+    return [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+}
+
+static UIImage *cinemaBackground(NSURL *url, CGSize size) {
+    UIImage *photo = [UIImage imageWithContentsOfFile:url.path];
+    if (!photo.CGImage) return nil;
+    return [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [photo drawInRect:(CGRect){CGPointZero, size}];
+        const CGFloat stops[] = { .53, .72, .90, 1 };
+        const CGFloat colors[] = { 0,0,0,0, 0,0,0,.34, 0,0,0,.68, 0,0,0,.81 };
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGGradientRef shade = CGGradientCreateWithColorComponents(space, colors, stops, 4);
+        CGContextDrawLinearGradient(context.CGContext, shade, CGPointZero, CGPointMake(0, size.height), 0);
+        CGGradientRelease(shade);
+        CGColorSpaceRelease(space);
+    }];
+}
+
+static void drawCaption(NSString *text, CGRect box, NSString *face, CGFloat points,
+                        UIColor *color, NSTextAlignment alignment, BOOL bottom) {
+    if (!text.length) return;
+    NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+    paragraph.alignment = alignment;
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
+    NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading;
+    for (;;) {
+        UIFont *font = face ? [UIFont fontWithName:face size:points] : nil;
+        if (!font) font = [UIFont systemFontOfSize:points weight:face ? UIFontWeightBold : UIFontWeightMedium];
+        NSDictionary *attrs = @{NSFontAttributeName:font, NSParagraphStyleAttributeName:paragraph,
+                                NSForegroundColorAttributeName:color};
+        CGFloat height = ceil([text boundingRectWithSize:CGSizeMake(box.size.width, CGFLOAT_MAX)
+                                                options:options attributes:attrs context:nil].size.height);
+        if (height <= box.size.height || points <= 19) {
+            if (bottom && height < box.size.height) box.origin.y += box.size.height - height;
+            [text drawWithRect:box options:options | NSStringDrawingTruncatesLastVisibleLine attributes:attrs context:nil];
+            return;
+        }
+        points = MAX(19, points - 2);
+    }
+}
+
+static UIImage *cinemaFrame(CGImageRef background, CGSize size, NSDictionary *style,
+                            NSString *line, NSString *aside) {
+    unsigned int rgb = 0xffffff;
+    [[NSScanner scannerWithString:style[@"accent"]] scanHexInt:&rgb];
+    UIColor *accent = [UIColor colorWithRed:((rgb >> 16) & 255)/255.0 green:((rgb >> 8) & 255)/255.0
+                                      blue:(rgb & 255)/255.0 alpha:1];
+    NSTextAlignment align = [style[@"align"] isEqual:@"center"] ? NSTextAlignmentCenter : NSTextAlignmentNatural;
+    return [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[UIImage imageWithCGImage:background] drawAtPoint:CGPointZero];
+        // Keep the active baseline stable across single and wrapped lyrics.
+        CGFloat bottom = aside.length ? 546 : 582;
+        drawCaption(line, CGRectMake(28, bottom - 104, size.width - 56, 104), style[@"font"], 39,
+                    UIColor.whiteColor, align, YES);
+        drawCaption(aside, CGRectMake(28, 555, size.width - 56, 56), nil, 22, accent, align, NO);
+    }];
+}
+
 @implementation SGPortNativeCard {
     NSString *_css;
+    NSDictionary *_cinema;
     CardLook _look;
     CGImageRef _background;
     id _lastKey;
@@ -96,6 +162,7 @@ static CardLook cardLook(NSString *css) {
 - (instancetype)initWithStyle:(NSDictionary *)style cover:(UIImage *)cover {
     if ((self = [super init])) {
         _cover = cover;
+        if ([style[@"poster"] isKindOfClass:NSURL.class]) _cinema = [style copy];
         NSString *css = style[@"css"];
         _css = [css isKindOfClass:NSString.class] && css.length <= 131072 ? [css copy] : @"";
     }
@@ -115,9 +182,11 @@ static CardLook cardLook(NSString *css) {
     }
     if (!_background) {
         CGImageRef cover = _cover.CGImage;
-        _background = cover ? SGLyricsClipDimmedArtwork(cover, size) : SGLyricsClipBackdrop(NULL, size);
+        if (_cinema) _background = CGImageRetain(cinemaBackground(_cinema[@"poster"], size).CGImage);
+        if (!_background) _background = cover ? SGLyricsClipDimmedArtwork(cover, size) : SGLyricsClipBackdrop(NULL, size);
         if (!_background || (current && !current())) return nil;
     }
+    if (_cinema) return cinemaFrame(_background, size, _cinema, line, translation.length ? translation : next);
     if (_look.uppercase) line = line.uppercaseString;
     if (_look.uppercaseAside) {
         translation = translation.uppercaseString;

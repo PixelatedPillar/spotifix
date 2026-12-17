@@ -114,15 +114,15 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 
 ### Clover effects
 
-Open **Spotifix → Look & navigation → Clover**, switch it on and choose **Prism** for
-the player, full-screen lyrics or Lock Screen. Each screen has its own selection.
+Open **Spotifix → Look & navigation → Clover**, switch it on and choose an effect
+for the player, full-screen lyrics or Lock Screen. Each screen has its own selection.
 Choose **Off** on any screen to bring back its usual look. The main switch keeps
 all three selections for later. Pausing a song freezes the player effect and
 returns lyrics to their usual scrolling view. Clover slows down as the phone
 warms up and stops in Low Power Mode or when the phone gets hot.
 
-Open **Clover → Player** to find the 20 cinema effects and the [Clover library](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1). Start a song and
-tap the scene above the playback controls. In **Wings of Light**, tap a wing
+Open **Clover → Player** to find 20 cinema effects and 25 selections from the [Clover library](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1). The other Player collections are **Listening Room**, **Atmospheres**,
+**Typography** and **Visualizers**. Start a song and tap the scene above the playback controls. In **Wings of Light**, tap a wing
 to start Third Impact, then tap the red sphere to reveal the album cover.
 
 | Category | Effects |
@@ -154,9 +154,11 @@ to start Third Impact, then tap the red sphere to reveal the album cover.
 [Totem]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Inception.json
 
 **Adjust effect** changes the selected scene's settings.
-On supported scenes, **Adjust effect → Choose scene video** loops a local
-MP4 or MOV silently during playback. Choose a clip up to 30 seconds and
-100 MB. **Remove scene video** brings the original artwork back.
+For scenes such as **Twist Contest**, select **Choose scene video** below
+the selected scene or in **Adjust effect**. The dancers are a still until you
+add a local MP4 or MOV from Files (up to 30 seconds and 100 MB). It loops
+silently while the player is visible and the song is playing. Reduce Motion
+keeps the still. **Adjust effect → Remove scene video** restores the original art.
 A newer bundled revision takes priority over an older copy you imported.
 Workshop updates with the same ID keep their place in the list. Other files
 appear under **Imported**. If rendering fails, tap the affected row to retry.
@@ -168,9 +170,18 @@ restart Spotify. Lock Screen effects require iOS 26 and support for animated
 artwork. Keep Spotify open with music playing while Prism prepares its loop.
 It reuses that loop across songs.
 
-For lyrics, choose **Clover → Lock Screen → Synced lyrics card**. Spotifix
-draws a still when iOS asks for it and reuses it for the preview and video.
-If synced lyrics are unavailable, the card shows the title and artist.
+Choose **Clover → Lock Screen → Match Player** to follow the selected
+cinema scene, or pick any of the 20 scenes independently. Each uses a 3:4
+frame rendered from the Player effect and typesets the current lyric over it.
+For other players, Match Player uses the album cover, as does **Synced lyrics
+card**. If synced lyrics are unavailable, the card shows the title and artist.
+Spotifix draws the card on demand and reuses it for the preview and video.
+The Lock Screen does not run the scene shader or play a local clip.
+
+The shorter built-in lists leave local imports alone. If an old selection
+is no longer bundled, Player falls back to **Off** and Lock Screen to
+**Synced lyrics card**. Importing the original effect with the same ID
+restores the saved choice unless you have since selected another effect.
 
 Imported lyric cards use the same native renderer by default. It keeps
 basic typography and alignment. For a custom HTML layout, select that card
@@ -373,8 +384,10 @@ release 0.21.1 (`c790445`). This fork includes further modifications.
 by SpyGdev supplies the GPL-3.0 shader renderer, importers, host adapters and
 [WGSL translator](vendor/clover-wgsl/README.md) using [Naga](https://github.com/gfx-rs/wgpu).
 Spotifix adapted the player, audio analysis, lyrics, artwork, settings and build
-integration on 15 December 2026. Clover supplies Prism. The Spotifix cinema
-collection uses artwork and footage from the films and series named in the player.
+integration on 15 December 2026. Clover supplies Prism and the bundled
+Workshop effects. The Spotifix cinema collection uses artwork from the films
+and series named in the player. Lock Screen posters are frames from those
+Player effects. Scene videos stay on the device.
 
 [Theos](https://theos.dev) builds the tweak and [cyan](https://github.com/asdfzxcvbn/pyzule-rw)
 packages it. Development builds can use hopeless’s AutoFLEX build of

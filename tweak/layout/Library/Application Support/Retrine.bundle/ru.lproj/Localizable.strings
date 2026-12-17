@@ -885,8 +885,11 @@
 "settings.clover.adjust_hint" = "Сначала выберите эффект с настройками.";
 "settings.clover.after_dark" = "После заката";
 "settings.clover.animation" = "Анимация";
+"settings.clover.atmospheres" = "Атмосфера";
+"settings.clover.attached" = "Видео для сцены добавлено";
 "settings.clover.background" = "Выберите «Выкл.», чтобы вернуть обычный фон.";
 "settings.clover.card" = "Карточка с синхронным текстом";
+"settings.clover.clip_note" = "Во время воспроизведения ролик повторяется без звука. При включённом уменьшении движения остаётся статичный кадр.";
 "settings.clover.drama" = "Драма и триллер";
 "settings.clover.effects" = "Эффекты";
 "settings.clover.failed" = "Ошибка импорта";
@@ -897,9 +900,12 @@
 "settings.clover.imported_into" = "Эффект «%@» добавлен в раздел «%@».";
 "settings.clover.included" = "Входит в Clover";
 "settings.clover.keywords" = "Clover шейдеры Prism Metal WGSL эффекты анимированный фон плеер текст экран блокировки";
+"settings.clover.listening_room" = "Зал прослушивания";
 "settings.clover.lock_note" = "Не закрывайте Spotify, пока готовится клип. Выберите «Выкл.», чтобы вернуть обычную обложку на экран блокировки.";
 "settings.clover.lock_screen" = "Экран блокировки";
 "settings.clover.lyrics" = "Текст";
+"settings.clover.match" = "Как в плеере";
+"settings.clover.match_note" = "Показывать выбранную киносцену с синхронным текстом песни. Для остальных эффектов используется обложка альбома.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover приостановлен";
 "settings.clover.power" = "В режиме энергосбережения Clover приостанавливается. При отключении Clover настройки сохраняются.";
@@ -910,15 +916,18 @@
 "settings.clover.resume" = "Эффекты возобновятся, когда режим энергосбережения будет выключен и устройство остынет.";
 "settings.clover.retry" = "Нажмите, чтобы повторить попытку.";
 "settings.clover.scifi" = "Фантастика";
+"settings.clover.still" = "Сцена остаётся неподвижной, пока вы не добавите ролик длиной до 30 секунд из приложения «Файлы».";
 "settings.clover.subtitle" = "Выберите анимированные эффекты для музыки.";
 "settings.clover.tab_bar" = "Панель вкладок";
 "settings.clover.trust" = "Импортируйте эффекты только из надёжных источников. Файлы компилируются на этом устройстве.";
 "settings.clover.try_prism" = "Выберите сцену в плеере и коснитесь изображения во время воспроизведения.";
+"settings.clover.typography" = "Типографика";
 "settings.clover.use" = "Применить";
 "settings.clover.video" = "Выбрать видео для сцены";
 "settings.clover.video_error" = "Не удалось сохранить видео. Выберите воспроизводимый файл MP4 или MOV длительностью до 30 секунд и размером до 100 МБ.";
 "settings.clover.video_hint" = "Повторять без звука видео из приложения «Файлы» длиной до 30 секунд. Оно останется на этом устройстве.";
 "settings.clover.video_remove" = "Удалить видео сцены";
+"settings.clover.visualizers" = "Визуализаторы";
 "settings.clover.web_layout" = "Использовать исходный дизайн";
 "settings.clover.web_layout_note" = "По умолчанию Clover использует упрощённый нативный макет. Отображение импортированного дизайна через WebKit может увеличить расход заряда батареи.";
 

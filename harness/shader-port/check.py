@@ -3,12 +3,15 @@
 from collections import Counter
 from hashlib import sha256
 import json
+import re
+import struct
 from pathlib import Path
 
 
 TWEAK = Path(__file__).resolve().parents[2] / "tweak"
 WORKSHOP = TWEAK / "CloverShaders"
 CINEMA = TWEAK / "layout/Library/Application Support/Retrine.bundle/ChromaShaders"
+CARDS = CINEMA.parent / "CinemaCards"
 
 
 def check(path, condition, message):
@@ -47,8 +50,48 @@ def validate(path, kind):
     return shader["id"]
 
 
+def check_poster(path):
+    # Baseline or progressive JPEG. Keep this harness dependency-free on CI.
+    image = path.read_bytes()
+    check(path, image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9"), "invalid JPEG")
+    pos = 2
+    while pos + 9 <= len(image) and image[pos] == 0xff:
+        marker, length = struct.unpack_from(">BH", image, pos + 1)
+        if marker in (0xc0, 0xc2):
+            height, width = struct.unpack_from(">HH", image, pos + 5)
+            check(path, width >= 480 and width * 4 == height * 3, "expected a 3:4 poster at least 480 px wide")
+            return
+        if marker == 0xda or length < 2:
+            break
+        pos += length + 2
+    check(path, False, "no JPEG frame header")
+
+
+def check_catalog(groups):
+    path = CARDS / "catalog.json"
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    for key, group in (("cinema", "Cinema"), ("workshop", "Player")):
+        check(path, set(catalog[key]) == groups[group], f"{group} and catalog IDs differ")
+    check(path, set(catalog["workshop"].values()) ==
+          {"Listening Room", "Atmospheres", "Typography", "Visualizers"}, "unrecognized or empty collection")
+    retired = set(catalog["retired"])
+    check(path, not retired.intersection(groups["Cinema"] | groups["Player"] | groups["LockScreen"]),
+          "active effect marked retired")
+    posters = set()
+    for style in catalog["cinema"].values():
+        name = style["poster"]
+        check(path, name not in posters and re.fullmatch(r"[a-z0-9]+[.]jpg", name), "invalid or duplicate poster")
+        check(path, style["align"] in {"left", "center"} and style["font"] and
+              re.fullmatch(r"[0-9A-F]{6}", style["accent"]), "invalid typography")
+        posters.add(name)
+        check_poster(CARDS / name)
+    check(path, posters == {p.name for p in CARDS.glob("*.jpg")}, "unused poster")
+    return len(posters)
+
+
 def main():
     seen, counts = set(), Counter()
+    groups = {k: set() for k in ("Player", "Cinema", "LockScreen")}
     for root in (WORKSHOP, CINEMA):
         for path in sorted(root.rglob("*.json")):
             check(path, path.parent.parent == root, "outside the loader’s search depth")
@@ -57,11 +100,14 @@ def main():
             key = ("Player" if kind == "Cinema" else kind, identifier)
             check(path, identifier and key not in seen, "missing or duplicate identifier")
             seen.add(key)
+            if kind in groups:
+                groups[kind].add(("style:" if kind == "LockScreen" else "workshop:") + identifier)
             counts[kind] += 1
+    counts["Cinema cards"] = check_catalog(groups)
     for font in (WORKSHOP / "Fonts").rglob("*.ttf"):
         check(font, (font.parent / "OFL.txt").is_file(), "missing font licence")
         counts["Fonts"] += 1
-    for kind in ("Player", "Cinema", "Lyrics", "LockScreen", "Fonts"):
+    for kind in ("Player", "Cinema", "Lyrics", "Cinema cards", "Fonts"):
         check(WORKSHOP, counts[kind], f"no {kind} entries")
         print(f"{kind} {counts[kind]}")
 

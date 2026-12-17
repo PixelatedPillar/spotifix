@@ -225,7 +225,7 @@ static UIImage *coverFor(SPTPlayerTrack *track) {
 // Snapshot only the text used by this cue. MediaPlayer may ask for a
 // preview, a video, both or neither. Do not draw until it actually asks.
 static void offerNativeCard(SPTPlayerTrack *track, SGKaraokeLine *line, SGKaraokeLine *next) API_AVAILABLE(ios(26.0)) {
-    UIImage *cover = coverFor(track);
+    UIImage *cover = selected.cinemaPoster ? nil : coverFor(track);
     if (!nativeCards || nativeCards.cover != cover) {
         nativeCards = [[SGPortNativeCard alloc] initWithStyle:selected.lockStyle cover:cover];
         cardNamespace = NSUUID.UUID.UUIDString;

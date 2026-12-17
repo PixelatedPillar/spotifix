@@ -885,8 +885,11 @@
 "settings.clover.adjust_hint" = "조절 가능한 효과를 먼저 선택하세요.";
 "settings.clover.after_dark" = "밤의 풍경";
 "settings.clover.animation" = "애니메이션";
+"settings.clover.atmospheres" = "분위기";
+"settings.clover.attached" = "장면 동영상 추가됨";
 "settings.clover.background" = "기존 배경을 사용하려면 끄기를 선택하세요.";
 "settings.clover.card" = "동기화된 가사 카드";
+"settings.clover.clip_note" = "재생 중에 소리 없이 반복됩니다. 동작 줄이기를 켜면 정지 이미지가 표시됩니다.";
 "settings.clover.drama" = "드라마와 스릴러";
 "settings.clover.effects" = "효과";
 "settings.clover.failed" = "가져오기 실패";
@@ -897,9 +900,12 @@
 "settings.clover.imported_into" = "%@ 항목을 %@에 추가했습니다.";
 "settings.clover.included" = "Clover 기본 제공";
 "settings.clover.keywords" = "Clover 셰이더 Prism Metal WGSL 효과 움직이는 배경 플레이어 가사 잠금 화면";
+"settings.clover.listening_room" = "음악 감상실";
 "settings.clover.lock_note" = "클립이 준비되는 동안 Spotify를 열어 두세요. 기존 잠금 화면 아트워크를 사용하려면 끄기를 선택하세요.";
 "settings.clover.lock_screen" = "잠금 화면";
 "settings.clover.lyrics" = "가사";
+"settings.clover.match" = "플레이어에 맞추기";
+"settings.clover.match_note" = "선택한 영화 장면에 동기화된 가사를 표시합니다. 다른 효과에는 앨범 표지를 사용합니다.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover 일시 정지됨";
 "settings.clover.power" = "저전력 모드에서는 Clover가 일시 정지됩니다. Clover를 꺼도 설정은 유지됩니다.";
@@ -910,15 +916,18 @@
 "settings.clover.resume" = "저전력 모드가 꺼져 있고 기기 온도가 낮아지면 효과가 다시 시작됩니다.";
 "settings.clover.retry" = "탭하여 다시 시도하세요.";
 "settings.clover.scifi" = "SF";
+"settings.clover.still" = "파일 앱에서 최대 30초의 동영상을 추가할 때까지 정지 이미지가 표시됩니다.";
 "settings.clover.subtitle" = "음악에 맞는 애니메이션 효과를 선택하세요.";
 "settings.clover.tab_bar" = "탭 막대";
 "settings.clover.trust" = "신뢰할 수 있는 효과만 가져오세요. 파일은 이 기기에서 컴파일됩니다.";
 "settings.clover.try_prism" = "플레이어에서 장면을 고른 다음 재생 중에 화면의 그림을 탭해 보세요.";
+"settings.clover.typography" = "타이포그래피";
 "settings.clover.use" = "지금 사용";
 "settings.clover.video" = "장면 동영상 선택";
 "settings.clover.video_error" = "동영상을 저장할 수 없습니다. 재생 가능한 30초 이하, 100MB 이하의 MP4 또는 MOV 파일을 선택하세요.";
 "settings.clover.video_hint" = "파일 앱에서 선택한 최대 30초 길이의 동영상을 소리 없이 반복 재생합니다. 동영상은 이 기기에만 저장됩니다.";
 "settings.clover.video_remove" = "장면 동영상 삭제";
+"settings.clover.visualizers" = "시각화";
 "settings.clover.web_layout" = "원본 디자인 사용";
 "settings.clover.web_layout_note" = "Clover는 기본적으로 간소화된 네이티브 레이아웃을 사용합니다. WebKit으로 가져온 디자인을 표시하면 배터리가 더 빨리 소모될 수 있습니다.";
 

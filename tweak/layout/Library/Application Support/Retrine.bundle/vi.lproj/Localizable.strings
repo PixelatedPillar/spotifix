@@ -885,8 +885,11 @@
 "settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
 "settings.clover.after_dark" = "After Dark";
 "settings.clover.animation" = "Animation";
+"settings.clover.atmospheres" = "Không gian";
+"settings.clover.attached" = "Đã thêm video cho cảnh";
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
+"settings.clover.clip_note" = "Video lặp lại không tiếng khi phát nhạc. Khi bật Giảm chuyển động, cảnh sẽ hiển thị ảnh tĩnh.";
 "settings.clover.drama" = "Drama & Suspense";
 "settings.clover.effects" = "Effects";
 "settings.clover.failed" = "Import failed";
@@ -897,9 +900,12 @@
 "settings.clover.imported_into" = "%@ was added to %@.";
 "settings.clover.included" = "Included with Clover";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
+"settings.clover.listening_room" = "Phòng nghe nhạc";
 "settings.clover.lock_note" = "Keep Spotify open while the clip is prepared. Choose Off to use your usual Lock Screen artwork.";
 "settings.clover.lock_screen" = "Lock Screen";
 "settings.clover.lyrics" = "Lyrics";
+"settings.clover.match" = "Theo trình phát";
+"settings.clover.match_note" = "Hiện cảnh phim đã chọn cùng lời bài hát đồng bộ. Các hiệu ứng khác dùng bìa album.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
@@ -910,15 +916,18 @@
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.still" = "Cảnh này hiển thị ảnh tĩnh cho đến khi bạn thêm video dài tối đa 30 giây từ ứng dụng Tệp.";
 "settings.clover.subtitle" = "Choose animated effects for your music.";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
 "settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
+"settings.clover.typography" = "Kiểu chữ";
 "settings.clover.use" = "Use now";
 "settings.clover.video" = "Choose scene video";
 "settings.clover.video_error" = "Couldn’t save the clip. Choose a playable MP4 or MOV up to 30 seconds and 100 MB.";
 "settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
 "settings.clover.video_remove" = "Remove scene video";
+"settings.clover.visualizers" = "Hiệu ứng âm thanh trực quan";
 "settings.clover.web_layout" = "Use original design";
 "settings.clover.web_layout_note" = "Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery.";
 

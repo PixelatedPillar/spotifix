@@ -49,8 +49,9 @@ void SGShaderPortChanged(void);
 @property (nonatomic) BOOL builtInPrism;
 @property (nonatomic, copy) NSString *identifier;   // package id, or standalone file stem
 @property (nonatomic, copy) NSString *name;         // shown in the pickers
-@property (nonatomic, copy) NSString *collection;   // bundled Player folder
+@property (nonatomic, copy) NSString *collection;   // picker section
 @property (nonatomic, copy) NSString *film;         // original title for a cinema effect
+@property (nonatomic, copy) NSURL *cinemaPoster;     // bundled Player and matching native card only
 @property (nonatomic, readonly) BOOL usesSceneVideo;
 @property (nonatomic) SGShaderPortSpot spot;
 @property (nonatomic, copy) NSString *source;       // the MSL text, read whole

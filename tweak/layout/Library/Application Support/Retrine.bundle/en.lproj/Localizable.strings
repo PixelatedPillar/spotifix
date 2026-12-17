@@ -885,8 +885,11 @@
 "settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
 "settings.clover.after_dark" = "After Dark";
 "settings.clover.animation" = "Animation";
+"settings.clover.atmospheres" = "Atmospheres";
+"settings.clover.attached" = "Scene video added";
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
+"settings.clover.clip_note" = "Loops silently during playback. Reduce Motion keeps the still.";
 "settings.clover.drama" = "Drama & Suspense";
 "settings.clover.effects" = "Effects";
 "settings.clover.failed" = "Import failed";
@@ -897,9 +900,12 @@
 "settings.clover.imported_into" = "%@ was added to %@.";
 "settings.clover.included" = "Included with Clover";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
+"settings.clover.listening_room" = "Listening Room";
 "settings.clover.lock_note" = "Keep Spotify open while the clip is prepared. Choose Off to use your usual Lock Screen artwork.";
 "settings.clover.lock_screen" = "Lock Screen";
 "settings.clover.lyrics" = "Lyrics";
+"settings.clover.match" = "Match Player";
+"settings.clover.match_note" = "Use the selected cinema scene with synced lyrics. Other players use the album cover.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
@@ -910,15 +916,18 @@
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.still" = "This scene uses a still until you add a clip from Files. Choose up to 30 seconds.";
 "settings.clover.subtitle" = "Choose animated effects for your music.";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
 "settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
+"settings.clover.typography" = "Typography";
 "settings.clover.use" = "Use now";
 "settings.clover.video" = "Choose scene video";
 "settings.clover.video_error" = "Couldn’t save the clip. Choose a playable MP4 or MOV up to 30 seconds and 100 MB.";
 "settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
 "settings.clover.video_remove" = "Remove scene video";
+"settings.clover.visualizers" = "Visualizers";
 "settings.clover.web_layout" = "Use original design";
 "settings.clover.web_layout_note" = "Clover uses a simplified native layout by default. Showing the imported design with WebKit can use more battery.";
 

@@ -26,6 +26,19 @@ static void changed(SGPortShader *shader) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGPortSceneVideoChanged object:shader];
 }
 
+// Keep the original frame timing and quality of ready-to-play loops. Both
+// export paths use the video-only composition, so neither copies source audio.
+static BOOL canPassThrough(AVAssetTrack *video) {
+    CGSize size = video.naturalSize;
+    float fps = video.nominalFrameRate;
+    NSArray *formats = video.formatDescriptions;
+    if (formats.count != 1) return NO;
+    CMFormatDescriptionRef format = (__bridge CMFormatDescriptionRef)formats.firstObject;
+    return video.playable && CGAffineTransformIsIdentity(video.preferredTransform) &&
+        size.width > 0 && size.width <= 1280 && size.height > 0 && size.height <= 720 &&
+        fps > 0 && fps <= 30 && CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_H264;
+}
+
 static void problem(void) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.clover.video", @"Choose scene video")
         message:SGL(@"settings.clover.video_error", @"Couldn’t save the clip. Choose a playable MP4 or MOV up to 30 seconds and 100 MB.")
@@ -73,7 +86,11 @@ static SGScenePicker *activePicker;
         if (![files createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil]) { [self finish:NO]; return; }
         [dir setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
         NSURL *stage = [dir URLByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"mov"]];
-        AVAssetExportSession *exporter = [[AVAssetExportSession alloc] initWithAsset:movie presetName:AVAssetExportPreset1280x720];
+        AVAssetExportSession *exporter = nil;
+        if (canPassThrough(video))
+            exporter = [[AVAssetExportSession alloc] initWithAsset:movie presetName:AVAssetExportPresetPassthrough];
+        if (![exporter.supportedFileTypes containsObject:AVFileTypeQuickTimeMovie])
+            exporter = [[AVAssetExportSession alloc] initWithAsset:movie presetName:AVAssetExportPreset1280x720];
         if (![exporter.supportedFileTypes containsObject:AVFileTypeQuickTimeMovie]) { [self finish:NO]; return; }
         exporter.outputURL = stage;
         exporter.outputFileType = AVFileTypeQuickTimeMovie;

@@ -139,7 +139,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     CMMotionManager *_tilt;
     AVPlayerItemVideoOutput *_output;
     __weak AVPlayerItem *_item;
-    AVPlayer *_scenePlayer;
+    AVQueuePlayer *_scenePlayer;
+    AVPlayerLooper *_sceneLoop;
     BOOL _sceneChecked;
     CVMetalTextureCacheRef _cache;
     CVMetalTextureRef _video;
@@ -166,7 +167,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     self.backgroundColor = UIColor.clearColor;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     if (shader.usesSceneVideo)
-        [center addObserver:self selector:@selector(sceneVideoChanged:) name:SGPortSceneVideoChanged object:shader];
+        [center addObserver:self selector:@selector(sceneVideoChanged:) name:SGPortSceneVideoChanged object:nil];
     for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                              UIApplicationDidEnterBackgroundNotification, NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification])
         [center addObserver:self selector:@selector(stateChanged:) name:name object:nil];
@@ -260,9 +261,13 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     }
     if (active) {
         if (_tilt.deviceMotionAvailable && !UIAccessibilityIsReduceMotionEnabled()) [_tilt startDeviceMotionUpdates];
+        if (_scenePlayer && !UIAccessibilityIsReduceMotionEnabled()) [_scenePlayer play];
     } else {
         [_tilt stopDeviceMotionUpdates];
-        [self detachVideo];
+        // A playback pause freezes the movie at the same frame as the shader.
+        // The view still owns the queue until it leaves the screen.
+        if (_scenePlayer) [_scenePlayer pause];
+        else [self detachVideo];
     }
 }
 
@@ -286,6 +291,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     _canvas = nil;
     self.replacesCover = NO;
     [self readInputs:NO];
+    if (_scenePlayer) [self detachVideo];
     [_link invalidate];
     _link = nil;
     _frozenAt = 0;
@@ -390,33 +396,30 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self updateMotion];
 }
 
-- (void)detachVideo {
-    if (_scenePlayer) {
-        [NSNotificationCenter.defaultCenter removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:_item];
-        [_scenePlayer pause];
-        _scenePlayer = nil;
-    }
-    _sceneChecked = NO;
+- (void)detachOutput {
     if (_output && [_item.outputs containsObject:_output]) [_item removeOutput:_output];
     _output = nil;
     _item = nil;
+}
+
+- (void)detachVideo {
+    [_scenePlayer pause];
+    [self detachOutput];
+    [_sceneLoop disableLooping];
+    _sceneLoop = nil;
+    _scenePlayer = nil;
+    _sceneChecked = NO;
     _renderer.clip = nil;
     if (_video) { CFRelease(_video); _video = NULL; }
     if (_cache) { CFRelease(_cache); _cache = NULL; }
 }
 
 - (void)sceneVideoChanged:(NSNotification *)note {
+    // A library rescan during export may have replaced the shader instance.
+    SGPortShader *changed = note.object;
+    if (![changed.identifier isEqual:_shader.identifier]) return;
     [self detachVideo];
     [self wakeFrame];
-}
-
-- (void)loopScene:(NSNotification *)note {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_scenePlayer && self->_item == note.object && self->_reading) {
-            [self->_scenePlayer seekToTime:kCMTimeZero toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
-            [self->_scenePlayer play];
-        }
-    });
 }
 
 // The stage is between the title and scrubber. Its background belongs behind
@@ -477,35 +480,53 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     }
 }
 
-- (void)videoAt:(CFTimeInterval)time {
-    BOOL local = _shader.usesSceneVideo;
-    AVPlayerItem *item = local ? _scenePlayer.currentItem : SGRShaderMotionItem();
-    if (local && !item && !_sceneChecked) {
+- (AVPlayerItem *)sceneItem {
+    if (!_sceneChecked) {
         _sceneChecked = YES;
         NSURL *url = SGPortSceneVideoURL(_shader);
-        if (url) item = [AVPlayerItem playerItemWithURL:url];
+        if (!url) return nil;
+        _scenePlayer = [AVQueuePlayer new];
+        _scenePlayer.muted = YES;
+        _scenePlayer.preventsDisplaySleepDuringVideoPlayback = NO;
+        _scenePlayer.allowsExternalPlayback = NO;
+        _sceneLoop = [AVPlayerLooper playerLooperWithPlayer:_scenePlayer templateItem:[AVPlayerItem playerItemWithURL:url]];
+        [_scenePlayer play];
     }
-    if (_item != item || (!item && _output)) {
+    if (!_scenePlayer) return nil;
+    AVPlayerItem *item = _scenePlayer.currentItem;
+    if (_sceneLoop.status == AVPlayerLooperStatusFailed || _scenePlayer.status == AVPlayerStatusFailed ||
+        item.status == AVPlayerItemStatusFailed) {
+        // Fall back to the bundled scene. Retry on the next presentation or clip change.
         [self detachVideo];
-        _sceneChecked = local;
-        if (!item || CVMetalTextureCacheCreate(NULL,NULL,_renderer.device,NULL,&_cache) != kCVReturnSuccess) return;
+        _sceneChecked = YES;
+        return nil;
+    }
+    return item;
+}
+
+- (void)videoAt:(CFTimeInterval)time {
+    BOOL local = _shader.usesSceneVideo;
+    AVPlayerItem *item = local ? [self sceneItem] : SGRShaderMotionItem();
+    if (local && !item) return;
+    if (_item != item || (!item && _output)) {
+        // AVPlayerLooper rotates item replicas. Each needs its own output, but
+        // keep the last Metal frame visible until the next one is decoded.
+        if (local) [self detachOutput];
+        else [self detachVideo];
+        if (!item) return;
+        if (!_cache && CVMetalTextureCacheCreate(NULL,NULL,_renderer.device,NULL,&_cache) != kCVReturnSuccess) {
+            [self detachVideo];
+            _sceneChecked = local;
+            return;
+        }
         _item = item;
         _output = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
             (id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferMetalCompatibilityKey:@YES}];
         [item addOutput:_output];
-        if (local) {
-            _scenePlayer = [AVPlayer playerWithPlayerItem:item];
-            _scenePlayer.muted = YES;
-            _scenePlayer.preventsDisplaySleepDuringVideoPlayback = NO;
-            _scenePlayer.allowsExternalPlayback = NO;
-            [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(loopScene:)
-                name:AVPlayerItemDidPlayToEndTimeNotification object:item];
-            [_scenePlayer play];
-        }
     }
     if (!_output) return;
     CMTime when = [_output itemTimeForHostTime:time];
-    if (![_output hasNewPixelBufferForItemTime:when]) return;
+    if (!CMTIME_IS_NUMERIC(when) || ![_output hasNewPixelBufferForItemTime:when]) return;
     CVPixelBufferRef pixels = [_output copyPixelBufferForItemTime:when itemTimeForDisplay:NULL];
     if (!pixels) return;
     CVMetalTextureRef next = NULL;
@@ -778,6 +799,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)dealloc {
+    [self detachVideo];
     [_tap.view removeGestureRecognizer:_tap];
     [_backdrop removeFromSuperlayer];
     [NSNotificationCenter.defaultCenter removeObserver:self];
