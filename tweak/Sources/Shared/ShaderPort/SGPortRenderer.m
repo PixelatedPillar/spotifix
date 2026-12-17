@@ -333,7 +333,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
             format.scale = 1;
             UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1536,288) format:format];
             UIImage *image = [r imageWithActions:^(UIGraphicsImageRendererContext *context) {
-                for (int i=0; i<MIN(3,_labels.count); i++) {
+                for (NSUInteger i = 0; i < MIN(3, _labels.count); i++) {
                     NSString *label = _labels[i];
                     if (!label.length) continue;
                     NSDictionary *a = @{NSFontAttributeName:[UIFont boldSystemFontOfSize:72],NSForegroundColorAttributeName:UIColor.whiteColor};

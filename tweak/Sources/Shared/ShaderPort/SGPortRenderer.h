@@ -20,7 +20,7 @@ typedef struct {
     float keys[12];
 } SGPortFrame;
 
-SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale, BOOL lyrics);
+SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale);
 
 @interface SGPortRenderer : NSObject
 @property (nonatomic, readonly) id<MTLDevice> device;

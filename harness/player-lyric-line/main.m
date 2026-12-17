@@ -8,7 +8,7 @@
 #import <UIKit/UIKit.h>
 #import "Redesigned/Player/PlayerLyricFit.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
-#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 #import "../harness-fail.h"
 
 static const CGFloat kWidth = 200;
@@ -285,6 +285,18 @@ int main(void) {
         SGKaraokeLine *over = makeLine(@[ @"over" ], 800, 1400, NO, NO);
         NSArray<SGKaraokeLine *> *overlapping = @[ held, over ];
         HARNESS_CHECK(SGKaraokeLeadLine(overlapping, 1000) == 0);
+        // A shader samples a published sheet many times in a single syllable.
+        // Check the handoff, a rewind, a negative offset and a new sheet
+        // arriving at the same position while the player is paused.
+        NSInteger until;
+        for (NSNumber *sample in @[@(-200), @0, @800, @1000, @1001, @1400, @2999, @3000, @800]) {
+            NSInteger ms = sample.integerValue;
+            HARNESS_CHECK(SGKaraokePublishedLead(overlapping, ms, &until) == SGKaraokeLeadLine(overlapping, ms));
+            HARNESS_CHECK(until == SGKaraokeMsToChange(overlapping, ms, -1));
+        }
+        NSArray *replacement = @[makeLine(@[@"new"], 900, 2100, NO, NO)];
+        HARNESS_CHECK(SGKaraokePublishedLead(replacement, 800, &until) == -1 && until == 100);
+        HARNESS_CHECK(SGKaraokePublishedLead(replacement, 900, &until) == 0);
         wait = waitFor(overlapping, 1000, 0, 1);
         HARNESS_CHECK(fabs(wait.wait - 0.4) < 0.001 && wait.tolerance == 0);
         wait = waitFor(overlapping, 1400, 0, 1);

@@ -5,12 +5,12 @@
 #import "SGPortLyricAudio.h"
 #import <CoreMotion/CoreMotion.h>
 #import "Core/SGCore.h"
-#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/PlayerState.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
-SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale, BOOL lyrics) {
+SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale) {
     SPTPlayerState *state = SGPlayerState();
     NSString *uri = SGURIString(state.track.URI);
     SGPortFrame frame = {
@@ -19,19 +19,6 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale, BOOL lyrics) {
         .reduceMotion = UIAccessibilityIsReduceMotionEnabled(), .focusLine = -1,
         .trackSeed = (uri.hash & 0xffffff) / 16777216.f,
     };
-    if (lyrics) {
-        NSString *track = SGKaraokePlayingTrack();
-        NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
-        NSInteger ms = SGKaraokePositionMs();
-        frame.lineCount = lines.count;
-        if (ms >= 0 && lines.count && lines.firstObject.timing != SGKaraokeTimingNone) {
-            ms -= SGKaraokeDelayMs();
-            NSInteger index = SGKaraokeLeadLine(lines, ms);
-            frame.focusLine = index;
-            if (index >= 0) frame.sinceLine = MAX(0, ms - lines[index].start) / 1000.f;
-            if (index + 1 < frame.lineCount) frame.nextLineIn = MAX(0, lines[index + 1].start - ms) / 1000.f;
-        }
-    }
     return frame;
 }
 
@@ -69,10 +56,29 @@ static void renderFailed(SGPortShader *shader, NSString *message) {
 
 void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) {
     if (spot != SGShaderPortSpotPlayer && spot != SGShaderPortSpotLyrics) return;
-    if (SGCloverPaused()) shader = nil;
+    if (SGCloverPaused() || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) shader = nil;
     if (prepared[spot].shader == shader) return;
     prepared[spot] = nil;
     if (!shader || shader.problem) return;
+    // Only unclaimed previews live in this cache. A view owns its job
+    // once attached and keeps its last drawable through system transitions.
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        for (NSString *name in @[UIApplicationDidReceiveMemoryWarningNotification, UIApplicationDidEnterBackgroundNotification,
+                                 NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
+                                 SGShaderPortDidChangeNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *note) {
+                    BOOL reload = [name isEqual:SGShaderPortDidChangeNotification];
+                    if (!reload && !SGCloverPaused() && ![name isEqual:UIApplicationDidReceiveMemoryWarningNotification] &&
+                        ![name isEqual:UIApplicationDidEnterBackgroundNotification]) return;
+                    for (NSUInteger i = 0; i < sizeof(prepared) / sizeof(*prepared); ++i) {
+                        if (prepared[i] && (!reload || !SGShaderPortOn() || prepared[i].shader != SGShaderPortPick(i)))
+                            prepared[i] = nil;
+                    }
+                }];
+        }
+    });
     SGPortPreparation *job = [SGPortPreparation new];
     prepared[spot] = job;
     job.shader = shader;
@@ -201,24 +207,25 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
             [center addObserver:self selector:@selector(feedChanged:) name:name object:nil];
     }
 
-    // Compilation can take much longer than a layout pass. If a picker or rescan replaces this
-    // view before it finishes, the weak reference prevents a stale result getting attached.
-    __weak SGShaderPortView *weak = self;
-    SGPortPreparation *job = prepared[shader.spot];
-    if (job.shader == shader) {
-        prepared[shader.spot] = nil;
-        if (job.renderer) [self compiled:job.renderer];
-        else {
-            _preparation = job;
-            job.deliver = ^(SGPortRenderer *renderer) { [weak compiled:renderer]; };
-        }
-    } else {
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
-            dispatch_async(dispatch_get_main_queue(), ^{ [weak compiled:renderer]; });
-        });
-    }
     return self;
+}
+
+// Defer cold compilation until the host has a window and usable bounds,
+// and playback and power policy allow this surface to draw.
+- (void)prepareRenderer {
+    if (_preparation) return;
+    SGShaderPortSpot spot = _shader.spot;
+    SGShaderPortPrepare(spot, _shader);
+    SGPortPreparation *job = prepared[spot];
+    if (!job || job.shader != _shader) return;
+    prepared[spot] = nil;
+    if (job.renderer) {
+        [self compiled:job.renderer];
+        return;
+    }
+    _preparation = job;
+    __weak typeof(self) weak = self;
+    job.deliver = ^(SGPortRenderer *renderer) { [weak compiled:renderer]; };
 }
 
 - (void)fail:(NSString *)message {
@@ -331,6 +338,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)stop {
+    _preparation = nil;
     // A tap may have revealed the sleeve immediately before dismissal. Don't
     // carry that GPU state into the next presentation of this player.
     if (_replacesCover) {
@@ -441,7 +449,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     // the usual background until the GPU succeeds. stop also undoes this
     // reservation on failure, offscreen, power changes and deselection.
     if (_shader.workshop && _shader.spot == SGShaderPortSpotPlayer) self.replacesCover = YES;
-    if (!_renderer) return;
+    if (!_renderer) { [self prepareRenderer]; return; }
     BOOL fresh = !_link;
     if (fresh) {
         self.hidden = NO;
@@ -739,20 +747,33 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     }
 }
 
-- (void)playerLyrics:(SGPortFrame *)frame at:(CFTimeInterval)now {
+- (void)updateLyrics:(SGPortFrame *)frame at:(CFTimeInterval)now {
     NSString *track = SGKaraokePlayingTrack();
     NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
-    if (track && !lines && now >= _askLyricsAt) {
+    if (_renderer.wantsLyrics && frame->playing && track && !lines && now >= _askLyricsAt) {
         _askLyricsAt = now+5;
         if (!SGKaraokeLooking(track)) SGKaraokeRequestLyrics(track);
         lines = SGKaraokeLinesForTrack(track);
     }
+    // Sample once so uniforms and the text texture agree across a handoff.
+    // The shared clock invalidates on seeks, overlaps and sheet replacement.
+    SGKaraokeTiming timing = SGKaraokePublishedTiming(lines);
     NSInteger ms = SGKaraokePositionMs();
-    if (ms >= 0) frame->position = MAX(0,ms-SGKaraokeDelayMs())*.001;
-    if (lines != _lyricSource && lines.count && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone)
-        frame->focusLine = SGKaraokeLeadLine(lines,round(frame->position*1000));
-    NSInteger focus = frame->focusLine;
     frame->lineCount = lines.count;
+    if (ms >= 0) {
+        ms -= SGKaraokeDelayMs();
+        if (_renderer.wantsLyrics) frame->position = MAX(0, ms) * .001;
+        if (timing != SGKaraokeTimingNone) {
+            NSInteger until;
+            NSInteger index = SGKaraokePublishedLead(lines, ms, &until);
+            frame->focusLine = index;
+            if (index >= 0) frame->sinceLine = MAX(0, ms - lines[index].start) * .001;
+            if (index + 1 < frame->lineCount) frame->nextLineIn = MAX(0, lines[index + 1].start - ms) * .001;
+        }
+    }
+    // A paused skip can still replace or clear the previous track's texture.
+    if (!_renderer.wantsLyrics) return;
+    NSInteger focus = frame->focusLine;
     if (!_renderer.wantsWordAtlas) {
         SGKaraokeLine *line = (NSUInteger)focus < lines.count ? lines[focus] : nil;
         if (line != _line) {
@@ -764,7 +785,6 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (_lyricSource == lines && _lyricFocus == focus) return;
     _lyricSource = lines;
     _lyricFocus = focus;
-    SGKaraokeTiming timing = SGKaraokeLinesTiming(lines);
     if (!lines.count || timing == SGKaraokeTimingNone) {
         [_renderer takeLyricRows:nil timing:0];
         return;
@@ -824,8 +844,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     }
     if (playing && now - _lastFrame < .92 / _frameRate) return;
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
-    SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale,
-        _shader.spot == SGShaderPortSpotLyrics || _renderer.wantsLyrics);
+    SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale);
     // A static colour wash still follows the vocal clock without owning an audio tap.
     BOOL needsAudio = !_lyricVisualiser || _lyricVisualiser.value > .5f;
     if (_shader.bundledLyricVisualiser && _lyricVisualiser && _lyricResponse && _lyricBrightness)
@@ -883,7 +902,10 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
             if (_scenePlayer || _loadingScene) [self detachVideo];
         } else [self videoAt:link.targetTimestamp];
     }
-    if (playing && _renderer.wantsLyrics) [self playerLyrics:&frame at:now];
+    // The three built-in visualisers already receive the page's live focus,
+    // word clocks and scroll positions in sg_shaderLines:device:frame:.
+    if (_renderer.wantsLyrics || (_shader.spot == SGShaderPortSpotLyrics && !_shader.bundledLyricVisualiser))
+        [self updateLyrics:&frame at:now];
     if (needsAudio) [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
