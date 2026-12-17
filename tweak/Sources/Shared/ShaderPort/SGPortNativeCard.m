@@ -249,7 +249,7 @@ static UIImage *cardFrame(CGImageRef background, CGSize size, NSDictionary *styl
         NSString *main = line.length ? line : aside;
         if (!main.length) return;
         NSString *theme = style[@"theme"] ?: (hasArtwork ? style[@"album"] : nil);
-        SGPortDrawCardArt(context.CGContext, theme.UTF8String, (unsigned)main.hash);
+        SGPortDrawCardArt(context.CGContext, theme.UTF8String, (unsigned)theme.hash);
         BOOL poster = style[@"poster"] != nil;
         BOOL type = [style[@"album"] isEqual:@"Typography"];
         // Same 17%–65% safe screen area as SGLyricsClipDrawing. Keep both
@@ -303,6 +303,10 @@ static UIImage *cardFrame(CGImageRef background, CGSize size, NSDictionary *styl
         _css = [css isKindOfClass:NSString.class] && css.length <= 131072 ? [css copy] : @"";
     }
     return self;
+}
+
+- (NSString *)motionTheme {
+    return _style[@"theme"] ?: (_cover.CGImage ? _style[@"album"] : nil);
 }
 
 - (void)dealloc {

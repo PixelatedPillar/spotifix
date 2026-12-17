@@ -23,7 +23,17 @@ static inline bool SGPortCueMoved(SGPortCueClock clock, double now, long positio
     return drift <= -50. || drift >= 50.;
 }
 
-// The caller supplies the lead chosen by SGKaraokeLeadLine. A still card
+// Phase follows the visible handoff, even when a backing vocal started
+// earlier. Instrumental cards take over one millisecond after the break.
+static inline long SGPortCueStart(bool hasLine, bool resting, long start,
+                                   long previousEnd, long sungEnd, long breakMs) {
+    if (!hasLine) return 0;
+    long handoff = start > previousEnd ? start : previousEnd;
+    long restAt = sungEnd + breakMs + 1;
+    return resting && restAt > handoff ? restAt : handoff;
+}
+
+// The caller supplies the lead chosen by SGKaraokeLeadLine. A lyric card
 // changes only when the lead changes or a gap or outro begins.
 static inline SGPortCue SGPortCueAt(long position, bool hasLine, long sungEnd,
                                     bool hasNext, long nextStart, long breakMs) {

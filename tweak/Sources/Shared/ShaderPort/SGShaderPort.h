@@ -18,6 +18,7 @@
 #define SGKeyShaderPortTabBar @"spotifyglass.shaderport.tabbar"
 #define SGKeyShaderPortLyrics @"spotifyglass.shaderport.lyrics"
 #define SGKeyShaderPortLockScreen @"spotifyglass.shaderport.lockscreen"
+#define SGKeyShaderPortCardMotion @"spotifyglass.shaderport.cardMotion"
 
 typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
     SGShaderPortSpotPlayer = 0,

@@ -889,6 +889,8 @@
 "settings.clover.attached" = "Đã thêm video cho cảnh";
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
+"settings.clover.card_motion" = "Tạo chuyển động cho thẻ";
+"settings.clover.card_motion_detail" = "Phát lặp một đoạn phim ngắn không tiếng phía trên lời bài hát. Tắt để hiển thị thẻ tĩnh.";
 "settings.clover.clip_note" = "Video lặp lại không tiếng khi phát nhạc. Khi bật Giảm chuyển động, cảnh sẽ hiển thị ảnh tĩnh.";
 "settings.clover.dance" = "Các vũ công chuyển động theo nhạc. Chỉ thêm video nếu bạn muốn thay thế hoạt ảnh.";
 "settings.clover.drama" = "Drama & Suspense";

@@ -9,6 +9,13 @@ static void check(SGPortCue cue, bool resting, long delayMs) {
 }
 
 int main(void) {
+    // Intro, normal cue, overlapping voices, instrumental break and late handoff.
+    assert(SGPortCueStart(false, true, 0, 0, 0, 4000) == 0);
+    assert(SGPortCueStart(true, false, 1000, 900, 2000, 4000) == 1000);
+    assert(SGPortCueStart(true, false, 3000, 5000, 6000, 4000) == 5000);
+    assert(SGPortCueStart(true, true, 3000, 5000, 6000, 4000) == 10001);
+    assert(SGPortCueStart(true, true, 3000, 11000, 6000, 4000) == 11000);
+
     // A normal position report leaves the timer alone. A seek can move the
     // song backwards relative to its clock even if the reported position grew.
     SGPortCueClock playing = {5500, 100., 1.5};

@@ -1,76 +1,5 @@
 #import "SGPortCardArt.h"
-#include <math.h>
-#include <stdlib.h>
-#include <string.h>
-
-typedef CGContextRef Canvas;
-typedef unsigned Ink;
-
-static void paint(Canvas c, Ink rgb, CGFloat alpha) {
-    CGContextSetRGBFillColor(c, (rgb >> 16) / 255., ((rgb >> 8) & 255) / 255., (rgb & 255) / 255., alpha);
-}
-
-static void box(Canvas c, Ink ink, CGFloat alpha, CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
-    paint(c, ink, alpha);
-    CGContextFillRect(c, CGRectMake(x, y, w, h));
-}
-
-static void oval(Canvas c, Ink ink, CGFloat alpha, CGFloat x, CGFloat y, CGFloat rx, CGFloat ry) {
-    paint(c, ink, alpha);
-    CGContextFillEllipseInRect(c, CGRectMake(x - rx, y - ry, 2 * rx, 2 * ry));
-}
-
-static void stroke(Canvas c, Ink ink, CGFloat alpha, CGFloat width) {
-    CGContextSetRGBStrokeColor(c, (ink >> 16) / 255., ((ink >> 8) & 255) / 255., (ink & 255) / 255., alpha);
-    CGContextSetLineWidth(c, width);
-    CGContextStrokePath(c);
-}
-
-static void line(Canvas c, Ink ink, CGFloat alpha, CGFloat width, CGFloat x, CGFloat y, CGFloat u, CGFloat v) {
-    CGContextMoveToPoint(c, x, y);
-    CGContextAddLineToPoint(c, u, v);
-    stroke(c, ink, alpha, width);
-}
-
-static void arc(Canvas c, Ink ink, CGFloat alpha, CGFloat width, CGFloat x, CGFloat y, CGFloat a, CGFloat b,
-                CGFloat d, CGFloat e, CGFloat u, CGFloat v) {
-    CGContextMoveToPoint(c, x, y);
-    CGContextAddCurveToPoint(c, a, b, d, e, u, v);
-    stroke(c, ink, alpha, width);
-}
-
-static void bank(Canvas c, Ink ink, CGFloat alpha, CGFloat y, CGFloat a, CGFloat b, CGFloat end) {
-    paint(c, ink, alpha);
-    CGContextMoveToPoint(c, 0, y);
-    CGContextAddCurveToPoint(c, 160, a, 320, b, 480, end);
-    CGContextAddLineToPoint(c, 480, 640);
-    CGContextAddLineToPoint(c, 0, 640);
-    CGContextClosePath(c);
-    CGContextFillPath(c);
-}
-
-static void diamond(Canvas c, Ink ink, CGFloat alpha, CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
-    paint(c, ink, alpha);
-    CGContextMoveToPoint(c, x - w, y);
-    CGContextAddLineToPoint(c, x, y - h);
-    CGContextAddLineToPoint(c, x + w, y);
-    CGContextAddLineToPoint(c, x, y + h);
-    CGContextClosePath(c);
-    CGContextFillPath(c);
-}
-
-static CGFloat scatter(int i) {
-    unsigned n = (unsigned)i * 2654435761u;
-    n ^= n >> 16;
-    return (n * 2246822519u >> 8) / 16777216.;
-}
-
-static void glint(Canvas c, Ink ink, CGFloat x, CGFloat y, CGFloat w) {
-    for (int i = 4; i >= 1; --i)
-        oval(c, ink, .13, x, y, w * i * .24, i * 1.3);
-    diamond(c, ink, .92, x, y, w, .92);
-    diamond(c, 0xffffff, .9, x, y, 1.2, 5);
-}
+#import "SGPortMotionPaint.h"
 
 static void drawAquarium(Canvas c, CGFloat phase) {
     // Window reflections and a sign bleeding into wet glass.
@@ -449,8 +378,7 @@ static void drawVisualizers(Canvas c, CGFloat phase) {
 
 // Card coordinates are 480 x 640. The active caption can fill x=28…452,
 // y=404…572. Keep hard edges, flares and patterns outside that rectangle.
-// Seed from the words so repeated choruses keep their art and the preview
-// and movie agree, without starting a display link on the Lock Screen.
+// Keep the base art stable across lyric changes. Only the overlay moves.
 void SGPortDrawCardArt(Canvas c, const char *theme, unsigned seed) {
     if (!theme) return;
     CGFloat phase = scatter((int)(seed & 65535));
