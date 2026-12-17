@@ -104,8 +104,12 @@ static NSHashTable<UIView *> *activeLyrics;
 static NSHashTable<SGShaderPortView *> *coveredPlayers;
 
 static BOOL shaderVisible(UIView *view) {
+    // Interactive dismissal sets the model alpha to its endpoint before
+    // the user lets go. The player field still owns its visible layers.
     for (UIView *host = view; host; host = host.superview) {
-        if (host.hidden || host.alpha < .01) return NO;
+        if (host.hidden) return NO;
+        if (host.alpha < .01 && host.layer.presentationLayer.opacity < .01)
+            return ShaderHostClosing(view);
     }
     return YES;
 }
@@ -154,6 +158,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     CAMetalLayer *_backdrop;
     CFTimeInterval _unavailableSince;
     BOOL _reading;
+    BOOL _resigned, _interrupted;
+    __weak UIScene *_deactivatingScene;
     BOOL _ownsField;
     SGKaraokeLine *_line;
     NSArray<SGKaraokeLine *> *_lyricSource;
@@ -176,7 +182,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                              UIApplicationDidEnterBackgroundNotification, NSProcessInfoPowerStateDidChangeNotification,
                              NSProcessInfoThermalStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
-                             UISceneWillDeactivateNotification, UISceneDidActivateNotification])
+                             UISceneWillDeactivateNotification, UISceneDidActivateNotification, UISceneDidEnterBackgroundNotification])
         [center addObserver:self selector:@selector(stateChanged:) name:name object:nil];
 
     if (!shader.builtInPrism) {
@@ -236,8 +242,18 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         return;
     }
     if ([note.object isKindOfClass:UIScene.class] && note.object != self.window.windowScene) return;
-    if ([note.name isEqual:UIApplicationWillResignActiveNotification] ||
-        [note.name isEqual:UISceneWillDeactivateNotification]) { [self stop]; return; }
+    // The "will" notifications precede the state property changes. A
+    // queued layout or artwork delivery must not restart the display link.
+    if ([note.name isEqual:UIApplicationWillResignActiveNotification]) _resigned = YES;
+    if ([note.name isEqual:UIApplicationDidBecomeActiveNotification]) _resigned = NO;
+    if ([note.name isEqual:UISceneWillDeactivateNotification]) _deactivatingScene = note.object;
+    if ([note.name isEqual:UISceneDidActivateNotification]) _deactivatingScene = nil;
+    if ([note.name isEqual:UIApplicationDidEnterBackgroundNotification] ||
+        [note.name isEqual:UISceneDidEnterBackgroundNotification]) {
+        [self holdPresentation];
+        [self detachVideo];
+        return;
+    }
     if ([note.name isEqual:UIAccessibilityReduceMotionStatusDidChangeNotification]) {
         if (UIAccessibilityIsReduceMotionEnabled()) {
             [_tilt stopDeviceMotionUpdates];
@@ -329,6 +345,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [_link invalidate];
     _link = nil;
     _frozenAt = 0;
+    _interrupted = NO;
     _unavailableSince = 0;
     [_page sg_restoreWords];
     _page = nil;
@@ -343,12 +360,28 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self.superview.superview setNeedsLayout];
 }
 
+- (BOOL)presentationActive {
+    UIScene *scene = self.window.windowScene;
+    return !_resigned && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+        (!scene || (scene != _deactivatingScene && scene.activationState == UISceneActivationStateForegroundActive));
+}
+
+// System sheets, Control Center and the app switcher can all leave the
+// player visible. Keep its drawable, backdrop and cover/word masks together.
+- (void)holdPresentation {
+    _interrupted = YES;
+    if (_link && !_link.paused) [self freeze];
+}
+
 // Keep the last drawable when paused. Only explicit changes (a skip, newly
 // decoded artwork or a resize) need a fresh still before the next play event.
 - (void)wakeFrame {
-    if (!_link.paused || [coveredPlayers containsObject:self]) return;
+    if (!_link.paused || _interrupted || ![self presentationActive] || [coveredPlayers containsObject:self]) return;
     CFTimeInterval now = CACurrentMediaTime();
-    _started += now - _frozenAt;
+    CFTimeInterval held = now - _frozenAt;
+    _started += held;
+    if (_tapAt) _tapAt += held;
+    if (_trackAt) _trackAt += held;
     _lastFrame = now - 1. / _frameRate;
     _frozenAt = 0;
     _link.paused = NO;
@@ -380,11 +413,16 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)updateMotion {
     SPTPlayerState *state = SGPlayerState();
+    if (_shader.problem || !self.window || CGRectIsEmpty(self.bounds) ||
+        ShaderHostOffscreen(self.superview) || SGCloverPaused()) {
+        [self stop];
+        return;
+    }
+    if (![self presentationActive]) { [self holdPresentation]; return; }
+    BOOL resume = _interrupted;
+    _interrupted = NO;
     // A frozen lyrics bitmap would cover the user's scrolling or scrubbing.
-    if (_shader.problem || !self.window || CGRectIsEmpty(self.bounds) || ShaderHostOffscreen(self.superview) ||
-        (self.window.windowScene && self.window.windowScene.activationState != UISceneActivationStateForegroundActive) ||
-        UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
-        SGCloverPaused() || (_shader.spot == SGShaderPortSpotLyrics && (!state.isPlaying || state.isPaused))) {
+    if (_shader.spot == SGShaderPortSpotLyrics && (!state.isPlaying || state.isPaused)) {
         [self stop];
         return;
     }
@@ -407,7 +445,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         _tilt.deviceMotionUpdateInterval = 1. / MIN(60.f, _frameRate);
     }
     if (fresh) [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-    else if (_link.paused && !_ownsField && shaderVisible(self.superview)) [self wakeFrame];
+    else if (resume || (_link.paused && !_ownsField && shaderVisible(self.superview))) [self wakeFrame];
 }
 
 - (void)didMoveToWindow {
@@ -731,11 +769,11 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
 
 - (void)step:(CADisplayLink *)link {
     if (link != _link) return;
-    if (!self.window || CGRectIsEmpty(self.bounds) || _shader.problem || ShaderHostOffscreen(self.superview) ||
-        UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+    if (!self.window || CGRectIsEmpty(self.bounds) || _shader.problem || ShaderHostOffscreen(self.superview)) {
         [self stop];
         return;
     }
+    if (_interrupted || ![self presentationActive]) { [self holdPresentation]; return; }
     SPTPlayerState *state = SGPlayerState();
     BOOL playing = state.isPlaying && !state.isPaused;
     if (!playing) {

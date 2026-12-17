@@ -891,9 +891,11 @@
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "卡片动画";
 "settings.clover.card_motion_detail" = "在歌词上方循环播放一段无声动画。关闭后显示静态卡片。";
+"settings.clover.classics" = "经典";
 "settings.clover.clip_note" = "播放音乐时，视频会静音循环播放。开启“减弱动态效果”后将显示静态画面。";
 "settings.clover.dance" = "舞者会随着音乐起舞。仅在想替换动画时才需要添加视频。";
 "settings.clover.drama" = "Drama & Suspense";
+"settings.clover.duotone" = "双色调";
 "settings.clover.effects" = "Effects";
 "settings.clover.failed" = "Import failed";
 "settings.clover.formats" = "Workshop JSON, Metal or a WGSL draft ZIP";
@@ -902,7 +904,9 @@
 "settings.clover.imported" = "Imported";
 "settings.clover.imported_into" = "%@ was added to %@.";
 "settings.clover.included" = "Included with Clover";
+"settings.clover.iris_note" = "随低音扩张的频谱环。";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
+"settings.clover.levels_note" = "每个频段均有独立的分段电平表。";
 "settings.clover.listening_room" = "听音室";
 "settings.clover.lock_note" = "Prism 首次准备循环动画时，请保持 Spotify 打开。歌词卡片会随歌曲播放而更新。";
 "settings.clover.lock_screen" = "Lock Screen";
@@ -910,6 +914,7 @@
 "settings.clover.match" = "跟随播放器";
 "settings.clover.match_note" = "跟随播放器场景，或使用对应系列的歌词卡片。";
 "settings.clover.name" = "Clover";
+"settings.clover.newspaper" = "报纸";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
 "settings.clover.reload" = "Reload library";
@@ -919,9 +924,11 @@
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sleeve_detail" = "用专辑封面制成的胶片。";
 "settings.clover.still" = "从“文件”添加最长 30 秒的视频前，此场景会显示静态画面。";
 "settings.clover.subtitle" = "Choose animated effects for your music.";
 "settings.clover.tab_bar" = "Tab bar";
+"settings.clover.trace_note" = "纤细的线条跟随实时声波起伏。";
 "settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
 "settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
 "settings.clover.typography" = "文字排版";

@@ -166,6 +166,8 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase);
 @end
 BOOL SGRCompactMorphSupported(Class compact);
 void SGRPlayerMorphLeavingPage(UIView *player);
+// A full-bleed effect may already own the cover before the player first lays out.
+void SGRPlayerMorphSetCoverProvider(BOOL (^replaced)(void));
 // The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);

@@ -381,16 +381,20 @@ static void update(void) {
         return;
     }
     if (pick != selected || ![uri isEqual:trackURI]) resetTrack(pick, uri);
+    if (nativeChoiceChanged()) { yieldArtwork(); return; }
     if (![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork]) {
-        // Retire work even if a movie or the first web snapshot is still in flight.
-        if (hadArtworkSupport) resetTrack(pick, uri);
+        // iOS can briefly withdraw 3:4 support during system transitions.
+        // Keep this track's published offer until support returns. An actual
+        // track, setting or power change still retires it above.
+        if (hadArtworkSupport && !published) resetTrack(pick, uri);
         pick.clipStatus = @"Waiting for 3:4 artwork support";
         if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive && artworkChecks++ < 6) wakeAfter(1);
         else stopCue();
         return;
     }
     hadArtworkSupport = YES;
-    if (nativeChoiceChanged()) { yieldArtwork(); return; }
+    artworkChecks = 0;
+    if (published) pick.clipStatus = pick.lockStyle ? @"Card ready" : @"Clip ready";
     if (pick.lockStyle) updateCard(state);
     else {
         stopCue();

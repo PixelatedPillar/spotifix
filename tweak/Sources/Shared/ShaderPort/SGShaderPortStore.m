@@ -358,6 +358,9 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
 }
 
 NSString *SGShaderPortCollectionTitle(NSString *folder) {
+    if ([folder isEqual:@"Messages"]) return SGL(@"settings.lockscreen.lyrics_layout.choice.messages", @"Messages");
+    if ([folder isEqual:@"Newspaper"]) return SGL(@"settings.clover.newspaper", @"Newspaper");
+    if ([folder isEqual:@"Duotone"]) return SGL(@"settings.clover.duotone", @"Duotone");
     if ([folder isEqual:@"Sci-Fi"]) return SGL(@"settings.clover.scifi", @"Sci-Fi");
     if ([folder isEqual:@"After Dark"]) return SGL(@"settings.clover.after_dark", @"After Dark");
     if ([folder isEqual:@"Drama & Suspense"]) return SGL(@"settings.clover.drama", @"Drama & Suspense");
@@ -395,13 +398,14 @@ static NSArray<NSURL *> *contents(NSURL *folder) {
     return items;
 }
 
-static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableDictionary<NSString *, SGPortShader *> *byID) {
+static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSSet<NSString *> *oldStyles,
+                    NSMutableDictionary<NSString *, SGPortShader *> *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
     }]) {
         if (item.hasDirectoryPath) {
-            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundleFolder, byID);
+            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundleFolder, oldStyles, byID);
             continue;
         }
         NSString *ext = item.pathExtension.lowercaseString;
@@ -410,6 +414,9 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableD
             [item.URLByDeletingPathExtension URLByAppendingPathExtension:@"metal"].path]) continue;
         SGPortShader *shader = SGShaderPortRead(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent));
         if (!shader) continue;
+        // An app upgrade can leave old packaged CSS cards beside the new
+        // resources. Never apply this filter to a user's Documents folder.
+        if (shader.lockStyle && [oldStyles containsObject:shader.identifier]) continue;
         NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier];
         // Existing Workshop imports keep their settings and update the bundled
         // entry in place. Never list the same scene twice or lose its grouping.
@@ -422,6 +429,11 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableD
         BOOL cinema = [bundleFolder isEqual:legacyFolder] && !root && shader.spot == SGShaderPortSpotPlayer;
         BOOL workshop = [bundleFolder isEqual:currentFolder] && shader.spot == SGShaderPortSpotPlayer;
         shader.collection = cinema ? folder.lastPathComponent : workshop ? @"Workshop" : previous.collection;
+        if (shader.spot == SGShaderPortSpotLyrics) {
+            if ([bundleFolder isEqual:@"SpotifixLyrics"]) shader.collection = @"Spotifix";
+            else if ([bundleFolder isEqual:currentFolder]) shader.collection = @"Workshop";
+        }
+        if (shader.lockStyle && !bundleFolder) shader.collection = nil;
         shader.film = cinema ? item.lastPathComponent.stringByDeletingPathExtension : previous.film;
         byID[key] = shader;
     }
@@ -429,11 +441,7 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableD
 
 // The catalog and its poster paths come exclusively from the resource bundle.
 // Resolve after collecting imports so a newer copy keeps the same card.
-static void addCinemaCards(NSMutableArray<SGPortShader *> *library) {
-    NSURL *folder = [SGResourceBundle().resourceURL URLByAppendingPathComponent:@"CinemaCards" isDirectory:YES];
-    NSData *data = [NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:@"catalog.json"]];
-    NSDictionary *catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    if (![catalog isKindOfClass:NSDictionary.class]) { sg_retired = nil; return; }
+static void addCinemaCards(NSMutableArray<SGPortShader *> *library, NSURL *folder, NSDictionary *catalog) {
     NSMutableSet *retired = [NSMutableSet setWithArray:catalog[@"retired"] ?: @[]];
     for (SGPortShader *player in library.copy) {
         // An imported copy always takes precedence over a retired stock choice.
@@ -466,13 +474,34 @@ static void addCinemaCards(NSMutableArray<SGPortShader *> *library) {
 
 static void scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
-    NSString *resources = SGResourceBundle().resourceURL.URLByResolvingSymlinksInPath.path;
+    NSURL *resources = SGResourceBundle().resourceURL.URLByResolvingSymlinksInPath;
+    NSURL *folder = [resources URLByAppendingPathComponent:@"CinemaCards" isDirectory:YES];
+    NSData *data = [NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:@"catalog.json"]];
+    NSDictionary *catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![catalog isKindOfClass:NSDictionary.class]) catalog = @{};
+    NSDictionary *editions = catalog[@"editions"];
+    NSMutableSet *oldStyles = [NSMutableSet setWithArray:catalog[@"retired"] ?: @[]];
+    // Reuse the original selection IDs. A valid manual import with that ID
+    // can still replace the native edition below.
+    for (NSString *identifier in editions) {
+        NSDictionary *style = editions[identifier];
+        SGPortShader *card = lyricsCard();
+        card.identifier = identifier;
+        card.name = SGShaderPortCollectionTitle(style[@"album"]);
+        card.collection = SGL(@"settings.clover.classics", @"Classics");
+        card.lockStyle = style;
+        byID[[NSString stringWithFormat:@"%ld:%@", (long)card.spot, identifier]] = card;
+        [oldStyles addObject:identifier];
+    }
+    collect([resources URLByAppendingPathComponent:@"SpotifixLyrics" isDirectory:YES],
+            YES, @"SpotifixLyrics", nil, byID);
     for (NSURL *root in shaderRoots()) {
-        BOOL bundled = [root.URLByDeletingLastPathComponent.path isEqual:resources];
-        collect(root, YES, bundled ? root.lastPathComponent : nil, byID);
+        BOOL bundled = [root.URLByDeletingLastPathComponent.path isEqual:resources.path];
+        BOOL local = [root.path isEqual:localRoot(root.lastPathComponent).path];
+        collect(root, YES, bundled ? root.lastPathComponent : nil, local ? nil : oldStyles, byID);
     }
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
-    addCinemaCards(library);
+    addCinemaCards(library, folder, catalog);
     [library addObjectsFromArray:@[albumCard(@"Listening Room", @"AvenirNext-Bold", @"left"),
                                    albumCard(@"Atmospheres", @"Georgia-Bold", @"center"),
                                    albumCard(@"Typography", @"HelveticaNeue-Bold", @"left"),

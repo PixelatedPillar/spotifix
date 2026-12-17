@@ -175,6 +175,26 @@ restart Spotify. Lock Screen effects require iOS 26 and support for animated
 artwork. Keep Spotify open with music playing while Prism prepares its loop.
 It reuses that loop across songs.
 
+In **Clover → Full-screen lyrics → Spotifix**, choose a visualiser for the music.
+
+- **Trace** draws the live waveform in fine lines.
+- **Levels** uses a separate meter for each frequency band.
+- **Iris** surrounds the lyrics with two curves that open with the bass.
+
+All three show upcoming words in grey. Words light up in white as they’re sung
+and stay white until the line ends. On songs timed by line, **Adjust effect →
+Simulate word timing** uses estimated word times. It shares the switch in
+Lyrics settings. With it off, those songs highlight one line at a time. Unsynced
+text stays readable without highlights.
+
+Each visualiser takes a tint from the album cover. With monochrome covers,
+Trace uses silver, Levels uses terracotta and Iris uses champagne. Set
+**Cover tint** to zero in **Adjust effect** to keep your own accent. You
+can also change brightness and response. Reduce Motion keeps the background
+still. The other lyric effects are under **Workshop**
+and **Imported**. Opening Control Center briefly holds the current scene until
+you return.
+
 Choose **Clover → Lock Screen → Match Player** to follow your Player selection.
 You can also choose any of these designs independently.
 
@@ -182,11 +202,12 @@ You can also choose any of these designs independently.
   jukebox strip in **Twist Contest**, the carpet in **Last Floor** and the handwritten lettering in **October Flight**.
 - **Listening Room** pairs a record sleeve with a turntable. **Atmospheres** fades the artwork into its own colours.
 - **Typography** sets the lyric like a concert poster. **Visualizers** refracts the cover through glass strips.
+- **Classics** brings back **Messages**, **Duotone** and **Newspaper** as native cards. They use the current cover and work without WebKit.
 - **Prism** plays a six-second loop of shifting light without lyrics.
 - **Synced lyrics card** frames the sleeve in a film strip. This is also the fallback for unmatched effects.
 
 **Clover → Lock Screen → Animate cards** is on by default for the 20 Cinema
-designs and five album cards. Each has a four-second silent loop above the
+designs, five album cards and three Classics. Each has a four-second silent loop above the
 lyrics. Switch it off for still cards. Pausing, Reduce Motion and a warm phone
 also keep the cards still. Prism has its own loop.
 

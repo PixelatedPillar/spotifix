@@ -891,9 +891,11 @@
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Animate cards";
 "settings.clover.card_motion_detail" = "Play a short silent loop above the lyrics. Turn this off for still cards.";
+"settings.clover.classics" = "Classics";
 "settings.clover.clip_note" = "Loops silently during playback. Reduce Motion keeps the still.";
 "settings.clover.dance" = "The dancers move with the music. Add a video only if you want to replace the animation.";
 "settings.clover.drama" = "Drama & Suspense";
+"settings.clover.duotone" = "Duotone";
 "settings.clover.effects" = "Effects";
 "settings.clover.failed" = "Import failed";
 "settings.clover.formats" = "Workshop JSON, Metal or a WGSL draft ZIP";
@@ -902,7 +904,9 @@
 "settings.clover.imported" = "Imported";
 "settings.clover.imported_into" = "%@ was added to %@.";
 "settings.clover.included" = "Included with Clover";
+"settings.clover.iris_note" = "A ring of frequencies that opens with the bass.";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
+"settings.clover.levels_note" = "A segmented meter for each frequency band.";
 "settings.clover.listening_room" = "Listening Room";
 "settings.clover.lock_note" = "Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.";
 "settings.clover.lock_screen" = "Lock Screen";
@@ -910,6 +914,7 @@
 "settings.clover.match" = "Match Player";
 "settings.clover.match_note" = "Follow your Player scene or use its collection’s lyric card.";
 "settings.clover.name" = "Clover";
+"settings.clover.newspaper" = "Newspaper";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
 "settings.clover.reload" = "Reload library";
@@ -919,9 +924,11 @@
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sleeve_detail" = "A film strip drawn from the album cover.";
 "settings.clover.still" = "This scene uses a still until you add a clip from Files. Choose up to 30 seconds.";
 "settings.clover.subtitle" = "Choose animated effects for your music.";
 "settings.clover.tab_bar" = "Tab bar";
+"settings.clover.trace_note" = "Fine lines follow the live waveform.";
 "settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
 "settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
 "settings.clover.typography" = "Typography";

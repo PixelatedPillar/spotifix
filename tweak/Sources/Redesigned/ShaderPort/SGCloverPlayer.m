@@ -27,6 +27,10 @@ BOOL ShaderHostOffscreen(UIView *field) {
     return [field isKindOfClass:SGRArtworkField.class] && ((SGRArtworkField *)field).offscreen;
 }
 
+BOOL ShaderHostClosing(UIView *field) {
+    return field && field == SGRPlayerField() && SGRPlayerClosePending();
+}
+
 // Only the artwork plane belongs to us. Keep the host's motion and spectrum
 // sources available to shaders, without drawing their original effects too.
 static void reconcileField(UIView *field) {
@@ -326,6 +330,11 @@ void ShaderHostInstallPlayer(void) {
         }];
     }
     if (!SGRedesignedUI()) return;
+    // On opening, the transition can start before the field's first layout.
+    SGRPlayerMorphSetCoverProvider(^BOOL{
+        return SGShaderPortReplacesCover(SGRPlayerField()) ||
+            (SGShaderPortOn() && !SGCloverPaused() && SGShaderPortPick(SGShaderPortSpotPlayer).workshop);
+    });
     overlayClass = NSClassFromString(@"SGRPlayerLyricsOverlay");
     fullscreenClass = NSClassFromString(@"_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView");
     landscapeClass = NSClassFromString(@"SGRLandscapeLyricsController");

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check both libraries against the on-device Workshop loader, without requiring Metal."""
+"""Check bundled effects against the on-device Workshop loader, without requiring Metal."""
 from collections import Counter
 from hashlib import sha256
 import json
@@ -12,6 +12,7 @@ TWEAK = Path(__file__).resolve().parents[2] / "tweak"
 WORKSHOP = TWEAK / "CloverShaders"
 CINEMA = TWEAK / "layout/Library/Application Support/Retrine.bundle/ChromaShaders"
 CARDS = CINEMA.parent / "CinemaCards"
+ORIGINALS = CINEMA.parent / "SpotifixLyrics"
 
 
 def check(path, condition, message):
@@ -47,6 +48,22 @@ def validate(path, kind):
         check(path, asset, f"missing {name}")
         if image.get("hash"):
             check(path, sha256(asset.read_bytes()).hexdigest() == image["hash"], f"{name} hash mismatch")
+    if path.parent == ORIGINALS:
+        source = shader["msl"]
+        check(path, not slots and shader.get("passes", {}).get("background") is True and
+              all("chromaBackground" + stage in source for stage in ("Vertex", "Fragment")),
+              "expected a self-contained lyric visualiser with a background pass")
+        check(path, "audio" in manifest["uses"] and "chromaSoundTexture [[texture(3)]]" in source and
+              "chromaSoundTexture.sample(" in source, "missing live sound input")
+        check(path, "chromaWordTexture" in source and "chromaLineDataTexture" in source and
+              "line.now" in source and "f.reduceMotion" in source,
+              "missing word timing or reduced motion handling")
+        check(path, [(p["id"], p["slot"]) for p in manifest["params"]] ==
+              [("light", 0), ("atmosphere", 3), ("response", 4), ("tint", 5)],
+              "lyric controls no longer match the uniform layout")
+        check(path, shader["id"] == "spotifix.lyrics." + path.stem.lower() and
+              manifest["name"] == path.stem and 0 < manifest["fps"] <= 30,
+              "unexpected visualiser identity or frame rate")
     if shader["id"] == "spotifix.cinema.vol3.case":
         check(path, manifest.get("danceRig") is True and manifest.get("sceneClip") is True,
               "Twist Contest needs both its dance rig and the optional clip input")
@@ -85,6 +102,15 @@ def check_catalog(groups):
         check(path, set(catalog[key]) == groups[group], f"{group} and catalog IDs differ")
     check(path, set(catalog["workshop"].values()) ==
           {"Listening Room", "Atmospheres", "Typography", "Visualizers"}, "unrecognized or empty collection")
+    editions = catalog["editions"]
+    check(path, len(editions) == 3 and {s["album"] for s in editions.values()} ==
+          {"Messages", "Duotone", "Newspaper"}, "invalid classic card set")
+    for identifier, style in editions.items():
+        check(path, identifier.startswith("style:") and identifier not in groups["LockScreen"] and
+              style["align"] in {"left", "center"} and style["font"] and
+              all(re.fullmatch(r"[0-9A-F]{6}", style[key]) for key in ("accent", "ink")),
+              "invalid native card or duplicate style ID")
+    groups["LockScreen"].update(editions)
     retired = set(catalog["retired"])
     check(path, not retired.intersection(groups["Cinema"] | groups["Player"] | groups["LockScreen"]),
           "active effect marked retired")
@@ -119,11 +145,20 @@ def main():
             if kind in groups:
                 groups[kind].add(("style:" if kind == "LockScreen" else "workshop:") + identifier)
             counts[kind] += 1
+    originals = sorted(ORIGINALS.glob("*.json"))
+    check(ORIGINALS, {path.stem for path in originals} == {"Trace", "Levels", "Iris"},
+          "missing or unrecognised lyric visualiser")
+    for path in originals:
+        key = ("Lyrics", validate(path, "Lyrics"))
+        check(path, key not in seen, "duplicate lyric identifier")
+        seen.add(key)
+    counts["Visualisers"] = len(originals)
     counts["Cinema cards"] = check_catalog(groups)
+    counts["Lock Screen classics"] = len(groups["LockScreen"])
     for font in (WORKSHOP / "Fonts").rglob("*.ttf"):
         check(font, (font.parent / "OFL.txt").is_file(), "missing font licence")
         counts["Fonts"] += 1
-    for kind in ("Player", "Cinema", "Lyrics", "Cinema cards", "Fonts"):
+    for kind in ("Player", "Cinema", "Lyrics", "Visualisers", "Cinema cards", "Lock Screen classics", "Fonts"):
         check(WORKSHOP, counts[kind], f"no {kind} entries")
         print(f"{kind} {counts[kind]}")
 

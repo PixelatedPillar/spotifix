@@ -891,9 +891,11 @@
 "settings.clover.card" = "Карточка с синхронным текстом";
 "settings.clover.card_motion" = "Анимация карточек";
 "settings.clover.card_motion_detail" = "Над текстом песни повторяется короткая анимация без звука. Отключите эту настройку для статичных карточек.";
+"settings.clover.classics" = "Классика";
 "settings.clover.clip_note" = "Во время воспроизведения ролик повторяется без звука. При включённом уменьшении движения остаётся статичный кадр.";
 "settings.clover.dance" = "Танцоры двигаются в такт музыке. Добавьте видео, если хотите заменить анимацию.";
 "settings.clover.drama" = "Драма и триллер";
+"settings.clover.duotone" = "Дуотон";
 "settings.clover.effects" = "Эффекты";
 "settings.clover.failed" = "Ошибка импорта";
 "settings.clover.formats" = "JSON из Workshop, Metal или ZIP с черновиком WGSL";
@@ -902,7 +904,9 @@
 "settings.clover.imported" = "Импортировано";
 "settings.clover.imported_into" = "Эффект «%@» добавлен в раздел «%@».";
 "settings.clover.included" = "Входит в Clover";
+"settings.clover.iris_note" = "Кольцо частот расширяется в такт басу.";
 "settings.clover.keywords" = "Clover шейдеры Prism Metal WGSL эффекты анимированный фон плеер текст экран блокировки";
+"settings.clover.levels_note" = "Сегментный индикатор для каждой полосы частот.";
 "settings.clover.listening_room" = "Зал прослушивания";
 "settings.clover.lock_note" = "Оставьте Spotify открытым, пока Prism готовит первый цикл. Карточки с текстом обновляются по ходу песни.";
 "settings.clover.lock_screen" = "Экран блокировки";
@@ -910,6 +914,7 @@
 "settings.clover.match" = "Как в плеере";
 "settings.clover.match_note" = "Показывать сцену плеера или карточку с текстом песни из той же коллекции.";
 "settings.clover.name" = "Clover";
+"settings.clover.newspaper" = "Газета";
 "settings.clover.paused" = "Clover приостановлен";
 "settings.clover.power" = "В режиме энергосбережения Clover приостанавливается. При отключении Clover настройки сохраняются.";
 "settings.clover.reload" = "Обновить библиотеку";
@@ -919,9 +924,11 @@
 "settings.clover.resume" = "Эффекты возобновятся, когда режим энергосбережения будет выключен и устройство остынет.";
 "settings.clover.retry" = "Нажмите, чтобы повторить попытку.";
 "settings.clover.scifi" = "Фантастика";
+"settings.clover.sleeve_detail" = "Киноплёнка с обложкой альбома.";
 "settings.clover.still" = "Сцена остаётся неподвижной, пока вы не добавите ролик длиной до 30 секунд из приложения «Файлы».";
 "settings.clover.subtitle" = "Выберите анимированные эффекты для музыки.";
 "settings.clover.tab_bar" = "Панель вкладок";
+"settings.clover.trace_note" = "Тонкие линии повторяют звуковую волну.";
 "settings.clover.trust" = "Импортируйте эффекты только из надёжных источников. Файлы компилируются на этом устройстве.";
 "settings.clover.try_prism" = "Выберите сцену в плеере и коснитесь изображения во время воспроизведения.";
 "settings.clover.typography" = "Типографика";

@@ -92,7 +92,8 @@ static void verifyCardMotion(NSString *here, CGImageRef backdrop) {
     const char *themes[] = {
         "aquarium", "tunnel", "freeway", "jukebox", "rain", "session", "cage", "pumpkin", "rail", "lagoon",
         "impact", "bonfire", "overlook", "tempo", "dashboard", "projection", "sietch", "fold", "orbit", "code",
-        "Sleeve", "Listening Room", "Atmospheres", "Typography", "Visualizers"
+        "Sleeve", "Listening Room", "Atmospheres", "Typography", "Visualizers",
+        "Messages", "Duotone", "Newspaper"
     };
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef ctx = CGBitmapContextCreate(NULL, 480, 640, 8, 480 * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);

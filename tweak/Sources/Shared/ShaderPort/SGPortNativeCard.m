@@ -1,5 +1,6 @@
 #import "SGPortNativeCard.h"
 #import "SGPortCardArt.h"
+#import "SGPortEditions.h"
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 
 // One worker across track changes. All drawing and cached state stay on this queue.
@@ -161,6 +162,7 @@ static void drawRecord(CGContextRef ctx, UIImage *cover) {
 }
 
 static UIImage *albumBackground(NSString *layout, UIImage *cover, CGSize size) {
+    if (SGPortIsEdition(layout)) return SGPortEditionBackground(layout, cover, size);
     CGImageRef base = SGLyricsClipDimmedArtwork(cover.CGImage, size);
     if (!base) return nil;
     UIImage *image = [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
@@ -213,25 +215,90 @@ static UIImage *albumBackground(NSString *layout, UIImage *cover, CGSize size) {
     return image;
 }
 
-// Measure both blocks before drawing. Give translations a second line when
-// possible, but never truncate the current lyric to make room for a preview.
-static NSAttributedString *caption(NSString *text, NSString *face, UIColor *ink, NSTextAlignment align,
-                                   CGFloat start, CGFloat minimum, CGSize room, CGFloat *height) {
-    NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
-    paragraph.alignment = align;
-    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
-    paragraph.lineBreakStrategy = NSLineBreakStrategyPushOut;
-    for (CGFloat points = start; ; points = MAX(minimum, points - 2)) {
-        UIFont *font = face.length ? [UIFont fontWithName:face size:points] : nil;
-        if (!font) font = [UIFont systemFontOfSize:points weight:face ? UIFontWeightBold : UIFontWeightMedium];
-        NSDictionary *attrs = @{NSFontAttributeName:font, NSParagraphStyleAttributeName:paragraph,
-                                NSForegroundColorAttributeName:ink};
-        NSAttributedString *words = [[NSAttributedString alloc] initWithString:text attributes:attrs];
-        *height = ceil([words boundingRectWithSize:CGSizeMake(room.width, CGFLOAT_MAX)
-            options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading context:nil].size.height);
-        if (*height <= room.height || points <= minimum) return words;
-    }
+// Keep fitting, positioning and drawing on the same text layout. In particular,
+// a fallback font for a second script may change the height of just one line.
+@interface SGPortCaption : NSObject
+@property(nonatomic,readonly) CGRect bounds;
+- (instancetype)initWithText:(NSString *)text font:(UIFont *)font ink:(UIColor *)ink
+                   alignment:(NSTextAlignment)alignment width:(CGFloat)width;
+- (BOOL)fitHeight:(CGFloat)height minimum:(NSInteger)minimum;
+- (CGFloat)balanceCenteredLines;
+- (void)limitLines:(NSUInteger)lines height:(CGFloat)height;
+- (void)drawAt:(CGPoint)origin;
+@end
+
+@implementation SGPortCaption {
+    NSTextStorage *_text;
+    NSLayoutManager *_layout;
+    NSTextContainer *_column;
+    UIFont *_face;
 }
+
+- (instancetype)initWithText:(NSString *)text font:(UIFont *)font ink:(UIColor *)ink
+                   alignment:(NSTextAlignment)alignment width:(CGFloat)width {
+    if (!(self = [super init])) return nil;
+    NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
+    paragraph.alignment = alignment;
+    paragraph.lineBreakStrategy = NSLineBreakStrategyStandard;
+    _face = font;
+    _text = [[NSTextStorage alloc] initWithString:text attributes:@{
+        NSFontAttributeName:font, NSParagraphStyleAttributeName:paragraph, NSForegroundColorAttributeName:ink
+    }];
+    _layout = [NSLayoutManager new];
+    _column = [[NSTextContainer alloc] initWithSize:CGSizeMake(width, CGFLOAT_MAX)];
+    _column.lineFragmentPadding = 0;
+    _column.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_layout addTextContainer:_column];
+    [_text addLayoutManager:_layout];
+    return self;
+}
+
+- (CGRect)bounds {
+    [_layout ensureLayoutForTextContainer:_column];
+    return CGRectIntegral([_layout usedRectForTextContainer:_column]);
+}
+
+- (void)limitLines:(NSUInteger)lines height:(CGFloat)height {
+    _column.maximumNumberOfLines = lines;
+    _column.size = CGSizeMake(_column.size.width, height);
+}
+
+- (BOOL)fitHeight:(CGFloat)height minimum:(NSInteger)minimum {
+    // Step down only as far as required, then search for the largest size
+    // that keeps every word. Short phrases usually need just one measurement.
+    NSInteger lo = minimum, hi = _face.pointSize, points = hi;
+    NSRange range = NSMakeRange(0, _text.length);
+    while (lo <= hi) {
+        [_text addAttribute:NSFontAttributeName value:[_face fontWithSize:points] range:range];
+        if (self.bounds.size.height <= height) lo = points + 1;
+        else hi = points - 1;
+        if (lo > hi) break;
+        points = (lo + hi) / 2;
+    }
+    if (hi < minimum) return NO;
+    if (hi != points) [_text addAttribute:NSFontAttributeName value:[_face fontWithSize:hi] range:range];
+    return YES;
+}
+
+- (CGFloat)balanceCenteredLines {
+    // Bring the ends of a centered phrase closer together without shrinking
+    // the type or forcing a line break inside a cluster of joined glyphs.
+    CGFloat height = self.bounds.size.height;
+    UIFont *font = [_text attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL];
+    if (height <= ceil(font.lineHeight) || _column.size.height != CGFLOAT_MAX) return 0;
+    CGSize full = _column.size;
+    for (CGFloat inset = 32; inset >= 16; inset -= 16) {
+        _column.size = CGSizeMake(full.width - inset * 2, full.height);
+        if (self.bounds.size.height <= height) return inset;
+    }
+    _column.size = full;
+    return 0;
+}
+
+- (void)drawAt:(CGPoint)origin {
+    [_layout drawGlyphsForGlyphRange:[_layout glyphRangeForTextContainer:_column] atPoint:origin];
+}
+@end
 
 static UIColor *cardInk(NSString *hex, unsigned int rgb) {
     if (hex) [[NSScanner scannerWithString:hex] scanHexInt:&rgb];
@@ -239,49 +306,88 @@ static UIColor *cardInk(NSString *hex, unsigned int rgb) {
                             blue:(rgb & 255)/255.0 alpha:1];
 }
 
+static unsigned albumAccent(NSString *layout) {
+    if ([layout isEqual:@"Listening Room"]) return 0xffd995;
+    if ([layout isEqual:@"Atmospheres"]) return 0xffd7c1;
+    if ([layout isEqual:@"Typography"]) return 0xffa085;
+    if ([layout isEqual:@"Visualizers"]) return 0x9df5ff;
+    return 0xffe4b9;
+}
+
 static UIImage *cardFrame(CGImageRef background, CGSize size, NSDictionary *style,
-                          NSString *line, NSString *aside, BOOL hasArtwork) {
-    UIColor *accent = cardInk(style[@"accent"], 0xe5e5ec);
-    UIColor *ink = cardInk(style[@"ink"], 0xffffff);
+                          NSString *line, NSString *translation, NSString *next, BOOL hasArtwork) {
+    NSString *layout = style[@"album"];
+    BOOL poster = style[@"poster"] != nil;
+    BOOL edition = hasArtwork && SGPortIsEdition(layout);
+    BOOL bare = !poster && !hasArtwork;
+    BOOL type = [layout isEqual:@"Typography"];
+    UIColor *accent = cardInk(bare ? nil : style[@"accent"], albumAccent(layout));
+    UIColor *ink = cardInk(bare ? nil : style[@"ink"], 0xffffff);
     NSTextAlignment align = [style[@"align"] isEqual:@"center"] ? NSTextAlignmentCenter : NSTextAlignmentNatural;
+    NSString *lead = trim(line), *translationText = trim(translation), *following = trim(next);
+    BOOL rest = !lead.length, translated = translationText.length && ![translationText isEqual:lead];
+    NSString *main = rest ? following : lead;
+    NSString *aside = rest ? nil : translated ? translationText : following;
+    if ([aside isEqual:main]) aside = nil;
     return [cinemaRenderer(size) imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextRef ctx = context.CGContext;
         [[UIImage imageWithCGImage:background] drawAtPoint:CGPointZero];
-        NSString *main = line.length ? line : aside;
+        NSString *theme = style[@"theme"] ?: (hasArtwork ? layout : nil);
+        SGPortDrawCardArt(ctx, theme.UTF8String, (unsigned)theme.hash);
         if (!main.length) return;
-        NSString *theme = style[@"theme"] ?: (hasArtwork ? style[@"album"] : nil);
-        SGPortDrawCardArt(context.CGContext, theme.UTF8String, (unsigned)theme.hash);
-        BOOL poster = style[@"poster"] != nil;
-        BOOL type = [style[@"album"] isEqual:@"Typography"];
-        // Same 17%–65% safe screen area as SGLyricsClipDrawing. Keep both
-        // lines above the system transport and below the subject.
-        CGFloat top = !poster && !hasArtwork ? 92 : type ? 242 : 404;
-        CGFloat width = size.width - 56, bottom = 572;
-        CGFloat heading = poster ? 45 : (type || !hasArtwork ? 58 : 43);
-        // An intro or instrumental gap can have a next line but no lead.
-        // Keep it visually distinct until its own cue starts.
-        BOOL preview = !line.length;
-        CGFloat subHeight = 0, height = 0;
-        NSAttributedString *sub = nil;
-        if (line.length && aside.length) {
-            sub = caption(aside, nil, accent, align, 22, 21, CGSizeMake(width, 54), &subHeight);
+
+        // Keep the words below the animated scene and above the transport.
+        CGFloat top = bare ? 92 : type ? 242 : 404;
+        if (edition && [layout isEqual:@"Messages"]) top += 10;
+        CGFloat width = size.width - 56, available = 572 - top;
+        CGFloat heading = rest ? 36 : (type || bare) ? 66 : 51;
+        NSString *fontName = style[@"font"];
+        UIFont *face = fontName.length ? [UIFont fontWithName:fontName size:heading] : nil;
+        if (!face) face = [UIFont systemFontOfSize:heading weight:UIFontWeightBold];
+        SGPortCaption *active = [[SGPortCaption alloc] initWithText:main font:face
+            ink:rest ? accent : ink alignment:align width:width];
+        SGPortCaption *sub = nil;
+        if (aside.length) {
+            UIFont *small = [UIFont systemFontOfSize:translated ? 25 : 23 weight:UIFontWeightMedium];
+            sub = [[SGPortCaption alloc] initWithText:aside font:small ink:accent alignment:align width:width];
+            [sub limitLines:2 height:CGFLOAT_MAX];
         }
-        CGFloat reserve = sub ? (subHeight > 30 ? 54 : 30) : 0;
-        for (;;) {
-            CGFloat room = bottom - top - (reserve ? reserve + 8 : 0);
-            NSAttributedString *active = caption(main, preview ? nil : style[@"font"],
-                preview ? accent : ink, align, preview ? 29 : heading,
-                reserve > 30 ? 29 : 26, CGSizeMake(width, room), &height);
-            if (height > room && reserve) {
-                reserve = reserve > 30 ? 30 : 0;
-                continue;
-            }
-            NSStringDrawingOptions options = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading |
-                                             NSStringDrawingTruncatesLastVisibleLine;
-            CGFloat y = top + MAX(0, room - height) * .5;
-            [active drawWithRect:CGRectMake(28, y, width, top + room - y) options:options context:nil];
-            if (reserve) [sub drawWithRect:CGRectMake(28, y + height + 8, width, reserve) options:options context:nil];
-            break;
+
+        // A translation or artist credit gets first claim on the second line.
+        // Shorten a preview before sacrificing the size of the singing voice.
+        CGFloat gap = edition ? 16 : 8;
+        CGFloat countIn = rest ? 24 : 0;
+        CGFloat room = available - countIn;
+        NSUInteger lines = 2;
+        while (sub) {
+            CGFloat space = available - gap - sub.bounds.size.height;
+            if ([active fitHeight:space minimum:translated ? 29 : 34]) break;
+            if (--lines) [sub limitLines:lines height:CGFLOAT_MAX];
+            else sub = nil;
         }
+        if (!sub && ![active fitHeight:room minimum:26]) [active limitLines:0 height:room];
+
+        CGFloat inset = align == NSTextAlignmentCenter ? [active balanceCenteredLines] : 0;
+        CGRect bounds = active.bounds;
+        CGFloat total = countIn + bounds.size.height + (sub ? gap + sub.bounds.size.height : 0);
+        CGFloat y = top + floor(MAX(0, available - total) / 2);
+        if (rest) {
+            // An instrumental gap quotes the incoming line without presenting
+            // it as the active lyric. Keep this cue static in the video.
+            CGFloat x = align == NSTextAlignmentCenter ? size.width / 2 - 14 :
+                        bounds.origin.x > 1 ? size.width - 56 : 28;
+            CGContextSetFillColorWithColor(ctx, accent.CGColor);
+            for (int i = 0; i < 3; ++i) CGContextFillEllipseInRect(ctx, CGRectMake(x + 11 * i, y, 6, 6));
+            y += countIn;
+        }
+        CGPoint origin = CGPointMake(28 + inset, y - bounds.origin.y);
+        if (edition) {
+            CGRect area = CGRectIntersection(CGRectMake(28, top, width, available),
+                                             CGRectOffset(bounds, origin.x, origin.y));
+            if (!CGRectIsEmpty(area)) SGPortDrawEditionCaption(ctx, layout, area, rest);
+        }
+        [active drawAt:origin];
+        if (sub) [sub drawAt:CGPointMake(28, y + bounds.size.height + gap - sub.bounds.origin.y)];
     }];
 }
 
@@ -329,7 +435,7 @@ static UIImage *cardFrame(CGImageRef background, CGSize size, NSDictionary *styl
         if (!_background) _background = cover ? SGLyricsClipDimmedArtwork(cover, size) : SGLyricsClipBackdrop(NULL, size);
         if (!_background || (current && !current())) return nil;
     }
-    if (_style) return cardFrame(_background, size, _style, line, translation.length ? translation : next, _cover.CGImage != NULL);
+    if (_style) return cardFrame(_background, size, _style, line, translation, next, _cover.CGImage != NULL);
     if (_look.uppercase) line = line.uppercaseString;
     if (_look.uppercaseAside) {
         translation = translation.uppercaseString;

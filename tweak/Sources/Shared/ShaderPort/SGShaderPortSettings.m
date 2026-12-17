@@ -1,6 +1,7 @@
 // Adapted from SpyGdev/Clover for Spotifix on 2026-12-15. GPL-3.0, see README.md.
 // Spotifix settings for SpyGdev’s Clover shader library.
 #import "SGShaderPort.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -56,6 +57,10 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
                 ^(double value) { return [NSString stringWithFormat:@"%.4g",value]; });
         }
         if (row) [rows addObject:row];
+    }
+    if (spot == SGShaderPortSpotLyrics && [shader.identifier hasPrefix:@"workshop:spotifix.lyrics."]) {
+        // Reuse the Lyrics preference so both screens always agree on estimates.
+        [rows addObject:SGLyricsWordTimingRow()];
     }
     if (rows.count) {
         [rows addObject:SGActionRow(SGL(@"settings.clover.reset", @"Reset to defaults"),nil,^{
@@ -167,7 +172,15 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         NSString *subtitle = [shader.name isEqual:shader.film] ? nil : shader.film;
         if ([shader.identifier isEqual:@"builtin:match"])
             subtitle = SGL(@"settings.clover.match_note", @"Follow your Player scene or use its collection’s lyric card.");
-        else if ([shader.identifier hasPrefix:@"album:"]) subtitle = nil;
+        else if ([shader.identifier isEqual:@"builtin:lyrics"])
+            subtitle = SGL(@"settings.clover.sleeve_detail", @"A film strip drawn from the album cover.");
+        else if ([shader.identifier hasPrefix:@"album:"] || (shader.lockStyle[@"album"] && !shader.film)) subtitle = nil;
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.trace"])
+            subtitle = SGL(@"settings.clover.trace_note", @"Fine lines follow the live waveform.");
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.levels"])
+            subtitle = SGL(@"settings.clover.levels_note", @"A segmented meter for each frequency band.");
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.iris"])
+            subtitle = SGL(@"settings.clover.iris_note", @"A ring of frequencies that opens with the bass.");
         else if (builtin) subtitle = SGL(@"settings.clover.included", @"Included with Clover");
         else if (shader.lockStyle && !shader.film) subtitle = SGL(@"settings.clover.card", @"Synced lyrics card");
         SGModRow *row = SGActionRow(shader.name, shader.problem ? failureHint(shader) : subtitle, nil);
@@ -187,7 +200,8 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         if (shader.problem && !shader.canRetry) { row.color = UIColor.secondaryLabelColor; row.action = nil; }
         [effectRows setObject:row forKey:shader];
         NSMutableArray *section = rows;
-        if (!builtin && (spot == SGShaderPortSpotPlayer || spot == SGShaderPortSpotLockScreen)) {
+        if (!builtin && (spot == SGShaderPortSpotPlayer || spot == SGShaderPortSpotLockScreen ||
+                         spot == SGShaderPortSpotLyrics)) {
             section = imports;
             if (shader.collection.length) {
                 if (!groups[shader.collection]) groups[shader.collection] = [NSMutableArray array];

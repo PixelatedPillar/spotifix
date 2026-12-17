@@ -176,6 +176,55 @@ static void lenticular(Canvas c, CGFloat t) {
     }
 }
 
+// Three native takes on the older lyric cards. All movement stays within
+// the album plate, even when the lead fills the entire caption area.
+static void voiceMessage(Canvas c, CGFloat t) {
+    for (int i = 0; i < 3; ++i) {
+        CGFloat a = envelope(wrap(2 * t - i * .12));
+        oval(c, 0xaacbff, .28 + .72 * a, 393 + 19 * i, 274 - 7 * a, 5.5, 5.5);
+    }
+    for (int i = 0; i < 31; ++i) {
+        CGFloat a = envelope(wrap(t - i / 44.));
+        CGFloat h = 3 + (5 + 9 * scatter(i + 101)) * a * (.78 + .22 * wave(3 * t - i * .15));
+        box(c, 0xaad9ff, .48 + .52 * a, 77 + 5 * i, 356 - h, 3, 2 * h);
+    }
+}
+
+static void newsprint(Canvas c, CGFloat t) {
+    // Registration marks travel down one margin and up the other.
+    for (int i = 0; i < 2; ++i) {
+        CGFloat x = i ? 389 : 24;
+        CGFloat u = i ? 1 - t : t;
+        CGFloat y = 126 + 250 * u;
+        CGFloat light = envelope(u);
+        box(c, 0xffefd0, .12 * light, x, y - 14, 67, 28);
+        for (int j = -1; j <= 1; ++j)
+            box(c, 0xffefd0, light * (j == 0 ? .95 : .35), x, y + j * 4, 67, 1.5);
+        CGFloat cx = i ? 418 : 62;
+        oval(c, 0xf2e8d5, 1, cx, 66, 14, 14);
+        CGFloat p = 2 * M_PI * t * (i ? -1 : 1);
+        for (int j = 0; j < 8; ++j, p += M_PI / 4)
+            line(c, 0x843122, .9, 2, cx + cos(p) * 3, 66 + sin(p) * 3, cx + cos(p) * 11, 66 + sin(p) * 11);
+    }
+}
+
+static void splitPrint(Canvas c, CGFloat t) {
+    for (int i = 0; i < 4; ++i) {
+        CGFloat y = 32 + (4 - i) * 19;
+        CGFloat a = envelope(t - i * .16);
+        box(c, 0xff774d, .48 * a, 16 * i, y, 12, 420 - y * 2);
+        box(c, 0xff774d, .48 * (1 - a), 468 - 16 * i, y, 12, 420 - y * 2);
+    }
+    // A second ink pass moves across the print, feathered on both sides.
+    CGContextSaveGState(c);
+    CGContextClipToRect(c, CGRectMake(62, 32, 356, 356));
+    for (int i = -6; i <= 6; ++i) {
+        CGFloat x = -168 + 690 * t + i * 8;
+        line(c, 0xffb481, .08 * envelope(t) * (1 - fabs(i / 7.)), 9, x + 142, 30, x, 388);
+    }
+    CGContextRestoreGState(c);
+}
+
 void SGPortDrawAnalogMotion(CGContextRef c, const char *theme, CGFloat phase) {
     if (!theme) return;
     if (!strcmp(theme, "overlook")) hallway(c, phase);
@@ -187,4 +236,7 @@ void SGPortDrawAnalogMotion(CGContextRef c, const char *theme, CGFloat phase) {
     else if (!strcmp(theme, "Typography")) printing(c, phase);
     else if (!strcmp(theme, "Atmospheres")) dusk(c, phase);
     else if (!strcmp(theme, "Visualizers")) lenticular(c, phase);
+    else if (!strcmp(theme, "Duotone")) splitPrint(c, phase);
+    else if (!strcmp(theme, "Messages")) voiceMessage(c, phase);
+    else if (!strcmp(theme, "Newspaper")) newsprint(c, phase);
 }

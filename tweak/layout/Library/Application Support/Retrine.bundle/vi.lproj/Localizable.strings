@@ -891,9 +891,11 @@
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Tạo chuyển động cho thẻ";
 "settings.clover.card_motion_detail" = "Phát lặp một đoạn phim ngắn không tiếng phía trên lời bài hát. Tắt để hiển thị thẻ tĩnh.";
+"settings.clover.classics" = "Cổ điển";
 "settings.clover.clip_note" = "Video lặp lại không tiếng khi phát nhạc. Khi bật Giảm chuyển động, cảnh sẽ hiển thị ảnh tĩnh.";
 "settings.clover.dance" = "Các vũ công chuyển động theo nhạc. Chỉ thêm video nếu bạn muốn thay thế hoạt ảnh.";
 "settings.clover.drama" = "Drama & Suspense";
+"settings.clover.duotone" = "Hai tông màu";
 "settings.clover.effects" = "Effects";
 "settings.clover.failed" = "Import failed";
 "settings.clover.formats" = "Workshop JSON, Metal or a WGSL draft ZIP";
@@ -902,7 +904,9 @@
 "settings.clover.imported" = "Imported";
 "settings.clover.imported_into" = "%@ was added to %@.";
 "settings.clover.included" = "Included with Clover";
+"settings.clover.iris_note" = "Vòng tần số mở rộng theo tiếng trầm.";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
+"settings.clover.levels_note" = "Cột chia vạch cho từng dải tần.";
 "settings.clover.listening_room" = "Phòng nghe nhạc";
 "settings.clover.lock_note" = "Để Spotify mở trong khi Prism chuẩn bị vòng lặp đầu tiên. Thẻ lời bài hát cập nhật khi nhạc phát.";
 "settings.clover.lock_screen" = "Lock Screen";
@@ -910,6 +914,7 @@
 "settings.clover.match" = "Theo trình phát";
 "settings.clover.match_note" = "Dùng cảnh của trình phát hoặc thẻ lời bài hát của bộ sưu tập tương ứng.";
 "settings.clover.name" = "Clover";
+"settings.clover.newspaper" = "Báo giấy";
 "settings.clover.paused" = "Clover is paused";
 "settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
 "settings.clover.reload" = "Reload library";
@@ -919,9 +924,11 @@
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sleeve_detail" = "Dải phim từ ảnh bìa album.";
 "settings.clover.still" = "Cảnh này hiển thị ảnh tĩnh cho đến khi bạn thêm video dài tối đa 30 giây từ ứng dụng Tệp.";
 "settings.clover.subtitle" = "Choose animated effects for your music.";
 "settings.clover.tab_bar" = "Tab bar";
+"settings.clover.trace_note" = "Các nét mảnh chuyển động theo sóng âm.";
 "settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
 "settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
 "settings.clover.typography" = "Kiểu chữ";
