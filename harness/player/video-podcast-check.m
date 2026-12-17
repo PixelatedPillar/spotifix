@@ -642,6 +642,21 @@ int main(void) {
         drainQueue();
         HARNESS_CHECK(fabs(CGRectGetMidY([surface convertRect:surface.bounds toView:vp_screen]) - audioCenter) <= 0.5);
 
+        // A low audio footer sets the reference for the next video page even without an ordinary cover cell.
+        UIView *audioPlayer = [[VPPhoneView alloc] initWithFrame:player.bounds];
+        [vp_screen addSubview:audioPlayer];
+        [audioPlayer addSubview:placeholderCell];
+        UIStackView *audioStack = [[UIStackView alloc] initWithFrame:CGRectMake(0, 796, size.width, 44)];
+        [audioPlayer addSubview:audioStack];
+        UIView *audioRow = arrangedRow(audioStack, [VPPhoneView new], 44);
+        [audioPlayer layoutIfNeeded];
+        SGRPlayerLowerRow(audioRow);
+        [placeholderCell removeFromSuperview];
+        [audioPlayer addSubview:videoLayer];
+        audioStack.frame = CGRectMake(0, 700, size.width, 44);
+        SGRPlayerLowerRow(audioRow);
+        HARNESS_CHECK(CGRectGetMidY([audioRow convertRect:audioRow.bounds toView:audioPlayer]) == 818);
+
         vp_onScreen = NO;
         puts("PASS: chaptered video podcast audio->video->audio rhythm, unmasked chapters, placeholder square cover, and short-viewport video clamp");
       } @catch (NSException *exception) {

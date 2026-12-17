@@ -10,10 +10,11 @@ static int compareKey(const void *key, const void *def) {
 // Only the rows for flags this Spotify has: the table comes from the IPA the build is for, and a flag
 // it lacks would force nothing. A section left empty goes too.
 static NSArray<SGModSection *> *known(NSArray<SGModSection *> *sections) {
+    SGFlagCatalog catalog = SGGetFlagCatalog();
     NSMutableArray<SGModSection *> *kept = [NSMutableArray array];
     for (SGModSection *section in sections) {
         NSIndexSet *rows = [section.rows indexesOfObjectsPassingTest:^BOOL(SGModRow *row, NSUInteger i, BOOL *stop) {
-            return !row.flag || bsearch(row.key.UTF8String, SGFlagTable, SGFlagCount, sizeof *SGFlagTable, compareKey);
+            return !row.flag || (catalog.count && bsearch(row.key.UTF8String, catalog.entries, catalog.count, sizeof *catalog.entries, compareKey));
         }];
         if (!rows.count) continue;
         section.rows = [section.rows objectsAtIndexes:rows];

@@ -42,8 +42,10 @@ static void sourceChanged(AudioUnit unit, Output *settled) {
             pthread_mutex_lock(&sg_outputsLock);
             AudioStreamBasicDescription client, hardware;
             if (atomic_load(&output->unit) == outputUnit && atomic_load(&output->source) == unit) {
-                settle(output, &client, &hardware, NULL, NULL);
-                if (output == music()) applyToFormat();
+                BOOL changed;
+                settle(output, &client, &hardware, &changed, NULL);
+                if (changed && output == music()) reselect(YES, nil);
+                else if (output == music()) applyToFormat();
             }
             pthread_mutex_unlock(&sg_outputsLock);
         });
@@ -118,6 +120,7 @@ static OSStatus setProperty(AudioUnit unit, AudioUnitPropertyID property, AudioU
     BOOL newSource = atomic_load(&output->source) != connection->sourceAudioUnit || output->sourceBus != connection->sourceOutputNumber;
     if (newSource) {
         if (output == music()) invalidateDSPLocked();
+        atomic_store(&output->stageGeneration, UINT64_MAX);
         atomic_store(&output->taken, false);
         atomic_store(&output->source, NULL);
         updateChecking();

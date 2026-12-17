@@ -2,6 +2,20 @@
 #import "LyricsTranslation.h"
 #import "CredentialSettings.h"
 
+// An explicit batch owns pacing, cancellation and retries for every subrequest, including gap repairs.
+typedef void (^SGTranslationReply)(NSData *, NSInteger, NSError *);
+typedef void (^SGTranslationTransport)(NSURLRequest *, BOOL (^allowed)(void), SGTranslationReply);
+typedef void (^SGLyricsTranslated)(NSArray<NSString *> *, NSString *);
+static inline void SGTranslationSend(SGTranslationTransport transport, NSURLRequest *request, BOOL retryServer,
+                                     BOOL (^allowed)(void), SGTranslationReply done) {
+    if (transport) transport(request, allowed, done);
+    else SGLyricsTranslationSendRequest(request, retryServer, allowed, done);
+}
+NSUInteger SGDeepLCredentialGeneration(void);
+void SGGoogleTranslateLyrics(NSString *, NSArray *, NSString *, SGTranslationTransport, SGLyricsTranslated);
+void SGBingTranslateLyrics(NSString *, NSArray *, NSString *, SGTranslationTransport, SGLyricsTranslated);
+void SGDeepLTranslateLyrics(NSString *, NSArray *, NSString *, SGTranslationTransport, SGLyricsTranslated);
+
 // A language tag as the translators' instructions name it ("Korean" for ko-KR), or nil for a tag no instruction
 // takes. English names, so every service is asked for the same language.
 NSString *SGLyricsAILanguageName(NSString *tag);
@@ -21,6 +35,10 @@ NSArray<NSString *> *SGLyricsWebTexts(NSArray<SGKaraokeLine *> *lines, NSUIntege
 NSArray<NSString *> *SGLyricsAIArrayIn(id content, NSUInteger count);
 // Prose uses JSON with mandatory successful completion metadata; existing JSON lyric/title jobs retain their contract.
 typedef NS_ENUM(NSInteger, SGLyricsReplyFormat) { SGLyricsReplyJSON, SGLyricsReplyIndexed, SGLyricsReplyProse };
+void SGGeminiTranslateLyrics(NSString *, NSArray *, NSString *, SGLyricsReplyFormat, SGTranslationTransport, SGLyricsTranslated);
+void SGClaudeTranslateLyrics(NSString *, NSArray *, NSString *, SGLyricsReplyFormat, SGTranslationTransport, SGLyricsTranslated);
+void SGOpenAITranslateLyrics(NSString *, NSArray *, NSString *, SGLyricsReplyFormat, SGTranslationTransport, SGLyricsTranslated);
+void SGLyricsAIAskUsing(SGLyricsAI, NSString *, NSString *, NSUInteger, SGLyricsReplyFormat, SGTranslationTransport, SGLyricsTranslated);
 enum { SGClaudeMaxOutputTokens = 8192 };
 // The output allowance actually requested for prose, not a guessed model context window.
 NSUInteger SGLyricsAIProseOutputTokens(SGLyricsAI service);

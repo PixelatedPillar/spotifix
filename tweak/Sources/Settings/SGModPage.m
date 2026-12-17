@@ -1208,7 +1208,9 @@ static BOOL sameText(NSString *a, NSString *b) {
     if (SGAccessibilityTextSize() && row.value) content.secondaryText = stackedValue(row);
     if (row.color) content.secondaryTextProperties.color = row.color;
     BOOL tile = row.symbol && !row.color && self.tiles;
-    if (tile) SGApplyTile(content, row.symbol, row.tileGlyph, row.tint);
+    if (tile && row.tileImage) content.image = row.tileImage;
+    else if (tile) SGApplyTile(content, row.symbol, row.tileGlyph, row.tint);
+    else if (!row.color) content.image = nil;
     showNew(cell, row, content);
     cell.contentConfiguration = content;
     cell.separatorInset = UIEdgeInsetsMake(0, tile ? SGTileRowInset : row.symbol && row.color ? 48 : 16, 0, 0);

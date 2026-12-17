@@ -19,6 +19,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Search.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Redesigned/Kit/SGRFocus.h"
@@ -99,13 +100,13 @@ static void followFade(UIStackView *row, UIView *pane) {
 
 // Spotify's camera, its action its own, beside the avatar: the row reversed for the avatar arranges it off its leading
 // edge, so it is moved by a transform, which keeps its touches and outlives the stack's next pass. Whether it is there.
-static BOOL placeCamera(UIView *camera, UIView *face) {
+static BOOL placeCamera(UIView *camera, UIView *face, BOOL rtl) {
     if (!camera || !face || camera.hidden || !SGHidden(SGRKeySearchSpotifyCodes)) {
         SGRVanish(camera);
         if (camera && !CGAffineTransformIsIdentity(camera.transform)) camera.transform = CGAffineTransformIdentity;
         return NO;
     }
-    CGFloat x = CGRectGetMinX(face.frame) - kCameraGap - camera.bounds.size.width;
+    CGFloat x = rtl ? CGRectGetMaxX(face.frame) + kCameraGap : CGRectGetMinX(face.frame) - kCameraGap - camera.bounds.size.width;
     // The center is where the stack put it, whatever transform an earlier pass left on it.
     CGFloat natural = camera.center.x - camera.bounds.size.width / 2;
     CGAffineTransform move = CGAffineTransformMakeTranslation(x - natural, 0);
@@ -126,12 +127,28 @@ static void layoutHeader(UIStackView *row) {
         else if (!camera && [part.accessibilityIdentifier isEqualToString:kCameraIdentifier]) camera = part;
         else SGRVanish(part);
     }
-    if (row.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
-        row.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    UIView *parent = row.superview;
+    BOOL rtl = parent.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft &&
+        !CGRectEqualToRect(SGRHeaderBoundsWithMargin(parent, SGRSideMargin), parent.bounds);
+    UISemanticContentAttribute direction = rtl ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeForceRightToLeft;
+    if (row.semanticContentAttribute != direction) {
+        row.semanticContentAttribute = direction;
         [row setNeedsLayout];
     }
     [row layoutIfNeeded];
-    BOOL codes = placeCamera(camera, face);
+    // The first pass can grow the toolbar from its fitting width to the page width.
+    // Read its safe span and its bounds on the same side of that pass.
+    // Reserve the avatar's usual side margin before intersecting with the toolbar:
+    // a row flush with the safe edge still needs room for the glass around the face.
+    CGRect safe = SGRHeaderBoundsWithMargin(row, SGRSideMargin);
+    if (face) {
+        CGFloat half = face.bounds.size.width / 2;
+        CGFloat dx = rtl ? MAX(0, CGRectGetMinX(safe) + half - face.center.x)
+                         : MIN(0, CGRectGetMaxX(safe) - half - face.center.x);
+        CGAffineTransform move = face.transform;
+        if (move.tx != dx) { move.tx = dx; face.transform = move; }
+    }
+    BOOL codes = placeCamera(camera, face, rtl);
     if (SGBelowiOS26() && face) {
         static char faceGlass;
         if (!codes) SGRGlassInside(face, &faceGlass, SGRGlassCircleSize);
@@ -155,10 +172,12 @@ static void layoutHeader(UIStackView *row) {
     UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
-    CGFloat trailing = codes ? CGRectGetMinX(camera.frame) - kGroupPad - SGRGrid
-                     : face ? CGRectGetMinX(face.frame) - SGRGrid : row.bounds.size.width;
+    CGRect group = codes ? CGRectInset(camera.frame, -kGroupPad, 0) : face.frame;
+    CGFloat trailing = !face ? safe.size.width :
+        (rtl ? CGRectGetMaxX(safe) - CGRectGetMaxX(group) : CGRectGetMinX(group) - CGRectGetMinX(safe)) - SGRGrid;
     CGFloat height = ceil(font.lineHeight);
-    CGRect frame = CGRectMake(0, round(CGRectGetMidY(row.bounds) - height / 2), MAX(0, trailing), height);
+    CGFloat width = MAX(0, trailing);
+    CGRect frame = CGRectMake(SGRHeaderX(safe, rtl, 0, width), round(CGRectGetMidY(row.bounds) - height / 2), width, height);
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
     static BOOL logged;

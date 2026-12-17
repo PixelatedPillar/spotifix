@@ -21,6 +21,10 @@ typedef NS_ENUM(NSInteger, SGRArtworkQuality) {
 };
 // Read SGRNowPlayingArtwork on notification and attachment. Nil means no displayed artwork.
 extern NSNotificationName const SGRNowPlayingArtworkDidChangeNotification;
+// The foreground request is current. Native hosts can now replay a verified delivery.
+extern NSNotificationName const SGRNowPlayingArtworkWillResumeNotification;
+// The player scene, when attached, takes precedence over the bar's for artwork work.
+void SGRSetNowPlayingArtworkHost(UIView *host);
 // A view read passes nil and must match a wanted Spotify digest. Only a delivery explicitly
 // requested for a track may pass its captured URI as evidence for a metadata-less source.
 void SGRSetNowPlayingArtwork(UIImage *image, NSString *trackURI, SGRArtworkQuality quality);

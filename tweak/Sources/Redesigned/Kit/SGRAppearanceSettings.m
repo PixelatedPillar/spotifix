@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "SGRAccent.h"
+#import "SGRField.h"
 #import "SGRGlass.h"
 #import "SGRRefinements.h"
 #import "SGRHeaderInfo.h"
@@ -10,8 +11,7 @@
 #import "SGRAnimatedCovers.h"
 #import "Redesigned/Navigation/PageZoom.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
-#import "Redesigned/ContextMenu/MenuLayout.h"
-#import "Redesigned/ContextMenu/PlayerMenuSettings.h"
+#import "Shared/ContextMenu/MenuSettings.h"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
 // presets existed stays in effect: Apple Music's red reads as Apple Music, Spotify's own (-1) as Spotify, and
@@ -129,19 +129,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(touch, @"hand.tap"),
     ]];
     [sections addObject:SGSection(SGL(@"settings.appearance.glass.header", @"Glass"), glass)];
-    SGModRow *player = SGPageRow(SGL(@"menu.player", @"Player menu"), ^{ return SGRPlayerMenuSettingsPage(); });
-    player.value = ^NSString *{
-        SGRMenuLayout *layout = SGRPlayerMenuLayout();
-        return SGRPlayerMenuLayoutIsDefault(layout) ? SGL(@"menu.default", @"Default")
-            : [NSString stringWithFormat:SGL(@"menu.more_count", @"%lu in More"), (unsigned long)layout[@"more"].count];
-    };
-    player.searchKeywords = SGL(@"menu.keywords", @"reorder\nmore\nSpotify options");
-    SGModRow *icons = SGSwitchRow(SGL(@"menu.icons", @"Show menu icons"),
-        SGL(@"menu.icons_hint", @"Show icons beside menu items. Changes apply immediately."), SGRKeyMenuIcons);
-    icons.readSwitch = ^BOOL { return SGRShowMenuIcons(); };
-    [sections addObject:SGSection(SGL(@"menu.section", @"Menus"), @[
-        SGWithSymbol(SGSearchIdentified(player, SGRKeyPlayerMenuLayout), @"ellipsis.circle"), SGWithSymbol(icons, @"list.bullet")
-    ])];
+    [sections addObject:SGMenuSection(YES)];
     SGModRow *beside = SGSwitchRow(SGL(@"settings.pages.cover_beside", @"Cover beside the title"),
         SGL(@"settings.pages.cover_beside.subtitle", @"Albums and playlists in wide iPad windows. Applies immediately."), SGRKeyCoverBeside);
     beside.visible = ^BOOL { return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad; };
@@ -157,6 +145,12 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGL(@"settings.appearance.animated_covers.subtitle", @"Plays one available cover at a time. Doesn’t download videos."), SGRKeyAnimatedCoversEverywhere);
     moving.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRExtraCoverPreferencesChanged object:nil];
+    };
+    SGModRow *playingTrack = SGSwitchRow(SGL(@"settings.appearance.playing_track_page_color.title", @"Playing track in the page's color"),
+        SGL(@"settings.appearance.playing_track_page_color.subtitle", @"The playing song's title and indicator in albums and playlists take the page's color. Off, they take the accent color"),
+        SGRKeyPlayingTrackInPageColour);
+    playingTrack.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayingTrackInPageColourDidChangeNotification object:nil];
     };
     [sections addObject:SGSection(SGL(@"settings.appearance.pages.header", @"Pages & badges"), @[
         SGWithSymbol(moving, @"play.rectangle"),
@@ -177,6 +171,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.play_page_color.title", @"Play in the page's color"),
             SGL(@"settings.appearance.play_page_color.subtitle", @"The Play button's symbol and word take the page's color. Off, they take the accent color"),
             SGRKeyPlayInPageColour), @"play.fill"),
+        SGWithSymbol(playingTrack, @"music.note"),
         // Round artist Play lives on the Artists page with its cut-out (Artist/ArtistSettings.m).
     ])];
     return sections;

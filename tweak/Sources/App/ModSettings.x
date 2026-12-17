@@ -262,7 +262,9 @@ static UIViewController *modSettingsPage(void) {
           SGL(@"settings.mod.language.korean", @"한국어"),
           SGL(@"settings.mod.language.spanish", @"Español"),
           SGL(@"settings.mod.language.french", @"Français"),
-          SGL(@"settings.mod.language.russian", @"Русский")], 0);
+          SGL(@"settings.mod.language.russian", @"Русский"),
+          SGL(@"settings.mod.language.vietnamese", @"Tiếng Việt"),
+          SGL(@"settings.mod.language.chinese", @"简体中文")], 0);
     language.choiceFooter = SGL(@"settings.mod.language.footer", @"Changes the Spotifix menu only. Restart Spotify to apply.");
     SGWithTile(language, @"globe", UIColor.systemBlueColor);
 

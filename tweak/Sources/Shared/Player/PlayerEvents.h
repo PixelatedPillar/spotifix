@@ -14,3 +14,5 @@ CFTimeInterval SGPlayerTransitionEnds(void);
 // five-argument one and lets the four-argument one pass, so it sees every seek once. Read at load, before any hook could
 // add the method to the class.
 BOOL SGPlayerSeeksThroughIngested(void);
+// A held dismissal still coordinates the surrounding UI, but its visible clocks must run.
+CFTimeInterval SGPlayerRenderHoldEnds(void);

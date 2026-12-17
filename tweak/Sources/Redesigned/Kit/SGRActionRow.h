@@ -89,6 +89,8 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 // firing it, for a control the row cannot reach: the album page's shuffle floats over the page rather
 // than scrolling with its header, so it is left where it is, concealed, and this stands in for it.
 @interface SGRMirrorButton : UIControl
+@property (nonatomic, copy) NSString *menuLayoutKey;
+@property (nonatomic, copy) NSString *menuURI;
 @property (nonatomic, weak, readonly) UIView *source;
 // Drawn, in white, when Spotify's button has no image view to copy (a glyph it draws itself).
 @property (nonatomic, strong) UIImage *fallbackGlyph;
@@ -139,6 +141,11 @@ SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *source);
 // nil hides the button, and ⋯ is its own circle again. Kept on `page` under `key`, just under ⋯, and cheap to
 // call again on every pass; call it after SGRPinnedMore.
 SGRMirrorButton *SGRPinnedDownload(UIView *page, const void *key, UIView *source);
+
+// The sticky navigation bar's Encore title, after Spotify places it. Only buttons still on the page
+// take room from it; Cover beside moves them into the scrolling header.
+void SGRLayoutPinnedTitle(UIView *page, UIView *title, UILabel *text);
+void SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *control);
 
 // A sheet opening within this long of a tap on a pinned ⋯ is that page's context menu.
 static const NSTimeInterval SGRPinnedMoreWindow = 3;

@@ -19,6 +19,10 @@ You can keep Spotify’s familiar player or switch to Liquid Glass on iOS 26. **
 work independently in either layout. The disc in settings lights up on the left for Echo
 and on the right for AutoMix.
 
+This version uses [Retrine 1.0.2](https://github.com/oneulddu/Retrine/releases/tag/v1.0.2)
+with its port of [Pixie 1.5](https://github.com/Glongq/Vitrine-Pixie/releases/tag/vitrine-b22-pixie-v1.5-spotify-9.2.4).
+Pixie reports that Offline Backup can hang on Spotify 9.2.8. See [Pixie compatibility](docs/pixie.md) before enabling it.
+
 You’ll need your own decrypted Spotify IPA and a way to sign it. You can build without a Mac or a
 jailbreak. No Spotify IPA is included.
 
@@ -117,7 +121,7 @@ all three selections for later. Pausing a song freezes the player effect and
 returns lyrics to their usual scrolling view. Clover slows down as the phone
 warms up and stops in Low Power Mode or when the phone gets hot.
 
-Open **Clover → Player** to choose from 20 cinema effects. Start a song and
+Open **Clover → Player** to find the 20 cinema effects and the [Clover library](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1). Start a song and
 tap the scene above the playback controls. In **Wings of Light**, tap a wing
 to start Third Impact, then tap the red sphere to reveal the album cover.
 
@@ -274,9 +278,9 @@ French or Russian and restart Spotify. Some screens still contain English text.
 
 | Component | What to expect |
 | --- | --- |
-| Spotify **9.2.2** | The reference version. Start here if you’re troubleshooting. |
+| Spotify **9.2.2** | The previous Spotifix reference version. Pixie still includes its profile. |
 | Spotify **9.1.90**, **9.2.0**, **9.2.4** | Also supported by the upstream base. |
-| Spotify **9.2.6** | Experimental. Pixie has a profile for it. Spotifix’s DJ and AutoMix still need device testing on this version. |
+| Spotify **9.2.6** | The default for Retrine 1.0.2 and Pixie builds. Spotifix’s DJ and AutoMix still need device testing on this version. |
 | iOS **16.1+** | Spotify’s familiar layout. Live Activity requires iOS 17+ and app extensions. |
 | iOS **26+** | Liquid Glass redesign. |
 

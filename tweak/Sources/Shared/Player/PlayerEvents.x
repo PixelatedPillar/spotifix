@@ -10,6 +10,7 @@
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
 static CFTimeInterval sg_transitionEnds;
+static BOOL sg_interactiveClose;
 static NSUInteger sg_transitionGeneration;
 static BOOL sg_playerOpen;
 
@@ -30,12 +31,17 @@ CFTimeInterval SGPlayerTransitionEnds(void) {
     return sg_transitionEnds > CACurrentMediaTime() ? sg_transitionEnds : 0;
 }
 
+CFTimeInterval SGPlayerRenderHoldEnds(void) {
+    return sg_interactiveClose ? 0 : SGPlayerTransitionEnds();
+}
+
 static void announceTransition(UIViewController *unit, BOOL animated, BOOL opening, NSString *what) {
     id<UIViewControllerTransitionCoordinator> coordinator = unit.transitionCoordinator;
     NSUInteger generation = ++sg_transitionGeneration;
     BOOL wasActive = sg_transitionEnds > 0;
     BOOL stateChanged = sg_playerOpen != opening;
     sg_playerOpen = opening;
+    sg_interactiveClose = animated && !opening && coordinator.initiallyInteractive;
     if (!animated || !coordinator) {
         sg_transitionEnds = 0;
         if (wasActive || stateChanged)
@@ -47,6 +53,7 @@ static void announceTransition(UIViewController *unit, BOOL animated, BOOL openi
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
     [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
         if (generation != sg_transitionGeneration) return;
+        sg_interactiveClose = NO;
         sg_transitionEnds = 0;
         if (context.isCancelled) sg_playerOpen = !opening;
         [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];

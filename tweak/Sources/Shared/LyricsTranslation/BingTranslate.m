@@ -101,6 +101,7 @@ static NSString *encode(NSString *text) {
 }
 
 @interface SGBingTranslation : NSObject
+@property (nonatomic, copy) SGTranslationTransport transport;
 @property (nonatomic, copy) NSString *target;
 @property (nonatomic, copy) NSArray<NSString *> *texts;
 @property (nonatomic, strong) NSMutableArray<NSArray<NSNumber *> *> *batches;
@@ -132,8 +133,9 @@ static NSString *encode(NSString *text) {
     if (!self.done) return;
     if (!SGFlag(SGKeyLyricsBingTranslate, NO)) { [self finish:nil error:disabled()]; return; }
     if (!sg_configuration || NSProcessInfo.processInfo.systemUptime >= sg_expires) {
-        SGLyricsSourceRequest([NSURL URLWithString:@"https://www.bing.com/translator"],
-            @{@"User-Agent": sg_agent, @"Accept": @"text/html"}, nil, ^(NSData *data, NSInteger status) {
+        NSURL *url = [NSURL URLWithString:@"https://www.bing.com/translator"];
+        NSDictionary *headers = @{@"User-Agent": sg_agent, @"Accept": @"text/html"};
+        void (^receive)(NSData *, NSInteger) = ^(NSData *data, NSInteger status) {
             if (!SGFlag(SGKeyLyricsBingTranslate, NO)) { [self finish:nil error:disabled()]; return; }
             NSString *problem = problemFor(status, !data);
             NSDictionary *configuration = !problem ? SGBingConfigurationIn([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]) : nil;
@@ -141,7 +143,13 @@ static NSString *encode(NSString *text) {
             sg_configuration = configuration;
             sg_expires = NSProcessInfo.processInfo.systemUptime + [configuration[@"seconds"] doubleValue] - 30;
             [self send:indices retried:retried];
-        });
+        };
+        if (self.transport) {
+            NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+            request.allHTTPHeaderFields = headers;
+            self.transport(request, ^BOOL { return SGFlag(SGKeyLyricsBingTranslate, NO); },
+                ^(NSData *data, NSInteger status, NSError *error) { receive(data, status); });
+        } else SGLyricsSourceRequest(url, headers, nil, receive);
         return;
     }
     NSDictionary *configuration = sg_configuration;
@@ -162,7 +170,7 @@ static NSString *encode(NSString *text) {
     request.HTTPBody = [[NSString stringWithFormat:@"fromLang=auto-detect&text=%@&token=%@&key=%@&to=%@&tryFetchingGenderDebiasedTranslations=false",
         text, token, configuration[@"key"], target] dataUsingEncoding:NSUTF8StringEncoding];
     if (!request.HTTPBody || request.HTTPBody.length > 128 * 1024) { [self finish:nil error:unreadable()]; return; }
-    SGLyricsTranslationSendRequest(request, YES, ^BOOL { return SGFlag(SGKeyLyricsBingTranslate, NO); }, ^(NSData *data, NSInteger status, NSError *error) {
+    SGTranslationSend(self.transport, request, YES, ^BOOL { return SGFlag(SGKeyLyricsBingTranslate, NO); }, ^(NSData *data, NSInteger status, NSError *error) {
         if (!SGFlag(SGKeyLyricsBingTranslate, NO)) { [self finish:nil error:disabled()]; return; }
         NSString *problem = problemFor(status, error != nil);
         SGLog(@"bing translate: %lu lines, status %ld", (unsigned long)indices.count, (long)status);
@@ -197,8 +205,9 @@ static NSString *encode(NSString *text) {
 // Runs the batches for texts already checked. `memo` is the song and language a kept answer belongs to; text that
 // is not a song's lyrics passes nil, and nothing is kept for it.
 static void startBing(NSString *target, NSArray<NSString *> *texts, NSMutableArray *out,
-                      NSArray<NSArray<NSNumber *> *> *batches, NSString *memo, void (^done)(NSArray<NSString *> *, NSString *)) {
+                      NSArray<NSArray<NSNumber *> *> *batches, NSString *memo, SGTranslationTransport transport, SGLyricsTranslated done) {
     SGBingTranslation *job = [SGBingTranslation new];
+    job.transport = transport;
     job.target = target; job.texts = texts; job.out = out; job.batches = [batches mutableCopy];
     job.done = ^(NSArray *translated, NSString *problem) {
         if (translated && memo) {
@@ -213,6 +222,9 @@ static void startBing(NSString *target, NSArray<NSString *> *texts, NSMutableArr
 
 void SGLyricsTranslateWithBing(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSString *languageTag,
                               void (^done)(NSArray<NSString *> *, NSString *)) {
+    SGBingTranslateLyrics(trackID, lines, languageTag, nil, done);
+}
+void SGBingTranslateLyrics(NSString *trackID, NSArray *lines, NSString *languageTag, SGTranslationTransport transport, SGLyricsTranslated done) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!SGFlag(SGKeyLyricsBingTranslate, NO)) { done(nil, disabled()); return; }
         NSString *target = SGBingTargetLanguage(languageTag);
@@ -226,7 +238,7 @@ void SGLyricsTranslateWithBing(NSString *trackID, NSArray<SGKaraokeLine *> *line
         NSString *memo = trackID ? [NSString stringWithFormat:@"%@|%@", trackID, languageTag] : nil;
         NSDictionary *cached = memo ? sg_done[memo] : nil;
         if ([cached[@"texts"] isEqual:texts]) { done(cached[@"translations"], nil); return; }
-        startBing(target, texts, out, batches, memo, done);
+        startBing(target, texts, out, batches, memo, transport, done);
     });
 }
 
@@ -242,7 +254,7 @@ void SGBingTranslateTexts(NSArray<NSString *> *texts, NSString *languageTag, voi
             if (!batches) { finish(nil, unreadable()); return; }
             NSMutableArray *out = [NSMutableArray array];
             for (NSUInteger i = 0; i < segments.count; i++) [out addObject:@""];
-            startBing(target, segments, out, batches, nil, finish);
+            startBing(target, segments, out, batches, nil, nil, finish);
         }, done);
     });
 }

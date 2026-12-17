@@ -1,6 +1,7 @@
 #import "OfflineConfig.h"
 #import "NativeAdmission.h"
 #import "OfflineLimits.h"
+#import "OfflineBackup.h"
 #import "WireProto.h"
 #import "DiagnosticTrace.h"
 #import <objc/runtime.h>
@@ -27,9 +28,19 @@ static char taskKindKey;
 static const NSUInteger maximumBody = 4 * 1024 * 1024;
 static NSString *const cacheKey = @"eeveeCachedCustomizeData";
 
+__attribute__((visibility("default"))) BOOL SAPOfflineBackupPatched(void) { return SAP_OFFLINE_BACKUP_PATCHED; }
 static NSDictionary *flags(void) {
-    return @{@"offline": @1, @"can-use-offline": @1,
-             @"max-offline-downloads-per-device": @(SAPMinimumTrackLimit), @"max-offline-tracks": @(SAPMinimumTrackLimit)};
+    NSMutableDictionary *flags = [@{@"offline": @1, @"can-use-offline": @1,
+             @"max-offline-downloads-per-device": @(SAPMinimumTrackLimit), @"max-offline-tracks": @(SAPMinimumTrackLimit)} mutableCopy];
+    flags[@"offline-backup"] = SAPOfflineBackupValue();
+    return flags;
+}
+// A string is a StringValue (4); a number keeps the type the server used, or is a bool (2) for 1 and a long (3).
+static unsigned valueType(id value) {
+    return [value isKindOfClass:NSString.class] ? 4 : [value unsignedIntValue] == 1 ? 2 : 3;
+}
+static NSData *valueField(id value, unsigned type) {
+    return type == 4 ? SAPProtoBytes(4, [[value description] dataUsingEncoding:NSUTF8StringEncoding]) : SAPProtoInteger(type, [value unsignedLongLongValue]);
 }
 static NSData *rewriteAttributes(NSData *data) {
     NSArray *fields = SAPProtoFields(data); if (!fields) return nil;
@@ -42,22 +53,22 @@ static NSData *rewriteAttributes(NSData *data) {
         }
         NSArray *entry = SAPProtoFields(field[@"value"]); if (!entry) return nil;
         NSString *key = SAPProtoString(entry, 1);
-        NSNumber *value = key ? forced[key] : nil;
+        id value = key ? forced[key] : nil;
         if (!value) { [result appendData:field[@"raw"]]; continue; }
         [seen addObject:key];
         NSData *old = SAPProtoData(entry, 2);
         NSArray *attribute = old ? SAPProtoFields(old) : @[]; if (!attribute) return nil;
-        unsigned type = value.unsignedIntValue == 1 ? 2 : 3;
+        unsigned type = valueType(value);
         for (NSDictionary *part in attribute) {
             unsigned number = [part[@"number"] unsignedIntValue];
-            if (number >= 2 && number <= 4) type = number;
+            if (number >= 2 && number <= 4 && type != 4) type = number;
         }
         NSMutableData *replacement = [NSMutableData data];
         for (NSDictionary *part in attribute) {
             unsigned number = [part[@"number"] unsignedIntValue];
             if (number < 2 || number > 4) [replacement appendData:part[@"raw"]];
         }
-        [replacement appendData:type == 4 ? SAPProtoBytes(4, [value.stringValue dataUsingEncoding:NSUTF8StringEncoding]) : SAPProtoInteger(type, value.unsignedLongLongValue)];
+        [replacement appendData:valueField(value, type)];
         NSMutableData *newEntry = [NSMutableData data];
         for (NSDictionary *part in entry) if ([part[@"number"] unsignedIntValue] != 2) [newEntry appendData:part[@"raw"]];
         [newEntry appendData:SAPProtoBytes(2, replacement)];
@@ -65,9 +76,9 @@ static NSData *rewriteAttributes(NSData *data) {
     }
     for (NSString *key in [[forced allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
         if ([seen containsObject:key]) continue;
-        NSNumber *value = forced[key];
+        id value = forced[key];
         NSMutableData *entry = [SAPProtoBytes(1, [key dataUsingEncoding:NSUTF8StringEncoding]) mutableCopy];
-        [entry appendData:SAPProtoBytes(2, SAPProtoInteger(value.unsignedIntValue == 1 ? 2 : 3, value.unsignedLongLongValue))];
+        [entry appendData:SAPProtoBytes(2, valueField(value, valueType(value)))];
         [result appendData:SAPProtoBytes(1, entry)];
     }
     return result;

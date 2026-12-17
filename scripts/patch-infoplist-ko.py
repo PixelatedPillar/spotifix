@@ -11,6 +11,7 @@ from contextlib import ExitStack
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,103 @@ import zipfile
 MOTION = ("AirPods 제스처와 공간 음성은 회원님의 머리 움직임을 읽습니다. 고개를 두 번 끄덕여 노래에 좋아요를 표시하고, "
           "고개를 저어 건너뛰며, 회원님이 고개를 돌려도 노래방 기능의 목소리가 정면에 머물 수 있습니다.")
 LOCAL_NET = "Spotify Connect 및 Cast에 사용할 주변 스피커와 기기를 찾습니다."
+
+
+def parse_openstep(text):
+    pos = 0
+
+    def skip():
+        nonlocal pos
+        while pos < len(text):
+            if text[pos].isspace():
+                pos += 1
+            elif text.startswith("//", pos):
+                pos = re.compile(r"[^\r\n]*").match(text, pos).end()
+            elif text.startswith("/*", pos):
+                end = text.find("*/", pos + 2)
+                if end == -1:
+                    raise ValueError(f"unterminated comment at {pos}")
+                pos = end + 2
+            else:
+                break
+
+    def take(char):
+        nonlocal pos
+        skip()
+        if text.startswith(char, pos):
+            pos += 1
+            return True
+        return False
+
+    def string():
+        nonlocal pos
+        skip()
+        bare = re.compile(r"[\w$./:-]+", re.ASCII).match(text, pos)
+        if bare:
+            pos = bare.end()
+            return bare.group()
+        if pos == len(text) or text[pos] not in "\"'":
+            raise ValueError(f"expected string at {pos}")
+        quote = text[pos]
+        pos += 1
+        chars = []
+        while pos < len(text):
+            char = text[pos]
+            pos += 1
+            if char == quote:
+                # \U escapes are UTF-16 code units, including surrogate pairs.
+                return "".join(chars).encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+            if char == "\\":
+                if pos == len(text):
+                    break
+                char = text[pos]
+                pos += 1
+                if char == "U":
+                    digits = text[pos:pos + 4]
+                    if not re.fullmatch(r"[0-9a-fA-F]{4}", digits):
+                        raise ValueError(f"invalid Unicode escape at {pos}")
+                    char = chr(int(digits, 16))
+                    pos += 4
+                elif char in "01234567":
+                    octal = re.compile(r"[0-7]{1,3}").match(text, pos - 1)
+                    char = chr(int(octal.group(), 8))
+                    pos = octal.end()
+                else:
+                    char = dict(zip("abfnrtv", "\a\b\f\n\r\t\v")).get(char, char)
+            chars.append(char)
+        raise ValueError("unterminated quoted string")
+
+    result = {}
+    braced = take("{")
+    while True:
+        skip()
+        if braced and take("}"):
+            skip()
+            if pos != len(text):
+                raise ValueError(f"unexpected text at {pos}")
+            return result
+        if not braced and pos == len(text):
+            return result
+        key = string()
+        result[key] = string() if take("=") else key
+        if not take(";"):
+            raise ValueError(f"expected ';' at {pos}")
+
+
+def load_strings(raw):
+    if not raw:
+        return {}
+    if raw.startswith(b"bplist"):
+        return plistlib.loads(raw)
+    if sys.platform == "darwin" and shutil.which("plutil"):
+        return plistlib.loads(subprocess.run(
+            ["plutil", "-convert", "binary1", "-o", "-", "--", "-"],
+            input=raw, capture_output=True, check=True).stdout)
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    text = raw.decode(encoding)
+    if text.lstrip().startswith("<"):
+        return plistlib.loads(raw, fmt=plistlib.FMT_XML)
+    return parse_openstep(text)
 
 
 def patch(ipa, app_dir, original):
@@ -43,16 +141,7 @@ def patch(ipa, app_dir, original):
             path = app / member
             raw = path.read_bytes() if path.exists() else b""
             binary = raw.startswith(b"bplist")
-            if binary:
-                data = plistlib.loads(raw)
-            elif raw:
-                # Apple's parser accepts UTF-16 and OpenStep strings too; never
-                # recover a partial table from malformed input.
-                xml = subprocess.run(["plutil", "-convert", "xml1", "-o", "-", "--", "-"],
-                                     input=raw, capture_output=True, check=True).stdout
-                data = plistlib.loads(xml)
-            else:
-                data = {}
+            data = load_strings(raw)
             if not isinstance(data, dict):
                 raise ValueError(f"{member}: expected a strings dictionary")
             data["NSMotionUsageDescription"] = MOTION

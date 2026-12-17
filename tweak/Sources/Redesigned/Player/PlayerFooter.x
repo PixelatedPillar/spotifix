@@ -159,6 +159,20 @@ static UIView *arrangedAround(UIView *view, UIView *host) {
     return nil;
 }
 
+// The footer arranges the chip's ElementView before Campfire supplies its content. Swift's lazy
+// optional can hold a sentinel, so compare identity with live arranged views, never message the slot.
+static UIView *sharedBySlot(id unit, UIStackView *row) {
+    Ivar slot = class_getInstanceVariable(object_getClass(unit), "$__lazy_storage_$_sharedByChip");
+    if (!slot) return nil;
+    const void *value;
+    ptrdiff_t offset = ivar_getOffset(slot);
+    if (offset < 0 || (size_t)offset + sizeof(value) > class_getInstanceSize(object_getClass(unit))) return nil;
+    memcpy(&value, (const uint8_t *)(__bridge const void *)unit + offset, sizeof(value));
+    for (UIView *view in row.arrangedSubviews)
+        if ((__bridge const void *)view == value) return view;
+    return nil;
+}
+
 // Where `point` of `view` is in the host with the arranged view's own transform left out.
 static CGFloat untransformedX(UIView *arranged, UIView *view, CGPoint point, UIView *host) {
     CGPoint local = [view convertPoint:point toView:arranged];
@@ -696,7 +710,7 @@ static void scanVideoBottom(UIView *root, UIView *player, UIView *skip, UIView *
     if ([name containsString:@"VerticalVideoCellImplementation"]) return;
     BOOL horizontal = [name containsString:@"HorizontalVideoCellImpl"];
     if (horizontal) cell = root;
-    if (horizontal || [name containsString:@"CoverArtCellImpl"]) {
+    if (horizontal || [name containsString:@"CoverArtCellImpl"] || [name containsString:@"VideoFirstPlaceholderCellImplementation"]) {
         CGRect visible = CGRectIntersection([root convertRect:root.bounds toView:player], player.bounds);
         if (!CGRectIsEmpty(visible) && CGRectContainsPoint(visible, CGPointMake(CGRectGetMidX(player.bounds), CGRectGetMidY(visible)))) {
             if (horizontal) video->horizontalPage = YES;
@@ -1209,7 +1223,8 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     if (!host) return;
     SGRPlayerWatchLook(host);
     // The unit lays out before its row does, and the moves are measured from where the row put things.
-    [SGFindRemembered(host, &kRowKey, ^BOOL(UIView *v) { return SGIsRow(v); }) layoutIfNeeded];
+    UIStackView *row = (UIStackView *)SGFindRemembered(host, &kRowKey, ^BOOL(UIView *v) { return SGIsRow(v); });
+    [row layoutIfNeeded];
     CGFloat width = host.bounds.size.width, middleY = CGRectGetMidY(host.bounds);
     BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     // Align the four tap squares with the progress and volume rails. On narrow columns, give up the outer
@@ -1237,9 +1252,9 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     SGRVanish(arrangedAround(trimmer, host));
     // "From <friend>" on a track a friend shared sits in the middle of the row, over Connect, which the
     // row moves there; the Music app has no such chip.
-    UIView *sharedBy = SGRFindByIdentifier(host, @"Components.UI.SharedByChip", &kSharedByKey);
+    UIView *sharedBy = sharedBySlot(self, row) ?: SGRFindByIdentifier(host, @"Components.UI.SharedByChip", &kSharedByKey);
     SGRVanish(sharedBy);
-    SGRVanish(arrangedAround(sharedBy, host));
+    if (sharedBy.superview != row) SGRVanish(arrangedAround(sharedBy, host));
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
     CGPoint queueMiddle = CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds));
@@ -1406,6 +1421,11 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
             if (NSThread.isMainThread) stop();
             else dispatch_async(dispatch_get_main_queue(), stop);
         }];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            if (!atomic_load(&sg_backgrounded)) return;
+            for (SGRGlyphButton *button in sg_routeButtons.allObjects) [button.superview setNeedsLayout];
+        }];
     for (NSString *name in @[AVAudioSessionRouteChangeNotification, SGPlayerPlaybackLocationDidChangeNotification,
                              UIApplicationDidBecomeActiveNotification, @"MPAVRoutingControllerActiveSystemRouteDidChangeNotification"])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -1428,6 +1448,7 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
                 if (!unchanged) SGRAppleProductsInvalidate();
             }
             dispatch_async(dispatch_get_main_queue(), ^{
+                if (foreground) for (SGRGlyphButton *button in sg_routeButtons.allObjects) [button.superview setNeedsLayout];
                 if (!foreground || sg_routeOwner.window || sg_sheet) requestRoute(YES);
                 else if (sg_connectDrawDeferred) SGRPlayerRefreshConnect();
             });

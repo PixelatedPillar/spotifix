@@ -80,7 +80,7 @@ static BOOL trackIsExplicit(SPTPlayerTrack *track) {
 
 // `stale` are an owner's old keys: the info the getter gives back can still carry them, and the hook puts
 // back only the extras that are current.
-static void resend(NSArray *stale, NSDictionary *overrides) {
+void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides) {
     MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
     NSMutableDictionary *info = [center.nowPlayingInfo mutableCopy];
     if (!info) return;
@@ -137,7 +137,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
             NSMutableArray *stale = [NSMutableArray array];
             if (old.count) [stale addObjectsFromArray:old.allKeys];
             if (clearDeferred && cleared.count) [stale addObjectsFromArray:cleared.allKeys];
-            resend(stale, nil);
+            SGNowPlayingResend(stale, nil);
         }
         if (retired) retired();
         return;
@@ -148,7 +148,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
     NSMutableArray *stale = [NSMutableArray array];
     if (infoCarriesAny(info, old)) [stale addObjectsFromArray:old.allKeys];
     if (clearDeferred && infoCarriesAny(info, cleared)) [stale addObjectsFromArray:cleared.allKeys];
-    if (stale.count) resend(stale, nil);
+    if (stale.count) SGNowPlayingResend(stale, nil);
     if (retired) retired();
 }
 
@@ -182,7 +182,7 @@ void SGNowPlayingClearExtrasForTrackWithRetire(NSString *owner, NSString *nextTi
             sg_clearedRetires[owner] = nil;
         }
     }
-    if (carries) resend(old.allKeys, nil);
+    if (carries) SGNowPlayingResend(old.allKeys, nil);
     if (retired) retired();
 }
 
@@ -198,13 +198,13 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
         if (!info) return;
         if (current) {
-            if (info[MPMediaItemPropertyIsExplicit]) resend(@[MPMediaItemPropertyIsExplicit], nil);
+            if (info[MPMediaItemPropertyIsExplicit]) SGNowPlayingResend(@[MPMediaItemPropertyIsExplicit], nil);
             return;
         }
         if ([info[MPMediaItemPropertyIsExplicit] boolValue]) return;
         SPTPlayerState *state = SGPlayerState();
         if (![state.track.trackTitle isEqual:info[MPMediaItemPropertyTitle]]) return;
-        if (trackIsExplicit(state.track)) resend(@[], @{MPMediaItemPropertyIsExplicit: @YES});
+        if (trackIsExplicit(state.track)) SGNowPlayingResend(@[], @{MPMediaItemPropertyIsExplicit: @YES});
     };
     if (NSThread.isMainThread) apply();
     else dispatch_async(dispatch_get_main_queue(), apply);
@@ -248,7 +248,17 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
                 }
             }
             for (NSString *owner in sg_extras) {
-                if (![title isEqual:sg_titles[owner]]) continue;
+                if (![title isEqual:sg_titles[owner]]) {
+                    // Spotify can copy the outgoing dictionary before the new player report.
+                    if (![owner isEqual:@"motion"]) continue;
+                    NSDictionary *stale = sg_extras[owner];
+                    for (id key in stale) {
+                        if (info[key] != stale[key]) continue;
+                        if (!removed) removed = [NSMutableArray array];
+                        [removed addObject:key];
+                    }
+                    continue;
+                }
                 if (!added) added = [NSMutableDictionary dictionary];
                 [added addEntriesFromDictionary:sg_extras[owner]];
             }

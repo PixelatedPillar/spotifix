@@ -98,9 +98,9 @@ static void tryLyrics(SGLyricsRequestContext *context, NSArray<NSDictionary *> *
         return;
     }
     get(context, @"song/lyric/v1", @{@"id": songs[index][@"id"], @"lv": @"1", @"yv": @"1", @"tv": @"-1"}, ^(NSDictionary *root, NSURLResponse *response, NSError *error) {
-        if ([(NSHTTPURLResponse *)response statusCode] == 429) {
-            SGLyricsRequestContext *attempt = fallback ? [SGLyricsRequestContext new] : context;
-            attempt.bulk = context.bulk;
+        NSInteger status = [(NSHTTPURLResponse *)response statusCode];
+        if (status == 429 || (context.batch != SGLyricsBatchPixie && status >= 500 && status < 600)) {
+            SGLyricsRequestContext *attempt = fallback ? [SGLyricsRequestContext childOf:context] : context;
             [attempt noteResponse:response error:error];
             context.rateLimitUntil = attempt.rateLimitUntil;
             done(fallback);

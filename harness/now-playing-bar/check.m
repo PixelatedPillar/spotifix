@@ -530,13 +530,13 @@ static void checkNextButton(void) {
     NSArray<UIView *> *spotify = stack.arrangedSubviews;
 
     unset(SGRKeyBarNextButton);
-    placeNextButton(bar);
+    placeNextButton(bar, buttonRow(bar));
     if (!nextIn(row)) HARNESS_FAIL(@"next button: missing with the switch unset (on until switched off)");
     sg_checks++;
 
     SGSetEnabled(SGRKeyBarNextButton, YES);
-    placeNextButton(bar);
-    placeNextButton(bar);
+    placeNextButton(bar, buttonRow(bar));
+    placeNextButton(bar, buttonRow(bar));
     SGRBarNextButton *next = nextIn(row);
     if (!next || row.arrangedSubviews.lastObject != next || next.hidden || ![stack.arrangedSubviews isEqualToArray:spotify]) {
         HARNESS_FAIL(@"next button: wanted it last in the row after Spotify's buttons %@, got %@ in %@, buttons %@",
@@ -566,26 +566,26 @@ static void checkNextButton(void) {
     sg_player = nil;
     sg_checks++;
 
-    tuckExtras(bar, YES);
+    tuckExtras(bar, buttonRow(bar), YES);
     if (!next.hidden || !add.hidden) HARNESS_FAIL(@"next button: in the row next hidden %d, add hidden %d", next.hidden, add.hidden);
-    tuckExtras(bar, NO);
+    tuckExtras(bar, buttonRow(bar), NO);
     if (next.hidden || add.hidden) HARNESS_FAIL(@"next button: back on the full card next hidden %d, add hidden %d", next.hidden, add.hidden);
     sg_checks++;
 
     SGSetEnabled(SGRKeyBarNextButton, NO);
-    placeNextButton(bar);
+    placeNextButton(bar, buttonRow(bar));
     if (nextIn(row) || next.superview) HARNESS_FAIL(@"next button: still there with the switch off");
     sg_checks++;
 
     // On again, and then Spotify's bar no longer holds play in its button stack: the Next placed before goes.
     SGSetEnabled(SGRKeyBarNextButton, YES);
-    placeNextButton(bar);
+    placeNextButton(bar, buttonRow(bar));
     next = nextIn(row);
     HARNESS_CHECK(next != nil);
     [stack removeArrangedSubview:play];
     [play removeFromSuperview];
     [bar addSubview:play];
-    placeNextButton(bar);
+    placeNextButton(bar, buttonRow(bar));
     if (next.superview || nextButtonHit(bar, mid, nil)) HARNESS_FAIL(@"next button: still in %@ after play left its stack", next.superview);
     sg_checks++;
     [bar removeFromSuperview];
@@ -613,29 +613,31 @@ static void checkConnectButton(void) {
     [item addSubview:connect];
     [stack addArrangedSubview:item];
 
+    UIStackView *buttons = [UIStackView new];
+    buttonItem(buttons, kPlayId);
+    [bar addSubview:[[UIStackView alloc] initWithArrangedSubviews:@[[UIView new], buttons]]];
     unset(SGRHideBarConnect);
     SGSetEnabled(SGRKeyBarInlineConnect, YES);
-    SGRBarPlaceConnect(bar);
-    tuckExtras(bar, SGRBarTuckNone);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone);
     if (!item.hidden) HARNESS_FAIL(@"device button: shown on the full card with its switch unset");
     sg_checks++;
 
-    tuckExtras(bar, SGRBarTuckRow);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow);
     SGRBarPlaceConnect(bar);
-    tuckExtras(bar, SGRBarTuckRow);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow);
     if (item.hidden || item.alpha < 1) HARNESS_FAIL(@"device button: in the row with its Device button on, hidden %d alpha %.2f", item.hidden, item.alpha);
     sg_checks++;
 
-    tuckExtras(bar, SGRBarTuckNone);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone);
     SGRBarPlaceConnect(bar);
     if (!item.hidden) HARNESS_FAIL(@"device button: shown back on the full card");
     sg_checks++;
 
     unset(SGRKeyBarInlineConnect);
-    tuckExtras(bar, SGRBarTuckRow);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow);
     SGRBarPlaceConnect(bar);
     if (!item.hidden) HARNESS_FAIL(@"device button: shown in the row with its Device button off");
-    tuckExtras(bar, SGRBarTuckNone);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone);
     sg_checks++;
 
     // The same bar at the top of Spotify's DJ request sheet (Up next, device, play) is Spotify's own there, as the card's

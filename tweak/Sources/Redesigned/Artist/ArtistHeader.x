@@ -47,7 +47,6 @@
 static const CGFloat kMinHero = 120;
 // How far at most the photo starts above the header's container, under the status bar.
 static const CGFloat kTopOverscanMax = 36;
-static const CGFloat kArtworkTitleGap = 8;
 // On wide/landscape windows, cap artwork height to a share of the page so name, actions and list stay reachable.
 static const CGFloat kMaxHeroPageShare = 0.60;
 // The collapsed ImageHeaderView, Spotify's navigation bar; the text fades out over the last kFade before it.
@@ -155,6 +154,8 @@ static UIView *infoHostOf(UIView *container, UIView *tabs) {
 
 static void mountInfo(SGRHeaderInfo *info, UIView *container, UIView *host, UIView *tabs) {
     if (!info || !host) return;
+    // Spotify raises the sticky container above its siblings during collapse.
+    info.layer.zPosition = host == container ? 0 : container.layer.zPosition + 1;
     if (info.superview != host) {
         if (tabs && [host.subviews indexOfObjectIdenticalTo:container] < [host.subviews indexOfObjectIdenticalTo:tabs])
             [host insertSubview:info belowSubview:tabs];
@@ -709,8 +710,7 @@ static void applyHeader(UIView *header, BOOL full) {
     if (fabs(info.alpha - alpha) > 0.01 || ((alpha == 0 || alpha == 1) && info.alpha != alpha)) info.alpha = alpha;
 
     // HeaderContainer keeps its native full height while ElementView/ImageHeaderView collapses toward kBar.
-    // Give full-width artwork its own space above name/actions and shift the sibling tabs view down at rest,
-    // restoring it smoothly to identity as the header collapses so native scrolling and the 100pt bar stay intact.
+    // Only content below the dissolve needs additional space before the tabs.
     NSNumber *rest = objc_getAssociatedObject(container, &kContainerHeightKey);
     UIScrollView *list = SGRStretchHeroScrollAbove(container);
     CGFloat width = container.bounds.size.width;
@@ -734,7 +734,7 @@ static void applyHeader(UIView *header, BOOL full) {
     CGFloat pageH = page.bounds.size.height;
     if (pageH > 0) targetArt = MIN(targetArt, round(pageH * kMaxHeroPageShare));
     targetArt = MAX(kMinHero, targetArt);
-    CGFloat belowArt = kArtworkTitleGap + contentH + SGRHeaderInfoBottom;
+    CGFloat belowArt = contentH + SGRHeaderInfoBottom - SGRHeaderInfoTitleRise;
     CGFloat extra = tabs ? MAX(0, round(targetArt + belowArt - nativeH)) : 0;
     CGFloat totalH = nativeH + extra;
     CGFloat collapseRange = nativeH - kBar;

@@ -38,7 +38,14 @@ void (^fixtureTakeLibrary(void))(NSArray *,NSString *) {
 void fixtureAnswerLibrary(NSArray *ids,NSString *error) {
     fixtureTakeLibrary()(ids,error);
 }
+static NSMutableDictionary *rows;
+void fixtureProjection(NSString *track,NSString *text) {
+    if (!rows) rows = NSMutableDictionary.dictionary;
+    rows[track] = @[text];
+}
+static BOOL patched(void) { return YES; }
 static void *lookup(void *handle,const char *name) {
+    if(rows && !strcmp(name,"SAPOfflineLyricsPatched"))return (void *)patched;
     if(!installed)return NULL;
     if(!strcmp(name,"SAPNativeDownloadCompletionSetActive"))return (void *)listen;
     if(!strcmp(name,"SAPFetchDownloadedTrackURIs"))return (void *)libraryRead;
@@ -70,3 +77,24 @@ static BOOL playbackActive(void) { playbackChecks++; return SGLyricsPlaybackRequ
 #define dispatch_after HarnessAfter
 #define dlsym lookup
 #import "Shared/Lyrics/PixieLyricsQueue.m"
+#import "Shared/Pixie/OfflineLyrics.x"
+
+@implementation SGOfflineLyricsStore
++ (void)save:(NSString *)track texts:(NSArray *)texts starts:(NSArray *)starts synced:(BOOL)synced
+    provider:(NSString *)provider done:(void (^)(NSString *,SGProjectionRollback))done {
+    NSArray *previous = rows[track];
+    rows[track] = texts;
+    done(nil,^(void (^completion)(NSString *)) {
+        if ([rows[track] isEqual:texts]) rows[track] = previous;
+        completion(nil);
+    });
+}
++ (void)remove:(NSArray *)tracks done:(void (^)(NSString *))done {
+    if (tracks) [rows removeObjectsForKeys:tracks]; else [rows removeAllObjects];
+    done(nil);
+}
++ (void)lines:(NSString *)track done:(void (^)(NSArray<NSString *> *,NSArray<NSNumber *> *,BOOL,NSString *))done {
+    done(rows[track],@[],NO,@"Pixie");
+}
++ (void)statistics:(void (^)(NSArray<NSString *> *,int64_t))done { done(rows.allKeys,0); }
+@end

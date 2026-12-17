@@ -9,7 +9,7 @@ typedef NS_ENUM(NSInteger, SGRAlbumNotesPlace) {
 SGRAlbumNotesPlace SGRAlbumNotesWhere(void);
 
 // AlbumHeader owns identity and the header's place in Spotify's stack.
-void SGRAlbumNotesUpdate(UIView *header, UIView *page, NSString *artist, NSString *album);
+void SGRAlbumNotesUpdate(UIView *header, UIView *page, NSString *artist, NSString *album, NSString *albumURI);
 // Observe only this cell. Tracks are remembered by index path and title within
 // one collection snapshot; identical evidence does not recompute anything.
 void SGRAlbumNotesObserveCell(UICollectionViewCell *cell);

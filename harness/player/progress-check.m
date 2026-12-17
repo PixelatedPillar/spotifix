@@ -104,6 +104,7 @@ static void settled(CGRect rect) {
     _remaining.text = @(position).stringValue;
 }
 @end
+__attribute__((objc_runtime_name("Lyrics_TextElementImpl.UpdateProgressEffectHandler")))
 @interface _TtC22Lyrics_TextElementImpl27UpdateProgressEffectHandler : NSObject
 @property NSUInteger fires;
 @property NSUInteger lastPosition;
@@ -128,14 +129,27 @@ static void settled(CGRect rect) {
 @implementation UnrelatedDisplayLinkTarget
 - (void)onDisplayLink { ++_fires; }
 @end
+@interface _TtC11RiveRuntime17RiveCADisplayLink : NSObject
+@property NSUInteger fires;
+@end
+@implementation _TtC11RiveRuntime17RiveCADisplayLink
+- (void)_tick { ++_fires; }
+@end
 @interface TrackerLink : NSObject
 @property (getter=isPaused) BOOL paused;
 @property id target;
 @property SEL selector;
 @property BOOL invalidatedOnWorker;
 @property CAFrameRateRange preferredFrameRateRange;
+@property BOOL scheduledTracking;
 @end
 @implementation TrackerLink
+- (void)addToRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode {
+    if ([mode isEqual:NSRunLoopCommonModes] || [mode isEqual:UITrackingRunLoopMode]) _scheduledTracking = YES;
+}
+- (void)removeFromRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode {
+    if ([mode isEqual:NSRunLoopCommonModes] || [mode isEqual:UITrackingRunLoopMode]) _scheduledTracking = NO;
+}
 - (void)setPreferredFramesPerSecond:(NSInteger)fps {
     _preferredFrameRateRange = CAFrameRateRangeMake(fps, fps, fps);
 }
@@ -149,17 +163,41 @@ static void settled(CGRect rect) {
     int opportunities = _preferredFrameRateRange.preferred;
     for (int i = 0; i < opportunities; ++i) {
         if (_paused || !_target) continue;
-        if (_selector == @selector(onDisplayLink)) ((void (*)(id, SEL))objc_msgSend)(_target, _selector);
+        if (_selector == @selector(onDisplayLink) || _selector == @selector(_tick)) ((void (*)(id, SEL))objc_msgSend)(_target, _selector);
         else ((void (*)(id, SEL, id))objc_msgSend)(_target, _selector, self);
     }
     return ((NSNumber *)[_target valueForKey:@"fires"]).unsignedIntegerValue - before;
 }
 - (void)invalidate { _paused = YES; _target = nil; _invalidatedOnWorker = !NSThread.isMainThread; }
+- (NSUInteger)trackingSecond { return _scheduledTracking ? [self second] : 0; }
 @end
 @interface NativeTrackerLink : TrackerLink
 @end
 @implementation NativeTrackerLink
 @end
+@interface TrackerScreen : NSObject
+@end
+@implementation TrackerScreen
+- (TrackerLink *)displayLinkWithTarget:(id)target selector:(SEL)sel {
+    TrackerLink *link = [TrackerLink new];
+    link.target = target;
+    link.selector = sel;
+    link.preferredFrameRateRange = CAFrameRateRangeMake(60, 60, 60);
+    return link;
+}
+@end
+static void checkRiveHold(void) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    _TtC11RiveRuntime17RiveCADisplayLink *owner = [_TtC11RiveRuntime17RiveCADisplayLink new];
+    TrackerLink *link = [TrackerScreen.new displayLinkWithTarget:owner selector:@selector(_tick)];
+    HARNESS_CHECK([link second] == 60);
+    [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    link.paused = NO;
+    HARNESS_CHECK(!link.isPaused && [link second] == 0);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    HARNESS_CHECK(owner.fires == 60 && [link second] == 60);
+    [link invalidate];
+}
 static void invalidateOnWorker(TrackerLink *link) {
     dispatch_group_t group = dispatch_group_create();
     dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{ [link invalidate]; });
@@ -388,7 +426,7 @@ static void checkNativeMode(TrackerNode *bar) {
     IMP labelSetTextBefore = class_getMethodImplementation(TrackerLabel.class, @selector(setText:));
     IMP labelDidMoveBefore = class_getMethodImplementation(TrackerLabel.class, @selector(didMoveToWindow));
     progressStart();
-    SGLyricsClockHoldInstall(NativeTrackerLink.class);
+    SGLyricsClockHoldInstall(NativeTrackerLink.class, Nil);
     // Label hooks must NOT be installed in Native mode.
     HARNESS_CHECK(class_getMethodImplementation(TrackerLabel.class, @selector(setText:)) == labelSetTextBefore);
     HARNESS_CHECK(class_getMethodImplementation(TrackerLabel.class, @selector(didMoveToWindow)) == labelDidMoveBefore);
@@ -423,8 +461,9 @@ int main(void) { @autoreleasepool { @try {
     bar.accessibilityIdentifier = @"SPTNowPlayingBar";
     bar.superview = surface;
     checkNativeMode(bar);
-    SGLyricsClockHoldInstall(TrackerLink.class);
+    SGLyricsClockHoldInstall(TrackerLink.class, TrackerScreen.class);
     installProgress(TrackerLink.class);
+    checkRiveHold();
     NowPlaying_ElementsImpl_TestWeakWrapper *mini = [NowPlaying_ElementsImpl_TestWeakWrapper new];
     mini.slider = [TrackerSlider new];
     mini.slider.bounds = bar.bounds;
@@ -516,7 +555,16 @@ int main(void) { @autoreleasepool { @try {
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
     surface.alpha = 0;
     SGRProgressVisibilityChanged();
-    HARNESS_CHECK([t second] == 20 && [t second] == 20);
+    times.slider = railIn(surface);
+    [t addToRunLoop:NSRunLoop.mainRunLoop forMode:NSDefaultRunLoopMode];
+    position = 102;
+    HARNESS_CHECK([t trackingSecond] == 20 && times.slider.value == 102 && [times.label.text isEqual:@"102"] && [times.remaining.text isEqual:@"102"]);
+    position = 103;
+    HARNESS_CHECK([t trackingSecond] == 20 && times.slider.value == 103 && [times.label.text isEqual:@"103"] && [times.remaining.text isEqual:@"103"]);
+    [t removeFromRunLoop:NSRunLoop.mainRunLoop forMode:NSDefaultRunLoopMode];
+    HARNESS_CHECK([t trackingSecond] == 0);
+    times.slider.superview = nil;
+    times.slider = nil;
     surface.alpha = 1;
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];
     lyrics = YES;

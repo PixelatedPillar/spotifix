@@ -6,9 +6,9 @@ OUT=$(mktemp -d "${TMPDIR:-/tmp}/home-following.XXXXXX")
 trap 'rm -rf "$OUT"' EXIT
 APP="$OUT/Following.app"
 mkdir -p "$APP/Contents/MacOS"
-for unit in HomeHeader HomeSections; do
-    "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Home/$unit.x" > "$OUT/$unit.m"
-done
+LOGOS="${THEOS:-$HOME/theos}/bin/logos.pl"
+"$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeHeader.x" > "$OUT/HomeHeader.m"
+"$LOGOS" -c generator=internal "$SRC/Redesigned/Home/HomeSections.x" > "$OUT/HomeSections.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 cc() {
     xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
@@ -21,14 +21,26 @@ cc "$HERE/check.m" "$HERE/../scene.m" "$OUT/glass.o" "$OUT/HomeHeader.m" "$OUT/H
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     "$SRC/Core/SGLocalize.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework CoreText -framework Foundation \
-    -o "$APP/Contents/MacOS/Following"
-plutil -create xml1 "$APP/Contents/Info.plist"
-plutil -insert CFBundleExecutable -string Following "$APP/Contents/Info.plist"
-plutil -insert CFBundleIdentifier -string com.retrine.home.following "$APP/Contents/Info.plist"
-plutil -insert CFBundleVersion -string 1 "$APP/Contents/Info.plist"
-plutil -insert UIApplicationSceneManifest -json '{"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneDelegateClassName":"SGRHarnessScene"}]}}' "$APP/Contents/Info.plist"
+    "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/Following"
+cat > "$APP/Contents/Info.plist" <<'PLIST'
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Following</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIdentifier</key><string>com.retrine.home.following</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>UIApplicationSceneManifest</key><dict>
+<key>UISceneConfigurations</key><dict>
+<key>UIWindowSceneSessionRoleApplication</key><array><dict>
+<key>UISceneDelegateClassName</key><string>SGRHarnessScene</string>
+</dict></array></dict></dict>
+</dict></plist>
+PLIST
 codesign -f -s - "$APP"
-"$APP/Contents/MacOS/Following"
-"$APP/Contents/MacOS/Following" -harness.legacy YES
-"$APP/Contents/MacOS/Following" -spotifyglass.redesign.home.playingColor YES
-"$APP/Contents/MacOS/Following" -harness.lookOff YES -spotifyglass.redesign.home.look NO
+following() {
+    sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Following feed' --args "$@"
+}
+following
+following -harness.legacy YES
+following -harness.legacy YES -harness.material YES
+following -spotifyglass.redesign.home.playingColor YES
+following -harness.lookOff YES -spotifyglass.redesign.home.look NO

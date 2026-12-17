@@ -15,17 +15,19 @@
 // Standalone artwork harnesses have no UIApplication.
 #ifdef SGR_ARTWORK_PREPARE_PROBE
 BOOL SGRArtworkAppIsActive(void);
-static inline BOOL SGRArtworkAppCanPrepare(void) { return YES; }
 #else
 static inline BOOL SGRArtworkAppIsActive(void) {
     UIApplication *app = UIApplication.sharedApplication;
     return !app || app.applicationState == UIApplicationStateActive;
 }
-static inline BOOL SGRArtworkAppCanPrepare(void) {
-    UIApplication *app = UIApplication.sharedApplication;
-    return !app || app.applicationState != UIApplicationStateBackground;
-}
 #endif
+
+// UIKit can still report Background inside WillEnterForeground. Entry authorizes static work only.
+static inline BOOL SGRArtworkAppCanPrepare(BOOL resigned, BOOL enteringForeground) {
+    return enteringForeground || (!resigned && SGRArtworkAppIsActive());
+}
+BOOL SGRArtworkSceneCanPrepare(UIWindow *window);
+extern NSNotificationName const SGRArtworkSceneDidChangeNotification;
 
 // Posted on the main thread by a field whose color changed, with the field as the object and the
 // new color under "color".
@@ -80,8 +82,8 @@ typedef NS_ENUM(NSInteger, SGRFieldShaderMode) {
 @property (nonatomic, readonly) UIColor *resolvedColor;
 
 // The color from the artwork's main color rather than its bottom edge (SGRPaletteRequest's mainColor): a
-// playlist, album or artist page, whose cover dissolves into the field. The player keeps the edge, where its
-// backdrop meets the color. Set before the first artwork.
+// playlist, artist page or album card. Changing this rereads the retained image, so an open album can
+// switch between its card and a full-screen cover dissolving into the bottom edge.
 @property (nonatomic) BOOL mainColor;
 
 // A color Spotify already has for the page (the player's background color, the album's wash), made fit
@@ -109,6 +111,16 @@ typedef NS_ENUM(NSInteger, SGRFieldShaderMode) {
 // one that knows it has none releases itself (-showPage). Called from the page's own pass, which keeps the
 // veil on top; nothing once the page has been shown, so a page coming back is never held again.
 - (void)holdPage:(UIView *)page;
+// A cached replacement is loading. Keep the original veil through its first frame,
+// never beyond the existing hold limit or over a page already shown.
+@property (nonatomic) BOOL awaitingArtwork;
+// Once, synchronously before the held page becomes visible, including at the hold deadline.
+@property (nonatomic, copy) dispatch_block_t willRevealPage;
+// Once on the next main-queue turn after the veil has left the page.
+@property (nonatomic, copy) dispatch_block_t didRevealPage;
+@property (nonatomic, readonly) BOOL sgr_readyForPageZoom;
+// A navigation transition already supplies the entrance. End the hold and any outstanding fade now.
+- (void)sgr_revealImmediately;
 - (void)showPage;
 @end
 
@@ -119,12 +131,17 @@ extern const NSTimeInterval SGRFieldHoldLimit;
 // The color a field asked to paint `color` shows (its -fieldColor then): the redesign paints Spotify's base greys
 // black (SGRAmoled.x), and this is that rule's answer, read off a layer. nil for nil. Main thread.
 UIColor *SGRFieldShownColor(UIColor *color);
+// A designated artwork background isn't Spotify's base surface even when dark grey.
+void SGRPreserveArtworkColor(UIColor *color);
 
 // Album, artist and playlist fields: page-sized, behind its contents, bleeding 600pt above and below,
 // using the artwork's main color. Keys remain page-specific; pageName is the existing diagnostic name.
 SGRArtworkField *SGRPageFieldIn(UIView *page, const void *key, NSString *pageName);
 // The nearest ancestor (view included) carrying this page's field.
 SGRArtworkField *SGRPageFieldOn(UIView *view, const void *key);
+
+#define SGRKeyPlayingTrackInPageColour @"spotifyglass.redesign.playingTrackInPageColour"
+#define SGRPlayingTrackInPageColourDidChangeNotification @"spotifyglass.redesign.playingTrackInPageColourDidChange"
 
 void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor);
 void SGRFieldForgetTrack(UIView *cell);

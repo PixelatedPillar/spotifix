@@ -1,6 +1,7 @@
 @interface SGRKaraokeView (BackingCheck)
 - (void)arrangeAt:(double)ms glide:(BOOL)glide;
 - (void)followSong;
+- (void)scheduleLink;
 @end
 
 static BOOL backingVisible(UIView *child) {
@@ -78,7 +79,11 @@ static void progressiveBackingChecks(UIWindow *window) {
         [view playerStateDidReport:SGPlayerState()];
         [view tick];
     };
+    HARNESS_AWAIT([view valueForKey:@"link"] != nil);
+    [view scheduleLink];
     scrub(7850);
+    check((row(0).accessibilityTraits & UIAccessibilityTraitSelected) && (row(1).accessibilityTraits & UIAccessibilityTraitSelected),
+          @"a paused scrub selects both overlapping rows before the new display link's first callback");
     scrub(8050);
     check((row(0).accessibilityTraits & UIAccessibilityTraitSelected) && (row(1).accessibilityTraits & UIAccessibilityTraitSelected),
           @"unset preference keeps the overlap selected on the first tick of a small paused scrub past the lead's end");

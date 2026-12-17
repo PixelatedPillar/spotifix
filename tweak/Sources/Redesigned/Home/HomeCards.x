@@ -11,6 +11,7 @@
 //                                  without the redesign: taken off, the card had nothing to say
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Player/Player.h"
 #import "Home.h"
 #import "Redesigned/Kit/SGRFocus.h"
 
@@ -207,6 +208,24 @@ static void relayoutButtonAround(UIView *label) {
 // while both are off.
 %group SGRHomeLook
 
+// A shortcut's looping animation keeps the compositor busy even behind a full-screen player.
+// Hold the container, not the animation Spotify replaces as playback changes.
+static Class sg_indicator;
+static NSHashTable<UIView *> *sg_indicators;
+static char kIndicatorWatch, kHeldIndicator;
+static void updateIndicator(UIView *view) {
+    UIWindow *window = view.window;
+    BOOL covered = window && CGRectContainsRect(SGRSettledPlayerRect(window), window.bounds) &&
+        [sg_indicators containsObject:view];
+    BOOL held = objc_getAssociatedObject(view, &kHeldIndicator) != nil;
+    if (covered == held) return;
+    if (covered) {
+        if (view.layer.speed != 1) return;
+        view.layer.speed = 0;
+    } else if (view.layer.speed == 0) view.layer.speed = 1;
+    objc_setAssociatedObject(view, &kHeldIndicator, covered ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // A whole branch can move between cards (or out of Home) without any of its labels
 // changing superview. Propagate membership on those moves, not on every text write.
 static char kInHomeCard;
@@ -218,6 +237,17 @@ static void markCardBranch(UIView *view, BOOL inside) {
     }
     if ((objc_getAssociatedObject(view, &kInHomeCard) != nil) == inside) return;
     objc_setAssociatedObject(view, &kInHomeCard, inside ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if ([view isKindOfClass:sg_indicator]) {
+        if (inside) {
+            [sg_indicators addObject:view];
+            __weak UIView *weak = view;
+            SGRObserveVisibilityForKey(view, &kIndicatorWatch, ^{ updateIndicator(weak); });
+        } else {
+            SGRObserveVisibilityForKey(view, &kIndicatorWatch, nil);
+            [sg_indicators removeObject:view];
+        }
+        updateIndicator(view);
+    }
     for (UIView *child in view.subviews) markCardBranch(child, inside);
 }
 
@@ -330,7 +360,14 @@ static void markCardBranch(UIView *view, BOOL inside) {
     ]);
     if (!SGRHomeLook() && !SGRHomeShortcutGlass()) return;
     sg_backing = NSClassFromString(@"_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton");
+    NSString *indicator = @"_TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView";
+    sg_indicator = NSClassFromString(indicator);
+    sg_indicators = [NSHashTable weakObjectsHashTable];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerVisibilityDidChangeNotification object:nil queue:nil
+                                               usingBlock:^(NSNotification *note) {
+        for (UIView *view in sg_indicators.allObjects) updateIndicator(view);
+    }];
     %init(SGRHomeLook);
     if (SGRHomeShowcase()) %init(SGRShowcaseGrid);
-    SGRequireClasses(@[@"_TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView", @"SPTEncoreLabel"]);
+    SGRequireClasses(@[indicator, @"SPTEncoreLabel"]);
 }

@@ -120,7 +120,93 @@ static void watchPinnedHold(UIView *page, BOOL freeze) {
 static void verifyDisabledDownload(SGRMirrorButton *mirror, UIControl *source, NSUInteger *fired);
 static void verifyDisabledPlay(SGRPlayCapsule *play);
 
-static void verifyMixActions(UIView *root, BOOL independent) {
+@interface _TtGC13Element_UIKit11ElementViewT_P_P__ : UIView @end
+@implementation _TtGC13Element_UIKit11ElementViewT_P_P__ @end
+
+@interface _TtC35NavigationUI_PlayButtonAnchoringKitP33_40EB37F091A87E4BD2B6ABB8A1ED66A520BarButtonContentView : UIView @end
+@implementation _TtC35NavigationUI_PlayButtonAnchoringKitP33_40EB37F091A87E4BD2B6ABB8A1ED66A520BarButtonContentView @end
+
+@interface _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView : UIView @end
+@implementation _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView @end
+
+@interface SilentPlaylistItem : UINavigationItem @end
+@implementation SilentPlaylistItem
++ (BOOL)automaticallyNotifiesObserversForKey:(NSString *)key {
+    return ![key isEqualToString:@"rightBarButtonItems"] && [super automaticallyNotifiesObserversForKey:key];
+}
+@end
+
+static void verifyBarPlay(UIViewController *page, SGRMirrorButton *more, SGRMirrorButton *download,
+                          SGRPlayCapsule *play, UIView *headerPlay, void (^setState)(NSString *)) {
+    UIWindow *window = page.view.window;
+    void (^checkButtons)(void) = ^{
+        HARNESS_CHECK(play.source == headerPlay && headerPlay.layer.mask);
+        for (UIView *button in @[more, download]) {
+            CGPoint center = [page.view convertPoint:button.center toView:window];
+            HARNESS_CHECK(!button.hidden && [window hitTest:center withEvent:nil] == button);
+        }
+    };
+    checkButtons();
+    setState(@"collapsed");
+    UIView *element = [[_TtGC13Element_UIKit11ElementViewT_P_P__ alloc] initWithFrame:[page.view convertRect:more.frame toView:window]];
+    UIView *content = [[_TtC35NavigationUI_PlayButtonAnchoringKitP33_40EB37F091A87E4BD2B6ABB8A1ED66A520BarButtonContentView alloc] initWithFrame:element.bounds];
+    [element addSubview:content];
+    UIView *disc = [[_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView alloc] initWithFrame:content.bounds];
+    disc.accessibilityIdentifier = @"header-play-button";
+    [content addSubview:disc];
+    UIButton *target = [[UIButton alloc] initWithFrame:disc.bounds];
+    [disc addSubview:target];
+    UIBarButtonItem *anchored = [[UIBarButtonItem alloc] initWithCustomView:element];
+    UIBarButtonItem *other = [[UIBarButtonItem alloc] initWithCustomView:[UIButton new]];
+    UINavigationBar *bar = [[UINavigationBar alloc] initWithFrame:CGRectMake(0, 0, window.bounds.size.width, 54)];
+    UINavigationItem *album = [UINavigationItem new];
+    [bar setItems:@[album] animated:NO];
+    [album setRightBarButtonItems:@[anchored] animated:NO];
+    [bar layoutIfNeeded];
+    [disc setNeedsLayout];
+    [disc layoutIfNeeded];
+    HARNESS_CHECK(!anchored.hidden && element.userInteractionEnabled && !element.layer.mask);
+    [album setRightBarButtonItems:nil animated:NO];
+    [bar setItems:nil animated:NO];
+    // Mount above the page to exercise hit testing even while UIKit is removing a hidden item's view.
+    [window addSubview:element];
+    element.frame = [page.view convertRect:more.frame toView:window];
+    HARNESS_CHECK([window hitTest:element.center withEvent:nil] == target);
+    NSArray *items = @[anchored, other];
+    [page.navigationItem setRightBarButtonItems:items animated:YES];
+    HARNESS_CHECK(anchored.hidden && [page.navigationItem.rightBarButtonItems containsObject:other] &&
+                  !other.hidden && other.customView.userInteractionEnabled);
+    checkButtons();
+    [page.navigationItem setRightBarButtonItems:@[other] animated:NO];
+    [element removeFromSuperview];
+    setState(@"rest");
+    checkButtons();
+    setState(@"collapsed");
+    anchored.hidden = NO;
+    element.userInteractionEnabled = YES;
+    [page.navigationItem setRightBarButtonItems:items animated:NO];
+    HARNESS_CHECK(anchored.hidden && !element.userInteractionEnabled);
+    [page.navigationItem setRightBarButtonItems:nil animated:NO];
+
+    // Spotify can also fill Element after UIKit has installed the item.
+    [content removeFromSuperview];
+    UIView *empty = [[UIView alloc] initWithFrame:more.bounds];
+    UIBarButtonItem *late = [[UIBarButtonItem alloc] initWithCustomView:empty];
+    [bar setItems:@[page.navigationItem] animated:NO];
+    [page.navigationItem setRightBarButtonItems:@[late] animated:NO];
+    [bar layoutIfNeeded];
+    HARNESS_CHECK(!late.hidden && [empty isDescendantOfView:bar]);
+    [empty addSubview:content];
+    [disc setNeedsLayout];
+    [disc layoutIfNeeded];
+    HARNESS_CHECK(late.hidden && !empty.userInteractionEnabled);
+    page.navigationItem.rightBarButtonItems = nil;
+    [bar setItems:nil animated:NO];
+    setState(@"rest");
+}
+
+static void verifyMixActions(UIViewController *controller, BOOL independent, UIView *headerPlay, void (^setState)(NSString *)) {
+    UIView *root = controller.view;
     NSMutableArray *pending = [NSMutableArray arrayWithObject:root];
     SGRHeaderInfo *info = nil;
     while (pending.count) {
@@ -187,6 +273,7 @@ static void verifyMixActions(UIView *root, BOOL independent) {
         [download sendActionsForControlEvents:UIControlEventTouchUpInside];
         HARNESS_CHECK(fired == 1);
         verifyDisabledDownload(download, source, &fired);
+        verifyBarPlay(controller, more, download, play, headerPlay, setState);
     } else {
         // No download pinned: ⋯ alone, its own 44pt circle.
         HARNESS_CHECK(!download || download.hidden);
@@ -209,10 +296,15 @@ static void verifyMixActions(UIView *root, BOOL independent) {
 @implementation _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController @end
 
 @interface _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController : UIViewController
+@property (nonatomic, strong) SilentPlaylistItem *playlistItem;
 - (void)sgr_creatorFired;
 - (void)sgr_pillFired:(UIView *)pill;
 @end
 @implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
+- (UINavigationItem *)navigationItem {
+    if (!_playlistItem) _playlistItem = [SilentPlaylistItem new];
+    return _playlistItem;
+}
 - (void)sgr_creatorFired { NSLog(@"[harness] the creator line opened the playlist's owner"); }
 - (void)sgr_pillFired:(UIView *)pill { NSLog(@"[harness] the sheet fired Spotify's %@ pill", pill.accessibilityLabel); }
 @end
@@ -287,14 +379,8 @@ static void verifyMixActions(UIView *root, BOOL independent) {
 @interface _TtCE13Encore_FaceKitO16EncoreFoundation6Encore12FacepileView : UIView @end
 @implementation _TtCE13Encore_FaceKitO16EncoreFoundation6Encore12FacepileView @end
 
-@interface _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView : UIView @end
-@implementation _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView @end
-
 @interface _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell : UICollectionViewCell @end
 @implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell @end
-
-@interface _TtGC13Element_UIKit11ElementViewT_P_P__ : UIView @end
-@implementation _TtGC13Element_UIKit11ElementViewT_P_P__ @end
 
 // What the element framework wraps a cell's content in, and what the device's tree shows between the
 // playlist's Refresh cell and the black it paints (trees/continuous/1.txt:1919). It is a cell of its own,
@@ -1520,7 +1606,7 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
         HarnessWhen(@"pinned hold observed and released", ^BOOL { return sg_holdChecked; }, ^{
             BOOL independent = (mix || [NSProcessInfo.processInfo.arguments containsObject:@"other"]) &&
                 ![NSProcessInfo.processInfo.arguments containsObject:@"no-download"];
-            verifyMixActions(page.view, independent);
+            verifyMixActions(page, independent, playButton, setState);
         });
     return YES;
 }

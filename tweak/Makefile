@@ -45,9 +45,10 @@ endif
 
 TWEAK_NAME := spotifyglass
 
-# Every source under Sources/, so a new feature needs no Makefile edit. Shared/Flags/SGFlagList.m
-# is generated from the IPA by scripts/extract-flags.py.
+# Existing worktrees may still contain a generated source table.
 spotifyglass_FILES := $(shell find Sources -name '*.m' -o -name '*.x' -o -name '*.swift' | sort)
+spotifyglass_FILES := $(filter-out Sources/Shared/Flags/SGFlagList.m,$(spotifyglass_FILES))
+spotifyglass_SWIFT_BRIDGING_HEADER := Sources/Shared/Player/SongMenuURI.h
 WIREGUARD ?= 0
 ifneq ($(WIREGUARD),1)
 spotifyglass_FILES := $(filter-out Sources/Shared/WireGuard/%,$(spotifyglass_FILES))
@@ -75,6 +76,10 @@ Sources/Shared/ShaderPort/Draft.m_CFLAGS := -I$(SG_CLOVER)/include
 Sources/Shared/AudioEffects/SGDSPCrossfeed.m_CFLAGS := -isystem $(SG_AUDIO)/libbs2b
 Sources/Shared/AudioEffects/SGDSPLiveprog.m_CFLAGS := -isystem $(SG_AUDIO)/wdl/eel2
 
+after-stage::
+	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle"
+	@cp $(SG_CLOVER)/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"
+	@cp -R CloverShaders "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/"
 ifeq ($(WIREGUARD),1)
 spotifyglass_CFLAGS += -DSG_WIREGUARD=1
 spotifyglass_FRAMEWORKS += Network Security CoreFoundation

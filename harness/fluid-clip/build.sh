@@ -2,6 +2,8 @@
 # Builds the Fluid clip harness for the Mac: SGFluidClip.m as the tweak compiles it, and main.m; then the
 # player clip's failure recovery, the policy PlayerMotion.x compiles, as recovery-check.
 set -e
+SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+export SDKROOT
 cd "$(dirname "$0")"
 OUT=${OUT:-build}
 mkdir -p "$OUT"

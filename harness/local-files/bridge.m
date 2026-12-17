@@ -55,6 +55,7 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
 }
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 void SGRequireClasses(NSArray<NSString *> *names) {
     for (NSString *name in names) CHECK(NSClassFromString(name));
 }
@@ -70,6 +71,7 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key)
 NSString *const SGPlayerTransitionNotification = @"bridge.transition";
 NSString *const SGPlayerTransitionEndedNotification = @"bridge.transitionEnded";
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return 0; }
 const NSTimeInterval SGRCrossfade = 0;
 UIColor *SGRAccentColor(void) { return nil; }
 UIColor *SGRAccent(void) {

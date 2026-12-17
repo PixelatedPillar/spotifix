@@ -4,7 +4,7 @@ HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 SRC=${SRC:-"$HERE/../../tweak/Sources"}
 OUT=${OUT:-"$HERE/build-readiness"}
 mkdir -p "$OUT"
-xcrun clang -fobjc-arc -fmodules -DSGWG_TESTING -mmacosx-version-min=14.0 -Wall \
+xcrun --sdk macosx clang -fobjc-arc -fmodules -DSGWG_TESTING -mmacosx-version-min=14.0 -Wall \
     -DSGWG_TEST_STATIC_ENGINE -I"$SRC" "$HERE/readiness.m" "$HERE/../../WireGuard/api.c" "$SRC/Shared/LyricsSources/LyricsHosts.m" -framework Foundation -framework Network -framework Security \
     -framework CoreFoundation -o "$OUT/readiness"
 SGWG_TEST_ENABLED=0 "$OUT/readiness"
@@ -27,6 +27,7 @@ SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TE
 SGWG_TEST_INVALID=1 SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TEST_PROFILE="$0" "$OUT/readiness" --delayed-admission
 SGWG_TEST_FD_LIMIT=1 SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TEST_PROFILE="$0" "$OUT/readiness" --delayed-admission
 SGWG_TEST_SAME_PATH=1 SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TEST_PROFILE="$0" "$OUT/readiness" --delayed-admission
+SGWG_TEST_TIMER_RETRY=1 SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TEST_PROFILE="$0" "$OUT/readiness" --delayed-admission
 SGWG_TEST_REFUSE_HANDOFF=1 SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TEST_PROFILE="$0" "$OUT/readiness" --delayed-admission
 SGWG_TEST_OFFLINE_PAUSE=1 SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TEST_PROFILE="$0" "$OUT/readiness" --offline-pause
 SGWG_TEST_OFFLINE_PAUSE=1 SGWG_TEST_ENABLED=1 SGWG_TEST_KIND=wireguard SGWG_TEST_DELAY_ADMISSION=1 SGWG_TEST_PROFILE="$0" "$OUT/readiness" --offline-start-races

@@ -34,6 +34,7 @@
 
 @protocol SGCollectionPlatform <NSObject>
 - (void)addURL:(NSURL *)url showUIConfirmation:(BOOL)show completion:(id)completion;
+- (void)removeURLs:(NSArray<NSURL *> *)urls showUIConfirmation:(BOOL)show completion:(void (^)(BOOL))completion;
 @end
 
 // Tink, the passcode key's, should the cue's player not load.
@@ -183,6 +184,13 @@ SGHeadAction SGHeadGestureAction(SGHeadGesture gesture) {
 void SGSetHeadGestureAction(SGHeadGesture gesture, SGHeadAction action) {
     SGSetInt(gesture == SGHeadGestureDoubleNod ? SGKeyHeadNodAction : SGKeyHeadShakeAction, action);
     SGHeadGesturesSettingsChanged();
+}
+
+BOOL SGRemoveLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL)) {
+    id<SGCollectionPlatform> platform = sg_platform;
+    if (![platform respondsToSelector:@selector(removeURLs:showUIConfirmation:completion:)]) return NO;
+    [platform removeURLs:tracks showUIConfirmation:NO completion:done];
+    return YES;
 }
 
 BOOL SGLikePlayingTrack(void) {

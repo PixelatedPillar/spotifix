@@ -794,7 +794,6 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
 // longer than it is, centered on the letters' cap height.
 static void placeMark(SGRTitleMark *mark, UIView *titleView, UILabel *title) {
     UIView *container = mark.superview;
-    [container layoutIfNeeded];
     BOOL rtl = container.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGRect box = untransformed(titleView);
     CGRect label = title == titleView ? box : [title.superview convertRect:title.frame toView:container];
@@ -826,7 +825,7 @@ static void placeRowNow(void) {
         if (watched) object_setClass(container, watched);
     }
     // Spotify's marks, the circled one first: the shown one is drawn and both holders stay hidden.
-    NSMutableArray<UIView *> *holders = [NSMutableArray array];
+    UIStackView *badges = nil;
     UIView *shown = nil;
     SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
     UIImage *glyph = nil;
@@ -834,6 +833,7 @@ static void placeRowNow(void) {
         UIView *spotify = spotifyMark(container, identifier);
         UIView *holder = arrangedHolder(spotify, container);
         if (!holder) continue;
+        if (!badges) badges = (UIStackView *)holder.superview;
         UILabel *label = drawingLabel(spotify);
         watchMarkVisibility(holder, YES);
         if (spotify != holder) watchMarkVisibility(spotify, NO);
@@ -861,7 +861,6 @@ static void placeRowNow(void) {
             objc_setAssociatedObject(holder, &kWantsHiddenKey, @(wish), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             holder.hidden = wish;
         }
-        [holders addObject:holder];
         if (!shown && markIsShown(spotify, holder)) {
             shown = spotify;
             glyph = drawn;
@@ -883,8 +882,12 @@ static void placeRowNow(void) {
         mark.accessibilityLabel = shown.accessibilityLabel;
         mark.accessibilityTraits = shown.accessibilityTraits;
     }
-    // The artist starts under the title once no other badge leads its line.
-    UIStackView *badges = (UIStackView *)holders.firstObject.superview;
+    BOOL drawn = shown && style != SGRExplicitBadgeHidden;
+    CGFloat side = markSide(title.font);
+    widenRow(titleView, title, drawn ? side + side * kMarkGapPerSide : 0);
+    // Hiding a holder can collapse the badge stack during widening, even without a mark to draw.
+    if (badges) [container layoutIfNeeded];
+    if (shown) placeMark(mark, titleView, title);
     if (badges && artistView.superview == container) {
         BOOL others = NO;
         for (UIView *badge in badges.arrangedSubviews) others |= !badge.hidden && badge.alpha > 0.01;
@@ -894,10 +897,6 @@ static void placeRowNow(void) {
         CGAffineTransform move = CGAffineTransformMakeTranslation(dx, 0);
         if (!CGAffineTransformEqualToTransform(artistView.transform, move)) artistView.transform = move;
     }
-    BOOL drawn = shown && style != SGRExplicitBadgeHidden;
-    CGFloat side = markSide(title.font);
-    widenRow(titleView, title, drawn ? side + side * kMarkGapPerSide : 0);
-    if (shown) placeMark(mark, titleView, title);
 }
 
 static void schedulePendingFloatingNotify(void);

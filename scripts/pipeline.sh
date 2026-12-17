@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the spotifyglass tweak and injects it (plus FLEX) into a decrypted Spotify IPA.
 #
-#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa|out.app] [--no-flex] [--require-pixie|--no-pixie] [--install] [--name N] [--icon P.png] [--keep-watch] [--no-plugins] [--clean]
+#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa|out.app] [--no-flex] [--require-pixie|--no-pixie] [--install] [--name N] [--icon P.png] [--keep-watch] [--no-plugins] [--clean] [--prebuilt KIT]
 #   Pixie is included by default; omit it with --no-pixie (make: PIXIE=0).
 #   Pixie는 기본으로 포함됩니다. 제외하려면 --no-pixie (make: PIXIE=0)를 쓰세요.
 #
@@ -18,7 +18,12 @@
 # The IPA is yours to supply: drop a decrypted Spotify .ipa in ipa/ and the Makefile finds it.
 #
 # Needs: Theos in $THEOS (default ~/theos), an iPhoneOS 26+ SDK from the selected Xcode (or in $THEOS/sdks without Pixie),
-# gmake, ldid, dpkg-deb (brew) and cyan (uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw").
+# gmake, ldid (brew) and cyan (uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw").
+#
+# --prebuilt KIT assembles from a kit `scripts/prebuilt_kit.py build` compiled on a Mac from these same sources (a
+# release's retrine-prebuilt-kit.tar.gz, extracted with `prebuilt_kit.py verify-extract`) instead of compiling,
+# so it runs on Linux too with python3, unzip, ldid (scripts/install-ldid.sh) and cyan (with lief in cyan's
+# environment on arm64 Linux, where cyan ships no insert_dylib).
 set -euo pipefail
 export WIREGUARD="${WIREGUARD-1}"
 
@@ -34,10 +39,11 @@ FLEX_DEB="$ROOT/vendor/com.hopeless.autoflex_0.0.1_iphoneos-arm.deb"
 # reads that App ID out of the profile and can do it safely.
 BUNDLE_ID="${BUNDLE_ID:-}"
 
-IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE="${PIXIE:-1}" NO_PLUGINS=0 CLEAN=0
+IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE="${PIXIE:-1}" NO_PLUGINS=0 CLEAN=0 PREBUILT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
+    --prebuilt) PREBUILT="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --icon) ICON="$2"; shift 2 ;;
     --no-flex) WITH_FLEX=0; shift ;;
@@ -54,30 +60,50 @@ done
 [ -n "$IN" ] || { echo "no IPA: put a decrypted Spotify .ipa in ipa/, or pass one (make build IPA=path.ipa)" >&2; exit 1; }
 [ -f "$IN" ] || { echo "no such file: $IN" >&2; exit 1; }
 
+KIT_ARG=()
+if [ -n "$PREBUILT" ]; then
+  [ "${CLOVER-1}" = 1 ] || { echo "prebuilt kits include Clover; CLOVER=0 requires building from source without --prebuilt" >&2; exit 1; }
+  [ -d "$PREBUILT" ] || { echo "no such kit: $PREBUILT" >&2; exit 1; }
+  PREBUILT="$(cd "$PREBUILT" && pwd)"
+  KIT_ARG=(--kit "$PREBUILT")
+  [ -z "$KEEP_WATCH" ] || { echo "--keep-watch needs macOS's lipo; build without --prebuilt on a Mac" >&2; exit 1; }
+  KIT_VARIANT=standard
+  [ "$WIREGUARD" = 1 ] && KIT_VARIANT=wireguard
+  [ "$WITH_FLEX" = 1 ] && KIT_VARIANT="$KIT_VARIANT-driver"
+  [ -f "$PREBUILT/tweak/$KIT_VARIANT/spotifyglass.dylib" ] \
+    || { echo "the kit has no $KIT_VARIANT tweak (FLEX builds need a kit built with --driver)" >&2; exit 1; }
+  python3 -B "$ROOT/scripts/prebuilt_kit.py" check-ipa "$IN" --kit "$PREBUILT" --check-inputs \
+      --enable-pixie "$PIXIE" --enable-wireguard "$WIREGUARD" --enable-clover "${CLOVER-1}" \
+    || { echo "the kit cannot assemble this IPA from these sources; build on a Mac without --prebuilt" >&2; exit 1; }
+fi
+
 # Fail closed before flag generation, tweak compilation or any output mutation.
 # This accepts the original decrypted IPA; the overlay later requires Retrine too.
 # Spotifix's own version, as tweak/Makefile reads it: spotifix-version.txt, and Retrine's version.txt only without it.
 MOD_VERSION="$(cat "$ROOT/spotifix-version.txt" 2>/dev/null || cat "$ROOT/version.txt" 2>/dev/null || true)"
 : "${MOD_VERSION:=0.0.0}"
 if [ "$PIXIE" = 1 ]; then
-  PIXIE_NAME="$(python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-input --artifact-name "$MOD_VERSION" ${OUT:+--output "$OUT"})"
+  PIXIE_NAME="$(python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-input --artifact-name "$MOD_VERSION" ${OUT:+--output "$OUT"} ${KIT_ARG[@]+"${KIT_ARG[@]}"})"
 else
-  python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-clean ${OUT:+--output "$OUT"}
+  python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-clean ${OUT:+--output "$OUT"} ${KIT_ARG[@]+"${KIT_ARG[@]}"}
 fi
 if [ "$WIREGUARD" = 1 ]; then
-  command -v go >/dev/null 2>&1 || { echo "WIREGUARD=1 requires Go; install the toolchain from WireGuard/go.mod" >&2; exit 1; }
+  if [ -z "$PREBUILT" ]; then
+    command -v go >/dev/null 2>&1 || { echo "WIREGUARD=1 requires Go; install the toolchain from WireGuard/go.mod" >&2; exit 1; }
+  fi
   WIREGUARD_SCAN="$(python3 -B "$ROOT/scripts/spotify-transport-scan.py" "$IN" --wireguard-compatible)"
 fi
 mkdir -p "$ROOT/out"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing $1 -> $2" >&2; exit 1; }; }
-need gmake "brew install make"
-need ldid "brew install ldid"
-need dpkg-deb "brew install dpkg"
+need ldid "brew install ldid, or scripts/install-ldid.sh <dir> on Linux"
 need cyan "uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'"
-{ ls -d "$THEOS"/sdks/iPhoneOS*.sdk "$(xcode-select -p 2>/dev/null)"/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk 2>/dev/null || true; } \
-  | grep -qE 'iPhoneOS(2[6-9]|[3-9][0-9])\.' \
-  || { echo "no iPhoneOS 26+ SDK: xcode-select an Xcode 26 or newer, or put the SDK in $THEOS/sdks" >&2; exit 1; }
+if [ -z "$PREBUILT" ]; then
+  need gmake "brew install make"
+  { ls -d "$THEOS"/sdks/iPhoneOS*.sdk "$(xcode-select -p 2>/dev/null)"/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk 2>/dev/null || true; } \
+    | grep -qE 'iPhoneOS(2[6-9]|[3-9][0-9])\.' \
+    || { echo "no iPhoneOS 26+ SDK: xcode-select an Xcode 26 or newer, or put the SDK in $THEOS/sdks" >&2; exit 1; }
+fi
 # cyan skips -k with only a warning when its environment has no Pillow.
 if [ -n "$ICON" ]; then
   [ -f "$ICON" ] || { echo "no such icon: $ICON" >&2; exit 1; }
@@ -117,45 +143,57 @@ APP="$WORK/Spotify.app"
 APP_DIR="Payload/Spotify.app/"
 HOST_INFO_PLIST="$WORK/Info.plist"
 unzip -p "$IN" "${APP_DIR}Info.plist" > "$HOST_INFO_PLIST"
-SPOTIFY_VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "$HOST_INFO_PLIST")"
+SPOTIFY_VERSION="$(python3 -B -c 'import plistlib, sys; print(plistlib.load(sys.stdin.buffer)["CFBundleShortVersionString"])' < "$HOST_INFO_PLIST")"
 echo "==> Spotifix $MOD_VERSION on Spotify $SPOTIFY_VERSION -> ${OUT:-local install}"
 
-# The flag table is generated rather than committed, so it always matches the IPA being built: again whenever
-# the Spotify it was read from (its first line) is not this one.
-FLAG_LIST="$ROOT/tweak/Sources/Shared/Flags/SGFlagList.m"
-if ! head -1 "$FLAG_LIST" 2>/dev/null | grep -qF "from Spotify $SPOTIFY_VERSION."; then
-  echo "==> extracting the flag table for Spotify $SPOTIFY_VERSION (about 40 s)"
-  "$ROOT/scripts/extract-flags.py" "$IN"
+if [ -n "$PREBUILT" ]; then
+  echo "==> taking the $KIT_VARIANT tweak from the prebuilt kit"
+  TWEAK_DYLIB="$PREBUILT/tweak/$KIT_VARIANT/spotifyglass.dylib"
+  STAGE="$PREBUILT/tweak/$KIT_VARIANT/Retrine.bundle"
+else
+  echo "==> building tweak"
+  export THEOS
+  # Theos resolves its toolchain through `xcrun -sdk iphoneos`, which needs full Xcode. With only the
+  # Command Line Tools installed, name the tools directly instead.
+  if ! xcrun -sdk iphoneos --find clang >/dev/null 2>&1; then
+    export TARGET_CC=clang TARGET_CXX=clang++ TARGET_LD=clang++ \
+           TARGET_STRIP=strip TARGET_LIPO=lipo TARGET_CODESIGN_ALLOCATE=codesign_allocate TARGET_LIBTOOL=libtool
+  fi
+  # Theos builds its Swift support tools only at MAKELEVEL 0, and `make release` hands this script MAKELEVEL 1.
+  # A build with FLEX carries the phone driver too (tweak/Makefile, SG_DRIVER); --no-flex leaves it out.
+  # Incremental by default (tweak/Makefile's .link-mode handles relinking and stage wipes the staging dir);
+  # pass --clean to force a full rebuild.
+  TWEAK_TARGETS=(stage)
+  [ "$CLEAN" = 1 ] && TWEAK_TARGETS=(clean stage)
+  env -u MAKELEVEL gmake -C "$ROOT/tweak" "${TWEAK_TARGETS[@]}" SG_DRIVER="$WITH_FLEX"
+  TWEAK_DYLIB="$ROOT/tweak/.theos/obj/spotifyglass.dylib"
+  # cyan injects every dylib in a deb as a host load command. Give it the
+  # staged tweak and resources, not the on-demand Go sibling.
+  STAGE="$(find "$ROOT/tweak/.theos/_" -type d -path '*/Library/Application Support/Retrine.bundle')"
 fi
-
-echo "==> building tweak"
-export THEOS
-# Theos resolves its toolchain through `xcrun -sdk iphoneos`, which needs full Xcode. With only the
-# Command Line Tools installed, name the tools directly instead.
-if ! xcrun -sdk iphoneos --find clang >/dev/null 2>&1; then
-  export TARGET_CC=clang TARGET_CXX=clang++ TARGET_LD=clang++ \
-         TARGET_STRIP=strip TARGET_LIPO=lipo TARGET_CODESIGN_ALLOCATE=codesign_allocate TARGET_LIBTOOL=libtool
+cp -R "$STAGE" "$WORK/Retrine.bundle"
+if [ -n "$PREBUILT" ]; then
+  cp -R "$PREBUILT/CloverShaders" "$WORK/Retrine.bundle/"
 fi
-# Theos builds its Swift support tools only at MAKELEVEL 0, and `make release` hands this script MAKELEVEL 1.
-# A build with FLEX carries the phone driver too (tweak/Makefile, SG_DRIVER); --no-flex leaves it out.
-# Incremental by default (tweak/Makefile's .link-mode handles relinking and stage wipes the staging dir);
-# pass --clean to force a full rebuild.
-TWEAK_TARGETS=(stage)
-[ "$CLEAN" = 1 ] && TWEAK_TARGETS=(clean stage)
-env -u MAKELEVEL gmake -C "$ROOT/tweak" "${TWEAK_TARGETS[@]}" SG_DRIVER="$WITH_FLEX"
-# cyan injects every dylib in a deb as a host load command. Give it the
-# staged tweak and resources, not the on-demand Go sibling.
-STAGE="$(find "$ROOT/tweak/.theos/_" -type d -path '*/Library/Application Support/Retrine.bundle')"
-FILES=("$ROOT/tweak/.theos/obj/spotifyglass.dylib" "$STAGE")
+python3 -B "$ROOT/scripts/extract-flags.py" "$IN" -o "$WORK/Retrine.bundle/flags.plist"
+FILES=("$TWEAK_DYLIB" "$WORK/Retrine.bundle")
 [ "$WITH_FLEX" = 1 ] && FILES+=("$FLEX_DEB")
 
 # Source-built Live Activity, share-sheet action and Safari extensions.
 if [ "$NO_PLUGINS" = 1 ]; then
   echo "==> --no-plugins: not building Live Activity or Open in Spotifix extensions"
+elif [ -n "$PREBUILT" ]; then
+  echo "==> taking the extensions from the prebuilt kit"
+  EXT_DIR="$WORK/extension"
+  cp -R "$PREBUILT/extension" "$EXT_DIR"
+  for appex in "$EXT_DIR"/*.appex; do
+    python3 -B "$ROOT/scripts/extension-plist.py" "$HOST_INFO_PLIST" "$appex/Info.plist" "$appex/Info.plist"
+  done
+  FILES+=("$EXT_DIR/SpotifyGlassLiveActivity.appex" "$EXT_DIR/OpenInRetrine.appex" "$EXT_DIR/OpenInRetrineSafari.appex")
 elif xcrun --sdk iphoneos --find swiftc >/dev/null 2>&1; then
   EXT_DIR="$ROOT/out/extension"
   # Built again only when what it is made from changed: its sources, the host's Info.plist or Xcode.
-  EXT_STAMP="$( { cat "$ROOT/scripts/build-extension.sh" "$ROOT"/extension/LiveActivity/* \
+  EXT_STAMP="$( { cat "$ROOT/scripts/build-extension.sh" "$ROOT/scripts/extension-plist.py" "$ROOT"/extension/LiveActivity/* \
     "$ROOT"/extension/OpenInRetrine/*.{m,plist} "$ROOT"/extension/OpenInRetrine/*.lproj/*.strings \
     "$ROOT"/tweak/Sources/Shared/Navigation/LinkURL.{h,m} \
     "$ROOT"/tweak/Sources/Shared/LiveActivity/*.swift "$HOST_INFO_PLIST" "$ROOT/icons/Disco_Violet.png"
@@ -179,10 +217,13 @@ fi
 # Spotify's widget reads what the app writes through App Group suites the re-signed IPA is not entitled
 # to, and Siri reads the login from a keychain group it is not entitled to either; this dylib, loaded by
 # the app and its extensions, puts them all on groups the signature does have.
-echo "==> building the App Group shim"
-GROUPS_DYLIB="$ROOT/out/SpotifyGlassAppGroups.dylib"
-xcrun --sdk iphoneos clang -target arm64-apple-ios16.0 -dynamiclib -fobjc-arc -Os -framework Foundation -framework Security \
-  -install_name @rpath/SpotifyGlassAppGroups.dylib -o "$GROUPS_DYLIB" "$ROOT/extension/AppGroups/AppGroups.m"
+if [ -n "$PREBUILT" ]; then
+  GROUPS_DYLIB="$PREBUILT/appgroups/SpotifyGlassAppGroups.dylib"
+else
+  echo "==> building the App Group shim"
+  GROUPS_DYLIB="$ROOT/out/SpotifyGlassAppGroups.dylib"
+  "$ROOT/scripts/build-appgroups.sh" "$GROUPS_DYLIB"
+fi
 FILES+=("$GROUPS_DYLIB")
 
 # A key in plist/ replaces Spotify's own of that name, so the Bonjour services Connect discovery
@@ -233,7 +274,11 @@ PY
 fi
 
 if [ "$WIREGUARD" = 1 ]; then
-  cp "$ROOT/WireGuard/build/libsgwg.dylib" "$APP/Frameworks/"
+  if [ -n "$PREBUILT" ]; then
+    cp "$PREBUILT/wireguard/libsgwg.dylib" "$APP/Frameworks/"
+  else
+    cp "$ROOT/WireGuard/build/libsgwg.dylib" "$APP/Frameworks/"
+  fi
 fi
 
 if [ -n "$KEEP_WATCH" ]; then
@@ -276,7 +321,7 @@ fi
 
 if [ "$PIXIE" = 1 ]; then
   echo "==> adding the guarded Pixie companion"
-  python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$APP" --in-place
+  python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$APP" --in-place ${KIT_ARG[@]+"${KIT_ARG[@]}"}
 fi
 
 if [[ -n "$OUT" && "$OUT" != *.app ]]; then

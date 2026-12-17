@@ -37,6 +37,12 @@ UIViewController *SGRPlaylistSettingsPage(void);
 
 // The page's list (trees/clean/playlist/02.txt:23).
 extern NSString *const SGRPlaylistListIdentifier;
+static inline Class SGRPlaylistListClass(void) {
+    return NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView");
+}
+static inline Class SGRPlaylistLegacyListClass(void) {
+    return NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView");
+}
 extern NSString *const SGRCollectionArtistListIdentifier;
 // PlaylistMenu.x. The row of curation pills over the first track (own-playlist/01.txt:33).
 extern NSString *const SGRPlaylistCurationIdentifier;

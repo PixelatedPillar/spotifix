@@ -64,6 +64,7 @@ static void reselect(BOOL always, NSString *why) {
     resetSourceClassificationIfInterested();
     SGPlayerInvalidateSource();
     tellWatchers();
+    if (next) atomic_store(&next->stageGeneration, atomic_load(&next->formatVerified));
     openProcessing();
     applyToFormat();
 }

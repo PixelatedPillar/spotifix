@@ -12,6 +12,7 @@
 #import "SGRAccent.h"
 #import "SGRDownload.h"
 #import "SGRHeaderInfo.h"
+#import "SGRHeaderLayout.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 
@@ -416,6 +417,27 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 @property (nonatomic, weak) UIView *sgr_pinnedPage;
 @end
 
+@interface SGRPinnedTitle : NSObject
+@property (nonatomic, weak) UIView *page, *layoutHost;
+@end
+@implementation SGRPinnedTitle @end
+
+static char kPinnedTitleKey, kFittedFrameKey;
+
+static SGRPinnedTitle *pinnedTitleOn(id owner) {
+    SGRPinnedTitle *state = objc_getAssociatedObject(owner, &kPinnedTitleKey);
+    if (!state) {
+        state = [SGRPinnedTitle new];
+        objc_setAssociatedObject(owner, &kPinnedTitleKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return state;
+}
+
+static void invalidatePinnedTitle(UIView *page) {
+    SGRPinnedTitle *state = objc_getAssociatedObject(page, &kPinnedTitleKey);
+    [state.layoutHost setNeedsLayout];
+}
+
 static void claimPinnedMore(SGRMirrorButton *button);
 static NSHashTable *sg_mirrorBackgroundedScenes;
 
@@ -514,6 +536,14 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     if (_sgr_glassReachesLeft == left) return;
     _sgr_glassReachesLeft = left;
     [self setNeedsLayout];
+}
+
+- (void)willMoveToSuperview:(UIView *)parent {
+    [super willMoveToSuperview:parent];
+    if (self.superview != parent) {
+        invalidatePinnedTitle(self.superview);
+        invalidatePinnedTitle(parent);
+    }
 }
 
 - (void)didMoveToWindow {
@@ -938,10 +968,7 @@ static void keepOnTop(UIView *page, UIView *button) {
 // its pages in a card inset from the window (40) with the bar 10 down inside it, and ⋯ sat 18pt above the back
 // button (issue #41). Without a bar shown, the window's safe area. Never the page's own safe area: a page under a
 // navigation bar counts the bar into its inset, so the playlist's read 116 where the window's reads 62 and the
-// button sat a bar's height below the back button. The inset from the side is taken from
-// the page's own bounds and not converted from the window: the swipe back slides the page across the
-// window, and a frame converted from the window's x would hold the button still while the page left under
-// it, over the screen below, until the page was gone and took it along.
+// button sat a bar's height below the back button. Horizontal insets are page-relative (SGRHeaderBounds).
 // `along` moves the button that much further in from the trailing edge, for a second button beside ⋯.
 //
 // Right to left (Arabic, Hebrew) the page mirrors, the back button to the right with it, so ⋯ takes the left corner,
@@ -957,22 +984,130 @@ static UINavigationBar *shownBarOver(UIView *page) {
         if (![r isKindOfClass:UIViewController.class]) continue;
         UINavigationController *navigation = ((UIViewController *)r).navigationController;
         UINavigationBar *bar = navigation.navigationBar;
-        return !navigation.navigationBarHidden && page.window && bar.window == page.window ? bar : nil;
+        if (navigation.navigationBarHidden || !page.window || bar.window != page.window) return nil;
+        UIViewController *owner = navigation.topViewController;
+        if (!SGBelowiOS26() && [page isDescendantOfView:owner.viewIfLoaded]) {
+            // The bar is shared across pushes. Bind to its current controller, not to the last page laid out.
+            SGRPinnedTitle *state = pinnedTitleOn(owner);
+            if (state.page != page) {
+                state.page = page;
+                objc_setAssociatedObject(page, &kPinnedTitleKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                [state.layoutHost setNeedsLayout];
+            }
+        }
+        return bar;
     }
     return nil;
 }
 
-static void placeInCorner(UIView *page, UIView *button, CGFloat along) {
+static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
+    UIView *bar = title.superview;
+    // A button arriving or leaving can be the only change. Don't measure from our own shortened frame.
+    NSArray<NSValue *> *saved = objc_getAssociatedObject(title, &kFittedFrameKey);
+    CGRect original = saved && CGRectEqualToRect(title.frame, saved.lastObject.CGRectValue)
+        ? saved.firstObject.CGRectValue : title.frame;
+    CGRect frame = original;
+    BOOL rtl = laidOutRightToLeft(page);
+    CGFloat start = CGRectGetMinX(frame), end = CGRectGetMaxX(frame);
+    if (page) {
+        CGRect safe = SGRHeaderBounds(page);
+        if (!CGRectEqualToRect(safe, page.bounds)) {
+            CGRect span = [page convertRect:safe toView:bar];
+            start = MAX(start, CGRectGetMinX(span));
+            end = MIN(end, CGRectGetMaxX(span));
+        }
+    }
+    for (UIView *button in page.subviews) {
+        if (![button isKindOfClass:SGRMirrorButton.class] || button.hidden) continue;
+        CGRect corner = SGFrameIn(button, bar);
+        if (rtl) start = MAX(start, CGRectGetMaxX(corner) + SGRGrid);
+        else end = MIN(end, CGRectGetMinX(corner) - SGRGrid);
+    }
+    if (end > start && (start > CGRectGetMinX(frame) || end < CGRectGetMaxX(frame))) {
+        CGFloat width = end - start;
+        // Keep a short title centered on the bar, not on the gap between unequal buttons.
+        CGFloat centered = 2 * MIN(CGRectGetMidX(frame) - start, end - CGRectGetMidX(frame));
+        if (text.textAlignment == NSTextAlignmentCenter && centered >= [text sizeThatFits:CGSizeMake(CGFLOAT_MAX, frame.size.height)].width) {
+            start = CGRectGetMidX(frame) - centered / 2;
+            width = centered;
+        }
+        frame.origin.x = start;
+        frame.size.width = width;
+        if (text.lineBreakMode != NSLineBreakByTruncatingTail) text.lineBreakMode = NSLineBreakByTruncatingTail;
+    }
+    if (!CGRectEqualToRect(title.frame, frame)) {
+        BOOL fills = title != text && text.frame.origin.x == title.bounds.origin.x && text.frame.size.width == title.bounds.size.width;
+        title.frame = frame;
+        if (fills) {
+            CGRect line = text.frame;
+            line.origin.x = title.bounds.origin.x;
+            line.size.width = title.bounds.size.width;
+            if (!CGRectEqualToRect(line, text.frame)) text.frame = line;
+        }
+    }
+    if (CGRectEqualToRect(original, title.frame)) {
+        if (saved) objc_setAssociatedObject(title, &kFittedFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (!saved || !CGRectEqualToRect(saved.firstObject.CGRectValue, original) ||
+               !CGRectEqualToRect(saved.lastObject.CGRectValue, title.frame)) {
+        objc_setAssociatedObject(title, &kFittedFrameKey, @[[NSValue valueWithCGRect:original], [NSValue valueWithCGRect:title.frame]],
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+void SGRLayoutPinnedTitle(UIView *page, UIView *title, UILabel *text) {
+    pinnedTitleOn(page).layoutHost = title.superview;
+    fitPinnedTitle(page, title, text);
+}
+
+void SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *control) {
+    UIViewController *owner = navigation.topViewController;
+    if (!owner || ![control isDescendantOfView:navigation.navigationBar]) return;
+    SGRPinnedTitle *state = pinnedTitleOn(owner);
+    state.layoutHost = control;
+    UIView *page = state.page;
+    if (![page isDescendantOfView:owner.viewIfLoaded]) page = nil;
+    // The forwarding wrapper lays its label out after the title control's pass.
+    UILabel *text = (id)SGFirstView(control, ^BOOL(UIView *v) { return [v isKindOfClass:UILabel.class]; });
+    if (!text || (!page && !objc_getAssociatedObject(text, &kFittedFrameKey))) return;
+    UIView *wrapper = text.superview;
+    if (wrapper != control) {
+        __weak UILabel *weakText = text;
+        __weak UINavigationController *weakNavigation = navigation;
+        BOOL watched = SGRObserveLayout(wrapper, ^(UIView *view) {
+            UINavigationController *nav = weakNavigation;
+            UILabel *line = weakText;
+            if (line.superview != view || nav.transitionCoordinator) return;
+            UIViewController *top = nav.topViewController;
+            SGRPinnedTitle *current = objc_getAssociatedObject(top, &kPinnedTitleKey);
+            if (current.layoutHost != view.superview) return;
+            UIView *live = current.page;
+            fitPinnedTitle([live isDescendantOfView:top.viewIfLoaded] ? live : nil, line, line);
+        });
+        if (watched) {
+            [wrapper setNeedsLayout];
+            return;
+        }
+    }
+    fitPinnedTitle(page, text, text);
+}
+
+static void placePinned(UIView *page, SGRMirrorButton *button, CGFloat along, UIView *source) {
+    if (source) [button feedFrom:source];
+    BOOL changed = button.hidden != (source == nil);
+    if (changed) button.hidden = source == nil;
+    if (button.superview != page) return;
     UIWindow *window = page.window;
     UIView *space = window ?: page;
     CGFloat side = SGRGlassCircleSize;
-    CGFloat x = laidOutRightToLeft(page) ? kCornerSide + along : page.bounds.size.width - kCornerSide - side - along;
+    CGFloat x = SGRHeaderX(SGRHeaderBounds(page), !laidOutRightToLeft(page), kCornerSide + along, side);
     UINavigationBar *bar = shownBarOver(page);
     CGFloat y = space.safeAreaInsets.top;
     if (bar) y = [page convertPoint:CGPointZero fromView:bar].y;
     else if (window) y = MAX(0, [page convertPoint:CGPointMake(0, y) fromView:nil].y);
     CGRect frame = CGRectMake(x, y, side, side);
-    if (!CGRectIsEmpty(frame) && !CGRectEqualToRect(button.frame, frame)) button.frame = frame;
+    BOOL moved = !CGRectIsEmpty(frame) && !CGRectEqualToRect(button.frame, frame);
+    if (moved) button.frame = frame;
+    if (moved || changed) invalidatePinnedTitle(page);
 }
 
 SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *source) {
@@ -987,11 +1122,8 @@ SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *source) {
         button.sgr_pinnedPage = page;
         objc_setAssociatedObject(page, key, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    BOOL inlineHeader = [button.superview isKindOfClass:SGRHeaderInfo.class];
-    if (!inlineHeader) keepOnTop(page, button);
-    if (source) [button feedFrom:source];
-    if (button.hidden != (source == nil)) button.hidden = source == nil;
-    if (!inlineHeader) placeInCorner(page, button, 0);
+    if (![button.superview isKindOfClass:SGRHeaderInfo.class]) keepOnTop(page, button);
+    placePinned(page, button, 0, source);
     return button;
 }
 
@@ -1022,8 +1154,7 @@ SGRMirrorButton *SGRPinnedDownload(UIView *page, const void *key, UIView *source
     }
     BOOL inlineHeader = [button.superview isKindOfClass:SGRHeaderInfo.class];
     if (!inlineHeader) keepUnderMore(page, button);
-    if (source) [button feedFrom:source];
-    if (button.hidden != (source == nil)) button.hidden = source == nil;
+    placePinned(page, button, SGRGlassCircleSize, source);
     // Right beside ⋯, the two one capsule as the navigation bar groups its buttons: download carries the glass
     // for both, ⋯ none, and each keeps its own touch, press and glyph. Without download, ⋯ is its circle again.
     SGRMirrorButton *more = nil;
@@ -1037,6 +1168,5 @@ SGRMirrorButton *SGRPinnedDownload(UIView *page, const void *key, UIView *source
     button.sgr_glassReach = paired ? SGRGlassCircleSize : 0;
     button.sgr_glassReachesLeft = laidOutRightToLeft(page);
     more.sgr_glassReach = paired ? -1 : 0;
-    if (!inlineHeader) placeInCorner(page, button, SGRGlassCircleSize);
     return button;
 }

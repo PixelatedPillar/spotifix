@@ -203,9 +203,9 @@ static BOOL floatingStripHasVisibleControl(UIView *host) {
 static void keepRoomUnderCover(UIView *host) {
     static BOOL keeping;
     UIView *tilt = SGRPlayerShowingCover().superview;
-    if (!host || keeping || ![tilt isDescendantOfView:host]) return;
+    if (!host || keeping || (tilt && ![tilt isDescendantOfView:host])) return;
     keeping = YES;
-    BOOL hides = SGRPlayerHidesPreview(NO, host.bounds.size.height > host.bounds.size.width, NO);
+    BOOL hides = tilt && SGRPlayerHidesPreview(NO, host.bounds.size.height > host.bounds.size.width, NO);
     settlePreview(host, tilt, hides);
     BOOL preview = NO;
     SGRPlayerPreviewLayers(tilt.superview, &preview);

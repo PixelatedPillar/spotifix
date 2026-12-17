@@ -32,11 +32,18 @@ static OSStatus pullMixed(void *context, UInt32 frames, AudioBufferList *data, U
 // The music's mixer's sound, through AutoMix's stage and then the stage above it, when they are set.
 static OSStatus pullChain(Output *output, AudioUnit source, const AudioTimeStamp *time, UInt32 frames, AudioBufferList *data, AudioUnitRenderActionFlags *flags, uint32_t pullWork) {
     SGPlayerStage stage = (pullWork & kWorkStage) ? atomic_load_explicit(&sg_stage, memory_order_acquire) : NULL;
+    if (stage) {
+        uint64_t generation = atomic_load(&output->stageGeneration);
+        if (generation != atomic_load(&output->formatVerified) || generation != atomic_load(&output->formatIngress)
+            || !atomic_load(&output->taken)) stage = NULL;
+    }
     BOOL mixing = (pullWork & kWorkMixStage) && atomic_load_explicit(&sg_mixStage, memory_order_acquire);
     if (!stage && !mixing) return pullSource(output, source, time, frames, data, NULL, YES, flags, pullWork);
-    MixerPull mixer = {output, source, time, data, frames, flags, pullWork};
+    MixerPull mixer = {output, source, time, data, frames, flags, pullWork & ~kWorkStage};
     if (!stage) return pullMixed(&mixer, frames, data, NULL);
-    return stage(frames, data, pullMixed, &mixer);
+    bool gap = output->stageGap;
+    output->stageGap = false;
+    return stage(frames, data, pullMixed, &mixer, gap);
 }
 
 // Whether the time and pitch unit pulled the mixer during the render under way. The music's render thread only.
@@ -97,7 +104,7 @@ static OSStatus feed(void *refCon, AudioUnitRenderActionFlags *flags, const Audi
             status = pullSource(output, source, timestamp, frames, data, NULL, NO, flags, work & (kWorkClock | kWorkSourceObserve));
         } else if (!SGPlayerBeginProcessing(atomic_load(&output->unit))) {
             // Another chain, or a control-side handoff: native sound, no shared stage.
-            status = pullSource(output, source, timestamp, frames, data, NULL, NO, flags, work & (kWorkClock | kWorkSourceObserve));
+            status = pullSource(output, source, timestamp, frames, data, NULL, NO, flags, work & (kWorkClock | kWorkSourceObserve | kWorkStage));
         } else {
             BOOL consumed = NO;
             output->filledMusic = YES;

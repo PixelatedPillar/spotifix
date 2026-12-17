@@ -7,6 +7,7 @@
 @property (nonatomic) BOOL regularPad;
 @end
 @implementation PageHeader
+- (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object change:(NSDictionary *)change context:(void *)context {}
 - (UITraitCollection *)traitCollection {
     if (!self.regularPad) return super.traitCollection;
     return [UITraitCollection traitCollectionWithTraitsFromCollections:@[super.traitCollection,
@@ -30,8 +31,7 @@ static UIImage *bottomBandedStaticCover(void) {
     });
 }
 
-// Predominantly solid dark blue cover with fine white vertical lettering strokes in the bottom 88%..95% strip
-// (past SGRCoverRead's 86% solid sharp cap) so any bottom blur or early fade destroys stroke contrast.
+// Fine lettering under the title exposes a missing adaptive blur.
 static UIImage *solidWithBottomLetteringCover(void) {
     return fixture(^(CGContextRef c, CGFloat side) {
         CGContextSetRGBFillColor(c, 20 / 255.0, 40 / 255.0, 180 / 255.0, 1);
@@ -44,7 +44,7 @@ static UIImage *solidWithBottomLetteringCover(void) {
     });
 }
 
-static void checkBottomStrokesSharp(SGRStretchHero *hero, CGFloat heroHeight, NSInteger sampleY, int minContrast, NSString *label) {
+static void checkBottomStrokesSoftened(SGRStretchHero *hero, CGFloat heroHeight, NSInteger sampleY) {
     NSData *band = pixels(390, (size_t)lround(heroHeight), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
     const uint8_t *row = (const uint8_t *)band.bytes + (390 * sampleY) * 4;
     int minR = 255, maxR = 0, minG = 255, maxG = 0;
@@ -52,9 +52,8 @@ static void checkBottomStrokesSharp(SGRStretchHero *hero, CGFloat heroHeight, NS
         minR = MIN(minR, row[x * 4 + 0]); maxR = MAX(maxR, row[x * 4 + 0]);
         minG = MIN(minG, row[x * 4 + 1]); maxG = MAX(maxG, row[x * 4 + 1]);
     }
-    if (maxR - minR < minContrast || maxG - minG < minContrast)
-        HARNESS_FAIL(@"%@: fine bottom strokes at y=%ld/%.0fpt lost contrast (r=%d..%d, g=%d..%d, min=%d)",
-                     label, (long)sampleY, heroHeight, minR, maxR, minG, maxG, minContrast);
+    if (maxR - minR > 30 || maxG - minG > 30)
+        HARNESS_FAIL(@"sharp lettering behind title at y=%ld (r=%d..%d, g=%d..%d)", (long)sampleY, minR, maxR, minG, maxG);
 }
 
 static NSLayoutConstraint *pinEdges(UIView *child, UIView *parent, CGFloat top, CGFloat foot, UILayoutPriority priority) {
@@ -229,12 +228,16 @@ static void checkLandscapeEdgesVisible(SGRStretchHero *hero, CGFloat heroHeight,
                      label, (long)bottomY, heroHeight, bottom[0], bottom[1], bottom[2]);
 }
 
-static void checkBottomBlueVisible(SGRStretchHero *hero, CGFloat heroHeight, NSInteger sampleY, NSString *label) {
-    NSData *band = pixels(390, (size_t)lround(heroHeight), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
-    const uint8_t *pixel = (const uint8_t *)band.bytes + (390 * sampleY + 195) * 4;
-    if (!(pixel[2] > pixel[0] + 40 && pixel[2] > pixel[1] + 40))
-        HARNESS_FAIL(@"%@: bottom detail at y=%ld/%0.fpt lost or faded (rgb=%u,%u,%u)",
-                     label, (long)sampleY, heroHeight, pixel[0], pixel[1], pixel[2]);
+static void checkDissolve(SGRStretchHero *hero, UIView *name, UIView *firstRow) {
+    CGFloat h = hero.bounds.size.height;
+    HARNESS_CHECK(CGRectGetMaxY(name.frame) < h && CGRectGetMinY(name.frame) > h / 2);
+    HARNESS_CHECK(firstRow.frame.origin.y + 2 * 64 < 696);
+    // Only the artwork dissolves. The adaptive title scrim above it can remain visible at the bottom.
+    NSData *band = pixels(390, (size_t)lround(h), 1, ^(CGContextRef c) { [hero.content.layer renderInContext:c]; });
+    const uint8_t *px = band.bytes;
+    int upper = px[4 * (390 * (NSInteger)(h * 0.75) + 195) + 3];
+    int lower = px[4 * (390 * (NSInteger)(h * 0.9) + 195) + 3];
+    HARNESS_CHECK(upper > lower && upper < 255 && lower > 0 && px[band.length - 1] < 10);
 }
 
 static void layoutAlbumFixture(AlbumPageFixture fx) {
@@ -257,13 +260,134 @@ static void setAlbumLaunchFlag(NSString *key, BOOL on, BOOL notify) {
     arguments[key] = @(on);
     [defaults setVolatileDomain:arguments forName:NSArgumentDomain];
     SGPrefsChanged();
-    if (notify) {
-        [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
-        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    if (notify) [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:defaults];
+}
+
+static BOOL fieldIsGreen(Page page) {
+    CGFloat r, g, b, a;
+    [fieldColorOf(page) getRed:&r green:&g blue:&b alpha:&a];
+    return g > r + 0.15 && g > b + 0.15;
+}
+
+static void checkTallStill(UIWindow *window) {
+    setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
+    setAlbumLaunchFlag(SGRKeyCoverBeside, YES, NO);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIImage *art = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(300, 400) format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            fill(context.CGContext, CGRectMake(0, 0, 300, 400), 0, 0, 0);
+            fill(context.CGContext, CGRectMake(0, 65, 300, 40), 1, 1, 0);
+            fill(context.CGContext, CGRectMake(140, 220, 20, 60), 1, 0, 0);
+        }];
+    BOOL arriveBeside = NO;
+    for (UIColor *background in @[[UIColor colorWithRed:7/255.0 green:8/255.0 blue:35/255.0 alpha:1],
+                                  [UIColor colorWithRed:19/255.0 green:18/255.0 blue:21/255.0 alpha:1]]) {
+        AlbumPageFixture f = makeAlbumPageFixture(bottomBandedStaticCover());
+        f.title.text = @"Fixture Album";
+        [f.header addObserver:f.header forKeyPath:@"bounds" options:0 context:NULL];
+        ((UILabel *)f.group.subviews.lastObject).text = @"Artist";
+        __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
+        owner.restorationIdentifier = fixtureURI;
+        owner.view = f.page;
+        [window addSubview:f.page];
+        void (^place)(BOOL) = ^(BOOL beside) {
+            f.header.regularPad = beside;
+            f.page.frame = beside ? CGRectMake(0, 0, 820, 1000) : CGRectMake(0, 0, 390, 844);
+            layoutAlbumFixture(f); layoutAlbumFixture(f);
+        };
+        place(arriveBeside);
+        SGRHeaderInfo *info = nil;
+        SGRStretchHero *hero = nil;
+        findHeaderOverlays(f.header, &info, &hero);
+        UIView *name = [info valueForKey:@"title"];
+        Page page = {.page = f.page, .hero = hero};
+        if (!window) HARNESS_AWAIT(fieldIsBlue(page));
+        HARNESS_CHECK(identifierResult);
+        identifierResult(nil, SGMotionIdentifierStill);
+        identifierResult = nil;
+        HARNESS_CHECK(pageStillResult);
+        CGFloat row = f.firstRow.frame.origin.y;
+        UIColor *squareColor = fieldColorOf(page);
+        if (window) {
+            f.scroll.contentOffset = CGPointMake(0, 200);
+            layoutAlbumFixture(f);
+        }
+        pageStillResult(art, background);
+        pageStillResult = nil;
+        if (!window && !arriveBeside) {
+            layoutAlbumFixture(f);
+            UIView *play = [info valueForKey:@"play"];
+            CGRect buttons = [play convertRect:play.bounds toView:f.firstRow.superview];
+            HARNESS_CHECK(f.firstRow.frame.origin.y > row);
+            HARNESS_CHECK(fabs(f.firstRow.frame.origin.y - CGRectGetMaxY(buttons) - 44) <= 0.5);
+        }
+        [f.header removeObserver:f.header forKeyPath:@"bounds"];
+        layoutAlbumFixture(f); layoutAlbumFixture(f);
+        if (window) {
+            HARNESS_CHECK([fieldColorOf(page) isEqual:squareColor]);
+            HARNESS_CHECK(f.firstRow.frame.origin.y == row && f.scroll.contentOffset.y == 200);
+            f.scroll.contentOffset = CGPointZero;
+            layoutAlbumFixture(f); layoutAlbumFixture(f);
+            HARNESS_CHECK(f.firstRow.frame.origin.y > row && f.scroll.contentOffset.y == 0);
+            [f.page removeFromSuperview];
+            break;
+        }
+        if (!arriveBeside) {
+            HARNESS_CHECK(!fieldIsBlue(page));
+            place(YES);
+        }
+        HARNESS_AWAIT(fieldIsBlue(page));
+        HARNESS_CHECK(hero.bounds.size.width == hero.bounds.size.height);
+        NSData *square = pixels(100, 100, 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+        const uint8_t *greenPixel = (const uint8_t *)square.bytes + (100 * 50 + 50) * 4;
+        HARNESS_CHECK(greenPixel[1] > 150 && greenPixel[0] < 50);
+        place(NO);
+        HARNESS_CHECK(CGRectGetMinY(name.frame) > 375);
+        NSData *band = pixels(390, hero.bounds.size.height, 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+        const uint8_t *px = band.bytes;
+        for (NSInteger x = 10; x < 390; x += 370) {
+            const uint8_t *letter = px + (390 * 110 + x) * 4;
+            HARNESS_CHECK(letter[0] > 150 && letter[1] > 150 && letter[2] < 30);
+        }
+        const uint8_t *signature = px + (390 * 360 + 195) * 4;
+        HARNESS_CHECK(signature[0] > 200 && signature[1] < 30 && signature[2] < 30);
+        CGFloat r, g, b, a, red, green, blue;
+        [background getRed:&red green:&green blue:&blue alpha:&a];
+        HARNESS_CHECK([fieldColorOf(page) getRed:&r green:&g blue:&b alpha:&a]);
+        HARNESS_CHECK(fabs(r - red) + fabs(g - green) + fabs(b - blue) < 0.04);
+        arriveBeside = YES;
+    }
+    setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
+    setAlbumLaunchFlag(SGRKeyCoverBeside, NO, NO);
+}
+
+static void checkLiveCoverLayout(AlbumPageFixture f, SGRStretchHero *hero, BOOL full, BOOL adaptive, BOOL motion) {
+    Page page = {.page = f.page, .hero = hero};
+    for (NSNumber *mode in @[@(!full), @(full)]) {
+        setAlbumLaunchFlag(SGRKeyAlbumFullCover, mode.boolValue, YES);
+        layoutAlbumFixture(f); layoutAlbumFixture(f);
+        if (mode.boolValue) {
+            HARNESS_AWAIT(motion ? fieldIsRed(page) : fieldIsBlue(page));
+            if (adaptive) {
+                HARNESS_AWAIT(fieldOf(page).overrideColor != nil);
+                if (!motion) HARNESS_AWAIT(renderOf(hero).contents);
+            } else {
+                HARNESS_CHECK(!fieldOf(page).overrideColor);
+            }
+        } else {
+            HARNESS_AWAIT(fieldIsGreen(page));
+            HARNESS_CHECK(!fieldOf(page).overrideColor);
+            if (!motion) {
+                NSData *card = pixels(390, hero.bounds.size.height, 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+                HARNESS_CHECK(((const uint8_t *)card.bytes)[card.length - 1] == 0);
+            }
+        }
     }
 }
 
 static void checkTallPage(UIWindow *window, BOOL unused) {
+    pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
     (void)unused;
     BOOL fullCover = SGRPageFullCover(SGRKeyAlbumFullCover);
     BOOL adaptive = [NSUserDefaults.standardUserDefaults boolForKey:@"spotifyglass.redesign.album.adaptiveCover"];
@@ -278,17 +402,20 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         SGRStretchHero *hero = nil;
         findHeaderOverlays(f.header, &info, &hero);
         UIView *play = [info valueForKey:@"play"], *name = [info valueForKey:@"title"];
-        CGFloat expectedFullH = 398 + [info stackedContentHeightForWidth:390] + SGRHeaderInfoBottom;
-        CGFloat expectedTallH = expectedFullH + 130;
+        CGFloat expectedTallH = 390 + [info stackedContentHeightForWidth:390] + SGRHeaderInfoBottom;
 
         // 1. Rest geometry: static full-bleed grows header & firstRow preserving 30pt gap; card keeps native 474/504/325.
         HARNESS_CHECK([f.stack customSpacingAfterView:f.anchor] == UIStackViewSpacingUseDefault);
         HARNESS_CHECK(fabs(f.firstRow.frame.origin.y - (f.header.bounds.size.height + 30)) <= 0.5);
         if (fullCover) {
-            HARNESS_CHECK(hero.restHeight == 390 && fabs(name.frame.origin.y - 398) <= 0.5);
-            HARNESS_CHECK(fabs(f.header.bounds.size.height - expectedFullH) <= 0.5);
-            HARNESS_CHECK(hero.dissolveHeight > 0 && hero.dissolveHeight <= 32.5);
-            checkBottomBlueVisible(hero, 390, 370, @"windowed static square");
+            UIImageView *image = [hero valueForKey:@"picture"];
+            CGRect picture = [hero convertRect:image.bounds fromView:image];
+            HARNESS_CHECK(picture.origin.y >= 20 && picture.origin.y <= 30 && picture.size.height == 390);
+            NSData *art = pixels(390, 60, 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+            const uint8_t *above = (const uint8_t *)art.bytes + (390 * 12 + 195) * 4;
+            const uint8_t *below = (const uint8_t *)art.bytes + (390 * 48 + 195) * 4;
+            HARNESS_CHECK(above[1] > above[2] && below[1] > below[2]);
+            checkDissolve(hero, name, f.firstRow);
         } else {
             HARNESS_CHECK(fabs(f.header.bounds.size.height - 474) <= 0.5 && fabs(f.firstRow.frame.origin.y - 504) <= 0.5);
             HARNESS_CHECK(fabs(name.frame.origin.y - 325) <= 0.5);
@@ -331,7 +458,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_CHECK(f.header.bounds.size.height == baseH && name.frame.origin.y == baseTitle &&
                       f.firstRow.frame.origin.y == baseRow);
 
-        // 5. Tall 3:4 motion grows to 520 / title 528, yields to collapse, keeps controls hit-testable, and restores on drop/reuse.
+        // 5. Tall motion yields to collapse, keeps controls hit-testable, and restores on drop/reuse.
         f.scroll.contentOffset = CGPointMake(0, 200);
         layoutAlbumFixture(f);
         [hero showMotion:tall];
@@ -339,7 +466,11 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_CHECK(f.firstRow.frame.origin.y == baseRow && f.scroll.contentOffset.y == 200);
         f.scroll.contentOffset = CGPointZero;
         layoutAlbumFixture(f); layoutAlbumFixture(f);
-        HARNESS_CHECK(hero.restHeight == 520 && fabs(name.frame.origin.y - 528) <= 0.5);
+        HARNESS_CHECK(hero.restHeight > name.frame.origin.y && name.frame.origin.y == 390);
+        CGFloat stackedTallHero = hero.restHeight;
+        CALayer *motion = [hero valueForKey:@"motion"];
+        CGRect video = [hero.layer convertRect:motion.bounds fromLayer:motion];
+        if (fullCover) HARNESS_CHECK(video.origin.y >= 20 && video.origin.y <= 30);
         HARNESS_CHECK(fabs(f.header.bounds.size.height - expectedTallH) <= 0.5);
         HARNESS_CHECK(fabs(f.firstRow.frame.origin.y - (expectedTallH + 30)) <= 0.5);
         HARNESS_CHECK([f.stack customSpacingAfterView:f.anchor] == UIStackViewSpacingUseDefault);
@@ -351,7 +482,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_CHECK(fabs(f.header.bounds.size.height - collapsedH) <= 0.5 && CGRectGetMaxY([hero sgr_coverArea]) == 0);
         collapse.active = NO;
         layoutAlbumFixture(f); layoutAlbumFixture(f);
-        HARNESS_CHECK(fabs(f.header.bounds.size.height - expectedTallH) <= 0.5 && fabs(name.frame.origin.y - 528) <= 0.5);
+        HARNESS_CHECK(fabs(f.header.bounds.size.height - expectedTallH) <= 0.5 && name.frame.origin.y == 390);
         [hero sgr_dropMotion];
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         HARNESS_CHECK(fabs(f.header.bounds.size.height - baseH) <= 0.5 && fabs(name.frame.origin.y - baseTitle) <= 0.5 &&
@@ -365,13 +496,11 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         HARNESS_CHECK(fabs(f.header.bounds.size.height - baseH) <= 0.5 && fabs(f.firstRow.frame.origin.y - baseRow) <= 0.5);
 
-        // 6. Live full-cover pref toggle switches between 474/504/325 Card and full-bleed 398/30pt-gap cleanly.
+        // 6. Live full-cover pref toggle restores the native card.
         setAlbumLaunchFlag(SGRKeyAlbumFullCover, !fullCover, YES);
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         if (!fullCover) {
-            HARNESS_CHECK(hero.restHeight == 390 && fabs(name.frame.origin.y - 398) <= 0.5);
-            HARNESS_CHECK(fabs(f.header.bounds.size.height - expectedFullH) <= 0.5 &&
-                          fabs(f.firstRow.frame.origin.y - (expectedFullH + 30)) <= 0.5);
+            checkDissolve(hero, name, f.firstRow);
         } else {
             HARNESS_CHECK(fabs(f.header.bounds.size.height - 474) <= 0.5 &&
                           fabs(f.firstRow.frame.origin.y - 504) <= 0.5 && fabs(name.frame.origin.y - 325) <= 0.5);
@@ -387,7 +516,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         layoutAlbumFixture(f);
         [f.art addSubview:f.cover];
         layoutAlbumFixture(f); layoutAlbumFixture(f);
-        if (fullCover) HARNESS_CHECK(hero.restHeight == 400 && fabs(name.frame.origin.y - 408) <= 0.5);
+        if (fullCover) HARNESS_CHECK(hero.restHeight > 400 && name.frame.origin.y < 400);
         else HARNESS_CHECK(fabs(f.header.bounds.size.height - 474) <= 0.5 && fabs(f.firstRow.frame.origin.y - 504) <= 0.5);
         f.page.frame = CGRectMake(0, 0, 390, 844);
         layoutAlbumFixture(f); layoutAlbumFixture(f);
@@ -405,8 +534,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         SGRStretchHero *swHero = nil;
         findHeaderOverlays(shortWin.header, &swInfo, &swHero);
         CGFloat swContentH = [swInfo stackedContentHeightForWidth:820];
-        CGFloat swSquareH = 828 + swContentH + SGRHeaderInfoBottom;
-        CGFloat swTallH = 1101 + swContentH + SGRHeaderInfoBottom;
+        CGFloat swSquareH = 788 + swContentH + SGRHeaderInfoBottom;
+        CGFloat swTallH = 820 + swContentH + SGRHeaderInfoBottom;
         if (!fullCover) {
             [swHero showMotion:tall];
             layoutAlbumFixture(shortWin); layoutAlbumFixture(shortWin);
@@ -426,11 +555,149 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_CHECK(fabs(shortWin.header.bounds.size.height - swExpandedH) <= 0.5 &&
                       fabs(shortWin.firstRow.frame.origin.y - (swExpandedH + 30)) <= 0.5);
         [shortWin.page removeFromSuperview];
+
+        AlbumPageFixture besideFirst = makeAlbumPageFixture(bottomBandedStaticCover());
+        besideFirst.header.regularPad = YES;
+        besideFirst.page.frame = CGRectMake(0, 0, 820, 1000);
+        [window addSubview:besideFirst.page];
+        layoutAlbumFixture(besideFirst); layoutAlbumFixture(besideFirst);
+        SGRHeaderInfo *besideInfo = nil;
+        SGRStretchHero *besideHero = nil;
+        findHeaderOverlays(besideFirst.header, &besideInfo, &besideHero);
+        HARNESS_CHECK(besideInfo.sgr_coverBeside);
+        [besideHero showMotion:tall];
+        HARNESS_CHECK([[besideHero valueForKeyPath:@"motion.opacity"] floatValue] == 1);
+        [fieldOf((Page){.page = besideFirst.page, .hero = besideHero}) showPage];
+        besideFirst.header.regularPad = NO;
+        besideFirst.page.frame = CGRectMake(0, 0, 390, 844);
+        layoutAlbumFixture(besideFirst); layoutAlbumFixture(besideFirst);
+        UIView *besideTitle = [besideInfo valueForKey:@"title"];
+        HARNESS_CHECK(!besideInfo.sgr_coverBeside && besideTitle.frame.origin.y == 390);
+        HARNESS_CHECK(besideHero.restHeight == stackedTallHero &&
+                      fabs(besideFirst.firstRow.frame.origin.y - (expectedTallH + 30)) <= 0.5);
+        [besideFirst.page removeFromSuperview];
         setAlbumLaunchFlag(SGRKeyCoverBeside, NO, NO);
 
         [f.page removeFromSuperview];
-        printf("[harness] PASS windowed ElementView (%s): rest, scroll, hit-test, collapse, tall motion, reuse, live pref toggle and resize\n",
-               fullCover ? "full-screen" : "card-mode");
+        setAlbumLaunchFlag(SGRKeyAlbumMotion, YES, NO);
+        typedef NS_ENUM(NSInteger, RevealOrder) {
+            ColorFirst, FrameFirst, Cached, ColorDuringSizing, TimeoutDuringSizing, TimeoutAfterSettle, ShortHeader,
+            SavedBeforeReveal, SavedAfterReveal
+        };
+        void (^checkReveal)(RevealOrder) = ^(RevealOrder order) {
+            AlbumPageFixture late = makeAlbumPageFixture(bottomBandedStaticCover());
+            late.title.text = @"Fixture Album";
+            ((UILabel *)late.group.subviews.lastObject).text = @"Artist";
+            __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
+            owner.restorationIdentifier = fixtureURI;
+            owner.view = late.page;
+            identifierResult = nil;
+            extern NSString *fixtureEditionURI;
+            extern void (^fixtureEditionResult)(NSURL *);
+            BOOL saved = order == SavedBeforeReveal || order == SavedAfterReveal;
+            fixtureEditionURI = saved ? fixtureURI : nil;
+            [window addSubview:late.page];
+            layoutAlbumFixture(late); layoutAlbumFixture(late);
+            SGRHeaderInfo *lateInfo = nil;
+            SGRStretchHero *lateHero = nil;
+            findHeaderOverlays(late.header, &lateInfo, &lateHero);
+            Page page = {.page = late.page, .hero = lateHero};
+            SGRArtworkField *field = fieldOf(page);
+            if (order == Cached || order == ShortHeader) field.awaitingArtwork = YES;
+            UIView *title = [lateInfo valueForKey:@"title"], *play = [lateInfo valueForKey:@"play"];
+            UIView *shuffle = [lateInfo valueForKey:@"shuffle"];
+            NSArray *(^geometry)(void) = ^{
+                NSMutableArray *frames = [NSMutableArray array];
+                for (UIView *view in @[late.header, lateHero, title, play, shuffle, late.firstRow])
+                    [frames addObject:[NSValue valueWithCGRect:[view convertRect:view.bounds toView:late.page]]];
+                return frames;
+            };
+            NSArray *opening = geometry();
+            // Color can reveal the page between decoder readiness and the next header pass.
+            BOOL revealedFirst = order == ColorFirst || order == SavedAfterReveal;
+            if (revealedFirst || order == Cached || order == ShortHeader) field.overrideColor = UIColor.blueColor;
+            HARNESS_CHECK(field.sgr_readyForPageZoom == revealedFirst);
+            if (saved) {
+                HARNESS_CHECK(fixtureEditionResult);
+                fixtureEditionResult(tall);
+                fixtureEditionResult = nil;
+                fixtureEditionURI = nil;
+                if (order == SavedBeforeReveal) field.overrideColor = UIColor.blueColor;
+            } else {
+                HARNESS_CHECK(identifierResult);
+                identifierResult(tall, SGMotionIdentifierClip);
+                identifierResult = nil;
+            }
+            CALayer *clip = [lateHero valueForKey:@"motion"];
+            HARNESS_CHECK(clip.opacity == 1 && !CGRectIsEmpty(clip.frame));
+            if (order == ShortHeader) {
+                CGRect measured = late.header.bounds;
+                late.header.bounds = CGRectMake(0, 0, fullCover ? 100 : measured.size.width, 100);
+                [late.page layoutSubviews];
+                HARNESS_CHECK(!field.sgr_readyForPageZoom);
+                late.header.bounds = measured;
+            }
+            if (order == FrameFirst) field.overrideColor = UIColor.blueColor;
+            NSLayoutConstraint *openingHeight = nil;
+            if (order == ColorDuringSizing || order == TimeoutDuringSizing || order == TimeoutAfterSettle || order == ShortHeader) {
+                CGFloat before = late.header.bounds.size.height;
+                openingHeight = [late.element.heightAnchor constraintEqualToConstant:before];
+                openingHeight.active = YES;
+                if (order != TimeoutAfterSettle) dispatch_async(dispatch_get_main_queue(), ^{
+                    HARNESS_CHECK(late.header.bounds.size.height == before);
+                    openingHeight.active = NO;
+                });
+                [late.page layoutSubviews];
+                HARNESS_CHECK(late.header.bounds.size.height == before);
+                if (order == TimeoutDuringSizing) [field sgr_revealImmediately];
+                else {
+                    if (order == ColorDuringSizing) field.overrideColor = UIColor.blueColor;
+                    HARNESS_CHECK(!field.sgr_readyForPageZoom);
+                }
+            }
+            CGRect clipFrame = clip.frame;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                HARNESS_CHECK(owner.view.window == window);
+                if (order == Cached || order == SavedBeforeReveal) { layoutAlbumFixture(late); layoutAlbumFixture(late); }
+                if (order == TimeoutAfterSettle) {
+                    HARNESS_CHECK(!field.sgr_readyForPageZoom && late.header.bounds.size.height == openingHeight.constant);
+                    [field showPage];
+                }
+                HARNESS_CHECK(field.sgr_readyForPageZoom);
+                BOOL reserved = order == Cached || order == ColorDuringSizing || order == ShortHeader || order == SavedBeforeReveal;
+                if (reserved) HARNESS_CHECK(title.frame.origin.y == 390);
+                BOOL snapshotNow = reserved || order == TimeoutAfterSettle;
+                NSArray *revealed = snapshotNow ? geometry() : opening;
+                CGRect revealedClip = snapshotNow ? clip.frame : clipFrame;
+                if (order == TimeoutAfterSettle) openingHeight.active = NO;
+                layoutAlbumFixture(late); layoutAlbumFixture(late);
+                NSArray *settled = geometry();
+                if (![revealed isEqual:settled])
+                    HARNESS_FAIL(@"Animated cover moved after reveal (order %ld): header, hero, title, play, shuffle, row %@ -> %@", (long)order, revealed, settled);
+                HARNESS_CHECK(CGRectEqualToRect(revealedClip, clip.frame));
+                [late.page removeFromSuperview];
+            });
+        };
+        checkReveal(ColorFirst);
+        checkReveal(FrameFirst);
+        checkReveal(Cached);
+        checkReveal(ColorDuringSizing);
+        checkReveal(TimeoutDuringSizing);
+        checkReveal(TimeoutAfterSettle);
+        checkReveal(ShortHeader);
+        checkReveal(SavedBeforeReveal);
+        checkReveal(SavedAfterReveal);
+        dispatch_block_t finish = ^{
+            setAlbumLaunchFlag(SGRKeyAlbumMotion, NO, NO);
+            if (fullCover) checkTallStill(window);
+            printf("[harness] PASS windowed ElementView (%s): rest, scroll, hit-test, collapse, tall motion, reveal, reuse, live pref toggle and resize\n",
+                   fullCover ? "full-screen" : "card-mode");
+            exit(0);
+        };
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (fullCover) checkOpeningPlayback(window, tall, finish);
+            else finish();
+        });
         return;
     }
 
@@ -449,8 +716,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_CHECK(fabs(show.header.bounds.size.height - 474) <= 0.5 && fabs(show.firstRow.frame.origin.y - 504) <= 0.5);
     }
 
-    // Adaptive full-bleed predominantly solid cover with fine lettering near the bottom keeps its adaptive
-    // field color while preserving crisp unblurred lettering past SGRCoverRead's 86% solid cap.
+    // The adaptive rendering softens lettering behind the title.
     if (fullCover && adaptive) {
         UIImage *solidLettered = solidWithBottomLetteringCover();
         SGRCoverReading *solidReading = readingOf(solidLettered);
@@ -464,10 +730,9 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_AWAIT([(SGRCoverReading *)[sHero valueForKey:@"coverReading"] final] && fieldIsBlue(pg));
         layoutAlbumFixture(solid);
         UIView *sName = [sInfo valueForKey:@"title"];
-        HARNESS_CHECK(sHero.restHeight == 390 && fabs(sName.frame.origin.y - 398) <= 0.5);
-        HARNESS_CHECK(sHero.dissolveHeight > 0 && sHero.dissolveHeight <= 32.5 && !renderOf(sHero));
-        checkBottomStrokesSharp(sHero, 390, 350, 160, @"adaptive solid cover past 86% cap");
-        checkBottomStrokesSharp(sHero, 390, 365, 100, @"adaptive solid cover near foot");
+        HARNESS_AWAIT(renderOf(sHero).contents);
+        checkDissolve(sHero, sName, solid.firstRow);
+        checkBottomStrokesSoftened(sHero, 390, 365);
     }
 
     AlbumPageFixture p = makeAlbumPageFixture(bottomBandedStaticCover());
@@ -477,9 +742,9 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     findHeaderOverlays(p.header, &pInfo, &pHero);
     UIView *pPlay = [pInfo valueForKey:@"play"], *pName = [pInfo valueForKey:@"title"];
     CGFloat contentH = [pInfo stackedContentHeightForWidth:390];
-    CGFloat squareFullH = 398 + contentH + SGRHeaderInfoBottom;
-    CGFloat tallFullH = 528 + contentH + SGRHeaderInfoBottom;
-    CGFloat portraitFullH = 701 + contentH + SGRHeaderInfoBottom;
+    CGFloat squareFullH = MAX(474, 334 + contentH + SGRHeaderInfoBottom);
+    CGFloat squareNameY = round(squareFullH - contentH - SGRHeaderInfoBottom);
+    CGFloat tallFullH = 390 + contentH + SGRHeaderInfoBottom;
     CGFloat baseNameY = pName.frame.origin.y, basePlayY = pPlay.frame.origin.y;
     CGFloat baseHeight = p.header.bounds.size.height, baseRowY = p.firstRow.frame.origin.y, baseHero = pHero.restHeight;
     HARNESS_CHECK(fabs(baseRowY - (baseHeight + 30)) <= 0.5);
@@ -490,17 +755,20 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
                   pPlay.frame.origin.y == basePlayY && p.firstRow.frame.origin.y == baseRowY && pHero.restHeight == baseHero);
 
     if (fullCover) {
-        HARNESS_CHECK(pHero.restHeight == 390 && fabs(pName.frame.origin.y - 398) <= 0.5);
+        if (pHero.restHeight != 390 || pName.frame.origin.y != squareNameY)
+            HARNESS_FAIL(@"square hero %.1f, title %.1f (expected 390, %.1f); header %.1f, content %.1f",
+                         pHero.restHeight, pName.frame.origin.y, squareNameY, baseHeight, contentH);
         HARNESS_CHECK(fabs(baseHeight - squareFullH) <= 0.5 && fabs(baseRowY - (squareFullH + 30)) <= 0.5);
         HARNESS_CHECK(pPlay.frame.origin.y > CGRectGetMaxY(pName.frame) && CGRectGetMaxY(pPlay.frame) < p.header.bounds.size.height);
-        HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 390);
+        HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == pName.frame.origin.y);
+        Page pg = {.page = p.page, .hero = pHero};
+        HARNESS_AWAIT(fieldIsBlue(pg));
         if (adaptive) {
             HARNESS_AWAIT([(SGRCoverReading *)[pHero valueForKey:@"coverReading"] final]);
             layoutAlbumFixture(p);
-            HARNESS_CHECK(!renderOf(pHero));
+            HARNESS_AWAIT(renderOf(pHero).contents);
         }
-        HARNESS_CHECK(pHero.dissolveHeight > 0 && pHero.dissolveHeight <= 32.5);
-        checkBottomBlueVisible(pHero, 390, 370, adaptive ? @"square static adaptive" : @"square static");
+        checkDissolve(pHero, pName, p.firstRow);
     } else {
         HARNESS_CHECK(fabs(baseHeight - 474) <= 0.5 && fabs(baseRowY - 504) <= 0.5 && pName.frame.origin.y < 390);
     }
@@ -514,31 +782,55 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     };
     void (^checkSquareMotion)(void) = ^{
         layoutAlbumFixture(p); layoutAlbumFixture(p);
-        HARNESS_CHECK(fabs(pName.frame.origin.y - 398) <= 0.5 && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
+        HARNESS_CHECK(pName.frame.origin.y == squareNameY && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
         HARNESS_CHECK(fabs(p.header.bounds.size.height - squareFullH) <= 0.5 && fabs(p.firstRow.frame.origin.y - (squareFullH + 30)) <= 0.5);
-        HARNESS_CHECK(pHero.restHeight == 390 && pHero.dissolveHeight > 0 && pHero.dissolveHeight <= 32.5);
-        HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 390);
+        HARNESS_CHECK(pHero.restHeight == 390 && CGRectGetMaxY([pHero sgr_coverArea]) == pName.frame.origin.y);
         HARNESS_CHECK(CGSizeEqualToSize(p.cover.bounds.size, CGSizeMake(248, 248)));
     };
     void (^checkTallMotion)(void) = ^{
         layoutAlbumFixture(p); layoutAlbumFixture(p);
-        HARNESS_CHECK(fabs(pName.frame.origin.y - 528) <= 0.5 && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
+        HARNESS_CHECK(pName.frame.origin.y == 390 && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
         HARNESS_CHECK(fabs(p.header.bounds.size.height - tallFullH) <= 0.5 && fabs(p.firstRow.frame.origin.y - (tallFullH + 30)) <= 0.5);
-        HARNESS_CHECK(pHero.restHeight == 520 && pHero.dissolveHeight > 0 && pHero.dissolveHeight <= 32.5);
-        HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 520);
+        HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == pName.frame.origin.y);
         HARNESS_CHECK(CGSizeEqualToSize(p.cover.bounds.size, CGSizeMake(248, 248)));
     };
 
-    // 1. Square animation: reserves full 390pt space (including from Card mode) and preserves bottom blue detail.
+    checkLiveCoverLayout(p, pHero, fullCover, adaptive, NO);
+    checkBase();
+
+    if (fullCover) {
+        Page page = {.page = p.page, .hero = pHero};
+        for (NSNumber *rgb in @[@0x702619, @0x6a244f, @0x261436, @0x19181a, @0]) {
+            unsigned value = rgb.unsignedIntValue;
+            UIColor *background = [UIColor colorWithRed:(value >> 16) / 255.0 green:((value >> 8) & 255) / 255.0
+                                                   blue:(value & 255) / 255.0 alpha:1];
+            [pHero sgr_installMotion:tall background:background];
+            [(PageClip *)[pHero valueForKey:@"clip"] playInFixture];
+            checkTallMotion();
+            if (adaptive) HARNESS_AWAIT([(SGRCoverReading *)[pHero valueForKey:@"stillReading"] final]);
+            CGFloat r, g, b, a;
+            HARNESS_CHECK([fieldColorOf(page) getRed:&r green:&g blue:&b alpha:&a]);
+            switch (value) {
+                case 0x702619: HARNESS_CHECK(r > 3 * g && r > 3 * b); break;
+                case 0x6a244f: HARNESS_CHECK(r > b && b > 2 * g && r > 3 * g); break;
+                case 0x261436: HARNESS_CHECK(b > r && r > 2 * g); break;
+                case 0x19181a: HARNESS_CHECK(r > 0.08 && r < 0.12 && fabs(r - g) + fabs(r - b) < 0.02); break;
+                case 0: HARNESS_CHECK(r + g + b < 0.01); break;
+            }
+            [pHero sgr_dropMotion];
+            checkBase();
+        }
+    }
+
+    // 1. Square animation overlaps the title, including from Card mode.
     [pHero showMotion:square];
     checkBase();
     PageClip *sqClip = [pHero valueForKey:@"clip"];
     [sqClip playInFixture];
     checkSquareMotion();
-    if (adaptive) {
+    if (fullCover) {
         Page pg = {.page = p.page, .hero = pHero};
         HARNESS_AWAIT(fieldIsRed(pg));
-        HARNESS_CHECK(pHero.dissolveHeight > 0 && pHero.dissolveHeight <= 32.5);
     }
     AVPlayer *sqPlayer = [sqClip valueForKey:@"player"];
     AVPlayerItemVideoOutput *sqOutput = [sqClip valueForKey:@"output"];
@@ -546,7 +838,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     [sqClip leaveFixture];
     HARNESS_CHECK(sqClip.layer.contents);
     checkSquareMotion();
-    checkBottomBlueVisible(pHero, 390, 370, fullCover ? @"square motion full" : @"square motion from card");
+    checkDissolve(pHero, pName, p.firstRow);
     [pHero sgr_dropMotion];
     checkBase();
 
@@ -557,14 +849,14 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         PageClip *clip = [pHero valueForKey:@"clip"];
         [clip playInFixture];
         checkTallMotion();
+        if (replacement == NSNull.null) checkLiveCoverLayout(p, pHero, fullCover, adaptive, YES);
         CGRect rest = pHero.frame;
         pHero.frame = CGRectMake(0, -40, 390, 560);
-        HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 560);
+        HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == pName.frame.origin.y + 40);
         pHero.frame = rest;
-        if (adaptive) {
+        if (fullCover) {
             Page pg = {.page = p.page, .hero = pHero};
             HARNESS_AWAIT(fieldIsRed(pg));
-            HARNESS_CHECK(pHero.dissolveHeight > 0 && pHero.dissolveHeight <= 32.5);
         }
         [clip pauseInFixture];
         checkTallMotion();
@@ -574,7 +866,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         [clip leaveFixture];
         HARNESS_CHECK(clip.layer.contents);
         checkTallMotion();
-        checkBottomBlueVisible(pHero, 520, 500, fullCover ? @"tall motion full" : @"tall motion from card");
+        checkDissolve(pHero, pName, p.firstRow);
 
         // Offscreen freeze failure keeps page layout stable while falling back hero surface, then recovers.
         [clip playInFixture];
@@ -603,24 +895,23 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         }
     }
 
-    // 3. Imported 9:16 portrait animation: reserves full 693pt height (no 4:3 clip) and shows bottom blue quarter.
+    // 3. Imported 9:16 motion must not push tracks below the fold.
     [pHero showMotion:portrait];
     checkBase();
     PageClip *portraitClip = [pHero valueForKey:@"clip"];
     [portraitClip playInFixture];
     layoutAlbumFixture(p); layoutAlbumFixture(p);
-    HARNESS_CHECK(fabs(pName.frame.origin.y - 701) <= 0.5 && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
+    HARNESS_CHECK(pName.frame.origin.y == 390 && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
     HARNESS_CHECK(CGRectGetMaxY(pPlay.frame) < p.header.bounds.size.height);
-    HARNESS_CHECK(fabs(p.header.bounds.size.height - portraitFullH) <= 0.5 && fabs(p.firstRow.frame.origin.y - (portraitFullH + 30)) <= 0.5);
-    HARNESS_CHECK(pHero.restHeight == 693 && pHero.dissolveHeight > 0 && pHero.dissolveHeight <= 32.5);
-    HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 693);
+    HARNESS_CHECK(fabs(p.header.bounds.size.height - tallFullH) <= 0.5 && fabs(p.firstRow.frame.origin.y - (tallFullH + 30)) <= 0.5);
+    HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == pName.frame.origin.y);
     AVPlayer *pPlayer = [portraitClip valueForKey:@"player"];
     AVPlayerItemVideoOutput *pOutput = [portraitClip valueForKey:@"output"];
     HARNESS_AWAIT([pOutput hasNewPixelBufferForItemTime:pPlayer.currentItem.currentTime]);
     [portraitClip leaveFixture];
     HARNESS_CHECK(portraitClip.layer.contents);
     layoutAlbumFixture(p); layoutAlbumFixture(p);
-    checkBottomBlueVisible(pHero, 693, 670, fullCover ? @"9:16 portrait motion full" : @"9:16 portrait motion from card");
+    checkDissolve(pHero, pName, p.firstRow);
     [pHero sgr_dropMotion];
     checkBase();
 
@@ -629,7 +920,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     void (^checkLandscapeMotion)(void) = ^{
         layoutAlbumFixture(p); layoutAlbumFixture(p);
         HARNESS_CHECK(fabs(p.header.bounds.size.height - 474) <= 0.5 && fabs(p.firstRow.frame.origin.y - 504) <= 0.5);
-        HARNESS_CHECK(pHero.restHeight == 219 && pHero.dissolveHeight > 0 && pHero.dissolveHeight <= 32.5);
+        HARNESS_CHECK(pHero.restHeight == 219);
         HARNESS_CHECK(pName.frame.origin.y >= 227 && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
         HARNESS_CHECK(CGRectGetMaxY(pPlay.frame) < p.header.bounds.size.height);
         HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 219);
@@ -675,13 +966,13 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     findHeaderOverlays(shortPad.header, &shortInfo, &shortHero);
     UIView *shortName = [shortInfo valueForKey:@"title"];
     CGFloat shortContentH = [shortInfo stackedContentHeightForWidth:820];
-    CGFloat shortSquareH = 828 + shortContentH + SGRHeaderInfoBottom;
-    CGFloat shortTallH = 1101 + shortContentH + SGRHeaderInfoBottom;
+    CGFloat shortSquareH = 764 + shortContentH + SGRHeaderInfoBottom;
+    CGFloat shortTallH = 820 + shortContentH + SGRHeaderInfoBottom;
     for (int i = 0; i < 6; i++) {
         layoutAlbumFixture(shortPad);
         HARNESS_CHECK(CGRectIsEmpty([[shortHero valueForKey:@"besideFrame"] CGRectValue]));
         if (fullCover) {
-            HARNESS_CHECK(shortHero.restHeight == 820 && fabs(shortName.frame.origin.y - 828) <= 0.5);
+            HARNESS_CHECK(shortHero.restHeight == 820 && shortName.frame.origin.y == 764);
             HARNESS_CHECK(fabs(shortPad.header.bounds.size.height - shortSquareH) <= 0.5 &&
                           fabs(shortPad.firstRow.frame.origin.y - (shortSquareH + 30)) <= 0.5);
         } else {
@@ -695,7 +986,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     for (int i = 0; i < 6; i++) {
         layoutAlbumFixture(shortPad);
         HARNESS_CHECK(CGRectIsEmpty([[shortHero valueForKey:@"besideFrame"] CGRectValue]));
-        HARNESS_CHECK(shortHero.restHeight == 1093 && fabs(shortName.frame.origin.y - 1101) <= 0.5);
+        HARNESS_CHECK(shortHero.restHeight > 820 && shortName.frame.origin.y == 820);
         HARNESS_CHECK(fabs(shortPad.header.bounds.size.height - shortTallH) <= 0.5 &&
                       fabs(shortPad.firstRow.frame.origin.y - (shortTallH + 30)) <= 0.5);
     }
@@ -771,10 +1062,10 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     pad.header.regularPad = NO;
     pad.page.frame = CGRectMake(0, 0, 390, 844);
     layoutAlbumFixture(pad); layoutAlbumFixture(pad);
-    HARNESS_CHECK(fabs(padName.frame.origin.y - 528) <= 0.5 && padHero.restHeight == 520);
+    HARNESS_CHECK(padName.frame.origin.y == 390 && padHero.restHeight > 390);
     [padHero sgr_dropMotion];
     layoutAlbumFixture(pad); layoutAlbumFixture(pad);
-    if (fullCover) HARNESS_CHECK(padHero.restHeight == 390 && fabs(padName.frame.origin.y - 398) <= 0.5);
+    if (fullCover) HARNESS_CHECK(padHero.restHeight == 390 && padName.frame.origin.y == squareNameY);
     else HARNESS_CHECK(fabs(pad.header.bounds.size.height - 474) <= 0.5 && fabs(padHero.restHeight - padBaseHero) <= 0.5);
     HARNESS_CHECK(fabs(pad.firstRow.frame.origin.y - (pad.header.bounds.size.height + 30)) <= 0.5);
 
@@ -799,19 +1090,25 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     HARNESS_CHECK(CGRectIsEmpty([[padHero valueForKey:@"besideFrame"] CGRectValue]) && pad.header.bounds.size.width == 820);
     if (padHero.restHeight != stackedHero)
         HARNESS_FAIL(@"same-width CoverBeside toggle raised two-line static hero from %.0f to %.0f", stackedHero, padHero.restHeight);
+    if (fullCover) checkTallStill(nil);
     printf("[harness] PASS %s full-bleed album layout, bottom detail, motion transitions, reuse and preservation\n",
            fullCover ? (adaptive ? "full-screen adaptive" : "full-screen") : "card-mode");
 }
+
+@interface NotchedWindow : UIWindow
+@end
+@implementation NotchedWindow
+- (UIEdgeInsets)safeAreaInsets { return UIEdgeInsetsMake(48, 0, 34, 0); }
+@end
 
 @interface TallPageHost : UIResponder <UIApplicationDelegate>
 @end
 @implementation TallPageHost
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+        UIWindow *window = [[NotchedWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
         window.hidden = NO;
         checkTallPage(window, NO);
-        exit(0);
     });
     return YES;
 }

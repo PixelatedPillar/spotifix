@@ -48,7 +48,7 @@ static void scrolled(UIScrollView *scrollView) {
     UIEdgeInsets inset = scrollView.adjustedContentInset;
     CGFloat top = -inset.top, bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height;
     BOOL legacy = SGBelowiOS26();
-    BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, top, bottom, !legacy || SGHidden(SGRKeyNavbarExpandOnScrollUp));
+    BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, top, bottom, !legacy || SGEnabled(SGRKeyNavbarExpandOnScrollUp));
     if (minimized == SGRTabBarMinimized() || (minimized && !SGFlag(SGRKeyNavbarMinimize, !SGRFocus()))) return;
     if (minimized && sg_waitForTouch) return;
     SGRSetTabBarMinimized(minimized, !legacy || !SGRLegacyNowPlayingHeld());

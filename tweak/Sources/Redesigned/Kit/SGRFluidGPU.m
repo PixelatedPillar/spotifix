@@ -6,6 +6,7 @@
 #import "SGRFluidGPU.h"
 #import "SGRTokens.h"
 #import "SGRBridges.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/SGMusicSpectrum.h"
 
 // Retrine's backdrop, made to look like the Music app's player behind a cover, in stages:
@@ -518,7 +519,7 @@ static id<MTLTexture> target(NSUInteger width, NSUInteger height) {
         name:UIApplicationWillResignActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resigning)
         name:UIApplicationDidEnterBackgroundNotification object:nil];
-    // Hold the work while the player opens or closes, and resume its clock only after the transition has finished.
+    // A drag still presents live frames; only an automatic transition holds them.
     SGRObservePlayerTransition(self, ^(id owner) { [owner update]; });
     return self;
 }
@@ -543,7 +544,7 @@ static id<MTLTexture> target(NSUInteger width, NSUInteger height) {
 
 - (BOOL)mayDraw {
     return !_held && !_resigning && UIApplication.sharedApplication.applicationState == UIApplicationStateActive
-        && !SGRPlayerIsTransitioning();
+        && !SGPlayerRenderHoldEnds();
 }
 
 - (BOOL)hasPresentedCover {

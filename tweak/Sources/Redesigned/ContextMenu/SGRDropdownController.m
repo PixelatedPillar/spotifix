@@ -218,6 +218,17 @@ void SGRDropdownReturnFocus(UIView *trigger) {
     [stack addArrangedSubview:button];
     return button;
 }
+- (void)addHeading:(NSString *)text to:(UIStackView *)stack {
+    if (!text.length) return;
+    UILabel *title = [UILabel new];
+    title.text = text;
+    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    title.adjustsFontForContentSizeCategory = YES;
+    title.numberOfLines = 0;
+    title.textColor = UIColor.secondaryLabelColor;
+    title.accessibilityTraits |= UIAccessibilityTraitHeader;
+    [stack addArrangedSubview:title];
+}
 - (void)addItems:(NSArray *)items to:(UIStackView *)stack {
     __weak SGRDropdown *weak = self;
     UIStackView *voiceRow = nil;
@@ -226,16 +237,7 @@ void SGRDropdownReturnFocus(UIView *trigger) {
         if ([item isKindOfClass:UIMenu.class]) {
             UIMenu *menu = (UIMenu *)item;
             if (menu.options & UIMenuOptionsDisplayInline) {
-                if (menu.title.length) {
-                    UILabel *title = [UILabel new];
-                    title.text = menu.title;
-                    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
-                    title.adjustsFontForContentSizeCategory = YES;
-                    title.numberOfLines = 0;
-                    title.textColor = UIColor.secondaryLabelColor;
-                    title.accessibilityTraits |= UIAccessibilityTraitHeader;
-                    [stack addArrangedSubview:title];
-                }
+                [self addHeading:menu.title to:stack];
                 if (menu.preferredElementSize == UIMenuElementSizeMedium) {
                     UIStackView *quick = [UIStackView new];
                     quick.axis = UILayoutConstraintAxisHorizontal;
@@ -341,7 +343,9 @@ void SGRDropdownReturnFocus(UIView *trigger) {
     if (self.pages.count > 1 && !self.liveRows) [self row:SGL(@"menu.dropdown.back", @"Back") image:[UIImage systemImageNamed:@"chevron.backward"] subtitle:nil stack:self.rows tap:^{
         [weak back];
     }];
-    [self addItems:self.pages.lastObject.children to:self.rows];
+    UIMenu *page = self.pages.lastObject;
+    if ([page.identifier isEqual:SGRPlayerMenuID]) [self addHeading:page.title to:self.rows];
+    [self addItems:page.children to:self.rows];
     [self setNeedsLayout];
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, self.rows.arrangedSubviews.firstObject);
 }

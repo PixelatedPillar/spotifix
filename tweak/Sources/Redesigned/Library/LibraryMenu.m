@@ -91,6 +91,32 @@ static BOOL filterOn(UICollectionView *chips) {
     return NO;
 }
 
+// A toggle can reload just the chips while the sort controls are scrolled under them.
+void SGRLibraryWatchFilterChanges(UIView *filters) {
+    static char selectionKey;
+    UICollectionView *chips = chipsIn(filters);
+    if (!chips || objc_getAssociatedObject(chips, &selectionKey)) return;
+    __weak UIView *weakFilters = filters;
+    if (!SGRObserveLayout(chips, ^(UIView *view) {
+        UICollectionView *collection = (id)view;
+        if (collection.tracking || collection.decelerating ||
+            ![collection.indexPathsForVisibleItems containsObject:[NSIndexPath indexPathForItem:0 inSection:0]]) return;
+        NSNumber *before = objc_getAssociatedObject(collection, &selectionKey);
+        BOOL selected = filterOn(collection);
+        if (before.boolValue == selected) return;
+        objc_setAssociatedObject(collection, &selectionKey, @(selected), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIView *band = weakFilters;
+        UIView *page = SGRLibraryPageAbove(band);
+        if (!page || band.hidden || band.alpha < 0.01) return;
+        UIScrollView *list = SGRLibraryListIn(page);
+        if (!list || list.tracking || list.dragging || list.decelerating) return;
+        UIView *sort = liveIn(list, kSortID);
+        if (sort && CGRectIntersectsRect(SGFrameIn(sort, page), SGFrameIn(band, page)))
+            list.contentOffset = CGPointMake(list.contentOffset.x, -list.adjustedContentInset.top);
+    })) return;
+    objc_setAssociatedObject(chips, &selectionKey, @(filterOn(chips)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // No filter on, or one the clear chip clears.
 static BOOL clearable(UICollectionView *chips) {
     return !filterOn(chips) || clearChipIn(chips) != nil;

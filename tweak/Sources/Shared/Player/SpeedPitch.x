@@ -140,9 +140,12 @@ typedef struct {
     SGAnchorRing anchor;
     #endif
     Float64 sourceTime;                      // its render thread only
+    bool stageGap;
     // Spotify's side (input scope, element 0), which the callback fills, and the hardware's (output scope),
     // which render notifies get.
     Format client, hardware;
+    AudioStreamBasicDescription settledClient;
+    atomic_uint_fast64_t stageGeneration;
     _Atomic(FormatIngress) formatIngress;
     atomic_uint_fast64_t formatVerified, nativeFrames;
     uint64_t nativeBase;                    // under sg_clockLock
@@ -531,6 +534,8 @@ static NSString *settle(Output *output, AudioStreamBasicDescription *client, Aud
     BOOL changing = sg_dspUnit && sg_bound.output == output &&
         (!sameRoute(sg_bound, proposed) || (connectionStatus && !take) || output->needsConnection);
     if (changing) closeDSP();
+    uint64_t staged = atomic_exchange(&output->stageGeneration, UINT64_MAX);
+    output->settledClient = *client;
     BOOL clientChanged = storeFormat(&output->client, client, clientKnown);
     BOOL hardwareChanged = storeFormat(&output->hardware, hardware, hardwareKnown);
     publishOutput(output);
@@ -558,7 +563,9 @@ static NSString *settle(Output *output, AudioStreamBasicDescription *client, Aud
         if (status || !sameRoute(sg_bound, currentRouteLocked())) retireFormatLocked();
         SGRenderGateOpen(&sg_dspGate);
     }
-    if (changed) *changed = clientChanged || hardwareChanged || wasTaken != atomic_load(&output->taken);
+    BOOL moved = clientChanged || hardwareChanged || wasTaken != atomic_load(&output->taken) || staged != generation;
+    if (!moved && verifiedFormat(output)) atomic_store(&output->stageGeneration, staged);
+    if (changed) *changed = moved;
     return why;
 }
 
@@ -898,6 +905,15 @@ BOOL SGPlayerMusicClientFormat(AudioStreamBasicDescription *format) {
     AudioUnit unit = SGPlayerMusicOutput();
     UInt32 size = sizeof *format;
     BOOL read = unit && AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, format, &size) == noErr;
+    pthread_mutex_unlock(&sg_outputsLock);
+    return read;
+}
+
+BOOL SGPlayerStageFormat(AudioStreamBasicDescription *format) {
+    pthread_mutex_lock(&sg_outputsLock);
+    Output *output = music();
+    BOOL read = output && atomic_load(&output->source) && atomic_load(&output->taken) && verifiedFormat(output);
+    if (read) *format = output->settledClient;
     pthread_mutex_unlock(&sg_outputsLock);
     return read;
 }

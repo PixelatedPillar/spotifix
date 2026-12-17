@@ -287,6 +287,22 @@ static void checkRollingLabel(UIWindow *window) {
     advanceDigits(0.2);
     expectRoll(label, @"-3:18", @"8", @"9", YES, @"-3:19 -> -3:18 after them");
 
+    void (^remaining)(NSString *, UIColor *) = ^(NSString *time, UIColor *ink) {
+        advanceDigits(0.2);
+        label.attributedText = [[NSAttributedString alloc] initWithString:time
+            attributes:@{NSFontAttributeName:label.font, NSForegroundColorAttributeName:ink}];
+    };
+    remaining(@"−3:17", UIColor.redColor);
+    remaining(@"−3:16", UIColor.redColor);
+    UIImageView *six = (UIImageView *)overlayOver(label).subviews.firstObject;
+    shaped = harnessShapedLines;
+    remaining(@"−3:15", UIColor.blueColor);
+    remaining(@"−3:16", UIColor.blueColor);
+    UIImageView *blueSix = (UIImageView *)overlayOver(label).subviews.firstObject;
+    CHECK(shaped == harnessShapedLines && six.image && blueSix.image == six.image &&
+          [six.tintColor isEqual:UIColor.redColor] && [blueSix.tintColor isEqual:UIColor.blueColor],
+          @"new backdrop ink must recolor the same remaining-time glyph without reshaping it");
+
     // A label not marked keeps its digits one width and never rolls.
     UILabel *plain = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 80, 20)];
     [host addSubview:plain];

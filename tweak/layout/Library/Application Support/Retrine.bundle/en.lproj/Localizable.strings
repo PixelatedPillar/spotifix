@@ -1,5 +1,53 @@
 /* Retrine's English, written by scripts/check-strings.py --sync from SGL(...) and SAPL(...) source calls. Historical license and Pixie lookup keys remain stable. */
 
+"bulk.all_saved" = "All songs already have a saved translation in this language.";
+
+"bulk.auth" = "The translator refused access. Check your API key or account.";
+
+"bulk.busy" = "The service is still busy. Please try again later.";
+
+"bulk.cancelled" = "Translation cancelled";
+
+"bulk.changed" = "The translator, API key or language changed. Check your settings and start again.";
+
+"bulk.complete" = "Translation complete";
+
+"bulk.confirm" = "Unique songs: %lu\nTo translate: %lu\nAlready saved: %lu (skipped)";
+
+"bulk.cost" = "API usage: Lyrics for up to %lu songs will be sent to this provider. Each song may require multiple requests, use quota and incur charges.";
+
+"bulk.empty" = "No Spotify songs were found.";
+
+"bulk.kept" = "Translations already saved are kept.";
+
+"bulk.load_error" = "Spotify could not load the complete track list. Try again.";
+
+"bulk.loading" = "Loading tracks…";
+
+"bulk.pages" = "Pages: %lu · Unique songs: %lu";
+
+"bulk.pause" = "Service busy. Retrying in %.0f seconds…";
+
+"bulk.progress" = "Translating %lu / %lu";
+
+"bulk.provider" = "%@ · %@";
+
+"bulk.quota" = "Your translation quota or credit is used up. Check your provider account.";
+
+"bulk.read_error" = "Saved translations could not be checked. Try again after unlocking your iPhone.";
+
+"bulk.setup" = "Enable or configure a translator for this language in Settings › Lyrics › Translation & AI.";
+
+"bulk.spotify" = "Spotify access is unavailable. Play a song online, then try again.";
+
+"bulk.start" = "Start Translation";
+
+"bulk.storage" = "Could not save the translation. Check free space and retry unsaved results in Saved Translations.";
+
+"bulk.summary" = "Translated: %lu · Failed: %lu\nAlready saved: %lu\nSkipped (no lyrics or no translation needed): %lu";
+
+"bulk.title" = "Translate Lyrics in Bulk";
+
 "common.add" = "Add";
 
 "common.cancel" = "Cancel";
@@ -71,9 +119,25 @@
 "home.welcome.evening" = "Good evening";
 "home.welcome.morning" = "Good morning";
 
+"liked.confirm" = "Remove from Liked Songs? (%lu)";
+
+"liked.failed" = "Couldn’t update the selected songs.";
+
+"liked.queue_failed" = "Couldn’t confirm the selection was queued. Check the queue before trying again.";
+
+"liked.remove" = "Remove from Liked Songs";
+
+"liked.selected" = "Selected: %lu";
+
+"menu.album" = "Album menu";
+
+"menu.album_discover_hint" = "Open the ⋯ menu on an album to list its Spotify options here.";
+
 "menu.automix_transition" = "AutoMix transition";
 
 "menu.chapters" = "Chapters";
+
+"menu.custom" = "Custom";
 
 "menu.default" = "Default";
 
@@ -82,7 +146,11 @@
 "menu.dropdown.back" = "Back";
 "menu.dropdown.title" = "Menu";
 
-"menu.edit_hint" = "Tap an item to move it between menus. Drag the handle to change its order.";
+"menu.edit_hint" = "Tap to move an item from Main menu to More, then Hidden, then back. Drag to reorder or move between sections.";
+
+"menu.hidden" = "Hidden";
+
+"menu.hidden_count" = "%lu hidden";
 
 "menu.hide" = "Hide song";
 
@@ -90,7 +158,7 @@
 
 "menu.icons_hint" = "Show icons beside menu items. Changes apply immediately.";
 
-"menu.keywords" = "reorder\nmore\nSpotify options";
+"menu.keywords" = "reorder\nmore\nhide\nSpotify options";
 
 "menu.lyrics_pip" = "Lyrics Picture in Picture";
 
@@ -104,13 +172,33 @@
 
 "menu.player" = "Player menu";
 
+"menu.playlist" = "Playlist menu";
+
+"menu.playlist_discover_hint" = "Open the ⋯ menu on a playlist to list its Spotify options here.";
+
 "menu.reset" = "Reset to default";
 
 "menu.section" = "Menus";
 
+"menu.sheet_hint" = "Tap to hide or restore an item. Drag to reorder. If no items remain, the original menu is shown.";
+
+"menu.song_album.keywords" = "track context menu subtitle playlist player";
+"menu.song_album.subtitle" = "Show the album name next to the artist in a song’s More menu";
+"menu.song_album.title" = "Album in song menus";
+
 "menu.song_options" = "Song options";
 
 "menu.spotify" = "Spotify options";
+
+"menu.spotify_discover_hint" = "Open the ⋯ menu on a song once to list individual Spotify options here.";
+
+"menu.spotify_item_fallback" = "Spotify option (%@)";
+
+"menu.spotify_other" = "Other Spotify options";
+
+"menu.track" = "Track menu";
+
+"menu.track_discover_hint" = "Open ⋯ next to a track in an album or playlist to list its options here.";
 
 "player.audio_quality.about_kbps" = "About %ld kbps";
 "player.audio_quality.accessibility" = "Audio quality, %@";
@@ -345,6 +433,8 @@
 "settings.appearance.play_page_color.title" = "Play in the page's color";
 "settings.appearance.playing_bars.subtitle" = "Mark the current track with animated bars in queues, playlists, artist pages and albums";
 "settings.appearance.playing_bars.title" = "Playing bars in lists";
+"settings.appearance.playing_track_page_color.subtitle" = "The playing song's title and indicator in albums and playlists take the page's color. Off, they take the accent color";
+"settings.appearance.playing_track_page_color.title" = "Playing track in the page's color";
 "settings.appearance.preview_note" = "Changes show here as you make them.";
 "settings.appearance.round_artist_play.subtitle" = "On artist pages, Play is a round button with its symbol alone";
 "settings.appearance.round_artist_play.title" = "Round artist Play";
@@ -1233,7 +1323,7 @@
 "settings.karaoke.computeunits.note.auto" = "The Neural Engine, the fastest, with the CPU while it loads";
 "settings.karaoke.computeunits.note.cpu" = "Slower and warmer, and a little less memory";
 "settings.karaoke.computeunits.title" = "Runs on";
-"settings.karaoke.error.format_not_stereo" = "Karaoke needs stereo audio at 44.1 or 48 kHz. This audio format plays with the original vocals.";
+"settings.karaoke.error.format_not_stereo" = "Spotify's audio format isn't supported by Karaoke, so the song plays as it is.";
 "settings.karaoke.error.needs_model" = "Karaoke needs its voice model, which is downloaded in Spotifix settings, under Karaoke (%@).";
 "settings.karaoke.error.no_memory_song" = "Karaoke could not set aside memory for the song.";
 "settings.karaoke.error.os_unsupported" = "Karaoke needs iOS 18, the first its voice model runs on. This iPhone has iOS %@.";
@@ -1624,7 +1714,7 @@
 "settings.lyrics.ask_mode.order.subtitle" = "Asks in order and stops at the first timed answer.";
 "settings.lyrics.ask_mode.title" = "Request mode";
 "settings.lyrics.ask_mode.words" = "Word timing first";
-"settings.lyrics.ask_mode.words.subtitle" = "Asks in order, showing timed lines while looking for word timing.";
+"settings.lyrics.ask_mode.words.subtitle" = "Asks up to three sources in parallel, keeping your priority and showing timed lines while looking for word timing.";
 "settings.lyrics.auto_translation.claude" = "Claude";
 "settings.lyrics.auto_translation.claude.note" = "Sends the lyrics to Anthropic on your key";
 "settings.lyrics.auto_translation.deepl" = "DeepL";
@@ -1873,6 +1963,7 @@
 "settings.lyricssources.netease.subtitle" = "Word timing, censored";
 "settings.lyricssources.offers.empty" = "No Source Has Lyrics";
 "settings.lyricssources.offers.loading" = "Asking…";
+"settings.lyricssources.openlyrics.subtitle" = "Word and line timing, including Apple Music";
 "settings.lyricssources.petitlyrics.subtitle" = "Word and line timing, Japanese catalog";
 "settings.lyricssources.pick.automatic" = "Automatic";
 "settings.lyricssources.pick.menu" = "Lyrics Source";
@@ -2203,6 +2294,7 @@
 "settings.mod.keychain.failed.message" = "The Keychain could not remove every key, so some are still saved on this iPhone. Use Clear Keychain again.";
 "settings.mod.keychain.failed.title" = "Keychain not cleared";
 "settings.mod.keychain.title" = "Clear Keychain";
+"settings.mod.language.chinese" = "简体中文";
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Changes the Spotifix menu only. Restart Spotify to apply.";
 "settings.mod.language.french" = "Français";
@@ -2211,6 +2303,7 @@
 "settings.mod.language.spanish" = "Español";
 "settings.mod.language.system" = "System";
 "settings.mod.language.title" = "Language";
+"settings.mod.language.vietnamese" = "Tiếng Việt";
 "settings.mod.licenses.autoeq.subtitle" = "Headphone corrections (MIT License)";
 "settings.mod.licenses.bs2b.subtitle" = "Crossfeed (MIT License)";
 "settings.mod.licenses.eevee.note" = "By whoeevee (whoeevee/EeveeSpotify), under the GNU General Public License v3.0, as Spotifix is.\n\nPorted from it, on the Premium, ads & privacy page: Hide ads (the ad services kept from starting, ad components taken out of Home and Search, ad sections out of the feeds, ad requests answered empty), Hide upsells (the Premium pop-ups, and the ad and upsell flags it turns off) and Spoof Premium (the account attributes and flag rules it rewrites, and crossfade under it).";
@@ -2399,6 +2492,16 @@
 "settings.pixie.audio.snapshot" = "%@\nCallbacks: %llu · Frames: %llu\nPCM: %llu bytes · Nonzero buffers: %llu\n%.0f Hz · %u ch · %u bit · %@\nSource: %@\nOutput: %@";
 "settings.pixie.auto_like.title" = "Add single-track downloads to Liked Songs";
 "settings.pixie.back" = "Back";
+"settings.pixie.backup.changing" = "Changing…";
+"settings.pixie.backup.count" = "%@ tracks · open in Spotify";
+"settings.pixie.backup.no_answer" = "Spotify did not answer";
+"settings.pixie.backup.off" = "Off";
+"settings.pixie.backup.off_confirm.action" = "Turn off";
+"settings.pixie.backup.off_confirm.message" = "You won't be able to play content when you're offline on this device. All your downloads will be removed.";
+"settings.pixie.backup.off_confirm.title" = "Turn off offline access?";
+"settings.pixie.backup.open" = "Open in Spotify";
+"settings.pixie.backup.title" = "Offline Backup";
+"settings.pixie.backup.unchanged" = "Spotify did not change Offline access. %@";
 "settings.pixie.cache.busy" = "Cache clearing is already running.";
 "settings.pixie.cache.clear" = "Clear Spotify cache";
 "settings.pixie.cache.clear_failed" = "Couldn’t clear cache";
@@ -2693,18 +2796,21 @@
 "settings.pixie.export.wait_requested" = "Waiting for Spotify to finish the requested downloads…";
 "settings.pixie.export.wait_selected" = "Waiting for selected files…";
 "settings.pixie.export.zip" = "ZIP archive";
+"settings.pixie.footer.backup" = "New tracks show up in Offline Backup after Spotify is restarted. The switch is Spotify's own Offline access.";
 "settings.pixie.footer.diagnostics" = "Enable Diagnostics for detailed passive events.";
-"settings.pixie.footer.download_export" = "Downloads stay in Spotify. Open Downloaded tracks to share or save a file.";
-"settings.pixie.footer.export" = "New exports use M4A unless you turn on Ogg.";
+"settings.pixie.footer.download_export" = "Downloads stay in Spotify. Audio export creates files you can save to Files or share.";
+"settings.pixie.footer.export" = "Export downloaded Spotify audio to external apps or Files from Pixie or Spotify’s Share as file option. Choose a destination in the share sheet. The selected format applies to future exports.";
 "settings.pixie.footer.init_failed" = "Pixie could not initialize downloads (%@). Supported Spotify: %@. Detected: %@. Menu and logs remain available.";
+"settings.pixie.footer.lyrics" = "Download lyrics for downloaded songs and manage the saved lyrics.";
 "settings.pixie.footer.troubleshooting" = "%@\n\nOnly change settings in this menu if downloads are not working.";
-"settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.4.";
+"settings.pixie.footer.version" = "Spotify %@ · Vitrine-Pixie v1.5.";
+"settings.pixie.header.about" = "About";
 "settings.pixie.header.compatibility" = "Download compatibility";
 "settings.pixie.header.diagnostics" = "Diagnostics";
 "settings.pixie.header.download" = "Download";
-"settings.pixie.header.me" = "About Pixie";
+"settings.pixie.header.download_backup" = "Download and Offline Backup";
+"settings.pixie.header.lyrics" = "Lyrics";
 "settings.pixie.header.status" = "Status";
-"settings.pixie.header.tools" = "Devices & support";
 "settings.pixie.journal.add_errors_format" = "AddDownload errors: %@\n";
 "settings.pixie.journal.allowed" = "allowed";
 "settings.pixie.journal.blocked" = "BLOCKED";
@@ -2816,6 +2922,30 @@
 "settings.pixie.log.reset_recording" = "Previous Pixie logs cleared. A fresh log is now recording.";
 "settings.pixie.log.reset_title" = "Reset log?";
 "settings.pixie.log.unknown_file_error" = "unknown file error";
+"settings.pixie.lyrics.all_saved" = "All lyrics are downloaded";
+"settings.pixie.lyrics.checking" = "Checking saved lyrics…";
+"settings.pixie.lyrics.count" = "Lyrics for %lu songs";
+"settings.pixie.lyrics.delete" = "Delete saved lyrics";
+"settings.pixie.lyrics.delete_confirm.action" = "Delete lyrics";
+"settings.pixie.lyrics.delete_confirm.message" = "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.";
+"settings.pixie.lyrics.delete_confirm.title" = "Delete all saved lyrics?";
+"settings.pixie.lyrics.download_missing" = "Download missing lyrics";
+"settings.pixie.lyrics.footer.saved" = "Deleting lyrics keeps your music. Removing a downloaded song also removes its saved lyrics.";
+"settings.pixie.lyrics.footer.source" = "Source: %@. Lyrics are saved with downloaded songs so Spotify's lyrics page and the player show them offline. Turning this off keeps saved lyrics. Songs are asked for one at a time, in the order of your lyrics sources.";
+"settings.pixie.lyrics.missing" = "Missing lyrics for %@ songs";
+"settings.pixie.lyrics.no_downloads" = "Spotify reported no downloaded songs";
+"settings.pixie.lyrics.no_songs" = "No downloaded songs";
+"settings.pixie.lyrics.no_source" = "Turn on a lyrics source in Retrine's Lyrics settings first";
+"settings.pixie.lyrics.progress.checking" = "Checking downloads · %lu / %lu";
+"settings.pixie.lyrics.progress.counts" = "Saved %@ · failed %@ · not found %@";
+"settings.pixie.lyrics.progress.downloading" = "Downloading lyrics · %lu / %lu";
+"settings.pixie.lyrics.progress.preparing" = "Preparing lyrics download…";
+"settings.pixie.lyrics.progress.updating" = "Updating lyrics · %lu / %lu";
+"settings.pixie.lyrics.row" = "Lyrics downloads";
+"settings.pixie.lyrics.saved" = "Saved lyrics";
+"settings.pixie.lyrics.scan_failed" = "Could not verify downloaded songs";
+"settings.pixie.lyrics.toggle" = "Download lyrics";
+"settings.pixie.lyrics.unpatched" = "This Spotify version cannot show saved lyrics offline yet";
 "settings.pixie.manager.title" = "Pixie Download Manager";
 "settings.pixie.menu.download" = "Download";
 "settings.pixie.native.album_handler_missing" = "Spotify's native album download handler is unavailable.";
@@ -3040,8 +3170,6 @@
 "settings.pixie.temporary.restore_unconfirmed" = "Spotify did not confirm restoration of the saved-library flags. No removal was sent again; cleanup is uncertain.";
 "settings.pixie.temporary.state_missing" = "Spotify did not return the exact download state. Temporary preparation was refused.";
 "settings.pixie.temporary.too_many_identities" = "Temporary sharing supports at most 64 distinct library identities. Choose a smaller selection.";
-"settings.pixie.tools.detail" = "Compatibility, diagnostics and logs";
-"settings.pixie.tools.title" = "Troubleshooting";
 "settings.pixie.track.accepted_not_started" = "The API accepted the command, but the track did not start downloading within 30 seconds. The reason is unknown; a complete track is not confirmed.";
 "settings.pixie.track.add_download_code_format" = "Offline.AddDownload returned %@ (%@). This is the actual downloader code; the track has not been marked as downloaded.";
 "settings.pixie.track.add_download_invalid" = "Invalid Offline.AddDownload response. Downloading is not confirmed.";
@@ -3089,6 +3217,8 @@
 "settings.pixie.transport.no_verified_stream" = "No Spotify stream candidate passed read-only verification.";
 "settings.pixie.transport.not_verified" = "No verified Spotify transport. Refresh the device state first.";
 "settings.pixie.transport.request_unanswered" = "Spotify did not answer the request";
+"settings.pixie.troubleshooting.detail" = "Quotas, offline devices and logs";
+"settings.pixie.troubleshooting.title" = "Troubleshooting";
 "settings.pixie.ui.allowed" = "Allowed";
 "settings.pixie.ui.audio" = "Audio";
 "settings.pixie.ui.checking" = "Checking…";

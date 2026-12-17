@@ -1,9 +1,16 @@
 // Catalog metadata shares the motion client's token, requests and bounded caches.
 #import <UIKit/UIKit.h>
+#import "AnimatedArtwork.h"
 @class SGMotionTicket;
 BOOL SGMotionValidEdition(id storefront, id identifier);
 NSURL *SGMotionCachedAlbumAddress(NSString *albumURI, NSDictionary *edition, CGFloat pixels);
 SGMotionTicket *SGMotionExactEdition(NSString *storefront, NSString *identifier, CGFloat pixels, void (^done)(NSURL *));
+// Opening hint only: nil for no cached answer, empty for a portrait, otherwise the required clip addresses.
+NSArray<NSURL *> *SGMotionPageArtwork(NSString *uri, NSString *artist, NSString *album, BOOL showsPortrait, CGFloat pixels);
+void SGMotionPageDetail(NSString *artist, NSString *album, NSURL *address, CGFloat pixels,
+                        void (^done)(NSURL *file, UIColor *background));
+void SGMotionPageStill(NSString *artist, NSString *album, NSString *uri, SGMotionIdentifierOutcome outcome, CGFloat pixels,
+                       void (^done)(UIImage *image, UIColor *background));
 
 // Main queue. Only an unambiguous, exact artist AND edition match supplies notes.
 // The dictionary contains plain-text "short" and "standard", or is nil.
@@ -21,7 +28,10 @@ typedef NS_ENUM(NSUInteger, SGMotionArtistArtworkOutcome) {
     SGMotionArtistArtworkFinished,
     SGMotionArtistArtworkNeedsEvidence,
     SGMotionArtistArtworkMetadataFailed,
+    SGMotionArtistArtworkPartial,
 };
+// When both assets are requested the first available one may arrive as Partial.
+// The terminal callback always includes all available assets.
 void SGMotionArtistArtwork(NSString *artist, NSArray<NSString *> *titles, CGFloat pixels,
                           BOOL photo, BOOL motion, void (^done)(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome));
 // New release rows may re-evaluate a NeedsEvidence result. Metadata failures are

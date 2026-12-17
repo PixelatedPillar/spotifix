@@ -35,6 +35,7 @@
 @property (nonatomic, copy) void (^changed)(BOOL on);   // after the switch is stored; the page reloads
 @property (nonatomic, strong) UIColor *color;   // title, subtitle and symbol, for a warning row
 @property (nonatomic, copy) NSString *symbol;
+@property (nonatomic, strong) UIImage *tileImage;
 @property (nonatomic, strong) UIColor *tint;   // the square under the symbol, gray when nil (SGWithTile)
 // Optional artwork for this tile and its search results. Keep a symbol as the fallback.
 @property (nonatomic, strong) UIImage *tileGlyph;

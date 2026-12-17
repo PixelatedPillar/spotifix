@@ -869,8 +869,11 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     if (self.superview == SGRPlayerField() && SGRPlayerField().shaderMode != SGRFieldShaderOff) return NO;
     if (_stopped || _inactive || !self.window || UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         SGRSceneBackgrounded(self.window) || SGRPlayerLandscapeCovers(self.window)) return NO;
-    for (UIView *view = self; view; view = view.superview)
+    UIView *field = SGRPlayerField();
+    for (UIView *view = self; view; view = view.superview) {
+        if (view == field) return SGRPlayerIsVisible();
         if (view.hidden || view.alpha <= 0.01) return NO;
+    }
     return YES;
 }
 
@@ -889,11 +892,10 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     _presented = presented;
     if (revealed && readsLyrics(_style)) [self readLine];
     BOOL may = presented && [self powerAllowsRendering];
-    NSTimeInterval wait = SGPlayerTransitionEnds() - CACurrentMediaTime();
-    if (may && (wait > 0 || SGRPlayerIsTransitioning())) {
+    NSTimeInterval wait = SGPlayerRenderHoldEnds() - CACurrentMediaTime();
+    if (may && wait > 0) {
         may = NO;
-        // Without an expected end, the transition's ended notification brings it back.
-        if (wait > 0) [self performSelector:@selector(updateMotion) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
+        [self performSelector:@selector(updateMotion) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
     }
     SPTPlayerState *state = SGPlayerState();
     BOOL playing = state && !state.isPaused;
@@ -987,7 +989,7 @@ static float ease(float value, float target, double dt, double up, double down) 
 
 - (void)tick:(CADisplayLink *)link {
     // Notifications normally stop us first; this also covers a power/thermal change queued behind this tick.
-    if (![self presentationEligible] || ![self powerAllowsRendering] || SGRPlayerIsTransitioning() || SGPlayerTransitionEnds() > CACurrentMediaTime()) {
+    if (![self presentationEligible] || ![self powerAllowsRendering] || SGPlayerRenderHoldEnds()) {
         [self updateMotion];
         return;
     }

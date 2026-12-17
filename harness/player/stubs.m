@@ -73,9 +73,15 @@ void SGRRestoreInlineGlass(void) {}
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
 NSNotificationName const SGPlayerSpeedDidChangeNotification = @"spotifyglass.player.speedChanged";
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
-// No open or close runs, unless the automix scenario says one does until a time (SGRHarnessSetTransitionEnds).
 static CFTimeInterval sg_transitionEnds;
+static BOOL dragging;
 CFTimeInterval SGPlayerTransitionEnds(void) { return sg_transitionEnds; }
+CFTimeInterval SGPlayerRenderHoldEnds(void) { return dragging ? 0 : sg_transitionEnds; }
+void SGRHarnessDrag(BOOL started) {
+    dragging = started;
+    sg_transitionEnds = started ? DBL_MAX : 0;
+    [NSNotificationCenter.defaultCenter postNotificationName:started ? SGPlayerTransitionNotification : SGPlayerTransitionEndedNotification object:nil];
+}
 void SGRHarnessSetTransitionEnds(CFTimeInterval ends) { sg_transitionEnds = ends; }
 
 #pragma mark - Shared/Player/PlayerState.x

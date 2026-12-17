@@ -57,7 +57,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     device.defaultOn = YES;
     NSMutableArray *rows = [NSMutableArray arrayWithObject:minimize];
     if (SGBelowiOS26()) {
-        SGModRow *expand = SGOptionRow(SGL(@"settings.nowplayingbar.expand.title", @"Expand on scroll up"),
+        SGModRow *expand = SGSwitchRow(SGL(@"settings.nowplayingbar.expand.title", @"Expand on scroll up"),
             SGL(@"settings.nowplayingbar.expand.subtitle", @"Off: only at the top of the page or on a tap on a tab"), SGRKeyNavbarExpandOnScrollUp);
         expand.waitsOn = SGRKeyNavbarMinimize;
         [rows addObject:expand];

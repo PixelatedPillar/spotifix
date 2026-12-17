@@ -1,5 +1,13 @@
 #import "Shared/Lyrics/PixieLyricsQueue.h"
 extern void fixtureCompanion(NSURL *);
+extern void fixtureProjection(NSString *,NSString *);
+@interface SGPixieLyricsBridge : NSObject
++ (NSDictionary *)settingsSnapshot;
++ (void)setDownloadsEnabled:(BOOL)enabled;
++ (void)downloadMissing;
++ (void)cancelDownloads;
++ (void)deleteSavedLyricsWithCompletion:(void (^)(NSString *))done;
+@end
 extern void (^fixtureLibrary(void))(NSArray *,NSString *);
 extern void (^fixtureTakeLibrary(void))(NSArray *,NSString *);
 extern void fixtureAnswerLibrary(NSArray *,NSString *);
@@ -215,5 +223,112 @@ static void checkPixieQueue(void) {
     NSString *payload = [[SGDataSHA256([a dataUsingEncoding:NSUTF8StringEncoding]) stringByAppendingPathExtension:@"plist"] copy];
     CHECK([NSFileManager.defaultManager removeItemAtURL:[[base URLByAppendingPathComponent:@"Lyrics"] URLByAppendingPathComponent:payload] error:nil]);
     pumpUntil(^BOOL{return attempts==3 && [SGPixieLyricsCounts()[@"saved"] integerValue]==2;});
+    [SGPixieLyricsBridge setDownloadsEnabled:NO];
+    fixtureProjection(a,@"Earlier projection");
+    fixtureProjection(b,@"Other song");
+    [SGPixieLyricsBridge setDownloadsEnabled:YES];
+    [NSNotificationCenter.defaultCenter postNotificationName:@"SAPOfflineLyricsScanProgress" object:nil
+        userInfo:@{@"completed":@128,@"total":@179}];
+    NSDictionary *scan=[SGPixieLyricsBridge settingsSnapshot];
+    CHECK([scan[@"scan_completed"] isEqual:@128] && [scan[@"scan_total"] isEqual:@179]);
+    fixtureAnswerLibrary(@[uri(a),uri(b)],nil);
+    pumpUntil(^BOOL{return [[SGPixieLyricsBridge settingsSnapshot][@"all_saved"] boolValue];});
+    SGLyricsResult *manual=madeUpLyrics(@"Hand picked",SGKaraokeTimingWords);
+    manual.sourceChoice=@"musixmatch";
+    SGLyricsStoreSaveAnswer(b,manual.karaokeLines,manual.provider,manual,SGLyricsLease.new,nil,nil);
+    provider.ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){held=reply;};
+    SGSetEnabled(SGKeyLyricsPreferWordTiming,!SGFlag(SGKeyLyricsPreferWordTiming,NO));
+    pumpUntil(^BOOL{return held!=nil;});
+    [SGPixieLyricsBridge cancelDownloads];
+    held(madeUpLyrics(@"Cancelled",SGKaraokeTimingWords)); held=nil;
+    CHECK(![[SGPixieLyricsBridge settingsSnapshot][@"batch"][@"active"] boolValue]);
+    SGLyricsProviderFor(@"netease").ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){
+        reply(madeUpLyrics(@"Source B",SGKaraokeTimingWords));
+    };
+    SGLyricsSetOrder(@[@"netease"]);
+    pumpUntil(^BOOL{return [[SGPixieLyricsBridge settingsSnapshot][@"batch"][@"saved"] integerValue]==2;});
+    __block BOOL diskUpdated=NO, projectionUpdated=NO, manualKept=NO;
+    SGLyricsStoreLoad(b,^(NSArray *lines,NSString *credit,SGLyricsResult *origin){
+        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Hand picked"] && [origin.sourceChoice isEqual:@"musixmatch"]);
+        manualKept=YES;
+    });
+    SGLyricsStoreLoad(a,^(NSArray *lines,NSString *credit,SGLyricsResult *origin){
+        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Source B"]);diskUpdated=YES;
+    });
+    SGPixieSavedLines(a,^(NSArray *lines,NSString *credit){
+        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Source B"]);projectionUpdated=YES;
+    });
+    pumpUntil(^BOOL{return diskUpdated && projectionUpdated && manualKept;});
+    SGLyricsResult *choice=madeUpLyrics(@"My selection",SGKaraokeTimingWords);
+    choice.sourceChoice=@"musixmatch";
+    SGLyricsStoreSaveAnswer(a,choice.karaokeLines,choice.provider,choice,SGLyricsLease.new,nil,nil);
+    SGLyricsUseOfflineAnswer(a,choice);
+    __block BOOL missed=NO;
+    provider.ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){
+        if ([q.trackID isEqual:a]) { missed=YES; q.requestContext.definiteMiss=YES; reply(nil); }
+        else held=reply;
+    };
+    SGLyricsSetOrder(@[@"musixmatch"]);
+    pumpUntil(^BOOL{return held || missed;});
+    if (held) { held(nil); held=nil; }
+    pumpUntil(^BOOL{return missed;});
+    __block BOOL preserved=NO;
+    SGLyricsStoreLoad(a,^(NSArray *lines,NSString *credit,SGLyricsResult *origin){
+        CHECK([origin.sourceChoice isEqual:@"musixmatch"] && [SGKaraokeLineText(lines.firstObject) isEqual:@"My selection"]);
+        preserved=YES;
+    });
+    pumpUntil(^BOOL{return preserved;});
+    CHECK(SGLyricsKeptAnswer(a)==choice);
+    provider.ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){ held=reply; };
+    SGSetEnabled(SGKeyLyricsPreferWordTiming,!SGFlag(SGKeyLyricsPreferWordTiming,NO));
+    pumpUntil(^BOOL{return held!=nil;});
+    stale=held;held=nil;
+    deleted=NO;
+    [SGPixieLyricsBridge deleteSavedLyricsWithCompletion:^(NSString *error){CHECK(!error);deleted=YES;}];
+    fixtureAnswerLibrary(@[uri(a),uri(b)],nil);
+    stale(saved);
+    pumpUntil(^BOOL{return deleted && ![[SGPixieLyricsBridge settingsSnapshot][@"scan_active"] boolValue] &&
+        [SGPixieLyricsCounts()[@"deferred"] integerValue]==2;});
+    CHECK(!held && ![SGPixieLyricsCounts()[@"saved"] integerValue]);
+    knownFile(a,NO);
+    [SGPixieLyricsBridge downloadMissing];
+    pumpUntil(^BOOL{return fixtureLibrary()!=nil;});
+    fixtureAnswerLibrary(@[uri(a)],nil);
+    pumpUntil(^BOOL{return held!=nil;});
+    [NSNotificationCenter.defaultCenter postNotificationName:@"SAPOfflineLyricsRemoved" object:nil userInfo:@{@"tracks":@[uri(a)]}];
+    pumpUntil(^BOOL{return ![[SGPixieLyricsBridge settingsSnapshot][@"batch"][@"active"] boolValue];});
+    CHECK(![SGPixieLyricsCounts()[@"missing"] integerValue]);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"SAPOfflineLyricsRequested" object:nil userInfo:@{@"tracks":@[uri(c)]}];
+    CHECK(![[SGPixieLyricsBridge settingsSnapshot][@"all_saved"] boolValue]);
+    provider.ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){
+        reply(madeUpLyrics(@"Source A",SGKaraokeTimingWords));
+    };
+    [SGPixieLyricsBridge downloadMissing];
+    fixtureAnswerLibrary(@[uri(c)],nil);
+    pumpUntil(^BOOL{return [[SGPixieLyricsBridge settingsSnapshot][@"batch"][@"saved"] integerValue]==1;});
+    NSString *padding=[@"x" stringByPaddingToLength:8192 withString:@"x" startingAtIndex:0];
+    SGLyricsStoreSave(b,SGKaraokeStaticLines(@[padding]),@"Foreground");
+    __block unsigned long long used=0;
+    SGLyricsStoreSize(^(unsigned long long bytes){used=bytes;});
+    pumpUntil(^BOOL{return used!=0;});
+    CHECK(used>8192);
+    SGLyricsStoreConfigureForTests([base URLByAppendingPathComponent:@"Lyrics"],10,used+1024);
+    __block BOOL fetched=NO;
+    SGLyricsProviderFor(@"netease").ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){
+        CHECK([q.trackID isEqual:c]); fetched=YES;
+        reply(SGLyricsResultWithLines(SGKaraokeStaticLines(@[[padding substringToIndex:4096]]),@"Source B"));
+    };
+    SGLyricsSetOrder(@[@"netease"]);
+    pumpUntil(^BOOL{return fetched && [SGPixieLyricsCounts()[@"capacity"] integerValue]==1;});
+    CHECK([[SGPixieLyricsBridge settingsSnapshot][@"batch"][@"failed"] integerValue]==1);
+    __block BOOL diskRetained=NO, projectionRetained=NO;
+    SGLyricsStoreLoad(c,^(NSArray *lines,NSString *credit,SGLyricsResult *origin){
+        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Source A"]);diskRetained=YES;
+    });
+    SGPixieSavedLines(c,^(NSArray *lines,NSString *credit){
+        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Source A"]);projectionRetained=YES;
+    });
+    pumpUntil(^BOOL{return diskRetained && projectionRetained;});
+    puts("PASS: fetched Source B exceeded remaining disk budget; disk and projected lyrics retained Source A");
     puts("PASS: absent/late companion, cold metadata, verified scan vs. completion, misses/backoff, stale delivery, bulk removal, explicit delete and re-download");
 }

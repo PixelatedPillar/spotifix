@@ -250,6 +250,10 @@ void SGLyricsTranslateWithOpenAI(NSString *trackID, NSArray<SGKaraokeLine *> *li
 }
 void SGLyricsTranslateWithOpenAIFormat(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSString *languageTag,
                                       SGLyricsReplyFormat format, void (^done)(NSArray<NSString *> *, NSString *)) {
+    SGOpenAITranslateLyrics(trackID, lines, languageTag, format, nil, done);
+}
+void SGOpenAITranslateLyrics(NSString *trackID, NSArray *lines, NSString *languageTag, SGLyricsReplyFormat format,
+                             SGTranslationTransport transport, SGLyricsTranslated done) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *base = setting(SGKeyLyricsOpenAIBaseURL, kBase);
         NSString *key = storedKey(base), *model = SGOpenAIModel();
@@ -284,7 +288,7 @@ void SGLyricsTranslateWithOpenAIFormat(NSString *trackID, NSArray<SGKaraokeLine 
         NSString *requestProblem = nil;
         NSURLRequest *request = SGOpenAIRequest(instruction, prompt, format, &requestProblem);
         if (!request || !request.HTTPBody || request.HTTPBody.length > 1024 * 1024) { receive(nil, requestProblem ?: unreadable()); return; }
-        SGLyricsTranslationSendRequest(request, YES, ^BOOL { return generation == SGLyricsCredentialGeneration(SGLyricsAIOpenAI); }, ^(NSData *data, NSInteger status, NSError *error) {
+        SGTranslationSend(transport, request, YES, ^BOOL { return generation == SGLyricsCredentialGeneration(SGLyricsAIOpenAI); }, ^(NSData *data, NSInteger status, NSError *error) {
             if (generation != SGLyricsCredentialGeneration(SGLyricsAIOpenAI)) { receive(nil, SGLyricsKeyChangedProblem()); return; }
             NSString *problem = nil;
             NSArray *translated = nil;

@@ -41,7 +41,7 @@ c_dur = controls[c_dur_start:c_dur_end]
 )
 
 artwork = (player / "PlayerArtwork.x").read_text()
-a_cover = artwork[artwork.index("// The child of the tilt view the size of the cover."):artwork.index("BOOL SGRPlayerPagerMoving(")]
+a_cover = artwork[artwork.index("static Class imageProxyClass;"):artwork.index("BOOL SGRPlayerPagerMoving(")]
 a_watch = artwork[artwork.index("@interface SGRCoverLiftWatch : NSObject"):artwork.index("void SGRPlayerCoverUnderRow(")]
 a_hook_start = artwork.index("@interface SGRPlaceholderStyle : NSObject")
 a_hook_end = artwork.index("%end", artwork.index("%hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView")) + len("%end")
@@ -123,11 +123,11 @@ static __weak UIView *sg_reservedTilt;
 static CGFloat sg_reservedSide;
 static __weak UIView *sg_emptyStripHost;
 static NSHashTable<UIView *> *sg_tilts;
-static NSHashTable<UIView *> *sg_deferredTilts;
 static NSMapTable<UIView *, UIView *> *sg_covers;
 static BOOL sg_cdEnabled = NO;
 static BOOL sg_coverKeptHidden = NO;
 static __weak UIView *sg_morphPager;
+static NSMapTable<UIView *, NSNumber *> *sg_morphAlphas;
 static __weak UIImageView *settledHost;
 @interface SGRShadowPlate : UIView @end
 @interface SGRPlayerCoverCDView : UIView

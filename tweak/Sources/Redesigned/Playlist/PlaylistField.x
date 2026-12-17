@@ -132,8 +132,7 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
         @"ios-feature-freetierplaylist.pin_curation_actions": @NO,
     });
     if (!SGRedesignedUI()) return;
-    Class list = NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView")
-              ?: NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView");
+    Class list = SGRPlaylistListClass() ?: SGRPlaylistLegacyListClass();
     if (list) {
         %init(PlaylistList, SGRPlaylistList = list);
     } else {

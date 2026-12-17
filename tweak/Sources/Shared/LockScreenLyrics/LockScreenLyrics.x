@@ -392,6 +392,9 @@ static void tick(BOOL force) {
         elapsed = elapsedAt(clock, CFAbsoluteTimeGetCurrent());
         line = lineFor(info, elapsed, &wait, &startMs, &endMs);
     }
+    @synchronized (sg_lock) {
+        if (infoRevision != sg_infoRevision) return;
+    }
     // A queued setter must restore its latest snapshot even when the line is unchanged
     // (including nil), but refreshing a paused or empty snapshot never starts a timer.
     lookIn(wait, clock.rate);
@@ -425,25 +428,23 @@ static void lookNow(void) {
     NSNumber *rate = info[MPNowPlayingInfoPropertyPlaybackRate];
     SGRowClock clock = {[info[MPNowPlayingInfoPropertyElapsedPlaybackTime] doubleValue], rate ? rate.doubleValue : 1, now};
     BOOL needsRefresh = !NSThread.isMainThread || !info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
-    BOOL enqueueRefresh = NO;
     NSUInteger infoRevision;
     @synchronized (sg_lock) {
         sg_spotifyInfo = info;
         sg_clock = clock;
         infoRevision = ++sg_infoRevision;
-        if (needsRefresh && !sg_refreshPending) {
-            sg_refreshPending = YES;
-            enqueueRefresh = YES;
-        }
     }
-    // Karaoke's lyrics are main-thread state. Restore the latest snapshot on main even
-    // when paused: an older tick may have republished its own snapshot after this setter.
+    // Only coalesce completed writes: a pending refresh can run while %orig is still publishing.
     if (needsRefresh) {
-        if (enqueueRefresh) dispatch_async(dispatch_get_main_queue(), ^{
+        %orig;
+        @synchronized (sg_lock) {
+            if (sg_refreshPending) return;
+            sg_refreshPending = YES;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
             @synchronized (sg_lock) { sg_refreshPending = NO; }
             tick(YES);
         });
-        %orig;
         return;
     }
     double elapsed = clock.seconds;

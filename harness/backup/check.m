@@ -17,8 +17,10 @@ static id oldOverride;
 void SGAutoMixApply(BOOL on) {}
 void SGLosslessLowerQuality(BOOL lower) {}
 id SGForcedFlagValue(NSString *key) { return oldOverride; }
-const SGFlagDef SGFlagTable[] = {{"bad", SGFlagBool, 0, 0, 1}};
-const NSUInteger SGFlagCount = 1;
+SGFlagCatalog SGGetFlagCatalog(void) {
+    static const SGFlagDef fixture[] = {{"bad", SGFlagBool, 0, 0, 1}};
+    return (SGFlagCatalog){fixture, 1};
+}
 
 @interface ExportPresenter : UIViewController
 @property UIViewController *last;
@@ -134,10 +136,10 @@ static void chooseAlertAction(UIAlertAction *action) {
     handler(action);
 }
 
-static void checkImport(void) {
+static void checkImport(UIWindowScene *scene) {
     ImportPresenter *presenter = [ImportPresenter new];
     ImportNavigation *nav = [[ImportNavigation alloc] initWithRootViewController:presenter];
-    __attribute__((objc_precise_lifetime)) UIWindow *window = [UIWindow new];
+    __attribute__((objc_precise_lifetime)) UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
     [window addSubview:nav.view];
     [nav.view addSubview:presenter.view];
     HARNESS_CHECK(presenter.view.window == window && presenter.parentViewController == nav);
@@ -436,7 +438,7 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     [store removePersistentDomainForName:suite];
 }
 
-static void runChecks(void) {
+static void runChecks(UIWindowScene *scene) {
     @autoreleasepool {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSString *domain = NSBundle.mainBundle.bundleIdentifier;
@@ -571,6 +573,9 @@ static void runChecks(void) {
             @"spotifyglass.redesign.lyricsSize.player":@2, @"spotifyglass.redesign.lyricsStyle":@"neon", @"spotifyglass.lockscreen.background.blur":@40,
             @"spotifyglass.lyrics.pip.background.mode":@2, @"spotifyglass.redesign.lyrics.autoTranslationOrder":@[@1, @0],
             @"spotifyglass.redesign.playerMenuLayout":@{@"main":@[@"queue"], @"more":@[]},
+            @"spotifyglass.redesign.albumMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify.id:9"]},
+            @"spotifyglass.redesign.playlistMenuLayout":@{@"main":@[@"spotify.title:Share"], @"more":@[@"spotify"]},
+            @"spotifyglass.songMenu.album":@YES,
             @"spotifyglass.visualizer.params":@{@"builtin:poster":@{@"ink":@"#FFFFFF", @"halftone":@NO, @"backdrop":@0.5}},
             @"spotifyglass.visualizer.shader":@"builtin:poster",
             @"spotifyglass.planLabel.mode":@1, @"spotifyglass.planLabel.color":@0xFFD700, @"spotifyglass.planLabel.text":@"Spotify Ultra",
@@ -580,6 +585,8 @@ static void runChecks(void) {
         snapshot[stock] = @[@"Source install"];
         [snapshot addEntriesFromDictionary:install];
         snapshot[@"spotifyglass.unknown.unschematized"] = @[];
+        snapshot[@"spotifyglass.redesign.album.menuCatalog"] = @[@{@"title":@"Share", @"key":@"spotify.id:9"}];
+        snapshot[@"spotifyglass.redesign.playlist.menuCatalog"] = @[];
         NSDictionary *full = exportSettings(snapshot);
         NSData *document = [NSJSONSerialization dataWithJSONObject:full options:0 error:nil];
         [store setObject:@[@"Local install"] forKey:stock];
@@ -587,6 +594,33 @@ static void runChecks(void) {
         NSMutableDictionary *restored = [choices mutableCopy];
         restored[stock] = @[@"Local install"];
         HARNESS_CHECK([full isEqual:choices] && [[store persistentDomainForName:suite] isEqual:restored]);
+        NSDictionary *bulk = @{@"main":@[@"spotify"], @"more":@[@"bulkTranslate"]};
+        NSDictionary *menus = @{SGRKeyAlbumMenuLayout:bulk, SGRKeyPlaylistMenuLayout:bulk};
+        HARNESS_CHECK([exportSettings(menus) isEqual:menus]);
+        NSDictionary *hidden = @{@"main":@[@"spotify.id:39", @"spotify"], @"more":@[], @"hidden":@[@"spotify.id:76"]};
+        NSDictionary *sheets = @{SGKeyTrackMenuLayout:hidden, SGKeyNativeAlbumMenuLayout:hidden, SGKeyNativePlaylistMenuLayout:hidden};
+        importSettings(exportSettings(sheets), store, choices);
+        for (NSString *key in sheets) HARNESS_CHECK([[store objectForKey:key] isEqual:hidden]);
+        NSMutableDictionary *customized = [sheets mutableCopy], *empty = [NSMutableDictionary dictionary];
+        for (NSString *key in @[SGRKeyPlayerMenuLayout, SGRKeyAlbumMenuLayout, SGRKeyPlaylistMenuLayout]) customized[key] = choices[key];
+        for (NSString *key in customized) empty[key] = @{};
+        importSettings(customized, store, sheets);
+        importSettings(empty, store, customized);
+        for (NSString *key in customized) HARNESS_CHECK([[store objectForKey:key] isEqual:customized[key]]);
+        importSettings(sheets, store, customized);
+        for (id invalid in @[@"spotify.id:76", @[@7], @[@"spotify.id:"], @[@"bad"], @[@"spotify"], @[@"spotify.id:39"], @[@"spotify.id:76", @"spotify.id:76"]]) {
+            NSDictionary *bad = @{@"main":@[@"spotify.id:39", @"spotify"], @"more":@[], @"hidden":invalid};
+            importSettings(@{SGKeyTrackMenuLayout:bad}, store, sheets);
+            HARNESS_CHECK([[store objectForKey:SGKeyTrackMenuLayout] isEqual:hidden]);
+        }
+        importSettings(choices, store, sheets);
+        NSDictionary *oldPlayer = @{@"main":@[@"spotify"], @"more":@[@"queue"]};
+        importSettings(@{SGRKeyPlayerMenuLayout:oldPlayer}, store, choices);
+        HARNESS_CHECK([[store objectForKey:SGRKeyPlayerMenuLayout] isEqual:oldPlayer] &&
+                      ![store objectForKey:SGRKeyAlbumMenuLayout] && ![store objectForKey:SGRKeyPlaylistMenuLayout]);
+        importSettings(exportSettings(@{@"spotifyglass.songMenu.album":@YES}), store, [store persistentDomainForName:suite]);
+        HARNESS_CHECK(![store objectForKey:SGRKeyPlayerMenuLayout]);
+        importSettings(choices, store, @{});
         importSettings(@{@"spotifyglass.redesign.playerMenuLayout":@{@"main":@"queue"},
                          @"spotifyglass.visualizer.params":@{@"a":@1}}, store, choices);
         HARNESS_CHECK([[store objectForKey:@"spotifyglass.redesign.playerMenuLayout"] isEqual:choices[@"spotifyglass.redesign.playerMenuLayout"]] &&
@@ -601,7 +635,9 @@ static void runChecks(void) {
         importSettings(changedWeights, store, choices);
         for (NSString *key in boolWeights) HARNESS_CHECK([[store objectForKey:key] isEqual:choices[key]]);
         NSDictionary *invalidRoles = @{@"spotifyglass.lyrics.pip.original.size":@23, @"spotifyglass.lyrics.pip.translation.size":@49,
-            @"spotifyglass.redesign.lyricsLook":@{@"size":@"big"}, @"spotifyglass.redesign.playerMenuLayout":@{@"main":@[@1]},
+            @"spotifyglass.redesign.lyricsLook":@{@"size":@"big"}, @"spotifyglass.redesign.playerMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"queue"], @"hidden":@[@"queue"]},
+            @"spotifyglass.redesign.albumMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify.id:"]},
+            @"spotifyglass.redesign.playlistMenuLayout":@{@"main":@[@"spotify"], @"more":@[@"spotify"]},
             @"spotifyglass.visualizer.params":@{@"builtin:poster":@{@"ink":@"#GGGGGG"}},
             @"spotifyglass.redesign.lyricsTextLook.translation.scale":@"110", @"spotifyglass.lockscreen.background.blur":@[],
             @"spotifyglass.lyrics.pip.background.mode":@{}, @"spotifyglass.redesign.lyrics.autoTranslationOrder":@[@1, @"0"],
@@ -622,7 +658,8 @@ static void runChecks(void) {
         }
         [store removePersistentDomainForName:suite];
         owner = [ExportPresenter new];
-        exportDirectory = NSProcessInfo.processInfo.environment[@"EXPORT_DIR"];
+        exportDirectory = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtPath:exportDirectory withIntermediateDirectories:NO attributes:nil error:nil]);
         NSString *path = [exportDirectory stringByAppendingPathComponent:@"spotifyglass-settings.json"];
         HARNESS_CHECK([@"stale" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         HARNESS_CHECK(chmod(exportDirectory.fileSystemRepresentation, 0500) == 0);
@@ -632,25 +669,25 @@ static void runChecks(void) {
         HARNESS_CHECK(owner.last.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
         HARNESS_CHECK([[(UIAlertController *)owner.last message] length] > 0);
         HARNESS_CHECK([[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] isEqual:@"stale"]);
-        checkImport();
+        checkImport(scene);
+        HARNESS_CHECK([NSFileManager.defaultManager removeItemAtPath:exportDirectory error:nil]);
         puts("backup: ok");
     }
     exit(0);
 }
 
-@interface BackupApp : UIResponder <UIApplicationDelegate>
-@property (nonatomic, strong) UIWindow *window;
+@interface BackupScene : UIResponder <UIWindowSceneDelegate>
 @end
-@implementation BackupApp
-- (void)runChecks { runChecks(); }
-- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
-    self.window = [UIWindow new];
-    self.window.rootViewController = [UIViewController new];
-    [self performSelector:@selector(runChecks) withObject:nil afterDelay:0];
-    return YES;
+@implementation BackupScene
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    UIApplication *app = UIApplication.sharedApplication;
+    HARNESS_CHECK(app != nil);
+    UIContentSizeCategory category = app.preferredContentSizeCategory;
+    HARNESS_CHECK(category.length && ![category isEqualToString:UIContentSizeCategoryUnspecified]);
+    runChecks((UIWindowScene *)scene);
 }
 @end
 
 int main(int argc, char **argv) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(BackupApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
 }

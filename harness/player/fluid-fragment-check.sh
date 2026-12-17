@@ -6,7 +6,7 @@ trap 'rm -rf "$work"' EXIT
 src=$(cd "$here/../../tweak/Sources" && pwd)
 gpu=${FLUID_SOURCE:-$src/Redesigned/Kit/SGRFluidGPU.m}
 sed -n '/^static NSString \*const kShader =/,/^"}\\n";/p' "$gpu" > "$work/shader.inc"
-xcrun clang -fobjc-arc -framework Metal -framework Foundation -I"$work" "$here/fluid-fragment-check.m" -o "$work/check"
+xcrun --sdk macosx clang -fobjc-arc -framework Metal -framework Foundation -I"$work" "$here/fluid-fragment-check.m" -o "$work/check"
 "$work/check"
 
 app=$work/FluidInk.app

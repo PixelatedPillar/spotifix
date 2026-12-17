@@ -5,10 +5,9 @@ trampoline saves its live registers, reads a C atomic in SpotifyAudioProbe,
 then executes the original virtual call. No executable page is changed later.
 """
 import struct
-import subprocess
-import tempfile
 from pathlib import Path
 
+import assembled_template
 from patch_native_restrictions import UUID, branch, layout
 from pixie_target import V9190
 
@@ -28,32 +27,10 @@ ASSEMBLY = Path(__file__).with_name('key_mode_trampoline.S')
 
 
 def _compiled_template():
-    with tempfile.TemporaryDirectory(prefix='pixie-key-thunk-') as directory:
-        obj = Path(directory) / 'thunk.o'
-        sdk = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
-        subprocess.run(['xcrun', 'clang', '-c', '-arch', 'arm64', '-target', 'arm64-apple-ios15.0',
-                        '-isysroot', sdk, str(ASSEMBLY), '-o', str(obj)], check=True)
-        data = obj.read_bytes()
-    cursor = 32
-    for _ in range(struct.unpack_from('<I', data, 16)[0]):
-        command, length = struct.unpack_from('<II', data, cursor)
-        if command == 0x19:
-            section_count = struct.unpack_from('<I', data, cursor + 64)[0]
-            for index in range(section_count):
-                section = cursor + 72 + index * 80
-                if data[section:section + 16].split(b'\0')[0] != b'__text':
-                    continue
-                size = struct.unpack_from('<Q', data, section + 40)[0]
-                offset = struct.unpack_from('<I', data, section + 48)[0]
-                relocations = struct.unpack_from('<I', data, section + 60)[0]
-                if relocations:
-                    raise ValueError('Key trampoline contains unresolved relocations')
-                blob = data[offset:offset + size]
-                if not blob.endswith(SELECTOR_NAME):
-                    raise ValueError('Unexpected key trampoline template')
-                return blob
-        cursor += length
-    raise ValueError('Key trampoline text section absent')
+    blob = assembled_template.text('key-mode', ASSEMBLY)
+    if not blob.endswith(SELECTOR_NAME):
+        raise ValueError('Unexpected key trampoline template')
+    return blob
 
 
 def trampoline(profile=V9190):

@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "SGRKit.h"
 #import "SGRRefit.h"
+#import "SGRStretchHero.h"
 
 // Element_List can rebuild all estimates as a lazy section arrives. Re-submit the measurements
 // before UIKit chooses its scroll anchor, not after PCFF has propagated the new offset to its overlay.
@@ -8,6 +9,13 @@
 
 static BOOL pageList(UICollectionView *list, UICollectionViewCell *cell) {
     if ([list.accessibilityIdentifier isEqual:@"Releases.Page.CollectionView"]) return YES;
+    if (SGClassNamed(cell.contentView.subviews.firstObject.class, @"ArtistsDNAPageStructuredData")) {
+        for (UIResponder *r = list.nextResponder; r; r = r.nextResponder) {
+            if ([r isKindOfClass:UIViewController.class])
+                return SGClassNamed(r.class, @"SongDNAPages_ArtistsDNAPageImpl.BlendViewController");
+        }
+        return NO;
+    }
     if (!SGClassNamed(list.superview.class, @"CreativeWorkTemplateListView")) return NO;
     for (UIView *v = list.superview; v; v = v.superview) {
         if ([v.accessibilityIdentifier isEqual:@"creator-page"]) return YES;
@@ -80,7 +88,18 @@ static BOOL pageList(UICollectionView *list, UICollectionViewCell *cell) {
 }
 %end
 
+%group SGRPageIndicatorHook
+%hook _UIScrollViewScrollIndicator
+- (void)setFrame:(CGRect)frame {
+    frame = SGRPageIndicatorFrame((UIView *)self, frame);
+    %orig(frame);
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    Class indicator = NSClassFromString(@"_UIScrollViewScrollIndicator");
+    if ([indicator isSubclassOfClass:UIView.class]) %init(SGRPageIndicatorHook);
 }

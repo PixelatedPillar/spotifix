@@ -116,6 +116,12 @@ static BOOL everyTrackActiveNow(void) {
     return !atomic_load(&sg_appBackground) || atomic_load(&sg_bgDemandSnapshot);
 }
 
+// The redesign reads the keeper directly. Forcing a native card there also starts
+// Spotify's display link for a card the player never shows.
+static BOOL offersNativeCard(void) {
+    return sg_everyTrack && !SGRedesignedUI() && everyTrackActiveNow();
+}
+
 static void installEveryTrackObservers(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -213,7 +219,7 @@ static NSURLRequest *lyricsRequestFor(NSURLRequest *request) {
     NSMutableURLRequest *marked = [request mutableCopy];
     if (![NSURLProtocol propertyForKey:kPinGenerationKey inRequest:marked])
         [NSURLProtocol setProperty:SGLyricsPinGeneration(track) forKey:kPinGenerationKey inRequest:marked];
-    return (sg_everyTrack && everyTrackActiveNow()) ? (donorRequestFor(marked) ?: marked) : marked;
+    return offersNativeCard() ? (donorRequestFor(marked) ?: marked) : marked;
 }
 
 static BOOL currentChoice(SGLyricsTaskState *state) {
@@ -335,7 +341,7 @@ static NSData *amendedCardList(NSData *body, NSString *track) {
         sectionTemplate(section.payload);
         return body;
     }
-    if (!sg_everyTrack || !everyTrackActiveNow() || !SGLyricsMayHave(track)) return body;
+    if (!offersNativeCard() || !SGLyricsMayHave(track)) return body;
     NSMutableData *amended = [SGPBSerialize(@[SGPBBytes(1, lyricsSection(track))]) mutableCopy];
     [amended appendData:structure.payload];
     structure.payload = amended;
@@ -399,7 +405,7 @@ static SGLyricsTaskState *classify(NSURLSessionTask *task, NSURLResponse *respon
     state.status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
     NSString *cardTrack = cards ? cardListTrack(urlOf(task)) : nil;
     if (cardTrack) {
-        if (state.status != 200 || !sg_everyTrack || !everyTrackActiveNow()) return nil;
+        if (state.status != 200 || !offersNativeCard()) return nil;
         state.kind = SGLyricsTaskCardList;
         state.track = cardTrack;
         state.body = [NSMutableData data];
@@ -527,8 +533,13 @@ static void receivedResponse(id delegate, NSURLSession *session, NSURLSessionDat
         return;
     }
     if (!(NSThread.isMainThread ? SGLyricsMayStartRequest() : everyTrackActiveNow())) {
-        state.held = NO;
-        handler(NSURLSessionResponseCancel);
+        BOOL passThrough = !state.donor && state.status == 404;
+        @synchronized (state) {
+            state.held = NO;
+            if (passThrough) state.dropping = NO;
+        }
+        if (passThrough) forward(response, handler);
+        else handler(NSURLSessionResponseCancel);
         return;
     }
     @synchronized (state) { state.realHandler = handler; }
@@ -674,7 +685,7 @@ static void completed(id delegate, NSURLSession *session, NSURLSessionTask *task
 // Spotify's own verdict is noted before it is overridden, for the donor to go by. The getter runs for
 // every track in every list many times a second, so it skips all work when inactive with no background reader.
 static NSDictionary *forcedTrackMetadata(SPTPlayerTrack *trackObject, NSDictionary *metadata) {
-    if (!sg_everyTrack || !everyTrackActiveNow()) return metadata;
+    if (!offersNativeCard()) return metadata;
     NSString *track = trackOf(trackObject);
     if (!track) return metadata;
     BOOL has = [@"true" isEqual:metadata[@"has_lyrics"]];

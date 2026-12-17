@@ -1,14 +1,30 @@
 #import "Settings/SGModPage.h"
+#import "App/Pages.h"
 #import "Core/SGPrefs.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"
 
 @implementation SGModRow @end
 @implementation SGModSection @end
-UIViewController *SGRPlayerMenuSettingsPage(void) { return nil; }
+@implementation SGPage @end
+@implementation SGModPage
+- (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray *)sections footer:(NSString *)footer {
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) _sections = sections;
+    return self;
+}
+- (void)refreshVisibility {}
+- (void)tick {}
+- (void)revealRowTitled:(NSString *)title {}
+@end
+NSArray *SGAppFontRows(void) { return @[]; }
+SGModRow *SGAppIconRow(void) { return nil; }
+SGModRow *SGPlanLabelRow(void) { return [SGModRow new]; }
+SGModRow *SGSearchKeywords(SGModRow *row, NSString *keywords) { row.searchKeywords = keywords; return row; }
+UIViewController *SGRMenuSettingsPage(NSString *layoutKey, NSString *title) { return nil; }
 SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     SGModRow *row = [SGModRow new]; row.title = title; row.page = page; return row;
 }
@@ -32,6 +48,7 @@ void SGOfferRestart(NSString *message) { offeredRestart = message.length > 0; }
 BOOL SGRReduceTransparency(void) { return NO; }
 BOOL SGRReduceMotion(void) { return NO; }
 BOOL SGRedesignedUI(void) { return redesignRunning; }
+BOOL SGRedesignedUIStored(void) { return redesignRunning; }
 UIColor *SGRSolidGlassFill(void) { return UIColor.clearColor; }
 UIColor *SGRAccent(void) { return UIColor.cyanColor; }
 void SGSetInt(NSString *key, NSInteger value) { values[key] = @(value); }
@@ -172,6 +189,42 @@ int main(void) {
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
         expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Pages & badges"]], @"redesigned look groups");
+        NSArray *menus = [redesignSections[2] rows];
+        expect([[menus valueForKey:@"title"] isEqual:@[@"Player menu", @"Track menu", @"Album menu", @"Playlist menu", @"Show menu icons"]],
+               @"Redesign menu editors share the icon switch");
+        NSArray *sheets = [nativeSections[2] rows];
+        expect([[sheets valueForKey:@"title"] isEqual:@[@"Track menu", @"Album menu", @"Playlist menu"]],
+               @"native look offers the three sheet editors");
+        for (NSNumber *look in @[@NO, @YES]) {
+            redesignRunning = look.boolValue;
+            SGModPage *page = (SGModPage *)SGAppearancePage();
+            NSArray *rows = [page.sections valueForKeyPath:@"@unionOfArrays.rows"];
+            for (SGModRow *editor in redesignRunning ? menus : sheets) {
+                if (!editor.page) continue;
+                NSString *keywords = named(rows, editor.title).searchKeywords;
+                expect([keywords containsString:@"hide"] && [keywords containsString:@"reorder"] &&
+                       [keywords containsString:@"Spotify options"] && [keywords containsString:@"accent"],
+                       @"Appearance keeps both menu-specific and look-wide search terms");
+            }
+        }
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{
+            @"spotifyglass.trackMenuLayout": @{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"spotify.id:76"]}
+        }];
+        expect([named(menus, @"Track menu").value() isEqual:@"1 hidden"] &&
+               [named(sheets, @"Track menu").value() isEqual:@"1 hidden"], @"track customization is shared across looks");
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{
+            @"spotifyglass.redesign.albumMenuLayout": @{@"main":@[], @"more":@[@"spotify"]},
+            @"spotifyglass.redesign.playlistMenuLayout": @{@"main":@[@"spotify"], @"more":@[@"spotify.id:19", @"spotify.title:Share"]}
+        }];
+        expect([named(menus, @"Player menu").value() isEqual:@"Default"] &&
+               [named(menus, @"Album menu").value() isEqual:@"1 in More"] &&
+               [named(menus, @"Playlist menu").value() isEqual:@"2 in More"], @"independent live menu summaries");
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{
+            @"spotifyglass.redesign.album.menuCatalog":@[@{@"key":@"spotify.id:9", @"title":@"Share"},
+                                                        @{@"key":@"spotify.id:40", @"title":@"Download"}]
+        }];
+        expect([named(menus, @"Album menu").value() isEqual:@"3 in More"],
+               @"More includes newly discovered rows and the remaining Spotify options");
         NSArray *native = [nativeSections valueForKeyPath:@"@unionOfArrays.rows"], *redesign = [redesignSections valueForKeyPath:@"@unionOfArrays.rows"];
         SGModRow *mode = named(redesign, @"Accent source");
         SGModRow *bars = named([redesignSections.lastObject rows], @"Playing bars in lists");
@@ -184,6 +237,20 @@ int main(void) {
         bars.changed(YES);
         expect(refreshed, @"playing bars switch refreshes visible lists immediately");
         [NSNotificationCenter.defaultCenter removeObserver:token];
+        SGModRow *track = named([redesignSections.lastObject rows], @"Playing track in the page's color");
+        expect([track.key isEqual:SGRKeyPlayingTrackInPageColour] && track.defaultOn && SGEnabled(track.key),
+               @"playing tracks use the page color by default under Pages & badges");
+        NSMutableArray *observed = [NSMutableArray array];
+        token = [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingTrackInPageColourDidChangeNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) {
+                if (NSThread.isMainThread) [observed addObject:@(SGEnabled(SGRKeyPlayingTrackInPageColour))];
+            }];
+        for (NSNumber *on in @[@NO,@YES]) {
+            SGSetEnabled(track.key, on.boolValue != track.inverted);
+            track.changed(on.boolValue);
+        }
+        [NSNotificationCenter.defaultCenter removeObserver:token];
+        expect([observed isEqual:@[@NO,@YES]], @"playing track notifications immediately expose the saved off and on states");
         expect([mode.menu isEqual:@[@"Picked", @"Automatic"]], @"exact automatic choices");
         expect([mode.value() isEqualToString:@"Picked"], @"Picked is the default");
         mode.chosen(1);

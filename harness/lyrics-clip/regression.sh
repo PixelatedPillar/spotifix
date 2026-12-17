@@ -1,6 +1,8 @@
 #!/bin/sh
 # Source-tree override also permits isolated mutations. All binaries go in a unique temporary directory.
 set -eu
+SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+export SDKROOT
 cd "$(dirname "$0")"
 SRC=${SRC:-../../tweak/Sources}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/lyrics-regression.XXXXXX")

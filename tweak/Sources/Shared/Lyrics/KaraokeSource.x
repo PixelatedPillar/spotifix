@@ -23,7 +23,6 @@
 #import <objc/runtime.h>
 
 extern BOOL SGLyricsMayStartRequest(void);
-@class SGLyricsInterest;
 extern SGLyricsInterest *SGLyricsNewInterest(NSString *, id, BOOL (^)(void));
 extern SGLyricsInterest *SGLyricsPlaybackInterest(NSString *);
 extern SGLyricsInterest *SGLyricsDiskInterest(NSString *);
@@ -59,7 +58,7 @@ static NSMutableDictionary<NSString *, NSString *> *sg_sampledFilePaths;
 // One bounded record per track. Admission and completion are independent: a disk
 // read closes admission before it answers; a 401 answers but reopens admission.
 typedef NS_OPTIONS(NSUInteger, SGRequestMark) {
-    SGRequested = 1, SGAnnounced = 2, SGPowerDeferred = 4,
+    SGRequested = 1, SGAnnounced = 2, SGPowerDeferred = 4, SGAutomaticDeferred = 8, SGTimingDeferred = 16,
 };
 static NSMutableDictionary<NSString *, NSNumber *> *sg_requestMarks;
 static BOOL requested(NSString *track) {
@@ -67,7 +66,8 @@ static BOOL requested(NSString *track) {
 }
 static void setRequested(NSString *track, BOOL requested) {
     NSUInteger marks = sg_requestMarks[track].unsignedIntegerValue;
-    marks = requested ? marks | SGRequested : marks & ~(SGRequested | SGPowerDeferred);
+    marks &= ~(SGPowerDeferred | SGAutomaticDeferred | SGTimingDeferred);
+    marks = requested ? marks | SGRequested : marks & ~SGRequested;
     if (marks) sg_requestMarks[track] = @(marks);
     else [sg_requestMarks removeObjectForKey:track];
 }
@@ -319,6 +319,10 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
         objc_setAssociatedObject(task, &revisionKey, request, OBJC_ASSOCIATION_COPY_NONATOMIC);
         captureHeaders(session, request);
     }
+}
+
+NSDictionary<NSString *, NSString *> *SGSpclientCurrentHeaders(void) {
+    return [sg_spclientHeaders[@"authorization"] isEqual:sg_refusedAuthorization] ? nil : sg_spclientHeaders;
 }
 
 void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers)) {
@@ -704,6 +708,14 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) {
     return lines;
 }
 
+static void releaseRetry(NSString *trackID, BOOL automatic) {
+    setRequested(trackID, NO);
+    if (automatic && UIApplication.sharedApplication.applicationState == UIApplicationStateActive
+        && [trackID isEqualToString:SGKaraokePlayingTrack()]) SGKaraokeRequestLyrics(trackID);
+    lookupReady(trackID);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRecoveryDidChange object:trackID];
+}
+
 // Main queue only. The track stays asked for through the pause, so the readers asking on every tick
 // send nothing until it is over.
 static void askAgainLater(NSString *trackID, BOOL automatic) {
@@ -712,9 +724,11 @@ static void askAgainLater(NSString *trackID, BOOL automatic) {
     if (losses >= kSourceRetries) {
         [sg_asking removeObject:trackID];
         [sg_requests removeObjectForKey:trackID];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRecoveryDidChange object:trackID];
         return;
     }
     sg_losses[trackID] = @(losses + 1);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRecoveryDidChange object:trackID];
     NSTimeInterval pause = MIN(kRetryPause * pow(2, losses), kRetryPauseMost);
     SGLog(@"karaoke: lyrics for %@ not answered, may ask again in %.0fs", trackID, pause);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pause * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -724,15 +738,12 @@ static void askAgainLater(NSString *trackID, BOOL automatic) {
         [sg_requests removeObjectForKey:trackID];
         if (SGLyricsRecoveryPowerLimited()) {
             // Keep admission closed to readers without retaining the expired timer's owner.
-            sg_requestMarks[trackID] = @(sg_requestMarks[trackID].unsignedIntegerValue | SGPowerDeferred);
+            sg_requestMarks[trackID] = @(sg_requestMarks[trackID].unsignedIntegerValue | SGPowerDeferred |
+                                        (automatic ? SGAutomaticDeferred : 0));
             pruneRequested(trackID);
             return;
         }
-        setRequested(trackID, NO);
-        // Returning before the pause ended must not leave the playing track waiting for a reader's tick.
-        if (automatic && UIApplication.sharedApplication.applicationState == UIApplicationStateActive
-            && [trackID isEqualToString:SGKaraokePlayingTrack()]) SGKaraokeRequestLyrics(trackID);
-        lookupReady(trackID);
+        releaseRetry(trackID, automatic);
         pruneRequested(trackID);
     });
 }
@@ -835,7 +846,7 @@ BOOL SGEeveeLyricsOn(void) {
 // EeveeSpotify injected, whose lyrics answer the request: a second asker beside it froze Spotify after launch.
 static BOOL requestFromSpotify(NSString *trackID, SGLyricsInterest *interest) {
     if (!SGLyricsIsSpotifyTrackID(trackID) || !SGLyricsMayStart(interest) || SGLyricsRemotePathBlocked()) return NO;
-    if (SGLyricsHostCooldownActive(@"spclient.wg.spotify.com", NO)) return NO;
+    if (SGLyricsHostCooldownActive(@"spclient.wg.spotify.com", interest.userInitiated)) return NO;
     NSDictionary<NSString *, NSString *> *headers = sg_spclientHeaders;
     if (!headers || SGLyricsStandAsideForEevee()) return NO;
     if ([headers[@"authorization"] isEqual:sg_refusedAuthorization]) {
@@ -930,7 +941,7 @@ void SGKaraokeAskAgain(NSString *trackID) {
     [sg_asking removeObject:trackID];
     [sg_losses removeObjectForKey:trackID];
     [sg_sourceRetries removeObjectForKey:trackID];
-    if ([trackID isEqualToString:SGKaraokePlayingTrack()]) SGKaraokeRequestLyrics(trackID);
+    if ([trackID isEqualToString:SGKaraokePlayingTrack()]) SGKaraokeRequestExplicitly(trackID);
     announce(trackID);
 }
 
@@ -946,7 +957,12 @@ static BOOL needsTiming(NSString *track, BOOL allowMissing) {
 static void queueTiming(NSString *trackID, SGLyricsInterest *interest, BOOL allowMissing) {
     if (!SGLyricsMayStart(interest) || SGLyricsRemotePathBlocked() || !needsTiming(trackID, allowMissing)) return;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (needsTiming(trackID, allowMissing)) requestFromSpotify(trackID, interest);
+        if (!needsTiming(trackID, allowMissing) || !SGLyricsMayStart(interest)) return;
+        if (!interest.userInitiated && SGLyricsRecoveryPowerLimited() && SGKaraokeInstalledLines(trackID).count) {
+            sg_requestMarks[trackID] = @(sg_requestMarks[trackID].unsignedIntegerValue | SGTimingDeferred);
+            return;
+        }
+        requestFromSpotify(trackID, interest);
     });
 }
 
@@ -1008,7 +1024,7 @@ static const NSUInteger kLocalTries = 4;
 // the order, by the names it goes by: spclient has nothing for it, and without this the redesign's
 // lyrics, the lock screen and the Live Activity would have nothing to show. Answers NO, asking nothing,
 // when the file has no title and artist to search with.
-static BOOL askLrcLib(NSString *trackID, void (^done)(SGLyricsResult *lyrics)) {
+static BOOL askLrcLib(NSString *trackID, BOOL userInitiated, void (^done)(SGLyricsResult *lyrics)) {
     if (SGLyricsRemotePathBlocked()) return NO;
     NSDictionary *info = SGLocalFileInfo(trackID);
     SGLyricsProvider *lrclib = SGLyricsProviderFor(@"lrclib");
@@ -1020,6 +1036,7 @@ static BOOL askLrcLib(NSString *trackID, void (^done)(SGLyricsResult *lyrics)) {
     query.album = info[@"album"];
     query.seconds = [info[@"seconds"] integerValue];
     SGLyricsRequestContext *context = [SGLyricsRequestContext new];
+    context.userInitiated = userInitiated;
     query.requestContext = context;
     cancelKeeperRequest(trackID);
     if (!sg_localContexts) sg_localContexts = [NSMutableDictionary dictionary];
@@ -1045,13 +1062,13 @@ BOOL SGKaraokeCancelOfflineRead(NSString *track, BOOL advanceOnly) {
     return YES;
 }
 
-static void requestLyrics(NSString *trackID, BOOL tryOffline);
+static void requestLyrics(NSString *trackID, BOOL tryOffline, SGLyricsInterest *visit);
 
 static void offlineMiss(NSString *track, SGOfflineRead *read) {
     [sg_storeRequests removeObjectForKey:track];
     [sg_asking removeObject:track];
     if (!sg_lyrics[track]) setRequested(track, NO);
-    if (SGLyricsMayStart(read.keeper)) requestLyrics(track, NO);
+    if (SGLyricsMayStart(read.keeper)) requestLyrics(track, NO, read.keeper);
     if (read.walkMiss) read.walkMiss();
 }
 
@@ -1088,10 +1105,11 @@ static void deliverSaved(NSString *trackID, SGOfflineRead *read, NSArray *lines,
 
 BOOL SGKaraokeReadingOffline(NSString *trackID) { return sg_storeRequests[trackID] != nil; }
 
-BOOL SGKaraokeReadBeforeWalk(NSString *trackID, dispatch_block_t miss) {
+static BOOL readBeforeWalk(NSString *trackID, dispatch_block_t miss, SGLyricsInterest *visit) {
     if (sg_storeRequests[trackID]) {
         if (miss) sg_storeRequests[trackID].walkMiss = miss;
-        else sg_storeRequests[trackID].keeper = SGLyricsPlaybackInterest(trackID);
+        else if (!sg_storeRequests[trackID].keeper.userInitiated || !SGLyricsInterestCurrent(sg_storeRequests[trackID].keeper))
+            sg_storeRequests[trackID].keeper = visit;
         return YES;
     }
     NSString *link = uncheckedLink(trackID);
@@ -1106,7 +1124,7 @@ BOOL SGKaraokeReadBeforeWalk(NSString *trackID, dispatch_block_t miss) {
     SGOfflineRead *read = sg_storeRequests[trackID] = [SGOfflineRead new];
     read.importedFirst = importedFirst;
     read.walkMiss = miss;
-    if (!miss) read.keeper = SGLyricsPlaybackInterest(trackID);
+    read.keeper = visit;
     if (!sg_lyrics[trackID]) setRequested(trackID, YES);
     [sg_asking addObject:trackID];
     NSString *localPath = nil;
@@ -1165,26 +1183,37 @@ BOOL SGKaraokeReadBeforeWalk(NSString *trackID, dispatch_block_t miss) {
             deliverSaved(trackID, read, SGLyricsProviderTranslationsForLanguage(lines, SGLyricsTranslationLanguage()), credit, metadata);
         });
     };
-    if (disk) SGLyricsStoreLoad(trackID, choose);
+    if (disk) SGLyricsStoreLoad(trackID, ^(NSArray *lines, NSString *credit, SGLyricsResult *metadata) {
+        if (sg_storeRequests[trackID] != read) return;
+        if (!lines.count && !hasChoice(trackID) && !importedFirst &&
+            SGPixieSavedLines(trackID, ^(NSArray *saved, NSString *provider) {
+                SGLyricsResult *answer = SGLyricsResultWithLines(saved, provider);
+                answer.offlineCopy = YES;
+                choose(saved, provider, answer);
+            })) return;
+        choose(lines, credit, metadata);
+    });
     else choose(nil, nil, nil);
     return YES;
 }
 
-static void requestLyrics(NSString *trackID, BOOL tryOffline) {
-    if (!trackID || !SGLyricsMayStartRequest()) return;
-    SGLyricsInterest *visit = SGLyricsPlaybackInterest(trackID);
-    if (!visit) return;
+BOOL SGKaraokeReadBeforeWalk(NSString *trackID, dispatch_block_t miss) {
+    return readBeforeWalk(trackID, miss, miss ? nil : SGLyricsPlaybackInterest(trackID));
+}
+
+static void requestLyrics(NSString *trackID, BOOL tryOffline, SGLyricsInterest *visit) {
+    if (!visit || !SGLyricsMayStartRequest()) return;
     if (tryOffline && !sg_lyrics[trackID] && !hasChoice(trackID) && (SGImportedLRCLinkedTo(trackID) || SGLocalFileIs(trackID)) &&
-        SGKaraokeReadBeforeWalk(trackID, nil)) return;
+        readBeforeWalk(trackID, nil, visit)) return;
     if ([SGLyricsResolveAnswer(trackID, NULL, NULL) isKindOfClass:SGLyricsResult.class]) {
         SGKaraokeReconcile(trackID, visit);
         return;
     }
-    if (tryOffline && sg_storeRequests[trackID]) { sg_storeRequests[trackID].keeper = visit; return; }
+    if (tryOffline && sg_storeRequests[trackID]) { readBeforeWalk(trackID, nil, visit); return; }
     if (requested(trackID) || sg_sourceRetries[trackID].unsignedIntegerValue > kSourceRetries) return;
     BOOL local = SGLocalFileIs(trackID);
     BOOL pinned = hasChoice(trackID);
-    if (tryOffline && SGKaraokeReadBeforeWalk(trackID, nil)) return;
+    if (tryOffline && readBeforeWalk(trackID, nil, visit)) return;
     if (!sg_ownSources && !local && !pinned) {
         requestFromSpotify(trackID, visit);
         return;
@@ -1243,8 +1272,7 @@ static void requestLyrics(NSString *trackID, BOOL tryOffline) {
         }
         [sg_asking removeObject:trackID];
         setRequested(trackID, NO);
-        if (!SGLyricsMayStartRequest() || SGLyricsRemotePathBlocked() ||
-            SGLyricsHostCooldownActive(@"spclient.wg.spotify.com", NO)) {
+        if (!SGLyricsMayStartRequest() || SGLyricsRemotePathBlocked()) {
             [sg_requests removeObjectForKey:trackID];
             return;
         }
@@ -1254,7 +1282,11 @@ static void requestLyrics(NSString *trackID, BOOL tryOffline) {
                 setRequested(trackID, YES);
                 [sg_asking addObject:trackID];
                 retrySourcesLater(trackID);
-            } else [sg_requests removeObjectForKey:trackID];
+            } else {
+                [sg_requests removeObjectForKey:trackID];
+                // A reader awakened by the previous miss cannot make a cached miss new evidence.
+                if (SGLyricsKeptAnswer(trackID) == NSNull.null && SGKaraokeLookupEnded(trackID)) return;
+            }
             announce(trackID);
         }
     };
@@ -1262,8 +1294,9 @@ static void requestLyrics(NSString *trackID, BOOL tryOffline) {
         SGLyricsInterest *keeper = SGLyricsNewInterest(trackID, token, ^BOOL {
             return SGLyricsInterestCurrent(visit) && sg_requests[trackID] == token;
         });
+        keeper.userInitiated = visit.userInitiated;
         SGLyricsRequestOwned(keeper, NO, answered);
-    } else if (!askLrcLib(trackID, ^(SGLyricsResult *lyrics) { answered(lyrics, NO); })) {
+    } else if (!askLrcLib(trackID, visit.userInitiated, ^(SGLyricsResult *lyrics) { answered(lyrics, NO); })) {
         [sg_requests removeObjectForKey:trackID];
         [sg_asking removeObject:trackID];
         [sg_looking removeObject:trackID];
@@ -1340,9 +1373,15 @@ static NSString *idOf(SPTPlayerTrack *track) {
 }
 
 // Tracks come in from the player and from every list that reads their metadata, so when the table
-// is full it is emptied, all but the track playing, whose name the next lyrics request needs.
+// is full a new track empties it, all but the track playing, whose name the next lyrics request needs.
 void SGKaraokeRequestLyrics(NSString *trackID) {
-    requestLyrics(trackID, YES);
+    if (trackID) requestLyrics(trackID, YES, SGLyricsPlaybackInterest(trackID));
+}
+
+void SGKaraokeRequestExplicitly(NSString *trackID) {
+    SGLyricsInterest *visit = SGLyricsPlaybackInterest(trackID);
+    visit.userInitiated = YES;
+    requestLyrics(trackID, YES, visit);
 }
 
 static void importsChanged(NSArray<NSString *> *uris) {
@@ -1374,7 +1413,9 @@ static void importsChanged(NSArray<NSString *> *uris) {
 
 static void remember(SPTPlayerTrack *track, NSString *trackID) {
     @synchronized (sg_seenTracks) {
-        if (sg_seenTracks.count >= kSeenTracks) {
+        SPTPlayerTrack *resident = sg_seenTracks[trackID];
+        if (resident == track) return;
+        if (!resident && sg_seenTracks.count >= kSeenTracks) {
             [sg_seenTracks removeAllObjects];
             SPTPlayerTrack *playing = sg_lastSeen;
             NSString *playingID = playing ? idOf(playing) : nil;
@@ -1455,9 +1496,20 @@ static void seen(SPTPlayerState *state) {
 // begins as it starts and its lines are in for the lock screen.
 @interface SGKaraokeTrackWatcher : NSObject <SGPlayerStateObserver>
 @property (nonatomic, copy) NSString *ahead;
+@property (nonatomic) BOOL waitingForRecovery;
 @property (atomic, strong) SGLyricsInterest *advance, *current;
 @property (nonatomic, copy) NSString *translationLanguage;
 @end
+
+static BOOL recoveryBusy(NSString *playing) {
+    return playing && (SGLyricsRecoveryActive(playing) ||
+        ((sg_requests[playing] || sg_storeRequests[playing]) && (sg_losses[playing] || sg_sourceRetries[playing])));
+}
+
+static BOOL mayLoadAhead(void) {
+    BOOL foreground = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    return SGOptionalWorkMayRun(foreground && !recoveryBusy(SGKaraokePlayingTrack()));
+}
 
 @implementation SGKaraokeTrackWatcher
 - (instancetype)init {
@@ -1466,6 +1518,8 @@ static void seen(SPTPlayerState *state) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(becameActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(background:) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pathChanged:) name:SGOptionalWorkPathChanged object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(recoveryChanged:) name:SGLyricsRecoveryDidChange object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(recoveryChanged:) name:SGKaraokeLinesKeptNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged:) name:NSUserDefaultsDidChangeNotification object:nil];
@@ -1480,17 +1534,38 @@ static void seen(SPTPlayerState *state) {
     if (NSThread.isMainThread) handle();
     else dispatch_async(dispatch_get_main_queue(), handle);
 }
+- (void)recoveryChanged:(NSNotification *)note {
+    if (!self.waitingForRecovery && (!self.advance || [note.name isEqual:SGKaraokeLinesKeptNotification])) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (![note.object isEqual:SGKaraokePlayingTrack()]) return;
+        if ((self.advance && !mayLoadAhead()) || (self.waitingForRecovery && mayLoadAhead()))
+            [self playerUpNextDidChange:playerState()];
+    });
+}
 - (void)powerChanged:(NSNotification *)note {
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (SGLyricsRecoveryPowerLimited()) {
+            self.ahead = nil;
+            self.advance = nil;
+            SGLyricsOwnersChanged();
+            return;
+        }
+        SGLyricsResumeDeferred();
         NSString *track = SGKaraokePlayingTrack();
-        if (track && (sg_requestMarks[track].unsignedIntegerValue & SGPowerDeferred) && resumeSourceRetries(track))
-            lookupReady(track);
+        if (!track) return;
+        NSUInteger marks = sg_requestMarks[track].unsignedIntegerValue;
+        if (marks & SGPowerDeferred) releaseRetry(track, (marks & SGAutomaticDeferred) != 0);
+        if (marks & SGTimingDeferred) {
+            setRequested(track, NO);
+            queueTiming(track, SGLyricsPlaybackInterest(track), NO);
+        }
+        if (self.waitingForRecovery) [self playerUpNextDidChange:playerState()];
     });
 }
 - (void)pathChanged:(NSNotification *)note {
     dispatch_block_t handle = ^{
-        BOOL foreground = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-        if (self.advance && !SGOptionalWorkMayRun(foreground)) {
+        if (self.advance && !mayLoadAhead()) {
+            self.waitingForRecovery = recoveryBusy(SGKaraokePlayingTrack());
             self.ahead = nil;
             self.advance = nil;
             SGLyricsOwnersChanged();
@@ -1549,16 +1624,18 @@ static void seen(SPTPlayerState *state) {
 - (void)playerUpNextDidChange:(SPTPlayerState *)state {
     SPTPlayerTrack *next = SGPlayerUpNextIn(state);
     NSString *nextID = idOf(next);
-    BOOL foreground = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-    if (!sg_ownSources || !nextID || !SGLyricsMayStartRequest() || !SGOptionalWorkMayRun(foreground) ||
-        SGImportedLRCLinkedTo(nextID) || SGLocalFileIs(nextID)) {
+    BOOL eligible = sg_ownSources && nextID && SGLyricsMayStartRequest() &&
+        !SGImportedLRCLinkedTo(nextID) && !SGLocalFileIs(nextID);
+    BOOL allowed = eligible && mayLoadAhead();
+    self.waitingForRecovery = eligible && !allowed && recoveryBusy(idOf(state.track));
+    if (!allowed) {
         BOOL retire = self.advance != nil;
         self.ahead = nil;
         self.advance = nil;
         if (retire) SGLyricsOwnersChanged();
         return;
     }
-    if ([nextID isEqualToString:self.ahead]) return;
+    if ([nextID isEqualToString:self.ahead] && SGLyricsInterestCurrent(self.advance)) return;
     self.advance = nil;
     SGLyricsOwnersChanged();
     self.ahead = nextID;
@@ -1567,8 +1644,7 @@ static void seen(SPTPlayerState *state) {
     __weak SGKaraokeTrackWatcher *watcher = self;
     __block __weak SGLyricsInterest *assignment;
     self.advance = assignment = SGLyricsNewInterest(nextID, [NSObject new], ^BOOL {
-        return watcher.advance == assignment && assignment &&
-            SGOptionalWorkMayRun(UIApplication.sharedApplication.applicationState == UIApplicationStateActive);
+        return watcher.advance == assignment && assignment && mayLoadAhead();
     });
     SGLyricsPrefetchReportedTrack(self.advance);
     SGKaraokeReconcile(nextID, self.advance);

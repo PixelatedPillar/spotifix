@@ -3,13 +3,10 @@
 import argparse
 import json
 import plistlib
-import re
-import struct
-import subprocess
-import tempfile
 import zipfile
 from contextlib import ExitStack
 from pathlib import Path
+from macho_inspect import MachO
 
 # Info.plist key the runtime admission reads (tweak/Sources/Shared/WireGuard/SGWGCore.h).
 TARGET_KEY = "RetrineWireGuardTarget"
@@ -48,34 +45,14 @@ def bounded_file(path, limit):
     return data
 
 
-def macho(data, packaged_host=False):
-    if len(data) < 32 or struct.unpack_from("<I", data)[0] != 0xFEEDFACF:
-        raise ValueError("Expected thin arm64 Mach-O")
-    if struct.unpack_from("<I", data, 4)[0] != 0x100000C:
-        raise ValueError("Expected arm64")
-    if packaged_host and struct.unpack_from("<I", data, 12)[0] != 2:  # MH_EXECUTE
+def macho(image, packaged_host=False):
+    if packaged_host and image.filetype != 2:
         raise ValueError("Expected host executable")
-    offset, uuid, encryption = 32, None, []
-    for _ in range(struct.unpack_from("<I", data, 16)[0]):
-        if offset + 8 > len(data):
-            raise ValueError("Truncated load command")
-        command, size = struct.unpack_from("<II", data, offset)
-        if size < 8 or offset + size > len(data):
-            raise ValueError("Invalid load command")
-        if packaged_host and command == 0x27:  # LC_DYLD_ENVIRONMENT
-            raise ValueError("Unexpected LC_DYLD_ENVIRONMENT in packaged host")
-        if command == 0x1B:
-            if size < 24:
-                raise ValueError("Truncated UUID command")
-            uuid = data[offset + 8:offset + 24].hex()
-        if command == 0x2C:
-            if size < 24:
-                raise ValueError("Truncated encryption command")
-            encryption.append(struct.unpack_from("<I", data, offset + 16)[0])
-        offset += size
-    if any(encryption):
+    if packaged_host and 0x27 in image.commands:
+        raise ValueError("Unexpected LC_DYLD_ENVIRONMENT in packaged host")
+    if any(image.cryptids):
         raise ValueError("Executable is still encrypted")
-    return {"uuid": uuid, "cryptid": encryption}
+    return {"uuid": image.uuid, "cryptid": image.cryptids}
 
 
 def reader(path, stack):
@@ -93,12 +70,12 @@ def check_packaged_host(path):
         executable = info["CFBundleExecutable"]
         if not executable or Path(executable).name != executable:
             raise ValueError("Invalid host executable name")
-        macho(read_member(executable, MAX_IMAGE_BYTES), packaged_host=True)
+        macho(MachO(read_member(executable, MAX_IMAGE_BYTES)), packaged_host=True)
     return {"packaged_host": "no embedded dyld environment"}
 
 
 def scan(path, require_version=None, wireguard_compatible=False):
-    with ExitStack() as stack, tempfile.TemporaryDirectory(prefix="spotify-transport-") as temp:
+    with ExitStack() as stack:
         read_member = reader(path, stack)
         info = plistlib.loads(read_member("Info.plist", MAX_PLIST_BYTES))
         # install.sh signs quick's cached .app in place under the provisioning App ID, so only an IPA input must
@@ -112,9 +89,9 @@ def scan(path, require_version=None, wireguard_compatible=False):
         if wireguard_compatible and not (isinstance(version, str) and version and isinstance(build, str) and build):
             raise ValueError("Spotify version or build missing from Info.plist")
         result = {"version": version, "build": build, "images": {}}
-        images = {name: read_member(name, MAX_IMAGE_BYTES) for name in REQUIRED}
-        for name, data in images.items():
-            result["images"][name] = record = macho(data)
+        images = {name: MachO(read_member(name, MAX_IMAGE_BYTES)) for name in REQUIRED}
+        for name, image in images.items():
+            result["images"][name] = record = macho(image)
             if (wireguard_compatible and not record["uuid"]):
                 raise ValueError(f"Spotify {version} {name} has no Mach-O UUID")
         if wireguard_compatible:
@@ -127,22 +104,18 @@ def scan(path, require_version=None, wireguard_compatible=False):
                 raise ValueError("The app's recorded WireGuard target is missing or names other Spotify images; "
                                  "rebuild it with the full pipeline (make install)")
         for name, classes in REQUIRED.items():
-            data, record = images[name], result["images"][name]
-            binary = Path(temp) / Path(name).name
-            binary.write_bytes(data)
-            output = subprocess.run(["xcrun", "dyld_info", "-objc", str(binary)], check=True, capture_output=True, text=True).stdout
+            image, record = images[name], result["images"][name]
+            declared = {(method.owner, method.selector) for method in image.objc_methods(classes)}
             record["classes"] = {}
             for cls in classes:
-                block = re.search(r"@interface " + re.escape(cls) + r"\s.*?@end", output, re.S)
-                methods = {sel: bool(block and f" {sel}]" in block[0]) for sel in SELECTORS}
+                methods = {sel: (cls, sel) in declared for sel in SELECTORS}
                 if not all(methods.values()):
                     raise ValueError(f"Required transport selectors missing: {cls}")
                 record["classes"][cls] = methods
             if name == "Spotify":
-                imported = subprocess.run(["xcrun", "dyld_info", "-imports", str(binary)],
-                                          check=True, capture_output=True, text=True).stdout
+                imported = {entry.name for entry in image.imports()}
                 record["native_imports"] = {
-                    symbol: bool(re.search(r"\s_" + re.escape(symbol) + r"\s+\(from ", imported))
+                    symbol: "_" + symbol in imported
                     for symbol in NATIVE_IMPORTS
                 }
                 if (wireguard_compatible or require_version) and not all(record["native_imports"].values()):
@@ -161,7 +134,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         result = check_packaged_host(args.ipa) if args.check_packaged_host else scan(args.ipa, args.require_version, args.wireguard_compatible)
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+    except (ValueError, KeyError, OSError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Spotify transport preflight failed: {error}\n")
     text = json.dumps(result, indent=2) + "\n"
     print(text, end="")

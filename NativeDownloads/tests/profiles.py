@@ -60,7 +60,7 @@ class StaticProfile922(unittest.TestCase):
 
     def test_selection_shift_and_artifact(self):
         self.assertEqual(self.profile,V9202)
-        self.assertEqual(artifact_name("1.2.3",V9202),"retrine-1.2.3-pixie.ipa")
+        self.assertEqual(artifact_name("1.2.3",V9202),"retrine-1.2.3-pixie-spotify-9.2.2.ipa")
         with ZipFile(ROOT.parent/"ipa/Spotify-9.2.2.ipa") as archive,self.assertRaisesRegex(ValueError,"Jailbreak"):
             input_profile(archive,jailbreak=True)
         # Independent setter loads: 9.2.0's +0x2c8/+0x2c0/+0x2d8/+0x2d0/+0x2e0, each +0x80.
@@ -113,7 +113,8 @@ class StaticProfile92x(unittest.TestCase):
             with self.subTest(version=profile.version),ZipFile(ROOT.parent/f"ipa/Spotify-{profile.version}.ipa") as archive:
                 raw,selected=input_profile(archive)
                 self.assertEqual(selected,profile)
-                self.assertEqual(artifact_name("1.2.3",profile),f"retrine-1.2.3-pixie-spotify-{profile.version}.ipa")
+                expected_name="retrine-1.2.3-pixie.ipa" if profile.primary else f"retrine-1.2.3-pixie-spotify-{profile.version}.ipa"
+                self.assertEqual(artifact_name("1.2.3",profile),expected_name)
                 with self.assertRaisesRegex(ValueError,"Jailbreak"):input_profile(archive,jailbreak=True)
                 for address,expected in loads.items():
                     start=address-0x100000000
@@ -139,7 +140,7 @@ class DiscoveredProfile(unittest.TestCase):
 
     def test_discovery_reproduces_checked_in_profile(self):
         with self.unlisted:
-            self.assertEqual(select_profile(self.info,self.main,self.shared,native=self.raw),V9206)
+            self.assertEqual(select_profile(self.info,self.main,self.shared,native=self.raw),replace(V9206,primary=False))
 
     def test_unproven_site_fails_closed(self):
         changed=bytearray(self.raw);start=V9206.setter-V9206.preferred

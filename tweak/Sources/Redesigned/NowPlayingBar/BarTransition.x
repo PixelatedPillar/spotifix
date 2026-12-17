@@ -277,7 +277,7 @@ void SGRSyncCompactStandIns(id transition, BOOL morph, BOOL inlineGlass) {
 %end
 %end
 
-%group SGRLegacyAnimatorStop
+%group SGRCompactAnimatorStop
 %hook UIViewPropertyAnimator
 - (void)stopAnimation:(BOOL)withoutFinishing {
     %orig;
@@ -290,10 +290,13 @@ void SGRSyncCompactStandIns(id transition, BOOL morph, BOOL inlineGlass) {
 %ctor {
     if (!SGRedesignedUI()) return;
     Class compact = NSClassFromString(@"_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition");
+    BOOL supported = SGRCompactMorphSupported(compact);
+    if (SGBelowiOS26() || supported) {
+        %init(SGRCompactAnimatorStop);
+    }
     if (SGBelowiOS26()) {
-        %init(SGRLegacyAnimatorStop);
         // The supported compact morph synchronizes both snapshots after it decides who owns the glass.
-        if (SGRCompactMorphSupported(compact)) return;
+        if (supported) return;
     }
     if (SGWGMethodMatches(class_getInstanceMethod(compact, @selector(animateTransition:)), "v", @[@"@"])) {
         %init(SGRCompactBarSnapshots);

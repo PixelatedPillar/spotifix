@@ -1,3 +1,4 @@
+#import "SGShaderPort.h"
 #import "SGPortLine.h"
 #import <Accelerate/Accelerate.h>
 #import <CoreText/CoreText.h>
@@ -18,9 +19,8 @@ static CTFontRef lineFont(NSDictionary *font, CGFloat em) CF_RETURNS_RETAINED {
         if (!registered) registered = [NSMutableSet set];
         if (![registered containsObject:family]) {
             [registered addObject:family];
-            NSURL *dir = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders/Fonts"];
             NSString *stem = [family.lowercaseString stringByReplacingOccurrencesOfString:@" " withString:@""];
-            for (NSURL *url in [NSFileManager.defaultManager enumeratorAtURL:dir includingPropertiesForKeys:nil options:0 errorHandler:nil]) {
+            for (NSURL *url in SGShaderPortFontFiles()) {
                 if (![@[@"ttf", @"otf"] containsObject:url.pathExtension.lowercaseString]) continue;
                 if ([url.lastPathComponent.lowercaseString hasPrefix:stem])
                     CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL);

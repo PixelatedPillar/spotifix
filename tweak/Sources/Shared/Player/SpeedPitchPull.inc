@@ -164,6 +164,7 @@ static OSStatus pullSource(Output *output, AudioUnit source, const AudioTimeStam
             silence(target);
         } else {
             silent = NO;
+            if (pullWork & kWorkStage) output->stageGap = true;
             if ((atomic_load_explicit(&sg_workMask, memory_order_acquire) & kWorkClock) && output == music())
                 countPlayed(count, &output->client);
         }

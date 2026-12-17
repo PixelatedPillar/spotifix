@@ -473,7 +473,9 @@ static NSArray<NSString *> *queueMark(SPTPlayerState *state) {
     return items;
 }
 
-static BOOL trackIsExplicit(SPTPlayerTrack *track) {
+// The setting is asked first: the hooked metadata getter does lyric lookup work, not needed while the badge is off.
+static BOOL explicitBadgeShown(SPTPlayerTrack *track) {
+    if (!SGFlag(SGKeyLiveActivityExplicitBadge, NO)) return NO;
     NSDictionary *meta = track.metadata;
     return [meta isKindOfClass:NSDictionary.class]
         && ([@"true" isEqual:meta[@"is_explicit"]] || [@"true" isEqual:meta[@"is_19_plus"]]);
@@ -487,7 +489,7 @@ static NSArray *trackMark(SPTPlayerState *state) {
         SGURIString(track.URI) ?: @"",
         track.trackTitle ?: @"",
         track.artistName ?: @"",
-        @(trackIsExplicit(track)),
+        @(explicitBadgeShown(track)),
         @(shuffle),
         @(isfinite(duration) && duration > 0 ? duration : 0),
     ];
@@ -543,10 +545,7 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     NSInteger colors = SGInt(SGKeyLiveActivityColors, SGLiveActivityColorsSpotify);
     NSString *accent = (sameArtwork && colors == SGLiveActivityColorsArtwork) ? sg_accent : nil;
     BOOL progressBar = SGEnabled(SGKeyLiveActivityProgressBar);
-    NSDictionary *meta = track.metadata;
-    BOOL trackExplicit = [meta isKindOfClass:NSDictionary.class]
-        && ([@"true" isEqual:meta[@"is_explicit"]] || [@"true" isEqual:meta[@"is_19_plus"]]);
-    BOOL showExplicit = trackExplicit && SGFlag(SGKeyLiveActivityExplicitBadge, NO);
+    BOOL showExplicit = explicitBadgeShown(track);
     // The bar runs by itself from where the track started; paused, it holds at the share played.
     double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
     NSDate *trackStart = nil, *trackEnd = nil;

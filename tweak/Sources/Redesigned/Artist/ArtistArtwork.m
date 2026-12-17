@@ -101,13 +101,13 @@ NSString *SGRArtistRowTitle(UIView *row) {
                 [owner updateIdentity:identity name:name titles:@[] photo:photo motion:motion currentIdentity:currentIdentity apply:apply];
             return;
         }
-        owner->_finished = YES;
+        owner->_finished = outcome != SGMotionArtistArtworkPartial;
         owner->_photo = image;
         owner->_file = file;
         owner->_deliveryPending = outcome == SGMotionArtistArtworkFinished || image || file;
         if (outcome == SGMotionArtistArtworkMetadataFailed) {
             SGLog(@"artist artwork: %@: metadata failed; retry on next page open", name);
-        } else {
+        } else if (owner->_finished) {
             SGLog(@"artist artwork: %@: page result photo=%@ motion=%@ (attempt latched)", name,
                 image ? @"ready" : @"none", file ? @"ready" : @"none");
         }

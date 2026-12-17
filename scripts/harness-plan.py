@@ -16,13 +16,13 @@ Python 3 standard library only: the plan job runs on ubuntu with no Apple SDK.
 import argparse
 import ast
 from collections import Counter
-import fcntl
 import io
 import json
 import os
 import plistlib
 import posixpath
 import re
+import runpy
 import select
 import shlex
 import signal
@@ -44,10 +44,16 @@ TWEAK = "tweak/Sources"
 # Explicit weights estimate CI minutes. Mutation checks prove a check catches its
 # bug while it is written; they run by hand, not on every push.
 HARNESSES = [
+    {"name": "Clover shaders", "dir": "shader-port",
+     "inputs": ["tweak/CloverShaders", "tweak/layout/Library/Application Support/Retrine.bundle/ChromaShaders",
+                "tweak/Sources/Shared/ShaderPort", "tweak/Sources/Redesigned/ShaderPort", "vendor/clover-wgsl"],
+     "run": "python3 -B harness/shader-port/check.py"},
     {"name": "DJ queue", "dir": "dj-queue", "theos": True,
      "run": "sh harness/dj-queue/check.sh"},
-    {"name": "Tab organizer backup", "dir": "backup",
+    {"name": "Tab organizer backup", "dir": "backup", "weight": 8, "simulator": True,
      "run": "sh harness/backup/build.sh"},
+    {"name": "Flag catalog", "dir": "launch", "builders": ["harness/launch/build.sh"],
+     "run": "python3 -B harness/launch/check.py"},
     {"name": "Tab organizer editor", "dir": "addtab", "theos": True, "weight": 8, "simulator": True,
      "builders": ["harness/addtab/build.sh"], "run": "sh harness/addtab/check.sh"},
     {"name": "Tab bar rendering", "dir": "tabbar", "theos": True, "weight": 16, "simulator": True,
@@ -103,6 +109,10 @@ HARNESSES = [
      "run": "bash harness/home-podcasts/check.sh"},
     {"name": "Home header", "dir": "home-header", "theos": True,
      "run": "sh harness/home-header/check.sh"},
+    {"name": "Home Following", "dir": "home", "theos": True,
+     "run": "sh harness/home/check.sh"},
+    {"name": "Library and page headers", "dir": "library", "theos": True,
+     "run": "sh harness/library/header-check.sh"},
     {"name": "Settings bars inset", "dir": "settings-bars",
      "run": "sh harness/settings-bars/build.sh"},
     {"name": "Ad block hubs", "dir": "adblock", "theos": True,
@@ -181,6 +191,8 @@ HARNESSES = [
      "run": "sh harness/lyrics-sources/state-build.sh"},
     {"name": "Lyrics translation and AI", "dir": "lyrics-translation",
      "run": "sh harness/lyrics-translation/build.sh && harness/lyrics-translation/build/check --auto-retry-only"},
+    {"name": "Bulk lyrics translation", "dir": "bulk-translate",
+     "run": "sh harness/bulk-translate/build.sh"},
     {"name": "On-device kept translation", "dir": "lyrics-translation",
      "run": "bash harness/lyrics-translation/ondevice-kept-check.sh"},
     {"name": "Moving artwork", "dir": "motion",
@@ -201,13 +213,15 @@ HARNESSES = [
      "run": "sh harness/library/action-check.sh"},
     {"name": "Player title notification", "dir": "player", "theos": True,
      "run": "sh harness/player/title-notification-check.sh"},
+    {"name": "Player title style", "dir": "player", "theos": True,
+     "run": "sh harness/player/title-style-check.sh"},
     {"name": "Player repeat transitions", "dir": "player",
      "run": "sh harness/player/repeat-check.sh"},
     {"name": "Player lyrics layout", "dir": "player", "theos": True, "weight": 24, "simulator": True,
      "builders": ["harness/player/build.sh", "harness/now-playing-bar/check.sh"],
      "run": "sh harness/player/lyrics-layout-check.sh"},
     {"name": "Player lyrics open", "dir": "player", "theos": True, "weight": 9, "simulator": True,
-     "builders": ["harness/player/build.sh"], "run": "python3 harness/player/ui-check.py lyrics-open lyrics-open-offline"},
+     "builders": ["harness/player/build.sh"], "run": "python3 harness/player/ui-check.py lyrics-open lyrics-open-offline lyrics-placeholder lyrics-placeholder-line"},
     {"name": "Player Connect volume", "dir": "player", "theos": True,
      "run": "sh harness/player/volume-check.sh"},
     {"name": "Player volume layout", "dir": "player",
@@ -230,7 +244,7 @@ HARNESSES = [
      "run": "sh harness/player/scroll-layout-check.sh"},
     {"name": "Player video and podcast", "dir": "player", "theos": True,
      "run": "sh harness/player/video-podcast-check.sh"},
-    {"name": "Player DJ title slot", "dir": "player", "theos": True,
+    {"name": "Player DJ title slot", "dir": "player", "theos": True, "weight": 8, "simulator": True,
      "run": "sh harness/player/dj-title-slot-check.sh"},
     {"name": "Player floating pills", "dir": "player", "theos": True,
      "run": "sh harness/player/floating-pills-check.sh"},
@@ -249,6 +263,8 @@ HARNESSES = [
      "builders": ["harness/system-menu/build.sh"], "run": "sh harness/system-menu/legacy-check.sh"},
     {"name": "Podcast chapters menu", "dir": "system-menu", "theos": True,
      "run": "sh harness/system-menu/chapters-check.sh"},
+    {"name": "Song menu album", "dir": "system-menu",
+     "run": "sh harness/system-menu/song-check.sh"},
     {"name": "Home hooks on other pages", "dir": "home-tiles", "theos": True,
      "run": "bash harness/home-tiles/label-scroll-check.sh"},
     {"name": "Volume bar haptics", "dir": "haptics-page",
@@ -335,6 +351,7 @@ QUOTED_STRING_RE = re.compile(r'''["']([^"'\n]+)["']''')
 FIXTURE_STRING_RE = re.compile(r'["\'](fixtures/[^"\'\n]+)["\']')
 SEARCH_PATH_FLAGS = ("-isystem", "-iframework", "-I", "-L", "-F")
 DEFAULT_MAX_SHARDS = 5
+PLAN_TIERS = ("full", "fast")
 
 
 def repo_rel(path):
@@ -465,7 +482,7 @@ def expand_glob_token(token, script_dir):
         ]
     found = []
     for pattern in patterns:
-        if pattern == "." or pattern.startswith("../") or pattern.startswith("/"):
+        if pattern == "." or pattern.startswith("../") or pattern.startswith("/") or Path(pattern).anchor:
             continue
         if any(part in DIR_SKIP_PARTS for part in pattern.split("/")):
             continue
@@ -780,6 +797,8 @@ def derive_deps(harness, *, shared_dir=False):
     hdir = "harness/" + harness["dir"]
     own_all = harness_files(hdir)
     deps = set()
+    for directory in harness.get("inputs", []):
+        deps.update(directory_files(directory))
     if harness.get("simulator"):
         deps.add("harness/sim-pool.py")
     roots = set()
@@ -886,6 +905,11 @@ def script_calls(script_rel):
     def keep(value, invoked=False, read_only=False):
         if not isinstance(value, (str, Path)):
             return
+        if os.name == "nt" and Path(value).is_absolute():
+            # Python runners build native absolute paths. Match the same POSIX keys as shell runners.
+            if not Path(value).is_relative_to(REPO):
+                return
+            value = repo_rel(Path(value))
         resolved = resolve_path_token(str(value), script_dir)
         if resolved and not resolved[1]:
             inputs.add(resolved)
@@ -1176,7 +1200,7 @@ def shard_matrix(selected, max_shards=DEFAULT_MAX_SHARDS):
     return matrix
 
 
-def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS):
+def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS, tier="full"):
     reasons = []
     always = [h["name"] for h in index if h["always"]]
     if all_harnesses:
@@ -1211,6 +1235,11 @@ def plan(index, changed, all_harnesses, *, max_shards=DEFAULT_MAX_SHARDS):
         for name in always:
             print("warning: no tweak dependency found for %r; always selected" % name,
                   file=sys.stderr)
+    if tier == "fast":
+        total = len(selected)
+        selected = [h for h in selected if not is_simulator_harness(h) and h["name"] != "Sing model-free"]
+        reasons.append("tier fast: selected %d, deferred %d (simulators and Sing model-free)"
+                       % (len(selected), total - len(selected)))
     matrix = shard_matrix(selected, max_shards=max_shards)
     return selected, matrix, reasons
 
@@ -1237,6 +1266,9 @@ def write_github_output(path, matrix, any_):
 
 def cmd_plan(args):
     try:
+        tier = getattr(args, "tier", None) or os.environ.get("HARNESS_PLAN_TIER", "").strip() or "full"
+        if tier not in PLAN_TIERS:
+            raise ValueError("invalid HARNESS_PLAN_TIER=%r: expected full or fast" % tier)
         max_shards = args.max_shards if args.max_shards is not None else default_max_shards()
         if max_shards < 1:
             raise ValueError("--max-shards must be at least 1")
@@ -1255,7 +1287,7 @@ def cmd_plan(args):
     elif not args.all:
         print("error: plan needs --changed-from <file|-> (or --all)", file=sys.stderr)
         return 2
-    selected, matrix, reasons = plan(index, changed, unknown, max_shards=max_shards)
+    selected, matrix, reasons = plan(index, changed, unknown, max_shards=max_shards, tier=tier)
 
     for reason in reasons:
         print(reason)
@@ -1371,6 +1403,55 @@ def is_simulator_harness(harness):
     return simulator is True or (isinstance(simulator, str) and os.environ.get(simulator) == "1")
 
 
+def order_simulators(harnesses):
+    if len(harnesses) < 2:
+        return harnesses
+    try:
+        inventory = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "-j"]))
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError) as error:
+        print(f"warning: grouping simulators without inventory: {error}", file=sys.stderr)
+        inventory = {}
+
+    phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
+    ios = [r for r in inventory.get("runtimes", []) if r["isAvailable"]
+           and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")]
+    first = ios[0]["identifier"] if ios else "first-available"
+    last = ios[-1]["identifier"] if ios else "latest"
+    versioned = [r for r in ios if r.get("version")]
+    latest = max(versioned, key=lambda r: tuple(map(int, r["version"].split("."))))["identifier"] if versioned else last
+
+    def profile(harness):
+        name = harness["name"]
+        if name in ("Legacy tab bar", "Legacy sheet menus", "Head gestures"):
+            return phone, "com.apple.CoreSimulator.SimRuntime.iOS-26-5", 0
+        if name in ("Artist logo editor", "Artist hidden releases"):
+            return phone, first, 0
+        if name == "Page playing bars":
+            if inventory.get("devicetypes") and versioned:
+                resolve = runpy.run_path(str(REPO / "harness/album/playing-bars-check.py"))["simulator_profile"]
+                try:
+                    runtime, device = resolve(versioned, inventory["devicetypes"])
+                    return device, runtime, 0
+                except RuntimeError as error:
+                    print(f"warning: cannot group {name}: {error}", file=sys.stderr)
+            return "first-supported-iPhone", latest, 0
+        # Place iPad → phone before its phone group, and phone → iPad after it.
+        if name in ("Player lyrics layout", "Album faces and row more"):
+            device, runtime = next(((d["deviceTypeIdentifier"], version)
+                                    for version, devices in inventory.get("devices", {}).items()
+                                    for d in devices if d.get("isAvailable") and d["name"] == "iPhone 17 Pro"),
+                                   (phone, "clone"))
+            return device, runtime, -1 if name == "Player lyrics layout" else 1
+        if name == "Tab organizer editor":
+            return phone, last, 2
+        if name == "Tab bar rendering" or name == "Page zoom" or (
+                harness["dir"] == "player" and name != "Player DJ title slot"):
+            return phone, last, 0
+        return phone, latest, 0
+
+    return sorted(harnesses, key=profile)
+
+
 def harness_lock_resources(harness):
     resources = ["dir-" + harness["dir"]]
     resources.extend("prefs-" + domain for domain, directories in SHARED_PREFERENCE_DOMAINS.items()
@@ -1380,6 +1461,8 @@ def harness_lock_resources(harness):
 
 @contextmanager
 def harness_locks(harness, *, cancel_event=None):
+    import fcntl  # The runner needs POSIX locks. Planning and explain are portable.
+
     resources = harness_lock_resources(harness)
     waiting = False
     with ExitStack() as stack:
@@ -1435,6 +1518,12 @@ def terminate_harness(process):
         process.wait()
         return
     deadline = time.monotonic() + HARNESS_TERMINATION_GRACE_SECONDS
+    # Reap the terminating leader before probing its group: Darwin can report
+    # EPERM for killpg(0) while the last member is exiting.
+    try:
+        process.wait(timeout=HARNESS_TERMINATION_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        pass
     while harness_group_exists(process):
         if time.monotonic() >= deadline:
             try:
@@ -1460,6 +1549,8 @@ class SimulatorPool:
     def acquire(self, device_type, runtime):
         key = device_type, runtime
         if key not in self.devices:
+            if self.devices:
+                self.clear()
             udid = subprocess.check_output(
                 ["xcrun", "simctl", "create", f"Harness-{os.getpid()}", device_type, runtime],
                 text=True, start_new_session=True).strip()
@@ -1494,11 +1585,10 @@ class SimulatorPool:
         with ExitStack() as stack:
             for sig in (signal.SIGINT, signal.SIGTERM):
                 stack.callback(signal.signal, sig, signal.signal(sig, defer))
-            for udid in self.devices.values():
+            for key, udid in list(self.devices.items()):
                 # delete accepts both booted and stopped devices, including a failed boot.
-                stack.callback(subprocess.run, ["xcrun", "simctl", "delete", udid],
-                               check=True, start_new_session=True)
-            self.devices.clear()
+                subprocess.run(["xcrun", "simctl", "delete", udid], check=True, start_new_session=True)
+                del self.devices[key]
         if pending:
             raise HarnessInterrupted(pending)
 
@@ -1523,7 +1613,12 @@ def simulator_pool():
                     signal.signal(sig, handler)
 
 
-def run_harness(command, *, output=None, cancel_event=None, pool=None):
+def run_harness(command, *, output=None, cancel_event=None, pool=None, on_failure=None):
+    env = dict(os.environ)
+    if pool is None and sys.platform == "darwin":
+        # The unqualified SDK can belong to newer Command Line Tools than Xcode's linker.
+        env["SDKROOT"] = subprocess.check_output(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
     process = None
     pending_signal = None
     returncode = None
@@ -1540,7 +1635,6 @@ def run_harness(command, *, output=None, cancel_event=None, pool=None):
     )
     # Most harness scripts read $THEOS with no fallback; a local run without it
     # would fail on /bin/logos.pl before checking anything. CI sets its own.
-    env = dict(os.environ)
     if pool:
         env["HARNESS_SIM_POOL"] = pool.listener.getsockname()
         if getattr(pool, "app_cache", None):
@@ -1567,6 +1661,8 @@ def run_harness(command, *, output=None, cancel_event=None, pool=None):
             raise HarnessInterrupted(pending_signal)
         if cancel_event is not None and cancel_event.is_set():
             raise HarnessInterrupted(signal.SIGINT)
+        if returncode and on_failure:
+            on_failure()
         return returncode
     except BaseException:
         returncode = None
@@ -1885,7 +1981,7 @@ def _run_sequential_harness(harness, reports, pool):
     return (harness["name"], returncode == 0, seconds)
 
 
-def _run_parallel_host_harnesses(harnesses, reports, jobs):
+def _run_parallel_host_harnesses(harnesses, reports, jobs, *, fail_fast=False):
     pending = list(harnesses)
     active_resources = set()
     results_by_name = {}
@@ -1934,7 +2030,8 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs):
                 with harness_locks(harness, cancel_event=cancel_event):
                     existing = set(reports.rglob("*.ips"))
                     started = time.time()
-                    returncode = run_harness(harness["run"], output=log_file, cancel_event=cancel_event)
+                    options = {"on_failure": cancel_event.set} if fail_fast else {}
+                    returncode = run_harness(harness["run"], output=log_file, cancel_event=cancel_event, **options)
                     if returncode:
                         watch = returncode < 0 or returncode > 128
                         _print_parallel_worker_crashes(
@@ -1945,7 +2042,7 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs):
                 captured = log_file.read().decode("utf-8", errors="replace")
         except HarnessInterrupted:
             pass
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             with cond:
                 if worker_error is None:
                     worker_error = exc
@@ -1967,7 +2064,7 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs):
             with cond:
                 if completed:
                     to_print, completed = completed, []
-                while pending_signal is None and worker_error is None and in_flight < jobs:
+                while not cancel_event.is_set() and in_flight < jobs:
                     chosen_idx = None
                     chosen_reqs = None
                     for idx, harness in enumerate(pending):
@@ -1984,7 +2081,7 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs):
                     thread = threading.Thread(target=worker, args=(harness, chosen_reqs), daemon=False)
                     threads.append(thread)
                     thread.start()
-                done = in_flight == 0 and (not pending or pending_signal is not None or worker_error is not None)
+                done = in_flight == 0 and (not pending or cancel_event.is_set())
                 if not done and not to_print:
                     cond.wait(timeout=HARNESS_GROUP_POLL_SECONDS)
             if to_print:
@@ -2015,6 +2112,7 @@ def _run_parallel_host_harnesses(harnesses, reports, jobs):
 
 def cmd_run(args):
     jobs = getattr(args, "jobs", 1)
+    fail_fast = getattr(args, "fail_fast", False)
     if jobs < 1:
         print("error: --jobs must be at least 1", file=sys.stderr)
         return 2
@@ -2047,16 +2145,24 @@ def cmd_run(args):
     reports = Path.home() / "Library/Logs/DiagnosticReports"
     results_by_name = {}
     host = [h for h in chosen if not is_simulator_harness(h)]
-    sims = [h for h in chosen if is_simulator_harness(h)]
     try:
-        sequential = chosen
+        sims = order_simulators([h for h in chosen if is_simulator_harness(h)])
         if jobs > 1 and len(host) > 1:
-            results_by_name.update(_run_parallel_host_harnesses(host, reports, jobs))
+            results_by_name.update(_run_parallel_host_harnesses(host, reports, jobs, fail_fast=fail_fast))
+            if fail_fast and any(not passed for _, passed, _ in results_by_name.values()):
+                sims = []
             sequential = sims
+        elif fail_fast:
+            sequential = host + sims
+        else:
+            ordered_sims = iter(sims)
+            sequential = [next(ordered_sims) if is_simulator_harness(h) else h for h in chosen]
         with simulator_pool() if sims else nullcontext() as pool:
             for harness in sequential:
                 res = _run_sequential_harness(harness, reports, pool)
                 results_by_name[harness["name"]] = res
+                if fail_fast and not res[1]:
+                    break
     except HarnessInterrupted as error:
         print("error: interrupted by %s" % signal.Signals(error.signum).name, file=sys.stderr)
         return 128 + error.signum
@@ -2064,9 +2170,13 @@ def cmd_run(args):
         print("error: %s" % error, file=sys.stderr)
         return 2
 
-    results = [results_by_name[harness["name"]] for harness in chosen]
     lines = ["", "| Harness | Result | Seconds |", "| --- | --- | --- |"]
-    for name, passed, seconds in results:
+    for harness in chosen:
+        name = harness["name"]
+        if fail_fast and name not in results_by_name:
+            lines.append("| %s | SKIPPED | - |" % name)
+            continue
+        _, passed, seconds = results_by_name[name]
         lines.append("| %s | %s | %.1f |" % (name, "PASS" if passed else "FAIL", seconds))
     table = "\n".join(lines)
     print(table)
@@ -2074,7 +2184,7 @@ def cmd_run(args):
     if summary:
         with open(summary, "a") as output:
             output.write("\n## Harnesses %s\n%s\n" % (label, table))
-    return 0 if all(passed for _, passed, _ in results) else 1
+    return 0 if all(passed for _, passed, _ in results_by_name.values()) else 1
 
 
 def cmd_explain(args):
@@ -2099,6 +2209,8 @@ def main(argv=None):
     plan_parser = sub.add_parser("plan", help="select harnesses and shard them")
     plan_parser.add_argument("--changed-from", metavar="FILE", help="changed paths, one per line; - for stdin")
     plan_parser.add_argument("--all", action="store_true", help="run every harness")
+    plan_parser.add_argument("--tier", choices=PLAN_TIERS,
+                             help="fast defers simulators and Sing model-free (default: HARNESS_PLAN_TIER or full)")
     plan_parser.add_argument("--max-shards", type=int, metavar="N",
                              help="maximum matrix shards (default: HARNESS_MAX_SHARDS or %d)" % DEFAULT_MAX_SHARDS)
     plan_parser.add_argument("--github-output", metavar="PATH", help="append matrix and any outputs")
@@ -2106,6 +2218,7 @@ def main(argv=None):
 
     run_parser = sub.add_parser("run", help="run harnesses (host harnesses in parallel up to --jobs)")
     run_parser.add_argument("--shard", metavar="SPEC", help="shard label such as 1/5")
+    run_parser.add_argument("--fail-fast", action="store_true", help="cancel remaining harnesses on first failure")
     run_parser.add_argument("--names", nargs="+", metavar="NAME", help="harness names or directory ids")
     run_parser.add_argument("-j", "--jobs", type=int, default=DEFAULT_JOBS, metavar="N",
                             help="parallel host harnesses (default: %d; 1 for sequential)" % DEFAULT_JOBS)

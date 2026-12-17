@@ -583,6 +583,30 @@ static void placeMore(Row r) {
 static CGFloat leadOf(CGRect frame, BOOL rtl) { return rtl ? -CGRectGetMaxX(frame) : CGRectGetMinX(frame); }
 static CGFloat trailOf(CGRect frame, BOOL rtl) { return rtl ? -CGRectGetMinX(frame) : CGRectGetMaxX(frame); }
 
+static void runBadgeCollapse(UIWindow *window) {
+    for (int direction = 0; direction < 2; direction++) {
+        BOOL rtl = direction == 1;
+        NSString *name = rtl ? @"RTL" : @"LTR";
+        Row r = buildRow(window, @"Love", rtl, RowAddSlot, @"Lana Del Rey");
+        r.explicitHolder.hidden = NO;
+        [r.row layoutIfNeeded];
+        CGFloat before = leadOf(inRow(r, r.artist), rtl) - leadOf(inRow(r, r.title), rtl);
+        // Check the first placement before queued title changes can mask a stale translation.
+        SGRShownTitleWatch(r.unit);
+        CGFloat after = leadOf(inRow(r, r.artist), rtl) - leadOf(inRow(r, r.title), rtl);
+        CGFloat badgeWidth = CGRectGetWidth(inRow(r, r.badges));
+        check(fabs(before - 20) < 0.5 && badgeWidth == 0 && fabs(after) < 0.5,
+              [NSString stringWithFormat:@"%@ artist inset after moving the explicit badge: %.1f → %.1f (badges %.1f)",
+               name, before, after, badgeWidth]);
+        r.speed.hidden = NO;
+        SGRShownTitleRestyle();
+        CGFloat gap = leadOf(inRow(r, r.artist), rtl) - trailOf(inRow(r, r.speed), rtl);
+        check(shownWhole(r.speed) && fabs(gap - 8) < 0.5,
+              [NSString stringWithFormat:@"%@ artist clears the remaining badge by %.1f", name, gap]);
+        [r.unit removeFromSuperview];
+    }
+}
+
 // An episode's row with Spotify's skip ad pill up, in both directions, a long 19+ title and both of Spotify's marks:
 // the title, its mark and the artist end Spotify's 12 pt spacing short of the pill, the pill ends where the ⋯ starts
 // and the ⋯ in the row; each stays to be seen. The pill gone, the row is the one without it, and the pill stays hidden.
@@ -766,6 +790,7 @@ static void run(UIWindow *window) {
           [NSString stringWithFormat:@"with Spotify's font chosen the labels keep Spotify's family at 20 pt (%@, %@)", title.font.fontName, artist.font.fontName]);
     [unit removeFromSuperview];
     runRow(window);
+    runBadgeCollapse(window);
     runShapes(window);
     runPill(window);
     runStar(window);

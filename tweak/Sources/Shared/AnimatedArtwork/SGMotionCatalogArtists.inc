@@ -7,14 +7,19 @@ static void artistRecords(NSString *artist, void (^done)(NSArray *records)) {
     });
 }
 
-// The URL is a template ending in {w}x{h}bb.jpg; the same image comes as a PNG with its transparency.
-static NSURL *logoURL(id logo, CGFloat pixels) {
+static NSString *artworkAddress(id logo, CGFloat pixels) {
     id url = dig(logo, @"url"), width = dig(logo, @"width"), height = dig(logo, @"height");
     if (![url isKindOfClass:NSString.class] || ![width isKindOfClass:NSNumber.class] || ![height isKindOfClass:NSNumber.class]) return nil;
     if ([width doubleValue] <= 0 || [height doubleValue] <= 0) return nil;
     long w = MAX(1, lround(pixels)), h = MAX(1, lround(pixels * [height doubleValue] / [width doubleValue]));
-    NSString *filled = [[url stringByReplacingOccurrencesOfString:@"{w}" withString:@(w).stringValue]
+    return [[url stringByReplacingOccurrencesOfString:@"{w}" withString:@(w).stringValue]
                         stringByReplacingOccurrencesOfString:@"{h}" withString:@(h).stringValue];
+}
+
+// The URL is a template ending in {w}x{h}bb.jpg; the same image comes as a PNG with its transparency.
+static NSURL *logoURL(id logo, CGFloat pixels) {
+    NSString *filled = artworkAddress(logo, pixels);
+    if (!filled) return nil;
     if ([filled hasSuffix:@".jpg"]) filled = [[filled substringToIndex:filled.length - 4] stringByAppendingString:@".png"];
     return [NSURL URLWithString:filled];
 }
@@ -75,7 +80,10 @@ static void artistAlbumPage(NSString *identifier, NSURL *url, NSUInteger page,
         }
         id data = json[@"data"], next = json[@"next"];
         if (status != 200 || ![data isKindOfClass:NSArray.class]) { done(nil, NO); return; }
-        [albums addObjectsFromArray:data];
+        for (id record in data) {
+            id title = dig(record, @"attributes/name");
+            if ([title isKindOfClass:NSString.class] && [title length]) [albums addObject:@{@"attributes":@{@"name":title}}];
+        }
         if (![data count] || !next || next == NSNull.null || [next isEqual:@""]) {
             SGLog(@"catalog artist id=%@: albums complete pages=%lu releases=%lu", identifier, (unsigned long)page, (unsigned long)albums.count);
             done(albums, YES);
@@ -166,47 +174,59 @@ void SGMotionArtistArtwork(NSString *artist, NSArray<NSString *> *titles, CGFloa
                 done(nil, nil, failed ? SGMotionArtistArtworkMetadataFailed : SGMotionArtistArtworkNeedsEvidence);
                 return;
             }
-            void (^assetsForResource)(NSDictionary *) = ^(NSDictionary *resource) {
-            if (generation != sg_generation) { done(nil, nil, SGMotionArtistArtworkMetadataFailed); return; }
-            dispatch_group_t assets = dispatch_group_create();
+            NSURL *imageURL = photo ? logoURL(dig(match, @"attributes/artwork"), pixels) : nil;
             __block UIImage *image = nil;
             __block NSURL *file = nil;
-            NSURL *imageURL = photo ? logoURL(dig(match, @"attributes/artwork"), pixels) : nil;
+            __block NSURL *master = nil;
+            __block NSDictionary *resource = nil;
+            __block BOOL photoPending = imageURL != nil, motionPending = motion;
+            __block SGMotionArtistArtworkOutcome outcome = SGMotionArtistArtworkFinished;
+            void (^publish)(void) = ^{
+                if (photoPending || motionPending) {
+                    if ((image || file) && generation == sg_generation) done(image, file, SGMotionArtistArtworkPartial);
+                    return;
+                }
+                catalogDiagnostic(identity, @"fields", [NSString stringWithFormat:@"artwork=%d editorialArtwork=%d editorialVideo=%d motionArtistSquare1x1=%d squareVideo=%d",
+                    dig(match, @"attributes/artwork") != nil, dig(match, @"attributes/editorialArtwork") != nil,
+                    dig(resource, @"attributes/editorialVideo") != nil,
+                    dig(resource, @"attributes/editorialVideo/motionArtistSquare1x1/video") != nil,
+                    dig(resource, @"attributes/editorialVideo/motionSquareVideo1x1/video") != nil]);
+                catalogDiagnostic(identity, @"assets", [NSString stringWithFormat:@"assets photo=%@ motion=%@ LowDataDownloads=%@",
+                    !photo ? @"off" : image ? @"ready" : imageURL ? @"failed" : @"absent",
+                    !motion ? @"off" : file ? @"ready (download/cache)" : master ? @"failed (playlist/download)" : @"absent",
+                    SGFlag(SGKeyMotionLowData, NO) ? @"allowed" : @"blocked on constrained networks"]);
+                done(image, file, outcome);
+            };
             if (imageURL) {
-                dispatch_group_enter(assets);
                 lookUp([@"artist-photo\n" stringByAppendingString:imageURL.absoluteString], ^(UIImage *value) {
                     image = value;
-                    dispatch_group_leave(assets);
+                    photoPending = NO;
+                    publish();
                 }, ^(void (^answer)(id, BOOL)) {
                     fetch(requestFor(imageURL), ^id(NSData *data) { return [UIImage imageWithData:data]; },
                           ^(UIImage *value, NSInteger status) { answer(value, status == 200); });
                 });
             }
-            id video = dig(resource, @"attributes/editorialVideo/motionArtistSquare1x1/video");
-            if (![video isKindOfClass:NSString.class]) video = dig(resource, @"attributes/editorialVideo/motionSquareVideo1x1/video");
-            catalogDiagnostic(identity, @"fields", [NSString stringWithFormat:@"artwork=%d editorialArtwork=%d editorialVideo=%d motionArtistSquare1x1=%d squareVideo=%d",
-                dig(match, @"attributes/artwork") != nil, dig(match, @"attributes/editorialArtwork") != nil,
-                dig(resource, @"attributes/editorialVideo") != nil,
-                dig(resource, @"attributes/editorialVideo/motionArtistSquare1x1/video") != nil,
-                dig(resource, @"attributes/editorialVideo/motionSquareVideo1x1/video") != nil]);
-            NSURL *master = motion && [video isKindOfClass:NSString.class] ? [NSURL URLWithString:video] : nil;
-            if (master) {
-                dispatch_group_enter(assets);
+            if (!motion) { if (!imageURL) publish(); return; }
+            void (^assetsForResource)(NSDictionary *) = ^(NSDictionary *value) {
+                resource = value;
+                if (generation != sg_generation || !resource) {
+                    outcome = SGMotionArtistArtworkMetadataFailed;
+                    motionPending = NO;
+                    publish();
+                    return;
+                }
+                id video = dig(resource, @"attributes/editorialVideo/motionArtistSquare1x1/video");
+                if (![video isKindOfClass:NSString.class]) video = dig(resource, @"attributes/editorialVideo/motionSquareVideo1x1/video");
+                master = [video isKindOfClass:NSString.class] ? [NSURL URLWithString:video] : nil;
+                if (!master) { motionPending = NO; publish(); return; }
                 NSString *key = [NSString stringWithFormat:@"artist-motion\n%@\n%.0f", master.absoluteString, pixels];
                 lookUp(key, ^(NSURL *remote) {
-                    if (generation != sg_generation) { dispatch_group_leave(assets); return; }   // asked before a clear
-                    SGMotionFile(remote, ^(NSURL *local) { file = local; dispatch_group_leave(assets); });
+                    if (generation != sg_generation) { motionPending = NO; publish(); return; }
+                    SGMotionFile(remote, ^(NSURL *local) { file = local; motionPending = NO; publish(); });
                 }, ^(void (^answer)(id, BOOL)) { wholeFileOf(master, pixels, answer); });
-            }
-            dispatch_group_notify(assets, dispatch_get_main_queue(), ^{
-                catalogDiagnostic(identity, @"assets", [NSString stringWithFormat:@"assets photo=%@ motion=%@ LowDataDownloads=%@",
-                    !photo ? @"off" : image ? @"ready" : imageURL ? @"failed" : @"absent",
-                    !motion ? @"off" : file ? @"ready (download/cache)" : master ? @"failed (playlist/download)" : @"absent",
-                    SGFlag(SGKeyMotionLowData, NO) ? @"allowed" : @"blocked on constrained networks"]);
-                done(image, file, motion && !resource ? SGMotionArtistArtworkMetadataFailed : SGMotionArtistArtworkFinished);
-            });
             };
-            if (!motion) { assetsForResource(nil); return; }
+            if (generation != sg_generation) { assetsForResource(nil); return; }
             NSString *identifier = dig(match, @"id");
             lookUp([@"artist-resource\n" stringByAppendingString:identifier], assetsForResource, ^(void (^answer)(id, BOOL)) {
                 SGLog(@"catalog artist %@: resource request id=%@ extend=editorialVideo", artist, identifier);
