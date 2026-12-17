@@ -285,10 +285,10 @@ void ShaderHostRefreshFeed(void) {
         return;
     }
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
-        // The foreground observer refreshes the player on return. Only an
-        // imported Lock Screen effect can use a track-specific palette now.
+        // Cinema cards already have a complete background. Avoid fetching
+        // album art and sampling its palette until the player is visible.
         SGPortShader *lock = SGShaderPortLockPick();
-        if (!lock || lock.builtInPrism || SGCloverPaused()) return;
+        if (!lock || lock.cinemaPoster || lock.builtInPrism || SGCloverPaused()) return;
     }
     NSInteger rgb = SGRAccentRGB();
     feed.accent = [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0

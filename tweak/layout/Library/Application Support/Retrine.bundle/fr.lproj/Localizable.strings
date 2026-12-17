@@ -885,8 +885,12 @@
 "settings.clover.adjust_hint" = "Choisissez d’abord un effet réglable.";
 "settings.clover.after_dark" = "Après la tombée de la nuit";
 "settings.clover.animation" = "Animation";
+"settings.clover.atmospheres" = "Ambiances";
+"settings.clover.attached" = "Vidéo ajoutée à la scène";
 "settings.clover.background" = "Choisissez Désactivé pour retrouver votre fond habituel.";
 "settings.clover.card" = "Carte avec paroles synchronisées";
+"settings.clover.clip_note" = "La vidéo tourne en boucle sans son pendant la lecture. Réduire les animations conserve l’image fixe.";
+"settings.clover.dance" = "Les danseurs suivent la musique. Ajoutez une vidéo si vous souhaitez remplacer l’animation.";
 "settings.clover.drama" = "Drame et suspense";
 "settings.clover.effects" = "Effets";
 "settings.clover.failed" = "Échec de l’importation";
@@ -897,9 +901,12 @@
 "settings.clover.imported_into" = "%@ a été ajouté à %@.";
 "settings.clover.included" = "Inclus avec Clover";
 "settings.clover.keywords" = "Clover shaders Prism Metal WGSL effets fond animé lecteur paroles écran verrouillé";
+"settings.clover.listening_room" = "Salon d’écoute";
 "settings.clover.lock_note" = "Gardez Spotify ouvert pendant la préparation du clip. Choisissez Désactivé pour retrouver votre pochette habituelle.";
 "settings.clover.lock_screen" = "Écran verrouillé";
 "settings.clover.lyrics" = "Paroles";
+"settings.clover.match" = "Suivre le lecteur";
+"settings.clover.match_note" = "Affiche la scène de cinéma choisie avec les paroles synchronisées. Les autres effets utilisent la pochette de l’album.";
 "settings.clover.name" = "Clover";
 "settings.clover.paused" = "Clover est en pause";
 "settings.clover.power" = "Le mode économie d’énergie suspend Clover. Vos choix sont conservés si vous désactivez Clover.";
@@ -910,15 +917,18 @@
 "settings.clover.resume" = "Les effets reprennent quand le mode économie d’énergie est désactivé et que votre appareil a refroidi.";
 "settings.clover.retry" = "Touchez pour réessayer.";
 "settings.clover.scifi" = "Science-fiction";
+"settings.clover.still" = "La scène reste fixe tant que vous n’ajoutez pas une vidéo de 30 secondes maximum depuis Fichiers.";
 "settings.clover.subtitle" = "Choisissez des effets animés pour votre musique.";
 "settings.clover.tab_bar" = "Barre d’onglets";
 "settings.clover.trust" = "Importez uniquement des effets de confiance. Les fichiers sont compilés sur cet appareil.";
 "settings.clover.try_prism" = "Choisissez une scène dans Lecteur, puis touchez l’image pendant la lecture pour interagir.";
+"settings.clover.typography" = "Typographie";
 "settings.clover.use" = "Utiliser maintenant";
 "settings.clover.video" = "Choisir une vidéo pour la scène";
 "settings.clover.video_error" = "Impossible d’enregistrer la vidéo. Choisissez un fichier MP4 ou MOV lisible de 30 secondes et 100 Mo maximum.";
 "settings.clover.video_hint" = "Lisez en boucle une vidéo sans son de 30 secondes maximum depuis Fichiers. Elle reste sur cet appareil.";
 "settings.clover.video_remove" = "Supprimer la vidéo de la scène";
+"settings.clover.visualizers" = "Visualiseurs";
 "settings.clover.web_layout" = "Utiliser le design d’origine";
 "settings.clover.web_layout_note" = "Par défaut, Clover utilise une mise en page native simplifiée. Afficher le design importé avec WebKit peut consommer plus de batterie.";
 

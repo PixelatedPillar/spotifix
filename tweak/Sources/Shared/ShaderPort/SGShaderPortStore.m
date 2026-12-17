@@ -16,6 +16,7 @@
 @end
 
 static NSArray<SGPortShader *> *sg_library;
+static NSSet<NSString *> *sg_retired;
 NSNotificationName const SGShaderPortDidChangeNotification = @"SGShaderPortDidChange";
 NSNotificationName const SGShaderPortPaletteReadyNotification = @"SGShaderPortPaletteReady";
 NSNotificationName const SGShaderPortArtworkReadyNotification = @"SGShaderPortArtworkReady";
@@ -25,8 +26,19 @@ BOOL SGShaderPortOn(void) {
 }
 
 SGPortShader *SGShaderPortLockPick(void) {
-    if (@available(iOS 26.0, *))
-        return SGShaderPortOn() ? SGShaderPortPick(SGShaderPortSpotLockScreen) : nil;
+    if (@available(iOS 26.0, *)) {
+        SGPortShader *pick = SGShaderPortOn() ? SGShaderPortPick(SGShaderPortSpotLockScreen) : nil;
+        // Keep the checkmark on Match Player even as the active card changes.
+        if ([pick.identifier isEqual:@"builtin:match"]) {
+            SGPortShader *player = SGShaderPortPick(SGShaderPortSpotPlayer);
+            if (player.cinemaPoster) {
+                NSString *target = [@"cinema:" stringByAppendingString:player.identifier];
+                for (SGPortShader *card in SGShaderPortLibrary())
+                    if ([card.identifier isEqual:target]) return card;
+            }
+        }
+        return pick;
+    }
     return nil;
 }
 
@@ -357,6 +369,43 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableD
     }
 }
 
+// The catalog and its poster paths come exclusively from the resource bundle.
+// Resolve after collecting imports so a newer copy keeps the same card.
+static void addCinemaCards(NSMutableArray<SGPortShader *> *library) {
+    NSURL *folder = [SGResourceBundle().resourceURL URLByAppendingPathComponent:@"CinemaCards" isDirectory:YES];
+    NSData *data = [NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:@"catalog.json"]];
+    NSDictionary *catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![catalog isKindOfClass:NSDictionary.class]) { sg_retired = nil; return; }
+    NSMutableSet *retired = [NSMutableSet setWithArray:catalog[@"retired"] ?: @[]];
+    for (SGPortShader *player in library.copy) {
+        // An imported copy always takes precedence over a retired stock choice.
+        if (!player.problem &&
+            ((player.spot == SGShaderPortSpotPlayer && [player.identifier hasPrefix:@"workshop:"]) ||
+             (player.spot == SGShaderPortSpotLockScreen && [player.identifier hasPrefix:@"style:"])))
+            [retired removeObject:player.identifier];
+        if (player.spot != SGShaderPortSpotPlayer) continue;
+        if ([player.collection isEqual:@"Workshop"])
+            player.collection = catalog[@"workshop"][player.identifier] ?: player.collection;
+        if (!player.film) continue;
+        NSMutableDictionary *style = [catalog[@"cinema"][player.identifier] mutableCopy];
+        NSString *file = style[@"poster"];
+        if (!file.length) continue;
+        NSURL *poster = [folder URLByAppendingPathComponent:file];
+        if (![poster checkResourceIsReachableAndReturnError:nil]) continue;
+        player.cinemaPoster = poster;
+        style[@"poster"] = poster;
+        SGPortShader *card = lyricsCard();
+        card.identifier = [@"cinema:" stringByAppendingString:player.identifier];
+        card.collection = player.collection;
+        card.name = player.name;
+        card.film = player.film;
+        card.cinemaPoster = poster;
+        card.lockStyle = style;
+        [library addObject:card];
+    }
+    sg_retired = retired.copy;
+}
+
 static void scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
     NSString *resources = SGResourceBundle().resourceURL.URLByResolvingSymlinksInPath.path;
@@ -365,12 +414,16 @@ static void scan(void) {
         collect(root, YES, bundled ? root.lastPathComponent : nil, byID);
     }
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
+    addCinemaCards(library);
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
         return [a.name localizedStandardCompare:b.name];
     }];
     SGLog(@"shader port: %lu library effects", (unsigned long)library.count);
+    SGPortShader *match = lyricsCard();
+    match.name = SGL(@"settings.clover.match", @"Match Player");
+    match.identifier = @"builtin:match";
     sg_library = [@[prism(SGShaderPortSpotPlayer), prism(SGShaderPortSpotTabBar),
-                    prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen), lyricsCard()] arrayByAddingObjectsFromArray:library];
+                    prism(SGShaderPortSpotLyrics), match, lyricsCard(), prism(SGShaderPortSpotLockScreen)] arrayByAddingObjectsFromArray:library];
 }
 
 void SGShaderPortReloadLibrary(void) {
@@ -400,7 +453,14 @@ static NSString *pickKey(SGShaderPortSpot spot) {
 
 NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot) {
     NSString *picked = SGString(pickKey(spot));
-    return picked.length ? picked : @"off";
+    if (!picked.length) return @"off";
+    if ((spot == SGShaderPortSpotPlayer && [picked hasPrefix:@"workshop:"]) ||
+        (spot == SGShaderPortSpotLockScreen && [picked hasPrefix:@"style:"])) {
+        if (!sg_library) scan();
+        if ([sg_retired containsObject:picked])
+            return spot == SGShaderPortSpotLockScreen ? @"builtin:lyrics" : @"off";
+    }
+    return picked;
 }
 
 SGPortShader *SGShaderPortPick(SGShaderPortSpot spot) {
@@ -420,8 +480,11 @@ NSString *SGShaderPortPickName(SGShaderPortSpot spot) {
 }
 
 void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier) {
-    if (![SGShaderPortPickIdentifier(spot) isEqual:(identifier.length ? identifier : @"off")]) {
-        NSString *key = pickKey(spot);
+    // Compare against storage, so explicitly selecting a fallback also
+    // replaces a retired ID if it is imported again later.
+    NSString *key = pickKey(spot);
+    NSString *saved = SGString(key);
+    if (![(saved.length ? saved : @"off") isEqual:(identifier.length ? identifier : @"off")]) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         if (identifier.length) [defaults setObject:identifier forKey:key];
         else [defaults removeObjectForKey:key];
