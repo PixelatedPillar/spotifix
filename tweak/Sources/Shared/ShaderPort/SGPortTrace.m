@@ -182,16 +182,20 @@ static void drawTrace(CGContextRef c, UIImage *mask, NSData *spans, CGGradientRe
 
 - (BOOL)writeFile:(NSURL *)file artwork:(CGImageRef)artwork motion:(SGLyricsCardOverlay)motion
           current:(BOOL (^)(void))current {
-    if (!current() || !artwork) return NO;
+    long endMs = MIN(_sliceEndMs, _words.lastObject.end);
+    SGPortCueClock clock = _clock;
+    BOOL (^fresh)(void) = ^BOOL{
+        return current() && SGPortTraceFresh(clock, CACurrentMediaTime(), endMs);
+    };
+    if (!artwork || !fresh()) return NO;
     NSMutableData *spans = [NSMutableData data];
     UIImage *mask = traceMask(_text, _words, spans);
-    if (!mask || !current()) return NO;
+    if (!mask || !fresh()) return NO;
     // A request can follow the preview considerably later. Start from the
     // song clock at encoding time rather than replaying the start of the line.
     double rate = _clock.rate;
     double from = _clock.positionMs + (CACurrentMediaTime() - _clock.sampledAt) * rate * 1000.;
     double remaining = (_sliceEndMs - from) / (rate * 1000.);
-    if (remaining < .25 || from >= _words.lastObject.end) return NO;
     int32_t seconds = (int32_t)MIN(8., ceil(remaining + .5));
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGFloat ink[3];
@@ -206,7 +210,7 @@ static void drawTrace(CGContextRef c, UIImage *mask, NSData *spans, CGGradientRe
         double elapsed = phase * seconds * 1000.;
         if (motion) motion(c, elapsed / SGLyricsCardLoopMs);
         drawTrace(c, mask, spans, edge, tint, from + elapsed * rate, start, end, rate);
-    }, current);
+    }, fresh);
     CGGradientRelease(edge);
     return result;
 }

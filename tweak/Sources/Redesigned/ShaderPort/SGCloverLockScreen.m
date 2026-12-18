@@ -261,16 +261,22 @@ static BOOL canAnimate(SPTPlayerState *state) {
 
 // Only schedule changes of artwork, never a timer or Now Playing update per
 // word. Sampling the clock again on every wake handles seeks and late timers.
-static SGPortTrace *traceForState(SPTPlayerState *state, BOOL animate) API_AVAILABLE(ios(26.0)) {
-    SGKaraokeSetCloverLyricDemand(animate);
-    NSString *track = animate ? SGKaraokePlayingTrack() : nil;
+static SGPortTrace *traceForState(SPTPlayerState *state, BOOL enabled) API_AVAILABLE(ios(26.0)) {
+    SGKaraokeSetCloverLyricDemand(enabled);
+    if (!enabled) {
+        cueClock = (SGPortCueClock){0};
+        stopCue();
+        return nil;
+    }
+    NSString *track = SGKaraokePlayingTrack();
     NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
     if (track && !lines && !SGKaraokeLooking(track)) {
         // The source can be later in this same playback notification.
         NSUInteger round = generation;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (round != generation || !hadArtworkSupport || !selected || selected != SGShaderPortLockPick() || SGCloverPaused() ||
-                !canAnimate(SGPlayerState()) || ![track isEqual:SGKaraokePlayingTrack()] ||
+                !canAnimate(SGPlayerState()) || !SGFlag(SGKeyShaderPortCardTrace, NO) ||
+                ![track isEqual:SGKaraokePlayingTrack()] ||
                 SGKaraokeLooking(track) || SGKaraokeLinesForTrack(track)) return;
             SGKaraokeRequestLyrics(track);
         });
@@ -338,7 +344,7 @@ static void updateCard(SPTPlayerState *state, BOOL supported) API_AVAILABLE(ios(
     }
 
     BOOL animate = supported && canAnimate(state);
-    SGPortTrace *trace = traceForState(state, animate);
+    SGPortTrace *trace = traceForState(state, animate && SGFlag(SGKeyShaderPortCardTrace, NO));
     BOOL moving = animate && theme.length;
     // Every instrumental break reuses one clean background for this track.
     NSString *identifier = [NSString stringWithFormat:@"clover-card-%@-%d-%lu-%@", cardNamespace,
@@ -433,7 +439,8 @@ void ShaderHostInstallLockScreen(void) {
                                  SGLyricsOffsetsDidChangeNotification, SGLyricsWordTimingDidChangeNotification]) {
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    if (selected.lockStyle && (!note.object || [note.object isEqual:SGKaraokePlayingTrack()])) update();
+                    if (selected.lockStyle && SGFlag(SGKeyShaderPortCardTrace, NO) &&
+                        (!note.object || [note.object isEqual:SGKaraokePlayingTrack()])) update();
                 });
             }];
         }

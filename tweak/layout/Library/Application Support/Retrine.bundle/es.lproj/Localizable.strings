@@ -890,7 +890,9 @@
 "settings.clover.background" = "Elige Desactivado para usar tu fondo habitual.";
 "settings.clover.card" = "Tarjeta con letras sincronizadas";
 "settings.clover.card_motion" = "Animar tarjetas";
-"settings.clover.card_motion_detail" = "Las palabras se iluminan al cantarlas. Las tarjetas estáticas y las canciones sin sincronización por palabra solo muestran la imagen.";
+"settings.clover.card_motion_detail" = "Reproduce un bucle sin sonido en la pantalla de bloqueo. Desactívalo para ver una imagen fija.";
+"settings.clover.card_trace" = "Resaltar la letra (experimental)";
+"settings.clover.card_trace_detail" = "Resalta cada palabra sincronizada en las tarjetas animadas. iOS puede mostrar la letra con retraso.";
 "settings.clover.classics" = "Clásicos";
 "settings.clover.clip_note" = "Se repite sin sonido durante la reproducción. Con Reducir movimiento se muestra la imagen fija.";
 "settings.clover.dance" = "Los bailarines se mueven al ritmo de la música. Añade un vídeo solo si quieres sustituir la animación.";

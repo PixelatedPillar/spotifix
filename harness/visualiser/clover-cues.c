@@ -44,6 +44,17 @@ int main(void) {
     assert(SGPortTraceWake(3750, .5, -1, 6000) == 4.5);
     assert(SGPortTraceWake(6000, .5, -1, 6000) == -1);
     // A seek into a word starts partway through the highlight.
+    // The same deadline applies before encoding and before publication.
+    SGPortCueClock cue = {1000, 80., 1.};
+    assert(SGPortTraceFresh(cue, 80.5, 2350));
+    assert(!SGPortTraceFresh(cue, 80.5, 2349));
+    assert(!SGPortTraceFresh(cue, 80.56, 5000));
+    assert(!SGPortTraceFresh(cue, 79.9, 5000));
+    assert(!SGPortTraceFresh(cue, NAN, 5000));
+    assert(!SGPortTraceFresh(paused, 100., 8000));
+    assert(!SGPortTraceFresh(playing, 100., 6700));
+    assert(SGPortTraceFresh(playing, 100., 6900));
+
     assert(SGPortTraceProgress(990, 1000, 1200) == 0);
     assert(SGPortTraceProgress(1050, 1000, 1200) == .25);
     assert(SGPortTraceProgress(1800, 1000, 1200) == 1);

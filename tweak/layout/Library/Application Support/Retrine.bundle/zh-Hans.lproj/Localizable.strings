@@ -890,7 +890,9 @@
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "卡片动画";
-"settings.clover.card_motion_detail" = "歌词随演唱逐字亮起。静态卡片和没有逐字时间信息的歌曲仅显示封面。";
+"settings.clover.card_motion_detail" = "在锁定屏幕上循环播放无声动画。关闭后显示静态图片。";
+"settings.clover.card_trace" = "逐字高亮歌词（实验性）";
+"settings.clover.card_trace_detail" = "在动态卡片上逐字高亮同步歌词。iOS 可能会延迟显示歌词。";
 "settings.clover.classics" = "经典";
 "settings.clover.clip_note" = "播放音乐时，视频会静音循环播放。开启“减弱动态效果”后将显示静态画面。";
 "settings.clover.dance" = "舞者会随着音乐起舞。仅在想替换动画时才需要添加视频。";

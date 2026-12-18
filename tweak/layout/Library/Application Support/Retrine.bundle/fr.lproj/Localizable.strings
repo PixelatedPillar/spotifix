@@ -890,7 +890,9 @@
 "settings.clover.background" = "Choisissez Désactivé pour retrouver votre fond habituel.";
 "settings.clover.card" = "Carte avec paroles synchronisées";
 "settings.clover.card_motion" = "Animer les cartes";
-"settings.clover.card_motion_detail" = "Les mots s’éclairent au fil du chant. Les cartes fixes et les titres sans synchronisation mot à mot affichent seulement l’image.";
+"settings.clover.card_motion_detail" = "Affiche une animation en boucle sans son sur l’écran verrouillé. Désactivez cette option pour garder une image fixe.";
+"settings.clover.card_trace" = "Surligner les paroles (expérimental)";
+"settings.clover.card_trace_detail" = "Surligne chaque mot synchronisé sur les cartes animées. iOS peut afficher les paroles en retard.";
 "settings.clover.classics" = "Classiques";
 "settings.clover.clip_note" = "La vidéo tourne en boucle sans son pendant la lecture. Réduire les animations conserve l’image fixe.";
 "settings.clover.dance" = "Les danseurs suivent la musique. Ajoutez une vidéo si vous souhaitez remplacer l’animation.";

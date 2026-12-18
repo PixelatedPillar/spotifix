@@ -1,5 +1,6 @@
 // Adapted from SpyGdev/Clover for Spotifix on 2026-12-15. GPL-3.0, see README.md.
 #import "SGCloverHost.h"
+#import "Shared/ShaderPort/SGPortLyricMotion.h"
 #import "Redesigned/Lyrics/SGRKaraokeInternal.h"
 
 // Keep all private layout reads here. Both releases keep the same lyric model
@@ -137,7 +138,18 @@ static NSArray<SGPortLine *> *shaderLines(UIView *page, SEL cmd, SGPortShader *s
     CGFloat anchor = ShaderHostFloat(page, "_anchorTop", 0);
     frame->anchor = anchor > 0 ? anchor : page.bounds.size.height * SGRCloverAnchor;
     frame->timing = plain ? 0 : lines.firstObject.timing == SGKaraokeTimingWords ? 2 : 1;
-    if (!plain && ms >= 0) frame->position = (ms - SGKaraokeDelayMs()) * .001;
+    BOOL live = shader.bundledLyricVisualiser && !frame->reduceMotion;
+    BOOL gliding = scroll.dragging || scroll.decelerating;
+    BOOL sweeping = NO;
+    if (!plain && ms >= 0) {
+        double position = ms - SGKaraokeDelayMs();
+        if (live) {
+            position = SGPortLyricPosition(position, ShaderHostFloat(page, "_clock", position),
+                ShaderHostFloat(page, "_clockTime", 0), frame->displayTarget, frame->rate,
+                ShaderHostFloat(page, "_stillSince", 0) != 0, ShaderHostFloat(page, "_seekAt", 0) != 0);
+        }
+        frame->position = position * .001;
+    }
     NSMutableArray<SGPortLine *> *result = [NSMutableArray array];
     CALayer *scrollLayer = scroll.layer.presentationLayer ?: scroll.layer;
     CGFloat height = page.bounds.size.height;
@@ -197,9 +209,19 @@ static NSArray<SGPortLine *> *shaderLines(UIView *page, SEL cmd, SGPortShader *s
         record.side = line.align;
         record.lineTiming = line.timing == SGKaraokeTimingWords ? 2 : plain ? 0 : 1;
         record.seed = ((line.start * 2654435761u + index) & 0xffff) / 65536.f;
+        if (live && !plain) {
+            double age = frame->position - record.start, duration = record.end - record.start;
+            gliding |= age >= -.42 && age < .72;
+            sweeping |= SGPortLyricMoving(age, duration,
+                line.timing == SGKaraokeTimingWords || (line.timing == SGKaraokeTimingLine && estimate));
+        }
         atlas.record = record;
         [atlas updateAt:plain ? 0 : frame->position];
         [result addObject:atlas];
+    }
+    if (live && (gliding || sweeping)) {
+        float preferred = lyricsFrameRate().preferred;
+        frame->lyricHz = gliding ? preferred : MIN(preferred, 60.f);
     }
     return result;
 }

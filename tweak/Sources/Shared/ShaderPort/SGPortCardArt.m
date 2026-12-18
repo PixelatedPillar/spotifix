@@ -228,6 +228,7 @@ static void drawDashboard(Canvas c, CGFloat phase) {
 }
 
 static void drawProjection(Canvas c, CGFloat phase) {
+    (void)phase;
     for (int j = 0; j < 52; ++j) {
         CGFloat y = 327 + j * 5.5, w = 5 + scatter(j) * 17;
         box(c, 0x6de5ff, .32, 0, y, w, 1.5);
@@ -237,7 +238,6 @@ static void drawProjection(Canvas c, CGFloat phase) {
         CGFloat y = 393 - i * 8;
         arc(c, i == 1 ? 0x4be3ff : 0xff5fbc, .5, 1.3, 0, y, 114, y - 44, 366, y - 44, 480, y);
     }
-    glint(c, 0xffb7ec, 205 + 70 * phase, 364, 142);
     for (int i = 0; i < 12; ++i)
         box(c, 0xfa57cf, .18, 0, 587 + scatter(i) * 39, 71 + 352 * scatter(i + 8), 1.6);
 }

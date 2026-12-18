@@ -3,6 +3,7 @@
 // Lock Screen movie in SGShaderPortClip.m. All view and library access stays on main.
 #import "SGPortHost.h"
 #import "SGPortLyricAudio.h"
+#import "SGPortLyricMotion.h"
 #import <CoreMotion/CoreMotion.h>
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
@@ -137,6 +138,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     CADisplayLink *_link;
     CFTimeInterval _started, _lastFrame, _frozenAt;
     float _frameRate;
+    CFTimeInterval _lastLyricBackground;
     uint32_t _index;
     uint64_t _analysis;
     NSMutableData *_lyricEnvelope;
@@ -430,6 +432,16 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self wakeFrame];
 }
 
+- (void)requestFrameRateForLyrics:(float)lyricHz {
+    float rate = MIN(MAX(lyricHz, ceil(_shader.fps ?: 60)), self.window.screen.maximumFramesPerSecond);
+    if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair) rate = MIN(rate, 20.f);
+    if (_frameRate != rate) {
+        _frameRate = MAX(1.f, rate);
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(MIN(lyricHz > 30 ? 30.f : 15.f, _frameRate), _frameRate, _frameRate);
+        _tilt.deviceMotionUpdateInterval = 1. / MIN(60.f, _frameRate);
+    }
+}
+
 - (void)updateMotion {
     SPTPlayerState *state = SGPlayerState();
     if (_shader.problem || !self.window || CGRectIsEmpty(self.bounds) ||
@@ -455,14 +467,10 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         self.hidden = NO;
         _lastFrame = CACurrentMediaTime();
         _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(step:)];
+        _frameRate = 0;
+        _lastLyricBackground = 0;
     }
-    float rate = MIN(ceil(_shader.fps ?: 60), self.window.screen.maximumFramesPerSecond);
-    if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair) rate = MIN(rate, 20.f);
-    if (fresh || _frameRate != rate) {
-        _frameRate = MAX(1.f, rate);
-        _link.preferredFrameRateRange = CAFrameRateRangeMake(MIN(15.f, _frameRate), _frameRate, _frameRate);
-        _tilt.deviceMotionUpdateInterval = 1. / MIN(60.f, _frameRate);
-    }
+    [self requestFrameRateForLyrics:_shader.bundledLyricVisualiser ? _frameRate : 0];
     if (fresh) [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     else if (resume || (_link.paused && !_ownsField && shaderVisible(self.superview))) [self wakeFrame];
 }
@@ -842,7 +850,10 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
             return;
         }
     }
-    if (playing && now - _lastFrame < .92 / _frameRate) return;
+    // The system already paces lyric frames. A second wall-clock filter
+    // drops a full frame whenever the preceding callback arrived late.
+    BOOL lyricPlanes = _shader.bundledLyricVisualiser && _shader.backgroundPass;
+    if (!lyricPlanes && playing && now - _lastFrame < .92 / _frameRate) return;
     CAMetalLayer *metal = (CAMetalLayer *)self.layer;
     SGPortFrame frame = SGPortSnapshot(self.bounds.size, metal.contentsScale);
     // A static colour wash still follows the vocal clock without owning an audio tap.
@@ -906,7 +917,19 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     // word clocks and scroll positions in sg_shaderLines:device:frame:.
     if (_renderer.wantsLyrics || (_shader.spot == SGShaderPortSpotLyrics && !_shader.bundledLyricVisualiser))
         [self updateLyrics:&frame at:now];
-    if (needsAudio) [self audio:&frame at:now];
+    frame.displayTarget = link.targetTimestamp;
+    // Keep the previous background drawable on screen between its normal
+    // ticks. The text can glide at the page rate without another audio
+    // read, full-screen upscale or background presentation.
+    frame.lyricTextOnly = lyricPlanes && _ownsField && _index && !_backdrop.hidden &&
+        _backdrop.superlayer && _canvas.window == self.window &&
+        CGSizeEqualToSize(_backdrop.drawableSize, metal.drawableSize) &&
+        SGPortReuseLyricBackground(_lastLyricBackground, frame.displayTarget, _shader.fps);
+    if (needsAudio && !frame.lyricTextOnly) {
+        if (lyricPlanes && _lastLyricBackground > 0 && frame.displayTarget > _lastLyricBackground)
+            frame.delta = MIN(.1, frame.displayTarget - _lastLyricBackground);
+        [self audio:&frame at:now];
+    }
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
         // A transient shortage during presentation can clear on the next
@@ -917,10 +940,10 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
         return;
     }
     _unavailableSince = 0;
-    id<CAMetalDrawable> background = [self backdropFor:&frame];
+    id<CAMetalDrawable> background = frame.lyricTextOnly ? nil : [self backdropFor:&frame];
     // The full-size opaque pass must never land in front of the player controls,
     // even during presentation when the background field has not attached yet.
-    if (_shader.backgroundPass && !background) {
+    if (_shader.backgroundPass && !background && !frame.lyricTextOnly) {
         if (!_backdrop.superlayer) {
             [_page sg_restoreWords];
             _page = nil;
@@ -930,7 +953,8 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     if (_shader.linePass) {
         _page = (id)self.superview;
         _renderer.lines = [_page sg_shaderLines:_shader device:_renderer.device frame:&frame];
-        if (background) [self placeLinesInWindow:&frame];
+        if (background || frame.lyricTextOnly) [self placeLinesInWindow:&frame];
+        if (lyricPlanes) [self requestFrameRateForLyrics:frame.lyricHz];
     }
     _renderer.backdrop = background.texture;
     id<MTLCommandBuffer> command = [_renderer draw:frame into:drawable.texture opaque:NO];
@@ -967,7 +991,10 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
             });
         }
     }];
-    if (background) [command presentDrawable:background];
+    if (background) {
+        [command presentDrawable:background];
+        if (lyricPlanes) _lastLyricBackground = frame.displayTarget;
+    }
     [command presentDrawable:drawable];
     [command commit];
 }

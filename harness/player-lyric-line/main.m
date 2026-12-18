@@ -87,15 +87,15 @@ BOOL SGLyricsClipWriteTimedCard(NSURL *file, CGImageRef card, int32_t seconds, S
 }
 
 static void verifyLockTrace(void) {
-    SGPortCueClock clock = {1200, CACurrentMediaTime(), 1};
-    SGKaraokeLine *line = makeWords(@[word(@"moon", 0, 1000, NO), word(@"moon", 4000, 6000, NO)], 0, 6000, YES);
-    SGPortTrace *trace = [[SGPortTrace alloc] initWithLine:line nextLead:6100 clock:clock estimates:NO];
-    HARNESS_CHECK(trace && trace.sliceEndMs == 6100);
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 1)];
     UIImage *art = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [UIColor.blackColor setFill];
         UIRectFill(CGRectMake(0, 0, 1, 1));
     }];
+    SGPortCueClock clock = {1200, CACurrentMediaTime(), 1};
+    SGKaraokeLine *line = makeWords(@[word(@"moon", 0, 1000, NO), word(@"moon", 4000, 6000, NO)], 0, 6000, YES);
+    SGPortTrace *trace = [[SGPortTrace alloc] initWithLine:line nextLead:6100 clock:clock estimates:NO];
+    HARNESS_CHECK(trace && trace.sliceEndMs == 6100);
     HARNESS_CHECK(![trace writeFile:nil artwork:art.CGImage motion:nil current:^BOOL{ return NO; }]);
     HARNESS_CHECK([trace writeFile:nil artwork:art.CGImage motion:nil current:^BOOL{ return YES; }]);
     line.timing = SGKaraokeTimingLine;

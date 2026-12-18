@@ -11,6 +11,9 @@ typedef struct {
     BOOL playing, reduceMotion;
     NSInteger lineCount, focusLine;
     float sinceLine, nextLineIn;
+    CFTimeInterval displayTarget;
+    float lyricHz;
+    BOOL lyricTextOnly;
     float bass, mid, treble;
     float tiltX, tiltY, beat, beatPhase, beatCount, bpm, motion;
     float beatConfidence, tapX, tapY, tapAge, tapStreak, tapCount, newTaps;

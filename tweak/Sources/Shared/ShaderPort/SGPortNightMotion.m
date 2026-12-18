@@ -184,12 +184,6 @@ static void projection(Canvas c, CGFloat p) {
         line(c, i % 2 ? 0x98faff : 0xffb6f2, .37 * envelope(u), 1.1,
              x, v, x - 1, v + 7 + 16 * scatter(i + 89));
     }
-    // Track the bowed neon rail just above the title.
-    CGFloat s = .5 + .46 * wave(p), x = 480 * s;
-    CGFloat h = 385 - 132 * s * (1 - s);
-    glow(c, 0xff71d5, .46, x, h, 47);
-    diamond(c, 0xffdefb, .79, x, h, 39, 1.4);
-    diamond(c, 0xb1fbff, .82, x, h, 1.2, 7);
 }
 
 static void codeRain(Canvas c, CGFloat p) {
