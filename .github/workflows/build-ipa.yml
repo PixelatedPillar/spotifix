@@ -45,7 +45,7 @@ jobs:
   build:
     runs-on: ${{ inputs.runner == 'xcode-27' && 'xcode-27' || inputs.runner == 'macos-26-intel' && 'macos-26-intel' || 'macos-latest' }}
     # A stuck download or tool stops here instead of running for six hours.
-    timeout-minutes: 60
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
