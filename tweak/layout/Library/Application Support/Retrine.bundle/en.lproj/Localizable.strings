@@ -890,7 +890,9 @@
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Animate cards";
-"settings.clover.card_motion_detail" = "Timed words light up as they’re sung. Still cards and songs without word timing show only the artwork.";
+"settings.clover.card_motion_detail" = "Play a silent loop on the Lock Screen. Turn off for still artwork.";
+"settings.clover.card_trace" = "Trace lyrics (experimental)";
+"settings.clover.card_trace_detail" = "Highlight timed words on animated cards. iOS may start the lyrics late.";
 "settings.clover.classics" = "Classics";
 "settings.clover.clip_note" = "Loops silently during playback. Reduce Motion keeps the still.";
 "settings.clover.dance" = "The dancers move with the music. Add a video only if you want to replace the animation.";

@@ -890,7 +890,9 @@
 "settings.clover.background" = "기존 배경을 사용하려면 끄기를 선택하세요.";
 "settings.clover.card" = "동기화된 가사 카드";
 "settings.clover.card_motion" = "카드 애니메이션";
-"settings.clover.card_motion_detail" = "노래에 맞춰 단어가 밝아집니다. 정지 카드와 단어별 타이밍이 없는 곡에는 이미지만 표시됩니다.";
+"settings.clover.card_motion_detail" = "잠금 화면에서 무음 애니메이션을 반복 재생합니다. 끄면 정지 이미지가 표시됩니다.";
+"settings.clover.card_trace" = "가사 강조 표시(실험적 기능)";
+"settings.clover.card_trace_detail" = "움직이는 카드에서 동기화된 가사를 단어별로 강조합니다. iOS에서 가사가 늦게 표시될 수 있습니다.";
 "settings.clover.classics" = "클래식";
 "settings.clover.clip_note" = "재생 중에 소리 없이 반복됩니다. 동작 줄이기를 켜면 정지 이미지가 표시됩니다.";
 "settings.clover.dance" = "음악에 맞춰 춤을 춥니다. 애니메이션을 바꾸고 싶을 때만 동영상을 추가하세요.";

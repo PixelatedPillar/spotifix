@@ -890,7 +890,9 @@
 "settings.clover.background" = "Choose Off to use your usual background.";
 "settings.clover.card" = "Synced lyrics card";
 "settings.clover.card_motion" = "Tạo chuyển động cho thẻ";
-"settings.clover.card_motion_detail" = "Từng từ sáng lên theo giọng hát. Thẻ tĩnh và bài hát không có thời gian cho từng từ chỉ hiển thị hình ảnh.";
+"settings.clover.card_motion_detail" = "Phát hoạt ảnh lặp lại không tiếng trên Màn hình khóa. Tắt để dùng ảnh tĩnh.";
+"settings.clover.card_trace" = "Tô sáng lời bài hát (thử nghiệm)";
+"settings.clover.card_trace_detail" = "Tô sáng từng từ đã đồng bộ trên thẻ động. iOS có thể hiển thị lời bài hát muộn.";
 "settings.clover.classics" = "Cổ điển";
 "settings.clover.clip_note" = "Video lặp lại không tiếng khi phát nhạc. Khi bật Giảm chuyển động, cảnh sẽ hiển thị ảnh tĩnh.";
 "settings.clover.dance" = "Các vũ công chuyển động theo nhạc. Chỉ thêm video nếu bạn muốn thay thế hoạt ảnh.";

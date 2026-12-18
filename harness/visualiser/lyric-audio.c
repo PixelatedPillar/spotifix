@@ -1,4 +1,5 @@
 #include "../../tweak/Sources/Shared/ShaderPort/SGPortLyricAudio.h"
+#include "../../tweak/Sources/Shared/ShaderPort/SGPortLyricMotion.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -16,7 +17,37 @@ static SGPortLyricAudio sample(int fps) {
     return light;
 }
 
+static void verifyMotion(void) {
+    assert(fabs(SGPortLyricPosition(1001, 1000, 10, 10.016, 1, false, false) - 1016) < .001);
+    assert(fabs(SGPortLyricPosition(1001, 1000, 10, 10.016, 1.5, false, false) - 1024) < .001);
+    assert(SGPortLyricPosition(1001, 1000, 10, 10.1, 1, false, false) == 1001);
+    assert(SGPortLyricPosition(1001, 1000, 10, 10.016, 1, true, false) == 1001);
+    assert(SGPortLyricPosition(9000, 1000, 10, 10.016, 1, false, false) == 9000);
+    assert(SGPortLyricPosition(9000, 1000, 10, 10.016, 1, false, true) == 1000);
+    assert(!SGPortLyricMoving(-1, 4, true));
+    assert(SGPortLyricMoving(-.4, 4, false));
+    assert(SGPortLyricMoving(.6, 4, false));
+    assert(!SGPortLyricMoving(2, 4, false));
+    assert(SGPortLyricMoving(2, 4, true));
+    assert(SGPortLyricMoving(4.3, 4, false));
+    assert(!SGPortLyricMoving(4.5, 4, true));
+
+    for (int hz = 30; hz <= 120; hz *= 2) {
+        double last = 0;
+        int draws = 0;
+        for (int i = 0; i < hz; i++) {
+            double target = 1. + (double)i / hz;
+            if (!SGPortReuseLyricBackground(last, target, 30)) {
+                draws++;
+                last = target;
+            }
+        }
+        assert(draws == 30);
+    }
+}
+
 int main(void) {
+    verifyMotion();
     assert(SGPortLyricNeedsAudio(false, 1, 1, .9f));
     assert(!SGPortLyricNeedsAudio(true, 1, 1, .9f));
     assert(!SGPortLyricNeedsAudio(false, 0, 1, .9f));

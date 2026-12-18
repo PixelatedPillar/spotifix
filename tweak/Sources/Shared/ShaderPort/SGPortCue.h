@@ -47,6 +47,14 @@ static inline long SGPortTraceSliceEnd(long start, long end, long position, doub
     return start + (long)((next * length + slices - 1) / slices);
 }
 
+// iOS may wait before requesting the movie. Avoid offering a burst of
+// text if the request or encoder has already missed the phrase.
+static inline bool SGPortTraceFresh(SGPortCueClock clock, double now, long endMs) {
+    double age = now - clock.sampledAt;
+    if (!isfinite(clock.rate) || clock.rate <= 0 || !(age >= 0 && age <= .55)) return false;
+    return (endMs - clock.positionMs) / (1000. * clock.rate) - age >= .85;
+}
+
 static inline double SGPortTraceWake(long position, double rate, long nextLead, long sliceEnd) {
     if (!isfinite(rate) || rate <= 0) return -1;
     long next = nextLead;

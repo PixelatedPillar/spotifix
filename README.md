@@ -186,7 +186,9 @@ nearby lines fade out of focus. Scroll to read them clearly. Grey words
 light up as they’re sung, with a faint tint from the album cover. On songs timed by line, **Adjust effect →
 Simulate word timing** uses estimated word times. It shares the switch in
 Lyrics settings. With it off, those songs highlight one line at a time. Unsynced
-text stays readable without highlights.
+text stays readable without highlights. Short gaps keep the last line in
+focus until the next one moves up. The text can refresh faster than the
+background during a scroll or word highlight.
 
 Each visualiser takes a tint from the album cover. With monochrome covers,
 Trace uses silver, Levels uses terracotta and Iris uses champagne. Set
@@ -207,22 +209,22 @@ You can also choose any of these designs independently.
 - **Prism** plays a six-second loop of shifting light without lyrics.
 - **Synced lyrics card** frames the sleeve in a film strip. This is also the fallback for unmatched effects.
 
-**Clover → Lock Screen → Animate cards** is on by default. Cinema, album cards,
-Classics and imported lyric cards all use the same word-by-word highlight.
-Upcoming words stay dim. The current phrase fades away after the last word.
-Match Player follows the same rules. Prism and other video-only effects keep
-their original loops without lyrics.
+**Clover → Lock Screen → Animate cards** is on by default. Cards show the
+artwork alone unless you also turn on **Trace lyrics (experimental)**.
+This setting applies to Cinema, album cards, Classics, imported lyric cards
+and Match Player. Prism and other video-only effects keep their original loops.
 
+With tracing enabled, upcoming words stay dim and light up as they’re sung.
 Still previews, pauses, Reduce Motion and warm phones show artwork alone.
 Songs without word timing also show artwork alone unless you explicitly enable
 simulated words for line-timed lyrics. Turning off **Animate cards** keeps the
 artwork still and removes the words.
 
-Spotifix encodes a silent clip only when iOS requests video. It samples the song
-clock when encoding starts, cancels outdated work and reuses the background.
-iOS controls when a clip starts and can display only the preview, so word sync
-on the Lock Screen is approximate. Player shaders and custom scene videos
-stay in the app.
+Spotifix encodes a silent clip only when iOS requests video. It checks the song
+clock during encoding and skips phrases that would appear too late or too
+briefly. iOS controls when a clip starts and can display only the preview, so
+word sync on the Lock Screen is approximate. Player shaders and custom scene
+videos stay in the app.
 
 When Lock Screen motion is enabled, Spotifix keeps the regular album cover
 available for Control Center. If the cover arrives late, the motion poster

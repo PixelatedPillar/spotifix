@@ -544,7 +544,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     PUT("bpm",f.bpm);
     PUT("heard",level > .001);
     PUT("safeArea",f.safeArea.x,f.safeArea.y,f.safeArea.z,f.safeArea.w);
-    CGRect stage = _backdrop && f.scale > 0 && !CGRectIsEmpty(_stagePixels)
+    CGRect stage = (_backdrop || f.lyricTextOnly) && f.scale > 0 && !CGRectIsEmpty(_stagePixels)
         ? CGRectApplyAffineTransform(_stagePixels, CGAffineTransformMakeScale(1/f.scale, 1/f.scale))
         : CGRectMake(0, 0, width, height);
     PUT("column",stage.origin.x+f.margin,stage.origin.y,MAX(0,stage.size.width-2*f.margin),stage.size.height);
@@ -649,7 +649,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     }
 }
 
-- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target {
+- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target textOnly:(BOOL)textOnly {
     id<MTLTexture> canvas = _backdrop ?: target;
     NSUInteger w = canvas.width, h = canvas.height;
     if (_mapPass) {
@@ -660,7 +660,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [self drawLines:map map:YES];
         [map endEncoding];
     }
-    if (_backPass) {
+    if (_backPass && !textOnly) {
         _background = [self reuse:_background width:ceil(w*_backgroundScale) height:ceil(h*_backgroundScale) format:target.pixelFormat];
         if (!_background) return NO;
         id<MTLRenderCommandEncoder> back = beginPass(cmd,_background,NO);
@@ -672,7 +672,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     }
     id<MTLRenderCommandEncoder> encoder = beginPass(cmd,canvas,NO);
     if (!encoder) return NO;
-    if (_backPass) {
+    if (_backPass && !textOnly) {
         simd_float2 size = {w,h};
         [encoder setRenderPipelineState:_upscale];
         [encoder setFragmentBytes:&size length:sizeof(size) atIndex:0];
@@ -683,6 +683,8 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [encoder endEncoding];
         encoder = beginPass(cmd,target,NO);
         if (!encoder) return NO;
+    }
+    if (_backdrop || textOnly) {
         // Fragment [[position]] must stay in the same full-screen coordinates
         // as the line map. Clip the words without shifting their viewport.
         CGRect clip = CGRectIntersection(CGRectIntegral(_stagePixels),CGRectMake(0,0,target.width,target.height));
@@ -753,7 +755,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         _state = _nextState;
         _nextState = old;
     }
-    if (_linePass ? ![self encodeLines:command target:target] : ![self encodePlayer:command target:target opaque:opaque pipeline:_pipeline]) return nil;
+    if (_linePass ? ![self encodeLines:command target:target textOnly:frame.lyricTextOnly] : ![self encodePlayer:command target:target opaque:opaque pipeline:_pipeline]) return nil;
     // All reads precede this copy on the same queue, including when several frames are in flight.
     if (_feedback) {
         id<MTLBlitCommandEncoder> copy = [command blitCommandEncoder];

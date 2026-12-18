@@ -226,7 +226,7 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, rows)];
     if (spot == SGShaderPortSpotLockScreen) {
         SGModRow *motion = SGBlockSwitchRow(SGL(@"settings.clover.card_motion", @"Animate cards"),
-            SGL(@"settings.clover.card_motion_detail", @"Timed words light up as they’re sung. Still cards and songs without word timing show only the artwork."),
+            SGL(@"settings.clover.card_motion_detail", @"Play a silent loop on the Lock Screen. Turn off for still artwork."),
             ^BOOL { return SGEnabled(SGKeyShaderPortCardMotion); }, ^(BOOL on) {
                 SGSetEnabled(SGKeyShaderPortCardMotion, on);
                 [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
@@ -234,7 +234,16 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         motion.visible = ^BOOL {
             return SGShaderPortLockPick().lockStyle != nil;
         };
-        [sections addObject:SGSection(nil, @[motion])];
+        SGModRow *trace = SGBlockSwitchRow(SGL(@"settings.clover.card_trace", @"Trace lyrics (experimental)"),
+            SGL(@"settings.clover.card_trace_detail", @"Highlight timed words on animated cards. iOS may start the lyrics late."),
+            ^BOOL { return SGFlag(SGKeyShaderPortCardTrace, NO); }, ^(BOOL on) {
+                SGSetEnabled(SGKeyShaderPortCardTrace, on);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
+            });
+        trace.visible = ^BOOL {
+            return SGShaderPortLockPick().lockStyle != nil && SGEnabled(SGKeyShaderPortCardMotion);
+        };
+        [sections addObject:SGSection(nil, @[motion, trace])];
         SGModRow *web = SGBlockSwitchRow(SGL(@"settings.clover.web_layout", @"Use original design"), nil, ^BOOL{
             return SGPortUsesWebLayout(SGShaderPortPick(spot));
         }, ^(BOOL on) {
