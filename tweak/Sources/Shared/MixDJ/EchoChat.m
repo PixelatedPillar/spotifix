@@ -1,6 +1,13 @@
 #import "EchoChat.h"
 #import "EchoSpotify.h"
 #import "EchoPlaylist.h"
+#import "MixDJSources.h"
+#import "MixDJTaste.h"
+#import "Shared/ListeningStats/ListeningStats.h"
+#import "Shared/ListeningStats/SGPlayLog.h"
+#import "Shared/Navigation/Links.h"
+#import "Shared/Player/PlayerState.h"
+#import "Headers/SPTPlayer.h"
 #import "MixDJ.h"
 #import "MixDJBadge.h"
 #import "MixDJClaude.h"
@@ -152,11 +159,55 @@ static UIView *replyLine(NSString *text) {
     return line;
 }
 
+// Only the bounded, newest-first list touches the main-queue DJ caches.
+static void matchHistory(NSArray<SGPlay *> *plays, void (^done)(NSArray<NSDictionary *> *tracks)) {
+    NSSet *banned = [NSSet setWithArray:[SGMixDJTasteBans() valueForKey:@"name"]];
+    NSMutableArray *rows = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSMutableDictionary *> *byURI = [NSMutableDictionary dictionary];
+    for (SGPlay *play in plays) {
+        if ([banned containsObject:play.artist]) continue;
+        NSMutableDictionary *row = byURI[play.uri];
+        if (row) {
+            row[@"plays"] = @([row[@"plays"] integerValue]+1);
+            continue;
+        }
+        if (rows.count >= 400) continue;
+        row = [@{@"uri":play.uri, @"artist":play.artist, @"title":play.title, @"album":play.album ?: @"",
+                 @"tempo":SGMixDJSoundKnown(play.uri)[@"tempo"] ?: @0, @"plays":@1} mutableCopy];
+        byURI[play.uri] = row;
+        [rows addObject:row];
+    }
+    if (rows.count >= 15) { done(rows); return; }
+    SPTPlayerTrack *track = SGPlayerState().track;
+    NSString *seed = [track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] ? SGURIString(track.URI) : nil;
+    if (!SGMixDJIsTrackURI(seed)) { done(rows); return; }
+    // The only network seed is the song playing now, never the typed prompt.
+    SGMixDJSongMix(seed, ^(NSString *mix) {
+        if (!mix.length) { done(rows); return; }
+        SGMixDJPlaylistTracks(mix, 24, ^(NSArray<NSString *> *tracks, __unused NSString *name) {
+            if (!tracks.count) { done(rows); return; }
+            SGMixDJTrackInfo(tracks, ^(NSDictionary *info) {
+                for (NSString *uri in tracks) {
+                    NSDictionary *song = info[uri];
+                    NSString *artist = [song[@"artists"] firstObject];
+                    if (!artist.length || ![song[@"title"] length] || byURI[uri] ||
+                        [banned containsObject:artist] || SGMixDJTasteBanned(song[@"artistIDs"])) continue;
+                    [rows addObject:@{@"uri":uri, @"artist":artist, @"title":song[@"title"],
+                                      @"tempo":SGMixDJSoundKnown(uri)[@"tempo"] ?: @0}];
+                }
+                done(rows);
+            });
+        });
+    });
+}
+
 @interface SGEchoChat : UIViewController <UITextViewDelegate, UIAdaptivePresentationControllerDelegate>
 @end
 
 @implementation SGEchoChat {
     SGEchoSpotify *_spotify;
+    NSArray<SGPlay *> *_recent;
+    NSUInteger _historyGeneration, _historyCount;
     SGEchoRevision *_current;
     NSMutableArray<SGEchoRevision *> *_earlier;
     UILabel *_draftName;
@@ -171,7 +222,7 @@ static UIView *replyLine(NSString *text) {
     UILabel *_placeholder, *_notice;
     UIBarButtonItem *_share, *_undo;
     NSString *_privacy;
-    BOOL _busy, _ready, _focusedOnce;
+    BOOL _busy, _ready, _focusedOnce, _historyMode;
 }
 
 - (void)viewDidLoad {
@@ -254,7 +305,7 @@ static UIView *replyLine(NSString *text) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     self.navigationController.presentationController.delegate = self;
-    if (!_focusedOnce && _ready && !UIAccessibilityIsVoiceOverRunning()) [_input becomeFirstResponder];
+    if (!_focusedOnce && !UIAccessibilityIsVoiceOverRunning()) [_input becomeFirstResponder];
     _focusedOnce = YES;
 }
 
@@ -271,6 +322,9 @@ static UIView *replyLine(NSString *text) {
     items.spacing = 8;
     items.translatesAutoresizingMaskIntoConstraints = NO;
     [rail addSubview:items];
+    UIButton *history = suggestionButton(SGL(@"settings.echo.history", @"Listening history"));
+    [history addTarget:self action:@selector(useHistory) forControlEvents:UIControlEventTouchUpInside];
+    [items addArrangedSubview:history];
     NSArray *examples = @[
         @[SGL(@"settings.echo.focus_chip", @"PinkPantheress to focus"), SGL(@"settings.echo.focus", @"Help me lock in with lots of PinkPantheress")],
         @[SGL(@"settings.echo.drive_chip", @"Late-night R&B"), SGL(@"settings.echo.drive", @"Late-night R&B for the drive home")],
@@ -443,9 +497,8 @@ static UIView *replyLine(NSString *text) {
 
 - (void)share {
     if (_busy || !_current.draft) return;
-    NSMutableArray *lines = [NSMutableArray arrayWithObject:_current.name];
-    for (NSArray *song in _current.draft[@"songs"]) [lines addObject:[song componentsJoinedByString:@" — "]];
-    [self shareItem:[lines componentsJoinedByString:@"\n"]];
+    NSString *text = _current.shareText;
+    if (text.length) [self shareItem:text];
 }
 
 - (void)shareItem:(id)item {
@@ -456,26 +509,47 @@ static UIView *replyLine(NSString *text) {
 
 - (void)updateRoute {
     _ready = SGMixDJHasBrain();
+    // Never switch routes underneath an existing conversation. A history
+    // draft and its follow-ups must never become input to a cloud provider.
+    if (!_ready && !_current) _historyMode = YES;
     SGMixDJBrain brain = SGMixDJBrainSetting();
-    BOOL cloud = brain != SGMixDJBrainDevice && SGMixDJHasKey();
-    _privacy = cloud ? SGL(@"settings.echo.privacy", @"Echo may send your requests and drafts to Claude.") :
-        SGL(@"settings.echo.local", @"Apple Intelligence writes your draft on this iPhone.");
-    if (brain == SGMixDJBrainOpenAI) {
-        _privacy = _ready ? SGL(@"settings.echo.openai_privacy", @"Echo sends your requests and drafts to OpenAI.") :
-            SGL(@"settings.echo.openai_setup", @"Add your OpenAI API key to draft a playlist.");
+    BOOL cloud = !_historyMode && brain != SGMixDJBrainDevice && SGMixDJHasKey();
+    if (_historyMode) {
+        _privacy = SGL(@"settings.echo.history_privacy", @"Matches artists, songs and albums on this iPhone. With little history, Echo can fetch the current song’s radio from Spotify. Your request stays here.");
     } else if (!_ready) {
+        // The selected model became unavailable during a model-backed draft.
         _privacy = brain == SGMixDJBrainClaude ? SGL(@"settings.echo.claude_setup", @"Add your Claude API key to draft a playlist.") :
+            brain == SGMixDJBrainOpenAI ? SGL(@"settings.echo.openai_setup", @"Add your OpenAI API key to draft a playlist.") :
             brain == SGMixDJBrainDevice ? SGL(@"settings.echo.device_setup", @"Turn on Apple Intelligence or change the brain in DJ settings.") :
             SGL(@"settings.echo.setup", @"Enable Apple Intelligence or add a Claude key in DJ settings to draft a playlist.");
+    } else if (brain == SGMixDJBrainOpenAI) {
+        _privacy = SGL(@"settings.echo.openai_privacy", @"Echo sends your requests and drafts to OpenAI.");
+    } else {
+        _privacy = cloud ? SGL(@"settings.echo.privacy", @"Echo may send your requests and drafts to Claude.") :
+            SGL(@"settings.echo.local", @"Apple Intelligence writes your draft on this iPhone.");
     }
-    [_route setImage:[UIImage systemImageNamed:!_ready ? @"info.circle" : cloud ? @"cloud" : @"iphone"] forState:UIControlStateNormal];
+    [_route setImage:[UIImage systemImageNamed:cloud ? @"cloud" : @"iphone"] forState:UIControlStateNormal];
     _route.accessibilityLabel = SGL(@"settings.mixdj.brain", @"Brain");
     _route.accessibilityValue = _privacy;
+}
+
+- (void)useHistory {
+    if (_current || _busy) return;
+    _historyMode = YES;
+    [self render:nil];
 }
 
 - (void)showRoute {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mixdj.brain", @"Brain")
         message:_privacy preferredStyle:UIAlertControllerStyleAlert];
+    if (!_current && _ready && !_busy) {
+        NSString *choice = _historyMode ? SGL(@"settings.mixdj.brain", @"Brain") :
+            SGL(@"settings.echo.history", @"Listening history");
+        [alert addAction:[UIAlertAction actionWithTitle:choice style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *a) {
+            self->_historyMode = !self->_historyMode;
+            [self render:nil];
+        }]];
+    }
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.done", @"Done") style:UIAlertActionStyleDefault handler:nil]];
     SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];
@@ -489,8 +563,8 @@ static UIView *replyLine(NSString *text) {
     BOOL typing = self.requestText.length > 0;
     _placeholder.hidden = _input.text.length > 0;
     _send.hidden = !typing || _busy;
-    _examples.hidden = typing || _current.draft || !_ready || _busy;
-    _setup.hidden = _ready || _busy || SGMixDJBrainSetting() == SGMixDJBrainDevice;
+    _examples.hidden = typing || _current.draft || _historyMode || _busy;
+    _setup.hidden = _ready || _busy || _current || typing || SGMixDJBrainSetting() == SGMixDJBrainDevice;
     _action.hidden = !_busy && (!_current.draft || typing);
     [self.view setNeedsLayout];
 }
@@ -531,12 +605,12 @@ static UIView *replyLine(NSString *text) {
     wave.isAccessibilityElement = NO;
     [wave.heightAnchor constraintEqualToConstant:50].active = YES;
     [_body addArrangedSubview:wave];
-    UILabel *title = label(SGL(@"settings.echo.title", @"What’s the mood?"), UIFontTextStyleTitle1, UIColor.labelColor);
+    UILabel *title = label(_historyMode ? SGL(@"settings.echo.history", @"Listening history") : SGL(@"settings.echo.title", @"What’s the mood?"), UIFontTextStyleTitle1, UIColor.labelColor);
     title.font = SGBrandDisplayFont(30, UIFontTextStyleTitle1);
     title.accessibilityTraits = UIAccessibilityTraitHeader;
     [_body addArrangedSubview:title];
     [_body setCustomSpacing:8 afterView:title];
-    [_body addArrangedSubview:label(SGL(@"settings.echo.hint", @"Start with an artist, a mood or an activity."), UIFontTextStyleCallout, SGQuietText())];
+    if (!_historyMode) [_body addArrangedSubview:label(SGL(@"settings.echo.hint", @"Start with an artist, a mood or an activity."), UIFontTextStyleCallout, SGQuietText())];
     [_body addArrangedSubview:label(_privacy, UIFontTextStyleFootnote, UIColor.secondaryLabelColor)];
 }
 
@@ -547,7 +621,8 @@ static UIView *replyLine(NSString *text) {
     _shade.hidden = !_current.draft;
     self.navigationItem.rightBarButtonItems = !_current ? nil : _earlier.count ? @[_share, _undo] : @[_share];
     self.navigationController.modalInPresentation = _current.draft && !_link;
-    _placeholder.text = _current.draft ? SGL(@"settings.echo.refine", @"More like this? Fewer vocals?") : SGL(@"settings.echo.prompt", @"Describe a playlist…");
+    _placeholder.text = _historyMode ? SGL(@"settings.echo.history_hint", @"Artist, song or album…") :
+        _current.draft ? SGL(@"settings.echo.refine", @"More like this? Fewer vocals?") : SGL(@"settings.echo.prompt", @"Describe a playlist…");
     _input.accessibilityLabel = _placeholder.text;
     UIView *latest = nil;
     if (!_current.draft) [self addWelcome];
@@ -592,7 +667,7 @@ static UIView *replyLine(NSString *text) {
     UIStackView *heading = [[UIStackView alloc] initWithArrangedSubviews:@[_draftName]];
     heading.alignment = UIStackViewAlignmentCenter;
     heading.spacing = 8;
-    if (!_link) {
+    if (!_link && !_historyMode) {
         UIButton *rename = [UIButton buttonWithType:UIButtonTypeSystem];
         [rename setImage:[UIImage systemImageNamed:@"pencil"] forState:UIControlStateNormal];
         rename.tintColor = highlight();
@@ -605,7 +680,8 @@ static UIView *replyLine(NSString *text) {
     [_card addArrangedSubview:heading];
     [_card setCustomSpacing:8 afterView:heading];
     if (reviewing) {
-        UILabel *hint = label(SGL(@"settings.echo.review", @"Tap a matched song to include or skip it. Only checked tracks will be saved."),
+        UILabel *hint = label(_historyMode ? SGL(@"settings.echo.history_review", @"Check the songs you want, then choose or create a playlist in Spotify.") :
+                              SGL(@"settings.echo.review", @"Tap a matched song to include or skip it. Only checked tracks will be saved."),
                               UIFontTextStyleFootnote, SGQuietText());
         [_card addArrangedSubview:hint];
         [_card setCustomSpacing:8 afterView:hint];
@@ -660,6 +736,7 @@ static UIView *replyLine(NSString *text) {
 
 - (void)updateAction {
     if (!_current.draft) return;
+    _share.enabled = !_busy && (!_current.uris || _current.selected.count > 0);
     UIButtonConfiguration *c = _action.configuration;
     c.showsActivityIndicator = NO;
     _action.enabled = YES;
@@ -667,8 +744,9 @@ static UIView *replyLine(NSString *text) {
         c.title = SGL(@"settings.echo.share", @"Share playlist link");
         c.image = [UIImage systemImageNamed:@"square.and.arrow.up"];
     } else if (_current.uris) {
-        c.title = [NSString stringWithFormat:SGL(@"settings.echo.save", @"Save privately (%ld)"), (long)_current.selected.count];
-        c.image = [UIImage systemImageNamed:@"lock.fill"];
+        c.title = _historyMode ? [NSString stringWithFormat:@"%@ (%lu)", SGL(@"settings.context_menu.quick.add_to_playlist", @"Add to Playlist"), (unsigned long)_current.selected.count] :
+            [NSString stringWithFormat:SGL(@"settings.echo.save", @"Save privately (%ld)"), (long)_current.selected.count];
+        c.image = [UIImage systemImageNamed:_historyMode ? @"text.badge.plus" : @"lock.fill"];
         _action.enabled = _current.selected.count > 0;
     } else {
         c.title = SGL(@"settings.echo.match", @"Match tracks on Spotify");
@@ -695,7 +773,44 @@ static UIView *replyLine(NSString *text) {
 
 - (void)configureBrain {
     __weak typeof(self) weakSelf = self;
-    SGMixDJAskForKey(^{ [weakSelf render:nil]; });
+    SGMixDJAskForKey(^{
+        SGEchoChat *chat = weakSelf;
+        if (!chat) return;
+        if (!chat->_current && !chat->_busy && !chat.requestText.length && SGMixDJHasBrain()) chat->_historyMode = NO;
+        [chat render:nil];
+    });
+}
+
+- (void)historyCandidates:(void (^)(NSArray<NSDictionary *> *tracks))done {
+    SGPlayLog *log = SGListeningLog();
+    if (!log) { done(@[]); return; }
+    __weak typeof(self) weakSelf = self;
+    [log loadWithCompletion:^{
+        SGEchoChat *chat = weakSelf;
+        if (!chat) return;
+        NSArray<SGPlay *> *snapshot = log.plays;
+        NSUInteger generation = log.playsGeneration;
+        if (chat->_recent && chat->_historyGeneration == generation && chat->_historyCount == snapshot.count) {
+            matchHistory(chat->_recent, done);
+            return;
+        }
+        // Older imports and URI-less rows can follow the freshest native play.
+        // Decoding the mapped history must not block playback or scrolling.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSArray *recent = SGRecentPlays(snapshot, 1500, ^BOOL(SGPlay *play) {
+                return SGMixDJIsTrackURI(play.uri) && play.artist.length && play.title.length;
+            });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                SGEchoChat *current = weakSelf;
+                if (!current) return;
+                if (log.playsGeneration != generation) { done(@[]); return; }
+                current->_recent = recent;
+                current->_historyCount = snapshot.count;
+                current->_historyGeneration = generation;
+                matchHistory(recent, done);
+            });
+        });
+    }];
 }
 
 - (void)send {
@@ -706,21 +821,28 @@ static UIView *replyLine(NSString *text) {
         return;
     }
     [_input resignFirstResponder];
-    if (!SGMixDJHasBrain()) {
-        [self render:nil];
-        if (SGMixDJBrainSetting() != SGMixDJBrainDevice) { [self configureBrain]; return; }
-        [self showRoute];
-        return;
+    if (!_historyMode && !SGMixDJHasBrain()) {
+        if (!_current) _historyMode = YES;
+        else {
+            [self render:nil];
+            if (SGMixDJBrainSetting() != SGMixDJBrainDevice) { [self configureBrain]; return; }
+            [self showRoute];
+            return;
+        }
     }
     NSMutableArray *history = [_current.messages mutableCopy] ?: [NSMutableArray array];
     [history addObject:message];
     if (history.count > 4) [history removeObjectAtIndex:0];
     [self setBusy:YES message:SGL(@"settings.echo.thinking", @"Putting the tracks in order…")];
     __weak typeof(self) weakSelf = self;
-    SGMixDJAskPlaylist(history, _current.draft, ^(NSDictionary *draft) {
+    void (^finish)(SGEchoRevision *) = ^(SGEchoRevision *revision) {
         SGEchoChat *chat = weakSelf;
         if (!chat) return;
-        if (!draft) {
+        if (!revision && chat->_historyMode) {
+            [chat render:SGL(@"settings.echo.history_empty", @"Play a song or add more listening history, then try again.")];
+            return;
+        }
+        if (!revision) {
             [chat render:(SGMixDJBrainSetting() == SGMixDJBrainDevice ? nil : SGMixDJCloudTryAgain()) ?: SGL(@"settings.echo.failed", @"Echo couldn’t make a list. Try naming an artist or check your DJ brain settings.")];
             return;
         }
@@ -730,10 +852,26 @@ static UIView *replyLine(NSString *text) {
             [chat->_earlier addObject:chat->_current];
             if (chat->_earlier.count > 4) [chat->_earlier removeObjectAtIndex:0];
         }
-        chat->_current = [[SGEchoRevision alloc] initWithDraft:draft requests:history previous:chat->_current];
+        chat->_current = revision;
         chat->_input.text = nil;
         chat->_link = nil;
         [chat render:nil];
+    };
+    SGEchoRevision *previous = _current;
+    if (_historyMode) {
+        [self historyCandidates:^(NSArray<NSDictionary *> *tracks) {
+            if (!weakSelf) return;
+            NSString *name = SGL(@"settings.echo.history", @"Listening history");
+            NSString *fallback = SGL(@"settings.echo.history_fallback", @"No direct match. Here are some songs from your listening history or song radio.");
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                SGEchoRevision *next = SGEchoHistoryRevision(tracks, history, previous, name, fallback);
+                dispatch_async(dispatch_get_main_queue(), ^{ finish(next); });
+            });
+        }];
+        return;
+    }
+    SGMixDJAskPlaylist(history, previous.draft, ^(NSDictionary *draft) {
+        finish(draft ? [[SGEchoRevision alloc] initWithDraft:draft requests:history previous:previous] : nil);
     });
 }
 
@@ -783,6 +921,16 @@ static UIView *replyLine(NSString *text) {
 - (void)primary {
     if (_busy || !_current.draft) return;
     if (_link) { [self shareItem:_link]; return; }
+    if (_historyMode) {
+        NSURL *picker = SGEchoPlaylistPicker(_current);
+        if (!picker || !SGOpenSpotifyURI(picker)) {
+            [self render:SGL(@"liked.failed", @"Couldn’t update the selected songs.")];
+            return;
+        }
+        // Only Spotify's picker can confirm the destination and save.
+        [self dismissViewControllerAnimated:YES completion:nil];
+        return;
+    }
     if (!_spotify.connected) { [self connect]; return; }
     [self.view endEditing:YES];
     __weak typeof(self) weakSelf = self;

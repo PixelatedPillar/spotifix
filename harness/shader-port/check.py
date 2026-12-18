@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check both libraries against the on-device Workshop loader, without requiring Metal."""
+"""Check bundled effects against the on-device Workshop loader, without requiring Metal."""
 from collections import Counter
 from hashlib import sha256
 import json
@@ -12,6 +12,7 @@ TWEAK = Path(__file__).resolve().parents[2] / "tweak"
 WORKSHOP = TWEAK / "CloverShaders"
 CINEMA = TWEAK / "layout/Library/Application Support/Retrine.bundle/ChromaShaders"
 CARDS = CINEMA.parent / "CinemaCards"
+ORIGINALS = CINEMA.parent / "SpotifixLyrics"
 
 
 def check(path, condition, message):
@@ -47,16 +48,36 @@ def validate(path, kind):
         check(path, asset, f"missing {name}")
         if image.get("hash"):
             check(path, sha256(asset.read_bytes()).hexdigest() == image["hash"], f"{name} hash mismatch")
+    if path.parent == ORIGINALS:
+        source = shader["msl"]
+        check(path, not slots and shader.get("passes", {}).get("background") is True and
+              all("chromaBackground" + stage in source for stage in ("Vertex", "Fragment")),
+              "expected a self-contained lyric visualiser with a background pass")
+        check(path, "audio" in manifest["uses"] and "chromaSoundTexture [[texture(3)]]" in source and
+              "chromaSoundTexture.sample(" in source, "missing live sound input")
+        check(path, manifest.get("smoothAudio") is True and manifest["font"].get("system") is True
+              and manifest["params"][-1]["type"] == "toggle" and "f.paramSlots[1].z" in source,
+              "missing native lyric styling or visualiser switch")
+        check(path, "chromaWordTexture" in source and "chromaLineDataTexture" in source and
+              "line.now" in source and "f.reduceMotion" in source,
+              "missing word timing or reduced motion handling")
+        check(path, [(p["id"], p["slot"]) for p in manifest["params"]] ==
+              [("light", 0), ("atmosphere", 3), ("response", 4), ("tint", 5), ("visualiser", 6)],
+              "lyric controls no longer match the uniform layout")
+        check(path, shader["id"] == "spotifix.lyrics." + path.stem.lower() and
+              manifest["name"] == path.stem and 0 < manifest["fps"] <= 30,
+              "unexpected visualiser identity or frame rate")
     if shader["id"] == "spotifix.cinema.vol3.case":
         check(path, manifest.get("danceRig") is True and manifest.get("sceneClip") is True,
               "Twist Contest needs both its dance rig and the optional clip input")
-        check(path, slots == {0, 1, 2}, "missing dance layer")
-        mask = next(i for i in manifest["images"] if i["slot"] == 2)
-        check(path, mask["file"] == "Steps.png" and mask.get("hash"), "missing joint map")
-        header = (path.with_suffix("") / mask["file"]).read_bytes()[:26]
-        check(path, header[:8] == b"\x89PNG\r\n\x1a\n" and
-              struct.unpack_from(">IIBB", header, 16) == (700, 1280, 8, 2),
-              "expected two RGB planes of 700 by 640 for the joint map")
+        check(path, slots == {0, 1, 2, 3}, "missing dance layer")
+        for slot, name, width, height in ((2, "Steps.png", 700, 1280), (3, "Count.png", 257, 32)):
+            layer = next(i for i in manifest["images"] if i["slot"] == slot)
+            check(path, layer["file"] == name and layer.get("hash"), f"missing {name} or hash")
+            header = (path.with_suffix("") / name).read_bytes()[:26]
+            check(path, header[:8] == b"\x89PNG\r\n\x1a\n" and
+                  struct.unpack_from(">IIBB", header, 16) == (width, height, 8, 2),
+                  f"expected {width} by {height} RGB8 for {name}")
     return shader["id"]
 
 
@@ -84,15 +105,28 @@ def check_catalog(groups):
         check(path, set(catalog[key]) == groups[group], f"{group} and catalog IDs differ")
     check(path, set(catalog["workshop"].values()) ==
           {"Listening Room", "Atmospheres", "Typography", "Visualizers"}, "unrecognized or empty collection")
+    editions = catalog["editions"]
+    check(path, len(editions) == 3 and {s["album"] for s in editions.values()} ==
+          {"Messages", "Duotone", "Newspaper"}, "invalid classic card set")
+    for identifier, style in editions.items():
+        check(path, identifier.startswith("style:") and identifier not in groups["LockScreen"] and
+              style["align"] in {"left", "center"} and style["font"] and
+              all(re.fullmatch(r"[0-9A-F]{6}", style[key]) for key in ("accent", "ink")),
+              "invalid native card or duplicate style ID")
+    groups["LockScreen"].update(editions)
     retired = set(catalog["retired"])
     check(path, not retired.intersection(groups["Cinema"] | groups["Player"] | groups["LockScreen"]),
           "active effect marked retired")
-    posters = set()
+    posters, themes = set(), set()
     for style in catalog["cinema"].values():
         name = style["poster"]
         check(path, name not in posters and re.fullmatch(r"[a-z0-9]+[.]jpg", name), "invalid or duplicate poster")
         check(path, style["align"] in {"left", "center"} and style["font"] and
-              re.fullmatch(r"[0-9A-F]{6}", style["accent"]), "invalid typography")
+              all(re.fullmatch(r"[0-9A-F]{6}", style[key]) for key in ("accent", "ink")), "invalid typography")
+        check(path, style["theme"] and style["theme"] not in themes, "missing or repeated art direction")
+        themes.add(style["theme"])
+        lift = style.get("lift", 0)
+        check(path, type(lift) is int and 0 <= lift <= 96, "poster offset exceeds the foreground")
         check(path, isinstance(style.get("bright", False), bool), "invalid contrast flag")
         posters.add(name)
         check_poster(CARDS / name)
@@ -114,11 +148,20 @@ def main():
             if kind in groups:
                 groups[kind].add(("style:" if kind == "LockScreen" else "workshop:") + identifier)
             counts[kind] += 1
+    originals = sorted(ORIGINALS.glob("*.json"))
+    check(ORIGINALS, {path.stem for path in originals} == {"Trace", "Levels", "Iris"},
+          "missing or unrecognised lyric visualiser")
+    for path in originals:
+        key = ("Lyrics", validate(path, "Lyrics"))
+        check(path, key not in seen, "duplicate lyric identifier")
+        seen.add(key)
+    counts["Visualisers"] = len(originals)
     counts["Cinema cards"] = check_catalog(groups)
+    counts["Lock Screen classics"] = len(groups["LockScreen"])
     for font in (WORKSHOP / "Fonts").rglob("*.ttf"):
         check(font, (font.parent / "OFL.txt").is_file(), "missing font licence")
         counts["Fonts"] += 1
-    for kind in ("Player", "Cinema", "Lyrics", "Cinema cards", "Fonts"):
+    for kind in ("Player", "Cinema", "Lyrics", "Visualisers", "Cinema cards", "Lock Screen classics", "Fonts"):
         check(WORKSHOP, counts[kind], f"no {kind} entries")
         print(f"{kind} {counts[kind]}")
 

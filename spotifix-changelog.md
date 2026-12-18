@@ -11,20 +11,24 @@ row. Retrine's own releases are in `CHANGELOG.md`, which the app does not show.
 
 * Open Look & navigation → Clover → Player to explore 20 interactive cinema effects across After Dark, Animation, Drama & Suspense and Sci-Fi.
 * In Wings of Light, tap a wing to start Third Impact. Tap the red sphere to reveal the album cover.
+* Choose Match Player in Clover → Lock Screen to follow your scene. Timed words light up across all lyric cards. Still previews show just the artwork.
+* Try Trace, Levels or Iris in Clover → Full-screen lyrics. Synced words light up with a hint of colour from the album cover.
 * Choose Gallery for large square covers on Home. Swipe through the previews to compare all four layouts.
 * Choose OpenAI (ChatGPT) in DJ → Brain and add your own API key for DJ picks, sets and Ask Echo.
-* Swipe through Ask Echo suggestions and undo changes to a playlist draft before saving it.
+* In Ask Echo, choose Listening history to build a playlist without an API key. Uncheck songs to leave them out when you save or share.
 
 ### Fixes
 
-* Echo refreshes its picks when you skip a song early.
+* Echo refreshes its picks after a skip and waits for playback to resume before starting a new automatic pick.
+* Translations and backing vocals stay visible with lyric effects on.
+* The sleep timer waits for track details to load before deciding a song or album has ended.
 * Showcase keeps album covers square and shows more of each playlist thumbnail.
 * Karaoke now works with 48 kHz stereo output.
 
 ### Performance
 
-* Turn on Optimized mode in Look & navigation to pause visual effects during Low Power Mode. Music and synced lyrics keep playing.
-* Clover renders lyrics on demand and reduces background activity when the player is off screen.
+* Optimized mode follows Low Power Mode by default. You can change this in Look & navigation. Music and synced lyrics keep playing.
+* Clover skips audio analysis for static lyric backgrounds and releases unused effects when Spotify goes into the background.
 
 ## 1.0.0 (2026-12-14)
 

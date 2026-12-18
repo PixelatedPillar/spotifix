@@ -103,7 +103,7 @@ void SGShaderPortLockClip(SGPortShader *shader, NSString *uri, void (^done)(NSUR
         feed.color1 = live.color1;
         feed.color2 = live.color2;
     }
-    SGPortFrame frame = SGPortSnapshot(CGSizeMake(kWidth, kHeight), 1, NO);
+    SGPortFrame frame = SGPortSnapshot(CGSizeMake(kWidth, kHeight), 1);
     // A repeatable loop, not a second playback clock. Cache by track, shader and visual inputs.
     frame.position = 0;
     frame.playing = YES;

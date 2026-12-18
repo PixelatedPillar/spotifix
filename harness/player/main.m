@@ -95,6 +95,7 @@
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGViewTree.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Settings/SGModPage.h"
@@ -9369,6 +9370,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     }
     // still: Animated with the full-screen cover off, and no Canvas until the scenario names one.
     if ([scenario() isEqualToString:@"still"]) {
+        // Exercise the independent iOS clip guard with the optional visual optimizations off.
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{SGKeyOptimizeLowPower: @NO}];
         harnessMotion = allowMotion;
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:@"spotifyglass.redesign.player.background"];
         [NSUserDefaults.standardUserDefaults setInteger:SGRPlayerBackgroundAnimated forKey:SGRKeyPlayerArtworkBackground];

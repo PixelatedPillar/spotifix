@@ -10,6 +10,53 @@ static NSDictionary *response(NSArray *content) {
     ]};
 }
 
+static void checkHistory(void) {
+    NSString *one = @"spotify:track:0123456789abcdefghijkl";
+    NSString *two = @"spotify:track:1123456789abcdefghijkl";
+    NSString *three = @"spotify:track:2123456789abcdefghijkl";
+    NSString *four = @"spotify:track:3123456789abcdefghijkl";
+    NSArray *tracks = @[
+        @{@"uri":@"spotify:episode:0123456789abcdefghijkl", @"artist":@"Sade", @"title":@"Talk"},
+        @{@"uri":@"spotify:track:0123456789abc!efghijkl", @"artist":@"Sade", @"title":@"Bad ID"},
+        @{@"uri":one, @"artist":@"Air", @"title":@"Alone", @"tempo":@77},
+        @{@"uri":one, @"artist":@"Air", @"title":@"Duplicate"},
+        @{@"uri":two, @"artist":@"Sade", @"title":@"King", @"tempo":@135},
+        @{@"uri":three, @"artist":@"Rosalía", @"title":@"Candy", @"album":@"Motomami"},
+        @{@"uri":four, @"artist":@"Someone", @"title":@"Stairway"}
+    ];
+    SGEchoRevision *first = SGEchoHistoryRevision(tracks, @[@"3 songs with ROSALIA"], nil, @"Mix", @"Recent");
+    HARNESS_CHECK(first.uris.count == 3 && [first.uris.firstObject isEqual:three]);
+    HARNESS_CHECK(first.selected.count == 3 && ![first.draft[@"reply"] length]);
+    [first.selected removeIndex:0];
+    SGEchoRevision *slow = SGEchoHistoryRevision(tracks, @[@"slow", @"without sade"], first, @"Mix", @"Recent");
+    HARNESS_CHECK(slow.uris.count == 3 && [slow.uris.firstObject isEqual:one] && ![slow.uris containsObject:two]);
+    HARNESS_CHECK(![slow.selected containsIndex:[slow.uris indexOfObject:three]]);
+    NSURLComponents *picker = [NSURLComponents componentsWithURL:SGEchoPlaylistPicker(slow) resolvingAgainstBaseURL:NO];
+    HARNESS_CHECK([picker.scheme isEqual:@"spotify"] && [picker.path isEqual:@"add-to-playlist"]);
+    HARNESS_CHECK([picker.queryItems.firstObject.name isEqual:@"entities"]);
+    NSString *picked = [@[one, four] componentsJoinedByString:@","];
+    HARNESS_CHECK([picker.queryItems.firstObject.value isEqual:picked]);
+    // A matched draft can leave out an unchecked song entirely. Its absence
+    // must not be treated as permission to add it when the next edit returns it.
+    SGEchoRevision *away = SGEchoHistoryRevision(tracks, @[@"without rosalia"], first, @"Mix", @"Recent");
+    HARNESS_CHECK(![away.uris containsObject:three] && away.selected.count == 3);
+    SGEchoRevision *back = SGEchoHistoryRevision(tracks, @[@"rosalia"], away, @"Mix", @"Recent");
+    HARNESS_CHECK([back.uris.firstObject isEqual:three] && ![back.selected containsIndex:0]);
+    HARNESS_CHECK(![SGEchoPlaylistPicker(back).absoluteString containsString:three]);
+    [back.selected addIndex:0];
+    SGEchoRevision *again = SGEchoHistoryRevision(tracks, @[@"rosalia"], back, @"Mix", @"Recent");
+    HARNESS_CHECK([again.selected containsIndex:0] && ![first.selected containsIndex:0]);
+    [slow.selected removeAllIndexes];
+    HARNESS_CHECK(!SGEchoPlaylistPicker(slow) && !slow.shareText);
+    SGEchoRevision *fast = SGEchoHistoryRevision(tracks, @[@"faster"], nil, @"Mix", @"Recent");
+    HARNESS_CHECK([fast.uris.firstObject isEqual:two] && fast.uris.count == 4);
+    SGEchoRevision *album = SGEchoHistoryRevision(tracks, @[@"Motomami"], nil, @"Mix", @"Recent");
+    HARNESS_CHECK([album.uris.firstObject isEqual:three]);
+    SGEchoRevision *noHit = SGEchoHistoryRevision(tracks, @[@"unfamiliar"], nil, @"Mix", @"Recent");
+    HARNESS_CHECK([noHit.draft[@"reply"] isEqual:@"Recent"]);
+    HARNESS_CHECK(!SGEchoHistoryRevision(@[], @[@"Sade"], nil, @"Mix", @"Recent"));
+}
+
 static void checkOpenAI(void) {
     // Local fixtures only. Never read an account key or send a request.
     NSString *key = [@"sk-proj-" stringByPaddingToLength:40 withString:@"x" startingAtIndex:0];
@@ -52,16 +99,20 @@ static void checkOpenAI(void) {
 int main(void) {
     @autoreleasepool {
         checkOpenAI();
+        checkHistory();
         NSDictionary *draft = SGEchoDraft(@{@"name": @"Focus", @"reply": @"Here is a mix.", @"songs": @[
             @" PinkPantheress | Break It Off ", @"pinkpantheress|break it off", @"bad", NSNull.null,
             @"Sade | Kiss of Life", @"Björk | Jóga", @"https://example.org | URL"]});
         NSArray *songs = draft[@"songs"];
         HARNESS_CHECK(songs.count == 3);
         SGEchoRevision *first = [[SGEchoRevision alloc] initWithDraft:draft requests:@[@"focus"] previous:nil];
+        HARNESS_CHECK([first.shareText componentsSeparatedByString:@"\n"].count == 4);
         [first reviewMatches:@[@"a", @"", @"b"]];
         HARNESS_CHECK(first.selected.count == 2 && ![first.selected containsIndex:1]);
         [first.selected removeIndex:0];
         first.customName = @"Quiet afternoon";
+        NSString *shared = [@"Quiet afternoon\n" stringByAppendingString:[songs[2] componentsJoinedByString:@" — "]];
+        HARNESS_CHECK([first.shareText isEqual:shared]);
         HARNESS_CHECK([first.draft[@"name"] isEqual:@"Focus"]);
         SGEchoRevision *revision = first;
         for (NSUInteger i = 1; i <= 5; i++) {

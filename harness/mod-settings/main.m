@@ -200,6 +200,59 @@ static void checkLayoutSettings(SGModRow *layout) {
     SGPrefsChanged();
 }
 
+// Rebuild the real switch between taps. The simulator normally never enters
+// Low Power Mode, which would hide a mismatch between the row and renderer.
+static void checkOptimizedMode(SGModRow *power) {
+    HARNESS_CHECK(power.defaultOn && !power.inverted && power.changed);
+    if (!power.changed) return;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id old = [defaults objectForKey:power.key], stock = [defaults objectForKey:SGKeyStock];
+    [defaults removeObjectForKey:power.key];
+    [defaults removeObjectForKey:SGKeyStock];
+    SGPrefsChanged();
+
+    Method method = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(isLowPowerModeEnabled));
+    __block BOOL lowPower = NO;
+    IMP fake = imp_implementationWithBlock(^BOOL(id process) { return lowPower; });
+    IMP original = method_setImplementation(method, fake);
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    UISwitch *(^openSwitch)(void) = ^UISwitch *{
+        SGModPage *page = [[SGModPage alloc] initWithTitle:power.title intro:nil
+                                                  sections:@[SGSection(nil, @[power])] footer:nil];
+        window.rootViewController = page;
+        window.hidden = NO;
+        [page.tableView layoutIfNeeded];
+        NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:0];
+        return (UISwitch *)[page.tableView cellForRowAtIndexPath:path].accessoryView;
+    };
+    UISwitch *toggle = openSwitch();
+    HARNESS_CHECK(toggle.isOn && !SGOptimizedModeActive() && ![defaults objectForKey:power.key]);
+    lowPower = YES;
+    HARNESS_CHECK(SGOptimizedModeActive());
+    for (NSNumber *enabled in @[@NO, @YES, @NO]) {
+        toggle.on = enabled.boolValue;
+        [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+        HARNESS_CHECK([[defaults objectForKey:power.key] isEqual:enabled]);
+        lowPower = NO;
+        HARNESS_CHECK(!SGOptimizedModeActive());
+        SGPrefsChanged();
+        toggle = openSwitch();
+        HARNESS_CHECK(toggle && toggle.isOn == enabled.boolValue);
+        lowPower = YES;
+        HARNESS_CHECK(SGOptimizedModeActive() == enabled.boolValue);
+    }
+    [defaults removeObjectForKey:power.key];
+    SGSetEnabled(SGKeyStock, YES);
+    HARNESS_CHECK(!openSwitch().isOn && !SGOptimizedModeActive());
+    window.hidden = YES;
+    method_setImplementation(method, original);
+    imp_removeBlock(fake);
+    [defaults setObject:stock forKey:SGKeyStock];
+    [defaults setObject:old forKey:power.key];
+    SGPrefsChanged();
+    power.changed(SGEnabled(power.key));
+}
+
 // A real search over the page Mod Settings makes: the places its rows are stored as are the rows' own names (their
 // searchIdentifier, else their key), never their titles, so a place survives a language switch and a look switch.
 static NSUInteger searchPlacesChecks(void) {
@@ -244,20 +297,7 @@ static NSUInteger searchPlacesChecks(void) {
     }
     check([namedSections isEqual:headings], @"six categories in navigation order");
     checkLayoutSettings(layout);
-    check(power && !power.defaultOn && power.changed, @"optimized mode is optional and applies live");
-    if (power.changed) {
-        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        id old = [defaults objectForKey:power.key];
-        for (NSNumber *enabled in @[@NO, @YES, @NO]) {
-            SGSetEnabled(power.key, enabled.boolValue);
-            power.changed(enabled.boolValue);
-            check(SGOptimizedModeActive() == (enabled.boolValue && NSProcessInfo.processInfo.lowPowerModeEnabled),
-                  @"the power switch follows iOS only when enabled");
-        }
-        [defaults setObject:old forKey:power.key];
-        SGPrefsChanged();
-        power.changed([old boolValue]);
-    }
+    checkOptimizedMode(power);
     // Search the visible language, but keep the stored place independent of it. Reindex the same open
     // page after a look switch, as live search does when settings change.
     BOOL savedLook = SGRedesignedUIStored();

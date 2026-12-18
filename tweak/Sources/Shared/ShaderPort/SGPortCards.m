@@ -1,31 +1,24 @@
 #import "SGPortCards.h"
 #import "SGPortCard.h"
-#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
 #import "Core/SGCore.h"
 #import <WebKit/WebKit.h>
 
 // Compatibility renderer for imported HTML/CSS only. The user must enable
-// the original design for this file. Prepare the playing track in the foreground,
-// current cue first, keeping only compressed images and a single reusable document.
+// the original design. Collect a single background per track, then release
+// WebKit. Native timing and glyph rendering stay outside the document.
 @interface SGPortCards : NSObject <WKNavigationDelegate>
 @property SGPortShader *pick;
-@property NSArray<SGKaraokeLine *> *lines;
 @property UIImage *cover;
 @property WKWebView *web;
 @property NSDictionary *setup, *meta;
-@property NSMutableDictionary<NSNumber *, NSData *> *images;
-@property NSMutableOrderedSet<NSNumber *> *pending;
+@property UIImage *image;
 @property (copy) void (^refresh)(void);
-@property NSInteger current;
-@property NSUInteger bytes;
 @property BOOL ready, busy;
 - (void)draw;
 @end
 
 static SGPortCards *cards;
-
-BOOL SGPortHasCachedCards(void) { return cards.images.count > 0; }
 
 void SGPortCardsReset(void) {
     cards.pick.clipStatus = nil;
@@ -59,12 +52,6 @@ static NSDictionary *setupFor(NSDictionary *style, UIImage *image) {
              @"cover":image ? [UIImageJPEGRepresentation(image,.87) base64EncodedStringWithOptions:0] ?: @"" : @""};
 }
 
-static NSString *stamp(SGKaraokeLine *line) {
-    if (!line) return @"";
-    long seconds = MAX(0,line.start/1000);
-    return [NSString stringWithFormat:@"%ld:%02ld",seconds/60,seconds%60];
-}
-
 @implementation SGPortCards
 - (void)webView:(WKWebView *)web didFinishNavigation:(WKNavigation *)navigation {
     self.ready = YES;
@@ -85,30 +72,11 @@ static NSString *stamp(SGKaraokeLine *line) {
 - (void)draw {
     if (cards != self || !_ready || _busy || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     if (SGCloverPaused() || !SGPortUsesWebLayout(_pick)) return;
-    // Paused playback only needs the current preview. Resume filling the
-    // cache from the transport observer when the song starts again.
-    if (_pending.count && _pending.firstObject.integerValue != _current &&
-        (SGPlayerState().isPaused || !SGPlayerState().isPlaying ||
-         NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair)) return;
-    if (!_pending.count || _bytes >= 24*1024*1024) {
-        _pick.clipStatus = _pending.count ? @"Partial cache" : @"Cards ready";
-        _web = nil;
-        _ready = NO;
-        return;
-    }
     _busy = YES;
-    NSNumber *key = _pending.firstObject;
-    [_pending removeObjectAtIndex:0];
-    NSInteger n = key.integerValue, i = n < 0 ? -n-2 : n;
-    SGKaraokeLine *line = n >= 0 ? _lines[i] : nil;
-    SGKaraokeLine *prev = i > 0 || (n < 0 && i == 0) ? _lines[line ? i-1 : i] : nil;
-    SGKaraokeLine *next = i+1 < (NSInteger)_lines.count ? _lines[i+1] : nil;
     NSMutableDictionary *d = _meta.mutableCopy;
-    [d addEntriesFromDictionary:@{@"index":@(i+1),@"count":@(_lines.count),
-        @"kind":line ? @"line" : i < 0 ? @"intro" : next ? @"gap" : @"outro",
-        @"line":line ? SGKaraokeLineText(line) ?: @"" : @"",
-        @"prev":prev ? SGKaraokeLineText(prev) ?: @"" : @"", @"next":next ? SGKaraokeLineText(next) ?: @"" : @"",
-        @"translation":line.translation ?: @"", @"time":stamp(line),@"prevTime":stamp(prev),@"nextTime":stamp(next)}];
+    [d addEntriesFromDictionary:@{@"index":@0, @"count":@0, @"kind":@"intro",
+        @"line":@"", @"prev":@"", @"next":@"", @"translation":@"",
+        @"time":@"", @"prevTime":@"", @"nextTime":@""}];
     __weak SGPortCards *weak = self;
     [_web callAsyncJavaScript:SGCardDraw arguments:@{@"setup":_setup ?: NSNull.null,@"d":d}
         inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld completionHandler:^(id height,NSError *error) {
@@ -119,7 +87,6 @@ static NSString *stamp(SGKaraokeLine *line) {
         if (SGCloverPaused() || !SGPortUsesWebLayout(job.pick) ||
             UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
             job.busy = NO;
-            [job.pending insertObject:key atIndex:0];
             return;
         }
         WKSnapshotConfiguration *config = [WKSnapshotConfiguration new];
@@ -127,16 +94,35 @@ static NSString *stamp(SGKaraokeLine *line) {
         [job.web takeSnapshotWithConfiguration:config completionHandler:^(UIImage *image,NSError *failure) {
             if (job != cards) return;
             if (!image) { [job failed:failure]; return; }
+            // Snapshot dimensions can be rounded to the display scale.
+            // Normalize once for the shared glyph coordinates, then release
+            // WebKit. No per-line snapshots or JPEG round trip.
+            job.ready = NO;
+            job.web.navigationDelegate = nil;
+            job.web = nil;
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
-                NSData *jpeg = UIImageJPEGRepresentation(image,.9);
+                UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+                format.scale = 1;
+                format.opaque = YES;
+                UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc]
+                    initWithSize:CGSizeMake(480, 640) format:format];
+                UIImage *background = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                    [UIColor.blackColor setFill];
+                    UIRectFill(CGRectMake(0, 0, 480, 640));
+                    [image drawInRect:CGRectMake(0, 0, 480, 640)];
+                    // Keep arbitrary bright templates legible behind the trace.
+                    const CGFloat rgba[] = {0,0,0,0, 0,0,0,.55};
+                    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+                    CGGradientRef shade = CGGradientCreateWithColorComponents(space, rgba, NULL, 2);
+                    CGContextDrawLinearGradient(context.CGContext, shade, CGPointMake(0, 300),
+                                                CGPointMake(0, 422), kCGGradientDrawsAfterEndLocation);
+                    CGGradientRelease(shade);
+                    CGColorSpaceRelease(space);
+                }];
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (job != cards) return;
-                    if (!jpeg) { [job failed:nil]; return; }
-                    job.images[key] = jpeg;
-                    job.bytes += jpeg.length;
-                    job.busy = NO;
-                    if (job.current == n) job.refresh();
-                    [job draw];
+                    job.image = background;
+                    job.refresh();
                 });
             });
         }];
@@ -144,33 +130,20 @@ static NSString *stamp(SGKaraokeLine *line) {
 }
 @end
 
-NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIImage *cover,
-                      NSInteger index, BOOL resting, void (^refresh)(void)) {
-    if (!SGPortUsesWebLayout(pick) || !lines.count) { SGPortCardsReset(); return nil; }
-    NSInteger key = resting ? -index-2 : index;
-    // Keep a usable snapshot set if another artwork variant arrives while locked.
+UIImage *SGPortCardFor(SGPortShader *pick, UIImage *cover, void (^refresh)(void)) {
+    if (!SGPortUsesWebLayout(pick)) { SGPortCardsReset(); return nil; }
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
-        return cards.pick == pick && cards.lines == lines ? cards.images[@(key)] : nil;
-    if (cards.pick != pick || cards.lines != lines || cards.cover != cover) {
+        return cards.pick == pick ? cards.image : nil;
+    if (cards.pick != pick || cards.cover != cover) {
         SGPortCardsReset();
         SGPortCards *job = cards = [SGPortCards new];
         job.pick = pick;
-        job.lines = lines;
         job.cover = cover;
         job.refresh = refresh;
-        job.images = [NSMutableDictionary dictionary];
-        job.pending = [NSMutableOrderedSet orderedSetWithObject:@(key)];
         SPTPlayerTrack *track = SGPlayerState().track;
         job.meta = @{@"title":track.trackTitle ?: @"", @"artist":track.artistName ?: @"",
                      @"album":[track.metadata[@"album_title"] description] ?: @"", @"dir":@"auto",
                      @"lang":NSLocale.preferredLanguages.firstObject ?: @"en"};
-        for (NSInteger j=0; j<(NSInteger)lines.count; j++) {
-            NSInteger i = (MAX(0,index)+j)%lines.count;
-            [job.pending addObject:@(i)];
-            if (i+1 == lines.count || lines[i+1].start > SGKaraokeSungEnd(lines[i])+2*SGKaraokeBreakMs)
-                [job.pending addObject:@(-i-2)];
-        }
-        [job.pending addObject:@(-1)];
         pick.clipStatus = @"Preparing cards";
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
             NSDictionary *setup = setupFor(pick.lockStyle,cover);
@@ -190,9 +163,6 @@ NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIIma
             });
         });
     }
-    cards.current = key;
-    NSUInteger position = [cards.pending indexOfObject:@(key)];
-    if (position != NSNotFound && position) [cards.pending moveObjectsAtIndexes:[NSIndexSet indexSetWithIndex:position] toIndex:0];
     [cards draw];
-    return cards.images[@(key)];
+    return cards.image;
 }

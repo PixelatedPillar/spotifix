@@ -31,10 +31,15 @@ SGPortShader *SGShaderPortLockPick(void) {
         // Keep the checkmark on Match Player even as the active card changes.
         if ([pick.identifier isEqual:@"builtin:match"]) {
             SGPortShader *player = SGShaderPortPick(SGShaderPortSpotPlayer);
-            if (player.cinemaPoster) {
-                NSString *target = [@"cinema:" stringByAppendingString:player.identifier];
-                for (SGPortShader *card in SGShaderPortLibrary())
-                    if ([card.identifier isEqual:target]) return card;
+            NSString *target = nil;
+            if (player.cinemaPoster) target = [@"cinema:" stringByAppendingString:player.identifier];
+            else if (player.builtInPrism) target = player.identifier;
+            else if (player.collection.length) target = [@"album:" stringByAppendingString:player.collection];
+            // Return a stable library object. Pending artwork requests check
+            // identity before publishing after a track or style change.
+            if (target) for (SGPortShader *card in SGShaderPortLibrary()) {
+                if (card.spot == SGShaderPortSpotLockScreen && !card.problem &&
+                    [card.identifier isEqual:target]) return card;
             }
         }
         return pick;
@@ -290,8 +295,8 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
     return shader;
 }
 
-// A visible, six-second loop in each picker, even on a fresh install with no Documents yet.
-// The same source tests the clock and reflected aspect on a phone, bar or 3:4 movie.
+// Two refracting glass bands. Both phases close at six seconds, so the
+// silent Lock Screen movie loops and stays reusable across track changes.
 static SGPortShader *prism(SGShaderPortSpot spot) {
     SGPortShader *shader = [SGPortShader new];
     shader.builtInPrism = YES;
@@ -309,15 +314,62 @@ static SGPortShader *prism(SGShaderPortSpot spot) {
          "    float2 p = float2((i << 1) & 2, i & 2);\n"
          "    return { float4(p * 2 - 1, 0, 1), p };\n"
          "}\n"
+         "float gleam(float d) { return 1.0f / (1.0f + d*d); }\n"
+         "float3 glassArc(float2 p, float t, float fold, float pulse) {\n"
+         "    float2 q = float2(.81f*p.x + .585f*p.y, .81f*p.y - .585f*p.x);\n"
+         "    q.y += fold * (.11f*sin(t + q.x*3.1f) - .12f*q.x);\n"
+         "    q *= float2(1.04f, 1.83f + fold*.25f*cos(t));\n"
+         "    float radius = length(q);\n"
+         "    float2 n = q / max(.001f, radius);\n"
+         "    float u = n.x * cos(t) + n.y * sin(t);\n"
+         "    float v = n.x*n.y;\n"
+         "    float edge = radius - (.494f + fold * .105f*v + .012f*pulse);\n"
+         "    float wall = .035f + .19f*(.5f + v) + .044f*u;\n"
+         "    float inner = edge + wall;\n"
+         "    float split = .002f + .013f*u*u;\n"
+         "    float3 cold = float3(.028f,.42f,1.1f);\n"
+         "    float3 hot = float3(1.28f,.265f,.054f);\n"
+         "    float3 tint = mix(cold, hot, smoothstep(-.58f,.55f,fold*n.x + u*.52f));\n"
+         "    float3 fringe = cold*gleam(108.f*(edge - split)) + hot*gleam(117.f*(edge + split));\n"
+         "    float spec = gleam(4.8f*(u-.21f)) + .6f*gleam(7.f*(u+.82f));\n"
+         "    float shell = smoothstep(-.025f,.0f,inner)*(1.f-smoothstep(-.005f,.02f,edge));\n"
+         "    float light = shell*(.07f+.6f*spec) + .34f*gleam(14.f*edge) + .25f*gleam(23.f*inner);\n"
+         "    float3 ray = tint*(light + .68f*gleam(122.f*inner)) + .45f*fringe;\n"
+         "    ray += (tint + .52f) * (.9f*gleam(184.f*edge) + .48f*gleam(160.f*(inner-.018f)))*(.22f+spec);\n"
+         "    float lens = inner - wall*(.54f + .39f*fold*n.y);\n"
+         "    float3 iris = mix(float3(.36f,.09f,1.f),float3(.02f,.95f,1.f),.5f+.5f*n.x);\n"
+         "    ray += iris * shell * (.24f + spec) * (gleam(142.f*lens)+.35f*gleam(98.f*(lens+.015f)));\n"
+         "    ray += (tint+.48f)*2.75f*gleam(240.f*edge)*gleam(9.f*(u+.82f));\n"
+         "    return ray * (.28f+.68f*spec+.25f*(1.f-n.y*n.y));\n"
+         "}\n"
          "fragment float4 port_fragment(Out in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {\n"
-         "    float t = u.time * 1.04719755;\n"
-         "    float x = in.uv.x * clamp(u.aspect, 0.8, 2.0);\n"
-         "    float wave = 0.5 + 0.25 * sin(4*x + t) + 0.12 * cos(7*x - t);\n"
-         "    float glow = exp(-5.0 * abs(in.uv.y - wave));\n"
-         "    float3 ink = mix(float3(0.06,0.82,1), float3(0.92,0.12,0.85), 0.5 + 0.5*cos(3*x-t));\n"
-         "    return float4(ink * (0.12 + glow * (0.42 + u.bass * 0.12)), 0.72);\n"
+         "    float t = u.time * 1.04719755f;\n"
+         "    float2 p = in.uv - float2(.5f, .506f);\n"
+         "    float aspect = clamp(u.aspect,.4f,4.f);\n"
+         "    p *= float2(max(1.f,aspect), max(1.f,1.f/aspect));\n"
+         "    if (aspect > 1.35f) p *= float2(1.08f/aspect,.31f);\n"
+         "    float beat = clamp(u.bass, 0.f, 1.f);\n"
+         "    float3 light = glassArc(p,t,1.f,beat) + .67f*glassArc(p*1.19f,-t+.92f,-1.f,beat);\n"
+         "    light *= 1.25f + .25f*beat;\n"
+         "    float3 rgb = float3(.012f,.015f,.035f) + light / (.68f * light + .91f);\n"
+         "    return float4(rgb, .84f);\n"
          "}\n";
     return shader;
+}
+
+NSString *SGShaderPortCollectionTitle(NSString *folder) {
+    if ([folder isEqual:@"Messages"]) return SGL(@"settings.lockscreen.lyrics_layout.choice.messages", @"Messages");
+    if ([folder isEqual:@"Newspaper"]) return SGL(@"settings.clover.newspaper", @"Newspaper");
+    if ([folder isEqual:@"Duotone"]) return SGL(@"settings.clover.duotone", @"Duotone");
+    if ([folder isEqual:@"Sci-Fi"]) return SGL(@"settings.clover.scifi", @"Sci-Fi");
+    if ([folder isEqual:@"After Dark"]) return SGL(@"settings.clover.after_dark", @"After Dark");
+    if ([folder isEqual:@"Drama & Suspense"]) return SGL(@"settings.clover.drama", @"Drama & Suspense");
+    if ([folder isEqual:@"Animation"]) return SGL(@"settings.clover.animation", @"Animation");
+    if ([folder isEqual:@"Listening Room"]) return SGL(@"settings.clover.listening_room", @"Listening Room");
+    if ([folder isEqual:@"Atmospheres"]) return SGL(@"settings.clover.atmospheres", @"Atmospheres");
+    if ([folder isEqual:@"Typography"]) return SGL(@"settings.clover.typography", @"Typography");
+    if ([folder isEqual:@"Visualizers"]) return SGL(@"settings.clover.visualizers", @"Visualizers");
+    return folder;
 }
 
 static SGPortShader *lyricsCard(void) {
@@ -325,7 +377,16 @@ static SGPortShader *lyricsCard(void) {
     card.name = SGL(@"settings.clover.card", @"Synced lyrics card");
     card.identifier = @"builtin:lyrics";
     card.spot = SGShaderPortSpotLockScreen;
-    card.lockStyle = @{};
+    card.lockStyle = @{@"album":@"Sleeve", @"font":@"AvenirNext-Bold", @"align":@"center"};
+    return card;
+}
+
+static SGPortShader *albumCard(NSString *collection, NSString *font, NSString *align) {
+    SGPortShader *card = lyricsCard();
+    card.name = SGShaderPortCollectionTitle(collection);
+    card.identifier = [@"album:" stringByAppendingString:collection];
+    card.collection = SGL(@"settings.clover.card", @"Synced lyrics card");
+    card.lockStyle = @{@"album":collection, @"font":font, @"align":align};
     return card;
 }
 
@@ -337,13 +398,14 @@ static NSArray<NSURL *> *contents(NSURL *folder) {
     return items;
 }
 
-static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableDictionary<NSString *, SGPortShader *> *byID) {
+static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSSet<NSString *> *oldStyles,
+                    NSMutableDictionary<NSString *, SGPortShader *> *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
     for (NSURL *item in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
     }]) {
         if (item.hasDirectoryPath) {
-            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundleFolder, byID);
+            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, bundleFolder, oldStyles, byID);
             continue;
         }
         NSString *ext = item.pathExtension.lowercaseString;
@@ -352,6 +414,9 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableD
             [item.URLByDeletingPathExtension URLByAppendingPathExtension:@"metal"].path]) continue;
         SGPortShader *shader = SGShaderPortRead(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent));
         if (!shader) continue;
+        // An app upgrade can leave old packaged CSS cards beside the new
+        // resources. Never apply this filter to a user's Documents folder.
+        if (shader.lockStyle && [oldStyles containsObject:shader.identifier]) continue;
         NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier];
         // Existing Workshop imports keep their settings and update the bundled
         // entry in place. Never list the same scene twice or lose its grouping.
@@ -364,6 +429,14 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableD
         BOOL cinema = [bundleFolder isEqual:legacyFolder] && !root && shader.spot == SGShaderPortSpotPlayer;
         BOOL workshop = [bundleFolder isEqual:currentFolder] && shader.spot == SGShaderPortSpotPlayer;
         shader.collection = cinema ? folder.lastPathComponent : workshop ? @"Workshop" : previous.collection;
+        if (shader.spot == SGShaderPortSpotLyrics) {
+            if ([bundleFolder isEqual:@"SpotifixLyrics"]) {
+                shader.collection = @"Spotifix";
+                shader.bundledLyricVisualiser = YES;
+            }
+            else if ([bundleFolder isEqual:currentFolder]) shader.collection = @"Workshop";
+        }
+        if (shader.lockStyle && !bundleFolder) shader.collection = nil;
         shader.film = cinema ? item.lastPathComponent.stringByDeletingPathExtension : previous.film;
         byID[key] = shader;
     }
@@ -371,11 +444,7 @@ static void collect(NSURL *folder, BOOL root, NSString *bundleFolder, NSMutableD
 
 // The catalog and its poster paths come exclusively from the resource bundle.
 // Resolve after collecting imports so a newer copy keeps the same card.
-static void addCinemaCards(NSMutableArray<SGPortShader *> *library) {
-    NSURL *folder = [SGResourceBundle().resourceURL URLByAppendingPathComponent:@"CinemaCards" isDirectory:YES];
-    NSData *data = [NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:@"catalog.json"]];
-    NSDictionary *catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    if (![catalog isKindOfClass:NSDictionary.class]) { sg_retired = nil; return; }
+static void addCinemaCards(NSMutableArray<SGPortShader *> *library, NSURL *folder, NSDictionary *catalog) {
     NSMutableSet *retired = [NSMutableSet setWithArray:catalog[@"retired"] ?: @[]];
     for (SGPortShader *player in library.copy) {
         // An imported copy always takes precedence over a retired stock choice.
@@ -408,13 +477,38 @@ static void addCinemaCards(NSMutableArray<SGPortShader *> *library) {
 
 static void scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
-    NSString *resources = SGResourceBundle().resourceURL.URLByResolvingSymlinksInPath.path;
+    NSURL *resources = SGResourceBundle().resourceURL.URLByResolvingSymlinksInPath;
+    NSURL *folder = [resources URLByAppendingPathComponent:@"CinemaCards" isDirectory:YES];
+    NSData *data = [NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:@"catalog.json"]];
+    NSDictionary *catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![catalog isKindOfClass:NSDictionary.class]) catalog = @{};
+    NSDictionary *editions = catalog[@"editions"];
+    NSMutableSet *oldStyles = [NSMutableSet setWithArray:catalog[@"retired"] ?: @[]];
+    // Reuse the original selection IDs. A valid manual import with that ID
+    // can still replace the native edition below.
+    for (NSString *identifier in editions) {
+        NSDictionary *style = editions[identifier];
+        SGPortShader *card = lyricsCard();
+        card.identifier = identifier;
+        card.name = SGShaderPortCollectionTitle(style[@"album"]);
+        card.collection = SGL(@"settings.clover.classics", @"Classics");
+        card.lockStyle = style;
+        byID[[NSString stringWithFormat:@"%ld:%@", (long)card.spot, identifier]] = card;
+        [oldStyles addObject:identifier];
+    }
+    collect([resources URLByAppendingPathComponent:@"SpotifixLyrics" isDirectory:YES],
+            YES, @"SpotifixLyrics", nil, byID);
     for (NSURL *root in shaderRoots()) {
-        BOOL bundled = [root.URLByDeletingLastPathComponent.path isEqual:resources];
-        collect(root, YES, bundled ? root.lastPathComponent : nil, byID);
+        BOOL bundled = [root.URLByDeletingLastPathComponent.path isEqual:resources.path];
+        BOOL local = [root.path isEqual:localRoot(root.lastPathComponent).path];
+        collect(root, YES, bundled ? root.lastPathComponent : nil, local ? nil : oldStyles, byID);
     }
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
-    addCinemaCards(library);
+    addCinemaCards(library, folder, catalog);
+    [library addObjectsFromArray:@[albumCard(@"Listening Room", @"AvenirNext-Bold", @"left"),
+                                   albumCard(@"Atmospheres", @"Georgia-Bold", @"center"),
+                                   albumCard(@"Typography", @"HelveticaNeue-Bold", @"left"),
+                                   albumCard(@"Visualizers", @"AvenirNext-DemiBold", @"center")]];
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
         return [a.name localizedStandardCompare:b.name];
     }];

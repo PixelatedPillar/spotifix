@@ -333,7 +333,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
             format.scale = 1;
             UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1536,288) format:format];
             UIImage *image = [r imageWithActions:^(UIGraphicsImageRendererContext *context) {
-                for (int i=0; i<MIN(3,_labels.count); i++) {
+                for (NSUInteger i = 0; i < MIN(3, _labels.count); i++) {
                     NSString *label = _labels[i];
                     if (!label.length) continue;
                     NSDictionary *a = @{NSFontAttributeName:[UIFont boldSystemFontOfSize:72],NSForegroundColorAttributeName:UIColor.whiteColor};
@@ -354,7 +354,10 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     if (_image == feed.artwork) return;
     _image = feed.artwork;
     CGImageRef image = _image.CGImage;
-    _artwork = image && _textures.count ? [self texture:image width:512 height:512] : nil;
+    // Line effects always bind glyph textures. Only binding 4 needs the
+    // full sleeve. Palette and artworkReady above still work without it.
+    BOOL needsArt = _linePass ? _textures[@4] != nil : _textures.count != 0;
+    _artwork = image && needsArt ? [self texture:image width:512 height:512] : nil;
 }
 
 // A transparent image of the sung line, separate from the karaoke controls and their gestures.

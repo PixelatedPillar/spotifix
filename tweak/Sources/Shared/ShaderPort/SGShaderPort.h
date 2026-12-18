@@ -18,6 +18,7 @@
 #define SGKeyShaderPortTabBar @"spotifyglass.shaderport.tabbar"
 #define SGKeyShaderPortLyrics @"spotifyglass.shaderport.lyrics"
 #define SGKeyShaderPortLockScreen @"spotifyglass.shaderport.lockscreen"
+#define SGKeyShaderPortCardMotion @"spotifyglass.shaderport.cardMotion"
 
 typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
     SGShaderPortSpotPlayer = 0,
@@ -61,7 +62,7 @@ void SGShaderPortChanged(void);
 @property (nonatomic, copy) NSString *webLayoutPreference; // only for imported cards with CSS
 @property (nonatomic) BOOL workshop;
 @property (nonatomic, copy) NSDictionary<NSNumber *, NSURL *> *imageFiles;
-@property (nonatomic) BOOL linePass, backgroundPass;
+@property (nonatomic) BOOL linePass, backgroundPass, bundledLyricVisualiser;
 @property (nonatomic) float fps, scale, backgroundScale;
 @property (nonatomic, copy) NSString *problem;      // nil while the file is whole
 @property (nonatomic) BOOL canRetry;                // transient renderer failure, file parsed successfully
@@ -92,6 +93,7 @@ void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 NSString *SGShaderPortImportDir(void);
 NSArray<NSURL *> *SGShaderPortFontFiles(void);
 // The imported shaders, scanned once and kept; rescan after files change.
+NSString *SGShaderPortCollectionTitle(NSString *folder);
 NSArray<SGPortShader *> *SGShaderPortLibrary(void);
 void SGShaderPortReloadLibrary(void);
 SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot);

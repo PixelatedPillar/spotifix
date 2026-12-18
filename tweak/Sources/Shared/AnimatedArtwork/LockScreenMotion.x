@@ -215,7 +215,8 @@ static void applyChoice(SGLockArtwork choice) {
     if (sg_choice == SGLockArtworkMotion) {
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
         // Clearing an animated extra resends its own dictionary. A standalone still has no extra to clear.
-        restore = !info[MPNowPlayingInfoProperty3x4AnimatedArtwork] && !info[MPNowPlayingInfoProperty1x1AnimatedArtwork]
+        restore = !info[MPMediaItemPropertyArtwork] && !info[MPNowPlayingInfoProperty3x4AnimatedArtwork]
+            && !info[MPNowPlayingInfoProperty1x1AnimatedArtwork]
             && SGLockMotionStillForInfo(info);
         @synchronized (SGLockCoverOffer.class) { sg_currentCover = sg_nextCover = nil; }
     }
@@ -233,7 +234,8 @@ static void loadStill(SGShownTrack *track) {
         if (!image || (track != sg_nextCover && track != sg_currentCover)) return;
         MPMediaItemArtwork *still = attachStill(track, image);
         // A paused skip may have had its only setter while the download was still in flight.
-        if (SGLockMotionStillForInfo(MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo) == still)
+        NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+        if (!info[MPMediaItemPropertyArtwork] && SGLockMotionStillForInfo(info) == still)
             SGNowPlayingResend(nil, nil);
     });
 }

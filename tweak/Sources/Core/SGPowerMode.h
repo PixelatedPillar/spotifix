@@ -1,10 +1,10 @@
 #import "SGPrefs.h"
 
-// The switch remembers permission to simplify visuals. Only iOS decides when
-// the temporary mode is active. Never write over individual style preferences.
+// Follow iOS by default. A saved opt-out or a reset to stock still wins.
+// Never write over individual style preferences as power conditions change.
 #define SGKeyOptimizeLowPower @"spotifyglass.optimizeLowPower"
 #define SGOptimizedModeDidChange @"spotifyglass.optimizedModeChanged"
 
 static inline BOOL SGOptimizedModeActive(void) {
-    return SGFlag(SGKeyOptimizeLowPower, NO) && NSProcessInfo.processInfo.lowPowerModeEnabled;
+    return NSProcessInfo.processInfo.lowPowerModeEnabled && SGEnabled(SGKeyOptimizeLowPower);
 }

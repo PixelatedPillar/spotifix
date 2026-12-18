@@ -1,6 +1,7 @@
 // Adapted from SpyGdev/Clover for Spotifix on 2026-12-15. GPL-3.0, see README.md.
 // Spotifix settings for SpyGdev’s Clover shader library.
 #import "SGShaderPort.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -56,6 +57,10 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
                 ^(double value) { return [NSString stringWithFormat:@"%.4g",value]; });
         }
         if (row) [rows addObject:row];
+    }
+    if (spot == SGShaderPortSpotLyrics && [shader.identifier hasPrefix:@"workshop:spotifix.lyrics."]) {
+        // Reuse the Lyrics preference so both screens always agree on estimates.
+        [rows addObject:SGLyricsWordTimingRow()];
     }
     if (rows.count) {
         [rows addObject:SGActionRow(SGL(@"settings.clover.reset", @"Reset to defaults"),nil,^{
@@ -138,18 +143,6 @@ static NSString *failureHint(SGPortShader *shader) {
 }
 @end
 
-static NSString *collectionTitle(NSString *folder) {
-    if ([folder isEqual:@"Sci-Fi"]) return SGL(@"settings.clover.scifi", @"Sci-Fi");
-    if ([folder isEqual:@"After Dark"]) return SGL(@"settings.clover.after_dark", @"After Dark");
-    if ([folder isEqual:@"Drama & Suspense"]) return SGL(@"settings.clover.drama", @"Drama & Suspense");
-    if ([folder isEqual:@"Animation"]) return SGL(@"settings.clover.animation", @"Animation");
-    if ([folder isEqual:@"Listening Room"]) return SGL(@"settings.clover.listening_room", @"Listening Room");
-    if ([folder isEqual:@"Atmospheres"]) return SGL(@"settings.clover.atmospheres", @"Atmospheres");
-    if ([folder isEqual:@"Typography"]) return SGL(@"settings.clover.typography", @"Typography");
-    if ([folder isEqual:@"Visualizers"]) return SGL(@"settings.clover.visualizers", @"Visualizers");
-    return folder;
-}
-
 static UIViewController *pickPage(SGShaderPortSpot spot) {
     // SGModPage's readValues updates value labels, not checked accessories.
     __block __weak SGModPage *picker;
@@ -178,7 +171,16 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         BOOL builtin = [shader.identifier hasPrefix:@"builtin:"];
         NSString *subtitle = [shader.name isEqual:shader.film] ? nil : shader.film;
         if ([shader.identifier isEqual:@"builtin:match"])
-            subtitle = SGL(@"settings.clover.match_note", @"Use the selected cinema scene with synced lyrics. Other players use the album cover.");
+            subtitle = SGL(@"settings.clover.match_note", @"Follow your Player scene or use its collection’s lyric card.");
+        else if ([shader.identifier isEqual:@"builtin:lyrics"])
+            subtitle = SGL(@"settings.clover.sleeve_detail", @"A film strip drawn from the album cover.");
+        else if ([shader.identifier hasPrefix:@"album:"] || (shader.lockStyle[@"album"] && !shader.film)) subtitle = nil;
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.trace"])
+            subtitle = SGL(@"settings.clover.trace_note", @"Fine lines follow the live waveform.");
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.levels"])
+            subtitle = SGL(@"settings.clover.levels_note", @"A segmented meter for each frequency band.");
+        else if ([shader.identifier isEqual:@"workshop:spotifix.lyrics.iris"])
+            subtitle = SGL(@"settings.clover.iris_note", @"A ring of frequencies that opens with the bass.");
         else if (builtin) subtitle = SGL(@"settings.clover.included", @"Included with Clover");
         else if (shader.lockStyle && !shader.film) subtitle = SGL(@"settings.clover.card", @"Synced lyrics card");
         SGModRow *row = SGActionRow(shader.name, shader.problem ? failureHint(shader) : subtitle, nil);
@@ -198,7 +200,8 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         if (shader.problem && !shader.canRetry) { row.color = UIColor.secondaryLabelColor; row.action = nil; }
         [effectRows setObject:row forKey:shader];
         NSMutableArray *section = rows;
-        if (!builtin && (spot == SGShaderPortSpotPlayer || spot == SGShaderPortSpotLockScreen)) {
+        if (!builtin && (spot == SGShaderPortSpotPlayer || spot == SGShaderPortSpotLockScreen ||
+                         spot == SGShaderPortSpotLyrics)) {
             section = imports;
             if (shader.collection.length) {
                 if (!groups[shader.collection]) groups[shader.collection] = [NSMutableArray array];
@@ -222,6 +225,16 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     }
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, rows)];
     if (spot == SGShaderPortSpotLockScreen) {
+        SGModRow *motion = SGBlockSwitchRow(SGL(@"settings.clover.card_motion", @"Animate cards"),
+            SGL(@"settings.clover.card_motion_detail", @"Timed words light up as they’re sung. Still cards and songs without word timing show only the artwork."),
+            ^BOOL { return SGEnabled(SGKeyShaderPortCardMotion); }, ^(BOOL on) {
+                SGSetEnabled(SGKeyShaderPortCardMotion, on);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(SGShaderPortSpotLockScreen)];
+            });
+        motion.visible = ^BOOL {
+            return SGShaderPortLockPick().lockStyle != nil;
+        };
+        [sections addObject:SGSection(nil, @[motion])];
         SGModRow *web = SGBlockSwitchRow(SGL(@"settings.clover.web_layout", @"Use original design"), nil, ^BOOL{
             return SGPortUsesWebLayout(SGShaderPortPick(spot));
         }, ^(BOOL on) {
@@ -240,10 +253,10 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         [sections addObject:SGSection(nil, @[adjust])];
     }
     for (NSString *folder in [groups.allKeys sortedArrayUsingSelector:@selector(localizedStandardCompare:)])
-        [sections addObject:SGSection(collectionTitle(folder), groups[folder])];
+        [sections addObject:SGSection(SGShaderPortCollectionTitle(folder), groups[folder])];
     if (imports.count) [sections addObject:SGSection(SGL(@"settings.clover.imported", @"Imported"), imports)];
     NSString *footer = spot == SGShaderPortSpotLockScreen
-        ? SGL(@"settings.clover.lock_note", @"Keep Spotify open while the clip is prepared. Choose Off to use your usual Lock Screen artwork.")
+        ? SGL(@"settings.clover.lock_note", @"Keep Spotify open while Prism prepares its first loop. Lyric cards update as the song plays.")
         : SGL(@"settings.clover.background", @"Choose Off to use your usual background.");
     SGCloverPicker *page = [[SGCloverPicker alloc] initWithTitle:spotTitle(spot) intro:nil sections:sections footer:footer];
     page.effectRows = effectRows;

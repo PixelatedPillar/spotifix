@@ -89,10 +89,10 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 
 ### Personal touches
 
-- Turn on **Spotifix → Look & navigation → Optimized mode** to follow iOS Low Power Mode.
+- **Spotifix → Look & navigation → Optimized mode** follows iOS Low Power Mode by default.
   Spotifix pauses animated artwork, the visualiser and decorative motion while keeping playback
   and lyrics running. Your visual settings return automatically when Low Power Mode ends.
-  This option is off by default.
+  An explicit opt-out or a reset to stock keeps it off. Clover still pauses independently in Low Power Mode or excessive heat.
 - In the redesigned **Spotifix → Screens → Player → Controls**, **Blur behind controls** is on by
   default. It softens the background behind the song title and controls. Switch it off for a clear
   background. Optimized mode and Reduce Transparency temporarily suppress the effect.
@@ -122,7 +122,7 @@ returns lyrics to their usual scrolling view. Clover slows down as the phone
 warms up and stops in Low Power Mode or when the phone gets hot.
 
 Open **Clover → Player** to find 20 cinema effects and 25 selections from the [Clover library](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1). The other Player collections are **Listening Room**, **Atmospheres**,
-**Typography** and **Visualizers**. Start a song and tap the scene above the playback controls. In **Wings of Light**, tap a wing
+**Typography** and **Visualizers**. In interactive scenes, tap above the playback controls. In **Wings of Light**, tap a wing
 to start Third Impact, then tap the red sphere to reveal the album cover.
 
 | Category | Effects |
@@ -154,9 +154,10 @@ to start Third Impact, then tap the red sphere to reveal the album cover.
 [Totem]: tweak/layout/Library/Application%20Support/Retrine.bundle/ChromaShaders/Sci-Fi/Inception.json
 
 **Adjust effect** changes the selected scene's settings.
-**Twist Contest** animates the dancers from the diner still in time with
-the music. Tap either dancer for a solo spotlight or the record for album art.
-No video is required. Reduce Motion keeps the original still.
+**Twist Contest** animates the diner still with a 16-count routine timed to
+the music. The dancers step toward each other, dip and trade kicks. Tap a
+dancer for the spotlight or the record for album art. No video is required.
+Reduce Motion keeps the original still.
 
 To replace a supported scene’s animation, select **Choose scene video** below
 the selected scene or in **Adjust effect**. Choose a local MP4 or MOV from
@@ -174,13 +175,58 @@ restart Spotify. Lock Screen effects require iOS 26 and support for animated
 artwork. Keep Spotify open with music playing while Prism prepares its loop.
 It reuses that loop across songs.
 
-Choose **Clover → Lock Screen → Match Player** to follow the selected
-cinema scene, or pick any of the 20 scenes independently. Each uses a 3:4
-frame rendered from the Player effect and typesets the current lyric over it.
-For other players, Match Player uses the album cover, as does **Synced lyrics
-card**. If synced lyrics are unavailable, the card shows the title and artist.
-Spotifix draws the card on demand and reuses it for the preview and video.
-The Lock Screen does not run the scene shader or play a local clip.
+In **Clover → Full-screen lyrics → Spotifix**, choose a visualiser for the music.
+
+- **Trace** follows the live waveform with soft ribbons of light.
+- **Levels** diffuses the frequency bands into a row of soft lights.
+- **Iris** surrounds the lyrics with two curves that open with the bass.
+
+All three use the iPhone system font. The current line stays sharp while
+nearby lines fade out of focus. Scroll to read them clearly. Grey words
+light up as they’re sung, with a faint tint from the album cover. On songs timed by line, **Adjust effect →
+Simulate word timing** uses estimated word times. It shares the switch in
+Lyrics settings. With it off, those songs highlight one line at a time. Unsynced
+text stays readable without highlights.
+
+Each visualiser takes a tint from the album cover. With monochrome covers,
+Trace uses silver, Levels uses terracotta and Iris uses champagne. Set
+**Cover tint** to zero in **Adjust effect** to keep your own accent. You
+can also turn off **Visualiser** for a still wash of colour with the same
+word timing. This stops the effect’s audio analysis. Reduce Motion keeps the
+background still. The other lyric effects are under **Workshop**
+and **Imported**. Opening Control Center briefly holds the current scene until
+you return.
+
+Choose **Clover → Lock Screen → Match Player** to follow your Player selection.
+You can also choose any of these designs independently.
+
+- **Cinema** uses a 3:4 poster from the selected scene. Look for the jukebox strip in **Twist Contest** and the carpet in **Last Floor**.
+- **Listening Room** pairs a record sleeve with a turntable. **Atmospheres** fades the artwork into its own colours.
+- **Typography** sets the lyric like a concert poster. **Visualizers** refracts the cover through glass strips.
+- **Classics** brings back **Messages**, **Duotone** and **Newspaper** as native cards. They use the current cover and work without WebKit.
+- **Prism** plays a six-second loop of shifting light without lyrics.
+- **Synced lyrics card** frames the sleeve in a film strip. This is also the fallback for unmatched effects.
+
+**Clover → Lock Screen → Animate cards** is on by default. Cinema, album cards,
+Classics and imported lyric cards all use the same word-by-word highlight.
+Upcoming words stay dim. The current phrase fades away after the last word.
+Match Player follows the same rules. Prism and other video-only effects keep
+their original loops without lyrics.
+
+Still previews, pauses, Reduce Motion and warm phones show artwork alone.
+Songs without word timing also show artwork alone unless you explicitly enable
+simulated words for line-timed lyrics. Turning off **Animate cards** keeps the
+artwork still and removes the words.
+
+Spotifix encodes a silent clip only when iOS requests video. It samples the song
+clock when encoding starts, cancels outdated work and reuses the background.
+iOS controls when a clip starts and can display only the preview, so word sync
+on the Lock Screen is approximate. Player shaders and custom scene videos
+stay in the app.
+
+When Lock Screen motion is enabled, Spotifix keeps the regular album cover
+available for Control Center. If the cover arrives late, the motion poster
+can fill in until Spotify supplies it.
 
 The shorter built-in lists leave local imports alone. If an old selection
 is no longer bundled, Player falls back to **Off** and Lock Screen to
@@ -235,13 +281,23 @@ for a local build. Use a dedicated project key. Anyone with the IPA can extract 
 ### Ask Echo for a playlist
 
 Open **Spotifix → DJ → Ask Echo** or **Ask Echo for a playlist** on the DJ sheet. You can leave
-the DJ off. Try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
+the DJ off. With an AI model, try “I need to lock in, give me loads of PinkPantheress” and follow up with “keep the
 first three, make the rest faster”. Echo aims for 15 tracks by default and accepts 3–20.
 Swipe across the suggestions and tap one to fill the message field. Edit it or send it as written.
 Tap the pencil to name the playlist. That name carries through edits and stays out of the AI prompt.
 The undo arrow restores up to four earlier drafts, including your track selections, without asking
 Echo again. This history clears when you create the playlist or close the sheet. The share button
 exports the draft as text. Echo asks before discarding an unsaved draft.
+
+**Without an API key** you can use **Listening history**. Echo selects it
+automatically when no model is available. You can also choose **Listening
+history** from the suggestions before your first request. Try “10 songs with Sade”
+or “without Sade”. Echo ranks recent tracks by artist, title, album, play
+count and available tempo information. It uses local matching, so free-form
+requests work best with an AI model. If there are fewer than 15 usable
+songs, Echo can ask Spotify for the current song’s radio. Your typed request
+stays on the phone. Review the checkboxes and tap **Add to Playlist** to
+choose or create a playlist in Spotify. This path needs no developer app.
 
 - In **DJ → Brain**, choose **OpenAI (ChatGPT)**, then **OpenAI API key → Paste key** on
   the DJ screen. Use an [OpenAI API key](https://platform.openai.com/api-keys). API usage is

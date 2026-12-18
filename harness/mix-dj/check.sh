@@ -4,6 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+xcrun clang -std=c11 -Wall -Wextra -Werror settle.c -o "$out/settle"
+"$out/settle"
 xcrun clang -fobjc-arc -Wall -Wextra -Werror -I ../../tweak/Sources -framework Foundation check.m \
-    ../../tweak/Sources/Shared/MixDJ/EchoPlaylist.m ../../tweak/Sources/Shared/MixDJ/MixDJOpenAI.m -o "$out/check"
-"$out/check"
+    ../../tweak/Sources/Shared/MixDJ/EchoPlaylist.m ../../tweak/Sources/Shared/MixDJ/MixDJOpenAI.m -o "$out/echo-playlist-check"
+"$out/echo-playlist-check"

@@ -525,8 +525,11 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
     if (@available(iOS 26.0, *)) {
     id supplied = info[MPMediaItemPropertyArtwork], native = nativeArtwork(supplied);
     id animated = info[MPNowPlayingInfoProperty3x4AnimatedArtwork];
-    MPMediaItemArtwork *still = nil;
-        still = objc_getAssociatedObject(animated, &sg_stillKey) ?: SGLockMotionStillForInfo(info);
+    // Control Center reads ordinary artwork too. A Canvas poster can fill
+    // a gap, but never replace Spotify's cover. Only an active lyric card
+    // can opt into replacing it via the widget cover setting above.
+    MPMediaItemArtwork *still = objc_getAssociatedObject(animated, &sg_stillKey);
+    if (!still && !native) still = SGLockMotionStillForInfo(info);
     if (!still && native == supplied) {
         %orig;
         return;

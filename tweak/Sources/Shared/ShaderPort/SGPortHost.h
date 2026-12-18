@@ -5,6 +5,7 @@
 // Implemented in the redesigned layer. No player or layout lookup in the Metal renderer.
 void ShaderHostOwnField(UIView *shader, UIView *field, BOOL usesVideo);
 BOOL ShaderHostOffscreen(UIView *field);
+BOOL ShaderHostClosing(UIView *field);
 void ShaderHostCoverChanged(UIView *field);
 void ShaderHostRefreshFeed(void);
 void SGRShaderAudio(BOOL need, BOOL detailed);

@@ -9,6 +9,7 @@ static const CGFloat SGRCloverAnchor = 0.28, SGRCloverEdgeFade = 0.1;
 
 @interface ShaderHostAtlas : NSObject
 @property (nonatomic, strong) SGPortLine *texture;
+@property (nonatomic, strong) NSMapTable<UIView *, CALayer *> *masks;
 @property (nonatomic, weak) SGKaraokeLine *line;
 @property (nonatomic, copy) NSArray<SGPortWord *> *words;
 @property (nonatomic) CGSize size;
@@ -23,7 +24,6 @@ static const CGFloat SGRCloverAnchor = 0.28, SGRCloverEdgeFade = 0.1;
 @property (nonatomic, strong) SGPortShader *shader;
 @property (nonatomic, strong) NSMapTable<UIView *, ShaderHostAtlas *> *atlases;
 @property (nonatomic) NSUInteger layout;
-@property (nonatomic, strong) NSMapTable<UIView *, CALayer *> *hidden;
 @end
 @implementation ShaderHostLyricsState
 @end
@@ -32,11 +32,16 @@ static char stateKey;
 static void (*originalLayout)(UIView *, SEL);
 static NSOperationQueue *atlasQueue;
 
+static void restorePrimary(ShaderHostAtlas *entry) {
+    for (UIView *word in entry.masks) {
+        if (word.layer.mask == [entry.masks objectForKey:word]) word.layer.mask = nil;
+    }
+    entry.masks = nil;
+}
+
 static void restoreWords(UIView *page, __unused SEL cmd) {
     ShaderHostLyricsState *state = objc_getAssociatedObject(page, &stateKey);
-    for (UIView *row in state.hidden) {
-        if (row.layer.mask == [state.hidden objectForKey:row]) row.layer.mask = nil;
-    }
+    for (ShaderHostAtlas *entry in state.atlases.objectEnumerator) restorePrimary(entry);
     objc_setAssociatedObject(page, &stateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -53,6 +58,8 @@ static CGRect wordBox(UIView *view) {
 static BOOL matchesLayout(ShaderHostAtlas *entry, NSArray<UIView *> *views, SGKaraokeLine *line) {
     if (entry.words.count != views.count || views.count != line.words.count) return NO;
     for (NSUInteger i = 0; i < views.count; i++) {
+        if (entry.masks && (![entry.masks objectForKey:views[i]] ||
+                            views[i].layer.mask != [entry.masks objectForKey:views[i]])) return NO;
         if (!CGRectEqualToRect(entry.words[i].bounds, wordBox(views[i])) ||
             ![entry.words[i].text isEqual:line.words[i].text]) return NO;
     }
@@ -111,7 +118,6 @@ static NSArray<SGPortLine *> *shaderLines(UIView *page, SEL cmd, SGPortShader *s
         state = [ShaderHostLyricsState new];
         state.shader = shader;
         state.atlases = [NSMapTable weakToStrongObjectsMapTable];
-        state.hidden = [NSMapTable weakToStrongObjectsMapTable];
         objc_setAssociatedObject(page, &stateKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSDictionary<NSNumber *, UIView *> *shown = ShaderHostObject(page, "_shown");
@@ -147,24 +153,30 @@ static NSArray<SGPortLine *> *shaderLines(UIView *page, SEL cmd, SGPortShader *s
         if (entry && (entry.line != line || !CGSizeEqualToSize(entry.size, row.bounds.size) ||
                       entry.em != frame->em || entry.scale != frame->scale || entry.estimate != estimate ||
                       (entry.layout != state.layout && !matchesLayout(entry, wordViews(row), line)))) {
+            restorePrimary(entry);
             [state.atlases removeObjectForKey:row];
             entry = nil;
         }
         entry.layout = state.layout;
         SGPortLine *atlas = entry.texture;
         if (!atlas) {
-            CALayer *mask = [state.hidden objectForKey:row];
-            if (mask && row.layer.mask == mask) row.layer.mask = nil;
-            if (mask) [state.hidden removeObjectForKey:row];
             if (!entry) prepareAtlas(state, row, wordViews(row), line, device, frame->em, frame->scale, estimate);
             continue;
         }
-        // Retrine draws highlights, readings and backing vocals outside _lyricWords.
-        // Suppress the rendered row only once its replacement atlas is available.
-        if (!row.layer.mask) {
-            CALayer *mask = [CALayer layer];
-            [state.hidden setObject:mask forKey:row];
-            row.layer.mask = mask;
+        // The atlas contains only the primary words. Leave translation, reading,
+        // notes and backing vocals visible in their native sibling views.
+        if (!entry.masks) {
+            NSArray<UIView *> *words = wordViews(row);
+            if (words.count != entry.words.count) continue;
+            BOOL owned = NO;
+            for (UIView *word in words) if (word.layer.mask) { owned = YES; break; }
+            if (owned) continue; // Never replace another effect's mask.
+            entry.masks = [NSMapTable weakToStrongObjectsMapTable];
+            for (UIView *word in words) {
+                CALayer *mask = [CALayer layer];
+                [entry.masks setObject:mask forKey:word];
+                word.layer.mask = mask;
+            }
         }
         SGPortLineRecord record = atlas.record;
         record.rect = (simd_float4){rect.origin.x, rect.origin.y, rect.size.width, rect.size.height};
