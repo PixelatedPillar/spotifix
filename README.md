@@ -369,6 +369,8 @@ identifies the upstream code it builds on.
 2. Choose **Build IPA from your own Spotify IPA** and click **Run workflow**.
 3. Enter a direct download URL for your original decrypted IPA. Dropbox share links work too.
    Keep **artifacts** selected and set **Bundle ID** to match your signing App ID.
+   GitHub keeps the IPA for **1 day** by default to save storage. Choose 3, 7, 14, 30 or 90 days
+   in the workflow form if you need more time to download it. This applies only to GitHub artifacts.
    Each run uses one Mac. Start with **macos-latest**. If it stays queued, cancel the waiting run
    and choose **Run workflow** with **xcode-27** to try another Apple silicon image.
 4. Run the workflow. When it finishes, download the versioned `spotifixx-<version>.ipa` directly

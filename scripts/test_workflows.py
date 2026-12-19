@@ -1,4 +1,4 @@
-"""Check that publishing source cannot start a build."""
+"""Check workflow triggers, action pins and IPA artifact retention."""
 from pathlib import Path
 import unittest
 
@@ -21,6 +21,20 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIsInstance(triggers, dict)
                 self.assertTrue(triggers)
                 self.assertLessEqual(set(triggers), {"workflow_dispatch", "workflow_call"})
+
+    def test_ipa_retention_applies_to_upload_and_retry(self):
+        workflow = yaml.safe_load((WORKFLOWS / "build-ipa.yml").read_text(encoding="utf-8"))
+        triggers = workflow.get("on", workflow.get(True))
+        retention = triggers["workflow_dispatch"]["inputs"]["retention_days"]
+        self.assertEqual(retention["type"], "choice")
+        self.assertEqual(retention["default"], "1")
+        self.assertIn("1", retention["options"])
+        self.assertIn("90", retention["options"])
+        steps = workflow["jobs"]["build"]["steps"]
+        uploads = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+        self.assertEqual(len(uploads), 2)
+        for upload in uploads:
+            self.assertEqual(upload["with"]["retention-days"], "${{ inputs.retention_days }}")
 
     def test_build_and_release_pin_external_actions(self):
         for name in ("build-ipa.yml", "release.yml"):
