@@ -3979,7 +3979,7 @@
 "settings.search.live_activity.keywords" = "다이내믹 아일랜드 잠금 화면 애플워치 카플레이 카드 액티비티 dynamic island lock screen apple watch carplay";
 "settings.search.lock_screen.keywords" = "잠금 화면 배경화면 움직이는 아트워크 가사 위젯 wallpaper widget";
 "settings.search.lyrics.keywords" = "가사 노래방 번역 발음 후리가나 루비 동기화 싱크 딜레이";
-"settings.search.mixdj.keywords" = "DJ 믹스 디스코 목소리 진행자 멘트 다음 곡 분위기";
+"settings.search.mixdj.keywords" = "echo DJ 믹스 디스코 목소리 진행자 멘트 다음 곡 분위기";
 "settings.search.none" = "검색 결과가 없습니다. 다른 단어로 검색해 보세요.";
 "settings.search.optimized.keywords" = "배터리 전원 절약 저전력 애니메이션 성능";
 "settings.search.pip.keywords" = "PiP 플로팅 가사 동영상";
@@ -4693,11 +4693,11 @@
 "settings.wireguard.later" = "나중에";
 "settings.wireguard.lyrics" = "가사 요청";
 "settings.wireguard.lyrics_all" = "가사 소스 모두 직접";
-"settings.wireguard.lyrics_all_footer" = "Spotifix가 등록된 HTTPS 가사 제공자 호스트로 보내는 자체 가사 요청만 직접 연결하며 터널이 준비되지 않아도 연결합니다. 해당 사이트에 실제 IP와 찾는 곡이 드러납니다. Spotify 자체 트래픽을 포함한 다른 요청은 기존 터널 보호를 유지합니다. 새 요청부터 즉시 적용됩니다.";
+"settings.wireguard.lyrics_all_footer" = "Retrine이 등록된 HTTPS 가사 제공자 호스트로 보내는 자체 가사 요청만 직접 연결하며 터널이 준비되지 않아도 연결합니다. 해당 사이트에 실제 IP와 찾는 곡이 드러납니다. Spotify 자체 트래픽을 포함한 다른 요청은 기존 터널 보호를 유지합니다. 새 요청부터 즉시 적용됩니다.";
 "settings.wireguard.lyrics_blocked" = "차단되는 곳만 직접";
-"settings.wireguard.lyrics_blocked_footer" = "Spotifix가 Genius로 보내는 자체 가사 요청만 직접 연결하며 터널이 준비되지 않아도 연결합니다. Genius에 실제 IP와 찾는 곡이 드러납니다. Spotify 자체 트래픽을 포함한 다른 요청은 기존 터널 보호를 유지합니다. 새 요청부터 즉시 적용됩니다.";
+"settings.wireguard.lyrics_blocked_footer" = "Retrine이 Genius로 보내는 자체 가사 요청만 직접 연결하며 터널이 준비되지 않아도 연결합니다. Genius에 실제 IP와 찾는 곡이 드러납니다. Spotify 자체 트래픽을 포함한 다른 요청은 기존 터널 보호를 유지합니다. 새 요청부터 즉시 적용됩니다.";
 "settings.wireguard.lyrics_tunnel" = "터널로 보내기";
-"settings.wireguard.lyrics_tunnel_footer" = "Spotifix 자체 가사 요청을 터널로 보내며 준비되지 않으면 실패합니다. 차단된 소스 대신 다른 소스를 시도할 수 있습니다. 직접 연결하면 해당 사이트에 실제 IP와 찾는 곡이 드러납니다. Spotify 자체 트래픽은 기존 터널 보호를 유지합니다. 새 요청부터 즉시 적용됩니다.";
+"settings.wireguard.lyrics_tunnel_footer" = "Retrine 자체 가사 요청을 터널로 보내며 준비되지 않으면 실패합니다. 차단된 소스 대신 다른 소스를 시도할 수 있습니다. 직접 연결하면 해당 사이트에 실제 IP와 찾는 곡이 드러납니다. Spotify 자체 트래픽은 기존 터널 보호를 유지합니다. 새 요청부터 즉시 적용됩니다.";
 "settings.wireguard.no" = "아니요";
 "settings.wireguard.no_profile" = "먼저 WireGuard .conf 파일을 가져온 후 활성화하세요.";
 "settings.wireguard.no_profile_title" = "프로필 없음";
@@ -4713,7 +4713,7 @@
 "settings.wireguard.paused_message" = "기기가 오프라인 상태입니다. 네트워크가 연결되면 터널이 자동으로 재개됩니다.";
 "settings.wireguard.paused_title" = "터널 일시 중지됨 (오프라인)";
 "settings.wireguard.port" = "포트";
-"settings.wireguard.reason_engine_incompatible" = "번들에 포함된 WireGuard 엔진이 이 Spotifix 버전과 호환되지 않습니다. 일치하는 IPA를 다시 설치하세요.";
+"settings.wireguard.reason_engine_incompatible" = "번들에 포함된 WireGuard 엔진이 이 Retrine 버전과 호환되지 않습니다. 일치하는 IPA를 다시 설치하세요.";
 "settings.wireguard.reason_engine_load" = "WireGuard 엔진(libsgwg.dylib)을 불러올 수 없습니다. 앱 서명을 확인하거나 IPA를 다시 설치하세요.";
 "settings.wireguard.reason_engine_missing" = "이 앱 번들에 WireGuard 엔진(libsgwg.dylib)이 없습니다. WireGuard가 포함된 IPA를 다시 설치하세요.";
 "settings.wireguard.reason_images_pending" = "Spotify 구성 요소를 불러오는 중입니다. 잠시 후 다시 시도하세요.";

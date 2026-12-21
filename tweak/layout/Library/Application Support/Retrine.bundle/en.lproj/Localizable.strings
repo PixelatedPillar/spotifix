@@ -3979,7 +3979,7 @@
 "settings.search.live_activity.keywords" = "dynamic island lock screen apple watch carplay card activity";
 "settings.search.lock_screen.keywords" = "lock screen wallpaper moving artwork lyrics widget";
 "settings.search.lyrics.keywords" = "karaoke translation romanization furigana sync delay";
-"settings.search.mixdj.keywords" = "dj mix disco voice host talk next song vibe";
+"settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next song vibe";
 "settings.search.none" = "No results. Try another word.";
 "settings.search.optimized.keywords" = "battery energy saver animations performance";
 "settings.search.pip.keywords" = "PiP floating lyrics video";
@@ -4693,11 +4693,11 @@
 "settings.wireguard.later" = "Later";
 "settings.wireguard.lyrics" = "Lyrics requests";
 "settings.wireguard.lyrics_all" = "All lyrics sources direct";
-"settings.wireguard.lyrics_all_footer" = "Only Spotifix's own lyrics requests to listed HTTPS provider hosts connect directly, even when the tunnel is not ready. Those sites see your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.";
+"settings.wireguard.lyrics_all_footer" = "Only Retrine's own lyrics requests to listed HTTPS provider hosts connect directly, even when the tunnel is not ready. Those sites see your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.";
 "settings.wireguard.lyrics_blocked" = "Direct for blocked sources only";
-"settings.wireguard.lyrics_blocked_footer" = "Only Spotifix's own lyrics requests to Genius connect directly, even when the tunnel is not ready. Genius sees your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.";
+"settings.wireguard.lyrics_blocked_footer" = "Only Retrine's own lyrics requests to Genius connect directly, even when the tunnel is not ready. Genius sees your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.";
 "settings.wireguard.lyrics_tunnel" = "Through the tunnel";
-"settings.wireguard.lyrics_tunnel_footer" = "Spotifix's own lyrics requests use the tunnel and fail when it is not ready; blocked sources can fall back. Direct connections would reveal your real IP and the song you look up to those sites. Spotify's own traffic keeps the tunnel's existing protection. Applies to new requests immediately.";
+"settings.wireguard.lyrics_tunnel_footer" = "Retrine's own lyrics requests use the tunnel and fail when it is not ready; blocked sources can fall back. Direct connections would reveal your real IP and the song you look up to those sites. Spotify's own traffic keeps the tunnel's existing protection. Applies to new requests immediately.";
 "settings.wireguard.no" = "no";
 "settings.wireguard.no_profile" = "Import a WireGuard .conf file first.";
 "settings.wireguard.no_profile_title" = "No profile";
@@ -4713,7 +4713,7 @@
 "settings.wireguard.paused_message" = "The device is offline. The tunnel will resume automatically when network connectivity returns.";
 "settings.wireguard.paused_title" = "Tunnel paused (offline)";
 "settings.wireguard.port" = "Port";
-"settings.wireguard.reason_engine_incompatible" = "The bundled WireGuard engine is incompatible with this Spotifix version. Reinstall a matching IPA.";
+"settings.wireguard.reason_engine_incompatible" = "The bundled WireGuard engine is incompatible with this Retrine version. Reinstall a matching IPA.";
 "settings.wireguard.reason_engine_load" = "Could not load the WireGuard engine (libsgwg.dylib). Check app signing or reinstall the IPA.";
 "settings.wireguard.reason_engine_missing" = "The WireGuard engine (libsgwg.dylib) is missing from this app bundle. Reinstall a WireGuard-enabled IPA.";
 "settings.wireguard.reason_images_pending" = "Spotify components are still loading. Wait a moment and try again.";

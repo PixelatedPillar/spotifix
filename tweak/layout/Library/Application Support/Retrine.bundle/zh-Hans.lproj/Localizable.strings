@@ -3979,7 +3979,7 @@
 "settings.search.live_activity.keywords" = "灵动岛 锁屏 Apple Watch CarPlay 卡片 活动";
 "settings.search.lock_screen.keywords" = "锁屏 壁纸 动态封面 歌词 小组件 lock screen wallpaper moving artwork lyrics widget";
 "settings.search.lyrics.keywords" = "卡拉 OK 翻译 罗马字 注音 同步 延迟";
-"settings.search.mixdj.keywords" = "dj mix disco voice host talk next song vibe";
+"settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next song vibe";
 "settings.search.none" = "无结果";
 "settings.search.optimized.keywords" = "battery energy saver animations performance";
 "settings.search.pip.keywords" = "画中画 悬浮 歌词 视频";
@@ -4693,11 +4693,11 @@
 "settings.wireguard.later" = "稍后";
 "settings.wireguard.lyrics" = "歌词请求";
 "settings.wireguard.lyrics_all" = "所有歌词来源直连";
-"settings.wireguard.lyrics_all_footer" = "只有 Spotifix 自身向所列 HTTPS 服务商主机发出的歌词请求会直连，即使隧道尚未就绪也是如此。这些网站会看到你的真实 IP 和你查询的歌曲。其他请求（包括 Spotify 自身的流量）仍保持隧道现有的保护。对新的请求立即生效。";
+"settings.wireguard.lyrics_all_footer" = "只有 Retrine 自身向所列 HTTPS 服务商主机发出的歌词请求会直连，即使隧道尚未就绪也是如此。这些网站会看到你的真实 IP 和你查询的歌曲。其他请求（包括 Spotify 自身的流量）仍保持隧道现有的保护。对新的请求立即生效。";
 "settings.wireguard.lyrics_blocked" = "仅对受阻来源直连";
-"settings.wireguard.lyrics_blocked_footer" = "只有 Spotifix 自身发往 Genius 的歌词请求会直连，即使隧道尚未就绪也是如此。Genius 会看到你的真实 IP 和你查询的歌曲。其他请求（包括 Spotify 自身的流量）继续保持隧道的现有保护。立即对新请求生效。";
+"settings.wireguard.lyrics_blocked_footer" = "只有 Retrine 自身发往 Genius 的歌词请求会直连，即使隧道尚未就绪也是如此。Genius 会看到你的真实 IP 和你查询的歌曲。其他请求（包括 Spotify 自身的流量）继续保持隧道的现有保护。立即对新请求生效。";
 "settings.wireguard.lyrics_tunnel" = "通过隧道";
-"settings.wireguard.lyrics_tunnel_footer" = "Spotifix 自身的歌词请求会走隧道，隧道未就绪时会失败；被屏蔽的来源可回退。直连会向这些网站暴露你的真实 IP 和所查询的歌曲。Spotify 自身的流量仍保留隧道现有的保护。对新请求立即生效。";
+"settings.wireguard.lyrics_tunnel_footer" = "Retrine 自身的歌词请求会走隧道，隧道未就绪时会失败；被屏蔽的来源可回退。直连会向这些网站暴露你的真实 IP 和所查询的歌曲。Spotify 自身的流量仍保留隧道现有的保护。对新请求立即生效。";
 "settings.wireguard.no" = "否";
 "settings.wireguard.no_profile" = "请先导入 WireGuard .conf 文件。";
 "settings.wireguard.no_profile_title" = "无配置";
@@ -4713,7 +4713,7 @@
 "settings.wireguard.paused_message" = "设备处于离线状态，网络恢复后隧道会自动继续。";
 "settings.wireguard.paused_title" = "隧道已暂停（离线）";
 "settings.wireguard.port" = "端口";
-"settings.wireguard.reason_engine_incompatible" = "内置 WireGuard 引擎与此 Spotifix 版本不兼容，请重新安装匹配的 IPA。";
+"settings.wireguard.reason_engine_incompatible" = "内置 WireGuard 引擎与此 Retrine 版本不兼容，请重新安装匹配的 IPA。";
 "settings.wireguard.reason_engine_load" = "无法加载 WireGuard 引擎（libsgwg.dylib），请检查应用签名或重新安装 IPA。";
 "settings.wireguard.reason_engine_missing" = "此应用包中缺少 WireGuard 引擎（libsgwg.dylib），请重新安装启用 WireGuard 的 IPA。";
 "settings.wireguard.reason_images_pending" = "Spotify 组件仍在加载，请稍候再试。";
