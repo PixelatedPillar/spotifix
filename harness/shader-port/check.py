@@ -101,22 +101,21 @@ def check_poster(path):
 def check_catalog(groups):
     path = CARDS / "catalog.json"
     catalog = json.loads(path.read_text(encoding="utf-8"))
-    for key, group in (("cinema", "Cinema"), ("workshop", "Player")):
-        check(path, set(catalog[key]) == groups[group], f"{group} and catalog IDs differ")
+    check(path, set(catalog["cinema"]) == groups["Cinema"], "cinema and catalog IDs differ")
+    check(path, len(catalog["workshop"]) == 25 and set(catalog["workshop"]) <= groups["Player"],
+          "curated collections must refer to the full Workshop library")
     check(path, set(catalog["workshop"].values()) ==
           {"Listening Room", "Atmospheres", "Typography", "Visualizers"}, "unrecognized or empty collection")
     editions = catalog["editions"]
     check(path, len(editions) == 3 and {s["album"] for s in editions.values()} ==
           {"Messages", "Duotone", "Newspaper"}, "invalid classic card set")
     for identifier, style in editions.items():
-        check(path, identifier.startswith("style:") and identifier not in groups["LockScreen"] and
+        check(path, identifier.startswith("style:") and identifier in groups["LockScreen"] and
               style["align"] in {"left", "center"} and style["font"] and
               all(re.fullmatch(r"[0-9A-F]{6}", style[key]) for key in ("accent", "ink")),
-              "invalid native card or duplicate style ID")
-    groups["LockScreen"].update(editions)
-    retired = set(catalog["retired"])
-    check(path, not retired.intersection(groups["Cinema"] | groups["Player"] | groups["LockScreen"]),
-          "active effect marked retired")
+              "invalid native card or missing Workshop original")
+    # The loader keeps the original IDs for existing native card selections.
+    groups["LockScreen"].update("workshop:" + identifier for identifier in editions)
     posters, themes = set(), set()
     for style in catalog["cinema"].values():
         name = style["poster"]
@@ -156,12 +155,14 @@ def main():
         check(path, key not in seen, "duplicate lyric identifier")
         seen.add(key)
     counts["Visualisers"] = len(originals)
+    for kind, expected in {"Player": 163, "Cinema": 20, "Lyrics": 36, "LockScreen": 27}.items():
+        check(WORKSHOP, counts[kind] == expected, f"expected {expected} {kind} entries, found {counts[kind]}")
     counts["Cinema cards"] = check_catalog(groups)
-    counts["Lock Screen classics"] = len(groups["LockScreen"])
+    counts["Lock Screen classics"] = len(groups["LockScreen"]) - counts["LockScreen"]
     for font in (WORKSHOP / "Fonts").rglob("*.ttf"):
         check(font, (font.parent / "OFL.txt").is_file(), "missing font licence")
         counts["Fonts"] += 1
-    for kind in ("Player", "Cinema", "Lyrics", "Visualisers", "Cinema cards", "Lock Screen classics", "Fonts"):
+    for kind in ("Player", "Cinema", "Lyrics", "Visualisers", "Cinema cards", "LockScreen", "Lock Screen classics", "Fonts"):
         check(WORKSHOP, counts[kind], f"no {kind} entries")
         print(f"{kind} {counts[kind]}")
 

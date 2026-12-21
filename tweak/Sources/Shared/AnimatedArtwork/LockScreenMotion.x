@@ -802,6 +802,10 @@ static void startLockMotion(void) {
                     }
                 }
             };
+#if SG_CLOVER
+            // Revoke tickets and outstanding video handlers before the shader publishes its own offer.
+            if ([note.name isEqual:SGLockArtworkOverrideChanged] && NSThread.isMainThread) { reconcile(); return; }
+#endif
             dispatch_async(dispatch_get_main_queue(), reconcile);
         });
     }

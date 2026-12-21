@@ -4,6 +4,9 @@
 static inline NSArray *SGLockArtworkObserve(void (^changed)(NSNotification *)) {
     NSMutableArray *tokens = [NSMutableArray array];
     for (NSString *name in @[NSUserDefaultsDidChangeNotification,
+#if SG_CLOVER
+                             SGLockArtworkOverrideChanged,
+#endif
     ]) {
         [tokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:changed]];
     }

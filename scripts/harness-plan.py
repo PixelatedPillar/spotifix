@@ -45,7 +45,13 @@ TWEAK = "tweak/Sources"
 # Explicit weights estimate CI minutes. Mutation checks prove a check catches its
 # bug while it is written; they run by hand, not on every push.
 HARNESSES = [
-    {"name": "Clover shaders", "dir": "shader-port",
+    {"name": "Clover shaders", "dir": "shader-port", "theos": True,
+     "inputs": ["tweak/CloverShaders", "vendor/clover-wgsl",
+                "tweak/layout/Library/Application Support/Retrine.bundle/ChromaShaders",
+                "tweak/layout/Library/Application Support/Retrine.bundle/CinemaCards",
+                "tweak/layout/Library/Application Support/Retrine.bundle/SpotifixLyrics"],
+     "run": "bash harness/shader-port/check.sh && bash harness/shader-port/native-cards.sh && bash harness/shader-port/draft.sh && bash vendor/clover-wgsl/smoke.sh"},
+    {"name": "Spotifix effects", "dir": "shader-port",
      "inputs": ["tweak/CloverShaders", "tweak/layout/Library/Application Support/Retrine.bundle/ChromaShaders",
                 "tweak/layout/Library/Application Support/Retrine.bundle/CinemaCards",
                 "tweak/layout/Library/Application Support/Retrine.bundle/SpotifixLyrics",

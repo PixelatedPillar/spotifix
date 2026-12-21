@@ -71,6 +71,9 @@ static void updateLyricsButton(SGRGlyphButton *glyph) {
 }
 
 void SGRPlayerLyricsChanged(void) {
+#if SG_CLOVER
+    [SGRPlayerField() setNeedsLayout];
+#endif
     SGRPlayerMotionLyricsChanged();
     SGRPlayerVisualiserUpdate();
     SGRShownTitleRestyle();

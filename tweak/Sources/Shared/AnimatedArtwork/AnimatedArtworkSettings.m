@@ -15,22 +15,14 @@ SGModRow *SGLoadAheadRow(void) {
                       SGKeyLoadAhead);
 }
 
-static _Atomic(BOOL) cloverHasArtwork;
-
-void SGSetCloverArtworkActive(BOOL active) {
-    if (cloverHasArtwork == active) return;
-    cloverHasArtwork = active;
-    // Re-evaluate the effective choice in both existing artwork observers.
-    [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification
-        object:NSUserDefaults.standardUserDefaults];
-}
-
 SGLockArtwork SGLockScreenArtwork(void) {
-    if (cloverHasArtwork) return SGLockArtworkOff;
     if (@available(iOS 26.0, *)) {
         // The old switch's YES and NO read as Moving artwork and Off, the enum's first two.
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGMigrateKey(SGKeyLockScreenMotion, SGKeyLockScreenArtwork); });
+#if SG_CLOVER
+        if (SGShaderPortLockOverride()) return SGLockArtworkOff;
+#endif
         return (SGLockArtwork)SGInt(SGKeyLockScreenArtwork, SGLockArtworkOff);
     }
     return SGLockArtworkOff;

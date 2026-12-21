@@ -70,16 +70,33 @@ spotifyglass_LOGOS_DEFAULT_GENERATOR := internal
 # vendor/audio/build/ios/, which `clean` leaves alone and later builds only update. Listed as an object file
 # it is a prerequisite of the link and linked in; only the two files using it see its headers.
 SG_AUDIO := ../vendor/audio
-SG_CLOVER := ../vendor/clover-wgsl
-spotifyglass_OBJ_FILES := $(SG_AUDIO)/build/ios/libsgaudio.a $(SG_CLOVER)/target/aarch64-apple-ios/release/libclover_wgsl.a
-Sources/Shared/ShaderPort/Draft.m_CFLAGS := -I$(SG_CLOVER)/include
+spotifyglass_OBJ_FILES := $(SG_AUDIO)/build/ios/libsgaudio.a
 Sources/Shared/AudioEffects/SGDSPCrossfeed.m_CFLAGS := -isystem $(SG_AUDIO)/libbs2b
 Sources/Shared/AudioEffects/SGDSPLiveprog.m_CFLAGS := -isystem $(SG_AUDIO)/wdl/eel2
 
+CLOVER ?= 1
+ifeq ($(CLOVER),1)
+SG_CLOVER := ../vendor/clover-wgsl
+spotifyglass_CFLAGS += -DSG_CLOVER=1
+spotifyglass_OBJ_FILES += $(SG_CLOVER)/build/ios/libclover_wgsl.a
+Sources/Shared/ShaderPort/Draft.m_CFLAGS := -I$(SG_CLOVER)/include
+spotifyglass.all.tweak.variables: sg-clover
+.PHONY: sg-clover
+sg-clover:
+	@bash $(SG_CLOVER)/build-ios.sh
+
 after-stage::
-	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle"
 	@cp $(SG_CLOVER)/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"
 	@cp -R CloverShaders "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/"
+else
+spotifyglass_FILES := $(filter-out Sources/Shared/ShaderPort/% Sources/Redesigned/ShaderPort/%,$(spotifyglass_FILES))
+
+# Theos copies layout resources even when the corresponding feature is off.
+after-stage::
+	@cd "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle" && \
+		rm -rf ChromaShaders CinemaCards SpotifixLyrics CloverShaders Clover-THIRD_PARTY_LICENSES.txt
+endif
+
 ifeq ($(WIREGUARD),1)
 spotifyglass_CFLAGS += -DSG_WIREGUARD=1
 spotifyglass_FRAMEWORKS += Network Security CoreFoundation
@@ -117,16 +134,13 @@ $(THEOS_OBJ_DIR)/output-file-map.$(_THEOS_OBJ_FILE_TAG).json: $(THEOS_OBJ_DIR)/.
 .PHONY: sg-link-mode
 $(THEOS_OBJ_DIR)/.link-mode: sg-link-mode
 	@mkdir -p "$(THEOS_OBJ_DIR)"
-	@printf '%s\n' "$(WIREGUARD):$(SG_DRIVER)" $(sort $(spotifyglass_FILES)) | cmp -s - "$@" || printf '%s\n' "$(WIREGUARD):$(SG_DRIVER)" $(sort $(spotifyglass_FILES)) > "$@"
+	@printf '%s\n' "$(WIREGUARD):$(SG_DRIVER):$(CLOVER)" $(sort $(spotifyglass_FILES)) | cmp -s - "$@" || printf '%s\n' "$(WIREGUARD):$(SG_DRIVER):$(CLOVER)" $(sort $(spotifyglass_FILES)) > "$@"
 $(THEOS_OBJ_DIR)/spotifyglass.dylib $(THEOS_OBJ_DIR)/spotifyglass.dylib.$(_THEOS_OUT_FILE_TAG).unsigned: private .EXTRA_PREREQS := $(THEOS_OBJ_DIR)/.link-mode
 endif
 
 # The library is brought up to date before the tweak's instance builds, so the link finds it current.
-spotifyglass.all.tweak.variables: sg-audio sg-clover
-.PHONY: sg-audio sg-clover
-sg-clover:
-	@bash $(SG_CLOVER)/ios.sh
-
+spotifyglass.all.tweak.variables: sg-audio
+.PHONY: sg-audio
 sg-audio:
 	@$(MAKE) --no-print-directory -C $(SG_AUDIO) PLATFORM=ios
 

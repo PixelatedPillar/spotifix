@@ -66,6 +66,114 @@
 
 "bulk.title" = "Dịch lời bài hát hàng loạt";
 
+"clover.card.interlude" = "Nhạc dạo";
+"clover.card.line" = "LỜI";
+"clover.card.next" = "TIẾP  %@";
+"clover.card.play" = "▶ PHÁT";
+"clover.card.post" = "←   Bài viết";
+"clover.card.rest" = "NGHỈ";
+
+"clover.draft.compile" = "Biên dịch WGSL thất bại.";
+"clover.draft.export" = "Bản nháp này cần bản xuất từ Workshop có mã Metal được tạo sẵn. Hãy kiểm tra thư viện, hình ảnh và nhãn.";
+"clover.draft.feature" = "Tính năng bản nháp không được hỗ trợ: %@. Hãy nhập tệp Workshop JSON được tạo sẵn để thay thế.";
+"clover.draft.params" = "Tham số hoặc thuộc tính WGSL không hợp lệ. Clover tự cung cấp điểm vào và liên kết cho shader.";
+"clover.draft.source" = "Cần tệp manifest trình phát Contract 1 và mã nguồn WGSL UTF-8.";
+"clover.draft.zip" = "Chọn tệp ZIP bản nháp hợp lệ chứa manifest.json và shader.wgsl (tối đa 16 KB và 128 KB).";
+
+"clover.import.added" = "Đã thêm %@ vào %@.";
+"clover.import.disabled" = "Đã thêm %@ vào %@. Hãy bật Clover để sử dụng.";
+"clover.import.failure" = "Nhập thất bại";
+"clover.import.manifest" = "Chỉ riêng tệp manifest không thể chạy được. Hãy chọn tệp ZIP bản nháp WGSL hoặc Workshop JSON có chứa mã Metal được tạo sẵn.";
+"clover.import.metal" = "Metal không khả dụng.";
+"clover.import.size" = "Chọn tệp không rỗng, có thể đọc được và dung lượng tối đa 8 MB.";
+"clover.import.success" = "Đã nhập";
+"clover.import.tabbar" = "Thanh tab chỉ hỗ trợ shader tích hợp sẵn.";
+"clover.import.unsupported" = "Tệp không được hỗ trợ. Với WGSL, hãy chọn toàn bộ tệp ZIP bản nháp thay vì một tệp riêng lẻ bên trong.";
+"clover.import.use" = "Dùng ngay";
+
+"clover.library.contract" = "Contract của shader không được hỗ trợ.";
+"clover.library.fragment" = "Không có hàm fragment trong tệp.";
+"clover.library.image" = "Vị trí ảnh hoặc tên tệp không hợp lệ.";
+"clover.library.images" = "Thiếu hình ảnh: %@";
+"clover.library.kind" = "Loại shader không xác định.";
+"clover.library.lyrics" = "Lời bài hát đồng bộ (tích hợp)";
+"clover.library.missing" = "%@ (bị thiếu)";
+"clover.library.package" = "Gói không hợp lệ hoặc thiếu mã nguồn Metal được tạo sẵn.";
+"clover.library.prism" = "Prism (tích hợp sẵn)";
+"clover.library.read" = "Không thể đọc tệp.";
+"clover.library.sidecar" = "Tệp sidecar JSON không hợp lệ.";
+"clover.library.style" = "Kiểu màn hình khóa không hợp lệ hoặc không được hỗ trợ.";
+"clover.library.vertex" = "Không có hàm vertex trong tệp (shader phải tự cung cấp hàm riêng).";
+
+"clover.lock.cache" = "Đang kiểm tra bộ nhớ đệm…";
+"clover.lock.card" = "Thẻ đã sẵn sàng";
+"clover.lock.clip" = "Clip đã sẵn sàng";
+"clover.lock.clip_failed" = "Clip thất bại";
+"clover.lock.encoding" = "Mã hóa thẻ thất bại";
+"clover.lock.foreground" = "Đang chờ ở nền trước";
+"clover.lock.playback" = "Đang chờ phát nhạc";
+"clover.lock.preparing_clip" = "Đang chuẩn bị clip…";
+"clover.lock.preview" = "Đang chuẩn bị bản xem trước…";
+"clover.lock.preview_failed" = "Xem trước thất bại";
+"clover.lock.support" = "Đang chờ hỗ trợ ảnh bìa 3:4";
+
+"clover.metal.background" = "Liên kết nền lời bài hát không được hỗ trợ.";
+"clover.metal.binding" = "Liên kết fragment không được hỗ trợ: %@";
+"clover.metal.compile" = "Mã nguồn Metal không biên dịch được.";
+"clover.metal.decode" = "Không thể giải mã %@";
+"clover.metal.frame" = "Không thể mã hóa khung hình Metal.";
+"clover.metal.functions" = "Cần có hàm vertex và hàm fragment của Metal.";
+"clover.metal.inputs" = "Chỉ hỗ trợ đầu vào texture2d chỉ đọc kiểu float hoặc half.";
+"clover.metal.layouts" = "Bố cục khung hình trạng thái bị xung đột.";
+"clover.metal.lines" = "Liên kết dòng lời bài hát không được hỗ trợ.";
+"clover.metal.map" = "Không thể kết xuất bản đồ lời bài hát.";
+"clover.metal.queue" = "Hàng đợi lệnh Metal không khả dụng.";
+"clover.metal.reflection" = "Reflection của pipeline Metal không khả dụng.";
+"clover.metal.render" = "Metal không thể kết xuất shader này.";
+"clover.metal.sampler" = "Không thể cấp phát sampler.";
+"clover.metal.scale" = "Không thể thu phóng nền.";
+"clover.metal.stage" = "Thiếu giai đoạn nền lời bài hát.";
+"clover.metal.state" = "Bước trạng thái không hợp lệ.";
+"clover.metal.texture" = "Không thể cấp phát texture.";
+"clover.metal.textures" = "Liên kết texture trạng thái bị xung đột.";
+"clover.metal.uniform" = "Cần một struct uniform hằng tại fragment buffer(0).";
+"clover.metal.vertex" = "Hàm vertex phải tạo một tam giác chỉ từ vertex_id.";
+
+"clover.performance.auto" = "Tự động";
+"clover.performance.balanced" = "Cân bằng";
+"clover.performance.device" = "Trên thiết bị này: %@";
+"clover.performance.full" = "Tối đa %ld FPS · Độ phân giải gốc của shader";
+"clover.performance.note" = "Hiệu ứng trên trình phát và lời bài hát sẽ chậm lại khi thiết bị nóng lên. Một số shader có thể chạy ở tốc độ khung hình thấp hơn.";
+"clover.performance.quality" = "Chất lượng";
+"clover.performance.saver" = "Tiết kiệm pin";
+"clover.performance.scaled" = "Tối đa %ld FPS · Độ phân giải trình phát %ld%%";
+"clover.performance.title" = "Hiệu năng";
+
+"clover.settings.adjust" = "Điều chỉnh shader đã chọn";
+"clover.settings.count" = "Đã nhập: %lu";
+"clover.settings.discord" = "Discord";
+"clover.settings.enable" = "Bật Clover";
+"clover.settings.formats" = "ZIP bản nháp WGSL, Workshop JSON hoặc mã nguồn Metal";
+"clover.settings.github" = "GitHub";
+"clover.settings.hdr" = "Vùng sáng HDR";
+"clover.settings.hdr.subtitle" = "Tăng độ sáng cho các vùng sáng của shader theo thời gian thực trên màn hình được hỗ trợ";
+"clover.settings.import" = "Nhập shader từ Tệp";
+"clover.settings.info" = "Nhập tệp ZIP bản nháp WGSL, gói Workshop JSON hoặc tệp Metal từ Tệp. Clover biên dịch shader ngay trên thiết bị của bạn. Chúng có thể phản hồi theo nhạc, vị trí phát và màu ảnh bìa. Video màn hình khóa được chuẩn bị khi Spotify đang hoạt động.";
+"clover.settings.issues" = "Sự cố: %lu";
+"clover.settings.lock" = "Shader màn hình khóa";
+"clover.settings.lock_note" = "Thay thế ảnh bìa và lời bài hát trên màn hình khóa cho đến khi tắt";
+"clover.settings.lyrics" = "Shader lời bài hát";
+"clover.settings.lyrics_note" = "Tạo kiểu cho lời bài hát hoặc nền của chúng trong trình phát, toàn màn hình và xoay ngang";
+"clover.settings.player" = "Shader trình phát";
+"clover.settings.player_note" = "Vẽ đè lên nền trình phát";
+"clover.settings.power" = "Hiệu ứng sẽ tạm dừng ở chế độ nguồn điện thấp hoặc khi thiết bị quá nóng.";
+"clover.settings.redesign" = "Bật Giao diện thiết kế lại và khởi động lại Spotify để dùng shader trong ứng dụng";
+"clover.settings.rescan" = "Quét lại thư viện";
+"clover.settings.search" = "shader shaders Metal WGSL trình phát lời bài hát màn hình khóa";
+"clover.settings.select" = "Chọn shader cho từng bề mặt bên dưới";
+"clover.settings.telegram" = "Telegram";
+"clover.settings.title" = "Clover";
+
 "common.add" = "Thêm";
 
 "common.cancel" = "Hủy";
@@ -994,7 +1102,6 @@
 "settings.background.mode.subtitle" = "Dùng khi không có ảnh bìa động.";
 "settings.background.mode.title" = "Nền";
 
-"settings.clover.adjust" = "Adjust effect";
 "settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
 "settings.clover.after_dark" = "After Dark";
 "settings.clover.animation" = "Animation";
@@ -1011,43 +1118,29 @@
 "settings.clover.dance" = "Các vũ công chuyển động theo nhạc. Chỉ thêm video nếu bạn muốn thay thế hoạt ảnh.";
 "settings.clover.drama" = "Drama & Suspense";
 "settings.clover.duotone" = "Hai tông màu";
-"settings.clover.effects" = "Effects";
-"settings.clover.failed" = "Import failed";
-"settings.clover.formats" = "Workshop JSON, Metal or a WGSL draft ZIP";
 "settings.clover.full_lyrics" = "Full-screen lyrics";
-"settings.clover.import" = "Import from Files";
 "settings.clover.imported" = "Imported";
-"settings.clover.imported_into" = "%@ was added to %@.";
 "settings.clover.included" = "Included with Clover";
 "settings.clover.iris_note" = "Vòng tần số mở rộng theo tiếng trầm.";
-"settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
 "settings.clover.levels_note" = "Cột chia vạch cho từng dải tần.";
 "settings.clover.listening_room" = "Phòng nghe nhạc";
 "settings.clover.lock_note" = "Để Spotify mở trong khi Prism chuẩn bị vòng lặp đầu tiên. Thẻ lời bài hát cập nhật khi nhạc phát.";
 "settings.clover.lock_screen" = "Lock Screen";
-"settings.clover.lyrics" = "Lyrics";
 "settings.clover.match" = "Theo trình phát";
 "settings.clover.match_note" = "Dùng cảnh của trình phát hoặc thẻ lời bài hát của bộ sưu tập tương ứng.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "Báo giấy";
 "settings.clover.paused" = "Clover is paused";
-"settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
-"settings.clover.reload" = "Reload library";
-"settings.clover.requires_ios" = "Lock Screen effects require iOS 26.";
-"settings.clover.requires_ui" = "Turn on Redesigned UI and restart Spotify to use player and lyrics effects.";
 "settings.clover.reset" = "Reset to defaults";
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Dải phim từ ảnh bìa album.";
 "settings.clover.still" = "Cảnh này hiển thị ảnh tĩnh cho đến khi bạn thêm video dài tối đa 30 giây từ ứng dụng Tệp.";
-"settings.clover.subtitle" = "Choose animated effects for your music.";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.trace_note" = "Các nét mảnh chuyển động theo sóng âm.";
-"settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
-"settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
 "settings.clover.typography" = "Kiểu chữ";
-"settings.clover.use" = "Use now";
 "settings.clover.video" = "Choose scene video";
 "settings.clover.video_error" = "Couldn’t save the clip. Choose a playable MP4 or MOV up to 30 seconds and 100 MB.";
 "settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
@@ -1433,7 +1526,10 @@
 "settings.home.previews.title" = "Xem trước video và danh sách phát";
 "settings.home.pull_to_refresh.title" = "Kéo để làm mới";
 "settings.home.shelf.first" = "Kệ đầu tiên";
+"settings.home.shelf.hide" = "Ẩn kệ";
+"settings.home.shelf.reset" = "Đặt lại về kệ đầu tiên";
 "settings.home.shelf.restore" = "Khôi phục các kệ đã ẩn";
+"settings.home.shelf.use" = "Dùng cho Lựa chọn hàng đầu";
 "settings.home.shelves.header" = "Các kệ";
 "settings.home.shelves.none" = "Chưa ghi nhận kệ nào";
 "settings.home.shelves.note" = "Các kệ mà Trang chủ đã hiển thị trong 30 ngày qua. Kệ được nhận diện theo tiêu đề, nên kệ có tên khác ở ngôn ngữ khác sẽ được liệt kê lại.";
@@ -4221,6 +4317,8 @@
 "settings.tabbar.reset_alert.message" = "Mọi tab của Spotify sẽ quay về đúng vị trí Spotify đặt, các tab bạn thêm sẽ bị xóa và không tab nào bị tách riêng.";
 "settings.tabbar.reset_alert.title" = "Dùng các tab của Spotify";
 "settings.tabbar.reset_backdrop" = "Đặt lại độ mờ và lớp chuyển màu";
+"settings.tabbar.shader.subtitle" = "Hiển thị ánh sáng chuyển động nhẹ nhàng sau thanh tab, ngay cả khi tắt hiệu ứng mờ dần";
+"settings.tabbar.shader.title" = "Shader thanh tab";
 "settings.tabbar.split.intro" = "Các tab bật tại đây sẽ nằm tách riêng ở đầu bên phải thanh, giống cách ứng dụng Nhạc tách riêng Tìm kiếm. Các tab bị ẩn vẫn giữ nguyên trạng thái ẩn.";
 "settings.tabbar.split.status.default" = "Cùng các tab khác";
 "settings.tabbar.split.status.hidden" = "Đã ẩn";
@@ -4689,6 +4787,8 @@
 "studio.glass" = "Kính màu";
 
 "studio.glow" = "Ánh sáng dịu";
+
+"studio.keywords" = "tùy chỉnh ảnh bìa album nghệ sĩ logo hình ảnh thiết kế hiệu ứng tiêu điểm tỷ lệ";
 
 "studio.monochrome" = "Tương phản đơn sắc";
 

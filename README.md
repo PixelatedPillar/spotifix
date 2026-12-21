@@ -106,7 +106,7 @@ Saved cover, player, queue and menu choices take priority over the defaults.
 - In **Appearance**, pick an accent and switch on **Tint backgrounds** for a soft fade on Home,
   Search and Library. Each colour remembers its own switch. Existing page backgrounds and custom
   glass tints take priority. The redesigned mini-player also picks up the colour on regular glass.
-- In **Appearance → App icon**, tap the collection name to browse 120 designs in 13 groups.
+- In **Appearance → App icon**, tap the collection name to browse 157 alternate designs in 13 groups.
   Choose **Search icons** to find a visible design by name or collection. You can combine
   words in any order, like “ribbon spotifix”. Choose **Default** for the violet
   disco globe on a standard build. **Edit** lets you hide icons or restore hidden collections.
@@ -122,8 +122,14 @@ all three selections for later. Pausing a song freezes the player effect and
 returns lyrics to their usual scrolling view. Clover slows down as the phone
 warms up and stops in Low Power Mode or when the phone gets hot.
 
-Open **Clover → Player** to find 20 cinema effects and 25 selections from the [Clover library](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1). The other Player collections are **Listening Room**, **Atmospheres**,
-**Typography** and **Visualizers**. In interactive scenes, tap above the playback controls. In **Wings of Light**, tap a wing
+Open **Clover → Player** for 20 Spotifix cinema effects and all 163 player effects in
+[Retrine’s Clover pack](https://github.com/oneulddu/Retrine/tree/v1.0.4-beta.2/tweak/CloverShaders).
+The 25 Spotifix favourites are grouped under **Listening Room**, **Atmospheres**,
+**Typography** and **Visualizers**. The rest are under **Workshop**.
+Use **Performance** to set a frame rate and resolution limit. **HDR highlights**
+controls brightness on supported displays.
+
+In interactive scenes, tap above the playback controls. In **Wings of Light**, tap a wing
 to start Third Impact, then tap the red sphere to reveal the album cover.
 
 | Category | Effects |
@@ -207,8 +213,9 @@ You can also choose any of these designs independently.
 - **Listening Room** pairs a record sleeve with a turntable. **Atmospheres** fades the artwork into its own colours.
 - **Typography** sets the lyric like a concert poster. **Visualizers** refracts the cover through glass strips.
 - **Classics** brings back **Messages**, **Duotone** and **Newspaper** as native cards. They use the current cover and work without WebKit.
+- **Workshop** includes all 27 original Lock Screen styles, including the three designs also available in Classics. Existing Classics selections stay on the native cards.
 - **Prism** plays a six-second loop of shifting light without lyrics.
-- **Synced lyrics card** frames the sleeve in a film strip. This is also the fallback for unmatched effects.
+- **Sleeve** frames the sleeve in a film strip. This is also the fallback for unmatched effects.
 
 **Clover → Lock Screen → Animate cards** is on by default. Cards show the
 artwork alone unless you also turn on **Trace lyrics (experimental)**.
@@ -399,7 +406,8 @@ A mismatch with your signing App ID can stop the Lock Screen player from opening
 <summary>Build locally on a Mac</summary>
 
 Install Theos in `~/theos`, select Xcode with the iOS 26 SDK or newer, and install Homebrew and uv.
-Clover also needs stable Rust and Cargo. With [rustup](https://rustup.rs/), run
+Clover is enabled by default. Set `CLOVER=0` for a source build without it.
+Clover needs stable Rust and Cargo. With [rustup](https://rustup.rs/), run
 `rustup target add aarch64-apple-ios`. The build can install this target automatically
 and downloads the dependencies pinned in [Cargo.lock](vendor/clover-wgsl/Cargo.lock).
 The Actions workflow uses an iOS 26.5 SDK or newer. Put your IPA in `ipa/` and run these commands
@@ -449,9 +457,9 @@ release 0.21.1 (`c790445`). This fork includes further modifications.
 [Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1)
 by SpyGdev supplies the GPL-3.0 shader renderer, importers, host adapters and
 [WGSL translator](vendor/clover-wgsl/README.md) using [Naga](https://github.com/gfx-rs/wgpu).
-Spotifix adapted the player, audio analysis, lyrics, artwork, settings and build
-integration on 15 December 2026. Clover supplies Prism and the bundled
-Workshop effects. The Spotifix cinema collection uses artwork from the films
+Spotifix uses the renderer, library loader and app integration from Retrine 1.0.4 beta 2.
+It adds live audio analysis, scene video, lyric visualisers and animated cards.
+Clover supplies Prism and the bundled Workshop effects. The Spotifix cinema collection uses artwork from the films
 and series named in the player. Lock Screen posters are frames from those
 Player effects. Scene videos stay on the device.
 

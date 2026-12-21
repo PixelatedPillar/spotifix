@@ -26,19 +26,19 @@ from macho_inspect import MachO
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = (
-    "tweak/Sources/", "tweak/Makefile", "tweak/layout/", "tweak/CloverShaders/", "extension/", "WireGuard/",
+    "tweak/Sources/", "tweak/Makefile", "tweak/layout/", "extension/", "WireGuard/",
     "NativeDownloads/src/", "NativeDownloads/targets/", "NativeDownloads/tools/",
-    "vendor/audio/", "vendor/clover-wgsl/", ":(glob)icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
+    "vendor/audio/", "vendor/clover-wgsl/", "icons/Disco_Violet.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
     "scripts/build-appgroups.sh", "scripts/add-icons.sh", "scripts/prebuilt_kit.py",
-    "version.txt", "CHANGELOG.md", "spotifix-version.txt", "spotifix-changelog.md", "scripts/icon_pack.py",
-    ":(exclude)tweak/Sources/Shared/Flags/SGFlagList.m",
-    ":(exclude)tweak/Sources/App/Onboarding/SGWhatsNewNotes.h",
+    "version.txt", "spotifix-version.txt", "spotifix-changelog.md",
 )
+GENERATED = {
+    "tweak/Sources/Shared/Flags/SGFlagList.m", "tweak/Sources/App/Onboarding/SGWhatsNewNotes.h",
+    "WireGuard/build", "vendor/audio/build", "vendor/clover-wgsl/build", "vendor/clover-wgsl/target",
+}
 FORMAT_VERSION = 1
 SOURCE_REQUIRED = 3
 ARCHIVE = "retrine-prebuilt-kit.tar.gz"
-# (offline lyrics patched, Offline Backup patched): the build decides both from the executable, so a profile needs all.
-COMPANION_VARIANTS = ((0, 0), (0, 1), (1, 0), (1, 1))
 
 
 def sha256(stream):
@@ -48,24 +48,43 @@ def sha256(stream):
     return digest.hexdigest()
 
 
-def compiled_inputs_sha256(root=ROOT):
-    # The tweak compiles every source in its tree, so untracked sources are inputs too.
-    names = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
-                                     "--deduplicate", "--", *INPUTS], cwd=root).split(b"\0")
+def input_files(root, path, *, compiled=False):
+    if compiled and (path.name in (".DS_Store", "__pycache__") or path.relative_to(root).as_posix() in GENERATED):
+        return
+    mode = path.lstat().st_mode
+    if stat.S_ISDIR(mode):
+        for child in path.iterdir():
+            yield from input_files(root, child, compiled=compiled)
+    elif stat.S_ISREG(mode):
+        yield os.fsencode(path.relative_to(root)), mode
+    else:
+        raise ValueError(f"non-regular source input: {path}")
+
+
+def inputs_sha256(root, files):
     digest = hashlib.sha256()
-    for name in sorted(filter(None, names)):
-        path = root / os.fsdecode(name)
-        try:
-            mode = path.lstat().st_mode
-        except FileNotFoundError:
-            continue
-        if not stat.S_ISREG(mode):
-            raise ValueError("compiled input must be a regular file")
-        with path.open("rb") as source:
+    for name, mode in sorted(files):
+        with (root / os.fsdecode(name)).open("rb") as source:
             content = sha256(source)
         digest.update(name + b"\0" + (b"100755" if mode & stat.S_IXUSR else b"100644") +
                       b"\0" + content.encode("ascii") + b"\n")
     return digest.hexdigest()
+
+
+def compiled_inputs_sha256(root=ROOT):
+    # Source archives and working trees must include the same inputs, including untracked tweak sources.
+    return inputs_sha256(root, (entry for pattern in INPUTS for path in root.glob(pattern)
+                                for entry in input_files(root, path, compiled=True)))
+
+
+def shader_inputs_sha256(root):
+    folder = root / "tweak/CloverShaders"
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError("missing or invalid CloverShaders directory")
+    files = list(input_files(folder, folder))
+    if not files:
+        raise ValueError("empty CloverShaders directory")
+    return inputs_sha256(folder, files)
 
 
 def unique_map(pairs):
@@ -78,7 +97,7 @@ def unique_map(pairs):
 
 
 def canonical(name):
-    if not isinstance(name, str) or "\\" in name or "\0" in name or any(
+    if not isinstance(name, str) or Path(name).drive or "\\" in name or "\0" in name or any(
             part in ("", ".", "..") for part in name.split("/")):
         raise ValueError("unsafe kit path")
     return unicodedata.normalize("NFC", name).casefold()
@@ -145,7 +164,7 @@ def unpack(archive, stage):
     files = manifest["files"]
     if members.keys() != files.keys():
         raise ValueError("missing or unexpected kit file")
-    parents = {str(p) for name in files for p in Path(name).parents if p != Path(".")}
+    parents = {p.as_posix() for name in files for p in Path(name).parents if p != Path(".")}
     if not directories <= parents or seen.intersection(map(canonical, parents - directories)):
         raise ValueError("unexpected directory or file/directory conflict")
     (stage / "manifest.json").write_bytes(raw)
@@ -164,14 +183,27 @@ def unpack(archive, stage):
     return manifest
 
 
+def source_compatibility(manifest, *, check_compiled, check_shaders):
+    compiled_match = not check_compiled or compiled_inputs_sha256(ROOT) == manifest["compiled_inputs_sha256"]
+    # Older kits predate the shader digest and must still route different sources to the source build.
+    if not compiled_match and "clover_shaders_sha256" not in manifest:
+        return "source_required"
+    shaders = manifest.get("clover_shaders_sha256")
+    if not valid_hash(shaders):
+        raise ValueError("missing or invalid CloverShaders digest")
+    shader_match = not check_shaders or shader_inputs_sha256(ROOT) == shaders
+    return "ready" if compiled_match and shader_match else "source_required"
+
+
 def verify_extract(path, destination, checksum_file=None, expected=None, check_inputs=False):
     with path.open("rb") as source, tempfile.TemporaryDirectory(prefix="kit-") as directory:
         verify_outer(source, path, checksum_file, expected)
         stage = Path(directory)
         with tarfile.open(fileobj=source, mode="r:gz") as archive:
             manifest = unpack(archive, stage)
-        if check_inputs and compiled_inputs_sha256() != manifest["compiled_inputs_sha256"]:
-            return "source_required"
+        outcome = source_compatibility(manifest, check_compiled=check_inputs, check_shaders=check_inputs)
+        if outcome != "ready":
+            return outcome
         shutil.copytree(stage, destination)
     return "ready"
 
@@ -179,8 +211,6 @@ def verify_extract(path, destination, checksum_file=None, expected=None, check_i
 def verify_kit(kit, check_inputs=False):
     """An extracted kit exactly as its manifest records it, before anything is taken from it."""
     manifest = read_manifest((kit / "manifest.json").read_bytes())
-    if check_inputs and compiled_inputs_sha256() != manifest["compiled_inputs_sha256"]:
-        return manifest, "source_required"
     present = {path.relative_to(kit).as_posix() for path in kit.rglob("*") if path.is_symlink() or not path.is_dir()}
     if present - {"manifest.json"} != manifest["files"].keys():
         raise ValueError("the kit has files its manifest does not list, or lacks some it lists; "
@@ -193,7 +223,7 @@ def verify_kit(kit, check_inputs=False):
         with path.open("rb") as source:
             if sha256(source) != record["sha256"]:
                 raise ValueError(f"kit file SHA-256 mismatch: {name}")
-    return manifest, "ready"
+    return manifest, source_compatibility(manifest, check_compiled=check_inputs, check_shaders=True)
 
 
 def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, enable_clover=True):
@@ -205,8 +235,6 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
     variant = "wireguard" if enable_wireguard else "standard"
     if f"tweak/{variant}/spotifyglass.dylib" not in manifest["files"]:
         raise ValueError("kit lacks requested variant")
-    if not any(name.startswith("CloverShaders/") for name in manifest["files"]):
-        raise ValueError("kit lacks shared shader pack")
     validation = subprocess.run([sys.executable, "-B", ROOT / "scripts/validate-ipa.py", ipa],
                                 capture_output=True)
     if validation.returncode:
@@ -233,17 +261,16 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
     companions = manifest.get("pixie_companions")
     if not isinstance(companions, list):
         raise ValueError("missing kit companion inventory")
-    available = set()
+    available = False
     for item in companions:
-        if not isinstance(item, dict) or item.get("path") not in manifest["files"]:
+        if not isinstance(item, dict) or item.keys() != identity.keys() | {"path"} or item["path"] not in manifest["files"]:
             raise ValueError("invalid kit companion entry")
         if not all(isinstance(item.get(k), str) and item[k] for k in identity):
             raise ValueError("missing kit companion identity")
         if all(item[k] == v for k, v in identity.items()):
-            mode = (item.get("offline_lyrics_patched"), item.get("offline_backup_patched"))
-            if any(type(flag) is not int or flag not in (0, 1) for flag in mode) or mode in available:
-                raise ValueError("invalid kit companion variant")
-            available.add(mode)
+            if available:
+                raise ValueError("duplicate kit companion")
+            available = True
         elif item["main"] == identity["main"] or (item["version"], item["build"]) == (
                 identity["version"], identity["build"]):
             raise ValueError("Spotify identity conflicts with a kit profile")
@@ -252,10 +279,8 @@ def check_ipa(ipa, kit, enable_pixie, enable_wireguard, check_inputs=False, *, e
         from pixie_target import PROFILES
         if any(identity == {"version": p.version, "build": p.build, "main": p.main_uuid.hex(),
                             "shared": p.shared_uuid.hex()} for p in PROFILES):
-            raise ValueError("kit lacks the companions of a checked-in Pixie profile")
+            raise ValueError("kit lacks the companion of a checked-in Pixie profile")
         return "source_required"
-    if available != set(COMPANION_VARIANTS):
-        raise ValueError("incomplete kit companion variants")
     return "ready"
 
 
@@ -290,8 +315,6 @@ def pack(stage, archive, extra):
 
 
 def stage_bundle(stage, variant, bundle):
-    if variant == "standard":
-        shutil.copytree(bundle / "CloverShaders", stage / "CloverShaders")
     shutil.copytree(bundle, stage / "tweak" / variant / "Retrine.bundle",
                     ignore=shutil.ignore_patterns("CloverShaders"))
 
@@ -329,7 +352,6 @@ def build(out, driver=False):
         run("scripts/build-extension.sh", "--template", stage / "extension")
         (stage / "appgroups").mkdir()
         run("scripts/build-appgroups.sh", stage / "appgroups/SpotifyGlassAppGroups.dylib")
-        # Spotifix adds the selected icon pack when assembling each IPA.
 
         for profile in PROFILES:
             for point in profile.export_points:
@@ -344,19 +366,18 @@ def build(out, driver=False):
         companions, jobs = [], []
         (stage / "pixie/companions").mkdir()
         for profile in PROFILES:
-            for lyrics, backup in COMPANION_VARIANTS:
-                path = f"pixie/companions/spotify-{profile.version}-{profile.build}-lyrics{lyrics}-backup{backup}.dylib"
-                companions.append({"path": path, **companion_identity(profile, lyrics, backup)})
-                jobs.append((stage / path, Path(directory) / "companion-work" / Path(path).stem, profile, lyrics, backup))
+            path = f"pixie/companions/spotify-{profile.version}-{profile.build}.dylib"
+            companions.append({"path": path, **companion_identity(profile)})
+            jobs.append((stage / path, Path(directory) / "companion-work" / Path(path).stem, profile))
         with ThreadPoolExecutor(max_workers=min(len(jobs), os.cpu_count() or 4)) as pool:
-            for future in [pool.submit(build_companion, library, work, profile, bool(lyrics), bool(backup))
-                           for library, work, profile, lyrics, backup in jobs]:
+            for future in [pool.submit(build_companion, *job) for job in jobs]:
                 future.result()
 
         if compiled_inputs_sha256() != inputs:
             raise ValueError("compiled inputs changed during the kit build")
         archive = out / ARCHIVE
-        pack(stage, archive, {"compiled_inputs_sha256": inputs, "pixie_companions": companions,
+        pack(stage, archive, {"compiled_inputs_sha256": inputs, "clover_shaders_sha256": shader_inputs_sha256(ROOT),
+                              "pixie_companions": companions,
                               "retrine_version": (ROOT / "version.txt").read_text().strip()})
     return archive
 

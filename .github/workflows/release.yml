@@ -24,6 +24,8 @@ jobs:
 
       - uses: ./.github/actions/setup-theos
 
+      - uses: ./.github/actions/setup-clover
+
       # The flag table is read out of Spotify's binary (make flags), so it comes from a secret
       # instead of an IPA: gzip -9c tweak/Sources/Shared/Flags/SGFlagList.m | base64 | gh secret set SG_FLAG_LIST
       - name: Flag table

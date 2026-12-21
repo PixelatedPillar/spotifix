@@ -701,6 +701,12 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 
 // Use the same shelf identities as Home > Cards from. Keep the page's list, scroll position,
 // and section model intact. Remeasure only the visible shelves after changing the pin.
+static BOOL sg_active;
+
+BOOL SGRHomeTopPicksActive(void) {
+    return sg_active && SGEnabled(SGRKeyHomeTopPicks) && SGEnabled(SGRKeyHomeLook);
+}
+
 void SGRHomePinShelf(UICollectionView *list, NSString *identity) {
     if (!list.window || !SGRHomeCanEditShelves(list) || SGRHomeShelfHidden(identity)) return;
     if (identity.length) [NSUserDefaults.standardUserDefaults setObject:identity forKey:SGRKeyHomeTopPicksFrom];
@@ -1230,6 +1236,7 @@ SGModRow *SGRHomeTopPicksRow(void) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGRHomeLook() || !SGEnabled(SGRKeyHomeTopPicks)) return;
+    sg_active = YES;
     sg_showHeading = SGFlag(SGRKeyHomeTopPicksHeading, SGRFocus());
     %init;
 }

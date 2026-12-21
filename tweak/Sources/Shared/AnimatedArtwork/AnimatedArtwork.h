@@ -20,8 +20,11 @@ typedef NS_ENUM(NSInteger, SGLockArtwork) {
 };
 // Off below iOS 26, which has no animated artwork on the lock screen.
 SGLockArtwork SGLockScreenArtwork(void);
-// A temporary publisher can yield the Lock Screen back without changing the saved choice.
-void SGSetCloverArtworkActive(BOOL active);
+#if SG_CLOVER
+extern NSNotificationName const SGLockArtworkOverrideChanged;
+BOOL SGShaderPortLockOverride(void);
+void SGShaderPortSetLockOverride(BOOL active);
+#endif
 // Under Moving artwork with lyrics, LyricsArtwork.x says whether the playing track has no synced lines (YES), so
 // LockScreenMotion.x shows its moving artwork plain, as Moving artwork does, or has them (NO), so it takes it off
 // for the lyrics' clips. Main queue.

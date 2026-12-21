@@ -103,7 +103,6 @@ void SGRPlayerPickPhoto(UIViewController *from, void (^done)(BOOL stored));
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);
-void SGRPlayerNeedSpectrum(BOOL need);
 UIColor *SGRPlayerOpeningColor(void);
 // Sync the live field with the current clip lookup and hold its motion when paused or covered.
 void SGRPlayerHoldField(void);
@@ -473,6 +472,9 @@ void SGRPlayerReconcileFallbackSwitches(void);
 BOOL SGRPlayerVisualiserFallbackWanted(void);
 // The animated artwork follows the lyrics: blurred behind them (PlayerMotion.x).
 void SGRPlayerMotionLyricsChanged(void);
+#if SG_CLOVER
+void SGRPlayerMotionCoverReplaced(BOOL replaced);
+#endif
 // The field was laid out (PlayerField.x): the clip goes onto it, and the cover is hidden or shown again.
 void SGRPlayerMotionFieldLaidOut(void);
 // The player's field is on screen and its controller has not disappeared. Main-thread changes only.

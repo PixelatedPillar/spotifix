@@ -605,6 +605,26 @@ static double secant(SGSweepKnot *knots, NSUInteger i) {
     NSUInteger _blurTurn;     // only the last ease may retire the filter or cache its output
 }
 
+#if SG_CLOVER
+@synthesize lyricGlyphs = _lyricGlyphs;
+- (NSArray<UIView *> *)lyricWords { return _lyricWords; }
+
+// The lit run owns its sweep mask; ruby labels ride the word, outside both glyph runs.
+- (NSArray<UIView *> *)lyricGlyphs {
+    if (!_lyricGlyphs) {
+        NSMutableArray *runs = [NSMutableArray arrayWithCapacity:_lyricWords.count];
+        for (SGRKaraokeWordView *word in _lyricWords) {
+            UIView *glyphs = [[UIView alloc] initWithFrame:word.bounds];
+            [word insertSubview:glyphs atIndex:0];
+            [glyphs addSubview:word.dim];
+            [glyphs addSubview:word.lit];
+            [runs addObject:glyphs];
+        }
+        _lyricGlyphs = runs;
+    }
+    return _lyricGlyphs;
+}
+#endif
 
 // VoiceOver's actions on the line: Meaning first where it has one, then Copy line, Share line, Share as card and Edit
 // line, each the menu's own item. A line with nothing to copy, and a backing row, offer none.

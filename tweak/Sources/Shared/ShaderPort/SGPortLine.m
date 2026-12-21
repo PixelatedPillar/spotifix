@@ -1,5 +1,6 @@
-#import "SGShaderPort.h"
+// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
 #import "SGPortLine.h"
+#import "SGShaderPort.h"
 #import <Accelerate/Accelerate.h>
 #import <CoreText/CoreText.h>
 
@@ -17,16 +18,16 @@ static CTFontRef lineFont(NSDictionary *font, CGFloat em) CF_RETURNS_RETAINED {
         return (CTFontRef)CFBridgingRetain([UIFont systemFontOfSize:em weight:UIFontWeightBold]);
     }
     // Match by family rather than assuming a PostScript name. Register only the
-    // requested family, once per process, from the optional bundled font tree.
+    // requested family, once per process.
     static NSMutableSet *registered;
     if (family.length) @synchronized (SGPortLine.class) {
         if (!registered) registered = [NSMutableSet set];
-        if (![registered containsObject:family]) {
-            [registered addObject:family];
-            NSString *stem = [family.lowercaseString stringByReplacingOccurrencesOfString:@" " withString:@""];
+        NSString *stem = [family.lowercaseString stringByReplacingOccurrencesOfString:@" " withString:@""];
+        if (![registered containsObject:stem]) {
+            [registered addObject:stem];
             for (NSURL *url in SGShaderPortFontFiles()) {
-                if (![@[@"ttf", @"otf"] containsObject:url.pathExtension.lowercaseString]) continue;
-                if ([url.lastPathComponent.lowercaseString hasPrefix:stem])
+                NSString *file = url.lastPathComponent.stringByDeletingPathExtension.lowercaseString;
+                if ([[file componentsSeparatedByString:@"-"].firstObject isEqual:stem])
                     CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL);
             }
         }

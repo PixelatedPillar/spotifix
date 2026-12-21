@@ -13,6 +13,9 @@
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/SpotifyMetadata/SGScopedHeaders.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+#endif
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Player/PlayerState.h"
@@ -834,7 +837,7 @@ BOOL SGEeveeSpotifyInjected(void) {
     looked = images;
     if (imageLoaded(@"EeveeSpotify.dylib") || objc_getClass("_TtC12EeveeSpotify27EeveeSettingsViewController")) {
         found = YES;
-        SGLog(@"%@", @"lyrics: EeveeSpotify is injected");
+        SGLog(@"lyrics: EeveeSpotify is injected");
     }
     return found;
 }
@@ -1458,19 +1461,15 @@ void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {
     if (sg_seenTracks && trackID) remember(track, trackID);
 }
 
-// Clover can supply Lock Screen artwork independently of the built-in
-// lyrics modes. The host owns this interest only while its card is active.
-static _Atomic(BOOL) sg_cloverLyricDemand;
-void SGKaraokeSetCloverLyricDemand(BOOL active) {
-    sg_cloverLyricDemand = active;
-}
-
 // With a source of the mod's on, the walk for a track starts the moment the player moves to it and,
 // for the track after it, while this one still plays: Spotify asks for a track's lyrics within a
 // beat of starting it and gives its card list about a second to load, so an answer that is already
 // in is what puts the card there. The track is named here, so no walk waits for a name.
 BOOL SGLyricsBackgroundNeeded(void) {
-    return sg_cloverLyricDemand || SGFlag(SGKeyLockScreenLyrics, NO) || SGLockArtworkShowsLyrics(SGLockScreenArtwork())
+    return SGFlag(SGKeyLockScreenLyrics, NO) || SGLockArtworkShowsLyrics(SGLockScreenArtwork())
+#if SG_CLOVER
+        || SGShaderPortNeedsLockLyrics()
+#endif
         || SGLiveActivityLyricsActive() || SGLyricsPiPActive() || SGLyricsPiPStarting();
 }
 
@@ -1548,6 +1547,9 @@ static BOOL mayLoadAhead(void) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged:) name:NSUserDefaultsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(consumerChanged:) name:SGLyricsPiPDidChangeNotification object:nil];
+#if SG_CLOVER
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(consumerChanged:) name:SGShaderPortDidChangeNotification object:nil];
+#endif
     return self;
 }
 - (void)consumerChanged:(NSNotification *)note {
@@ -1812,11 +1814,27 @@ static void startKeeper(void) {
     if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
         && !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) {
         %init(SGSpclientHeadersOnly);
+#if SG_CLOVER
+        if (@available(iOS 26.0, *)) {
+            // A card can be enabled live even without the redesigned player or custom sources.
+            if (SGShaderPortLockPick().lockStyle) startKeeper();
+            else {
+                __block id token;
+                token = [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil
+                    queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                        if (!token || !SGShaderPortLockPick().lockStyle) return;
+                        [NSNotificationCenter.defaultCenter removeObserver:token];
+                        token = nil;
+                        startKeeper();
+                    }];
+            }
+        }
+#endif
         return;
     }
     startKeeper();
     %init;
-    SGLog(@"%@", @"karaoke: on");
+    SGLog(@"karaoke: on");
     SGRequireClasses(@[
         @"SPTEsperantoPlayer", @"SPTPlayerState",
         @"SPTDataLoaderService", @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession",

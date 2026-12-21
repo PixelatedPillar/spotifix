@@ -1,6 +1,8 @@
 @interface SGRPlayerMotionView : UIView <SGPlayerStateObserver>
 @property (nonatomic, readonly) BOOL inkMoving;
+#if SG_CLOVER
 @property (nonatomic, readonly) AVPlayerItem *shaderItem;
+#endif
 @property (nonatomic) CGFloat screenHeight;
 // Plays inside the cover, filling it: no foot, dim or blur. Set before -playFile:poster:.
 @property (nonatomic) BOOL inCover;
@@ -63,6 +65,9 @@
     AVPlayerItem *_watchedItem;   // the item the player has, watched for failing
 }
 
+#if SG_CLOVER
+- (AVPlayerItem *)shaderItem { return _player.currentItem; }
+#endif
 
 // What fades is the effect views' effect, never their alpha or an ancestor's: UIKit draws a blur under a
 // fading alpha or a mask wrongly or not at all.
@@ -216,7 +221,6 @@ static CAReplicatorLayer *softCopy(void) {
     }
     [center addObserver:self selector:@selector(updateDim) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(updateMotion) name:SGRPlayerVisibilityDidChangeNotification object:nil];
-    [center addObserver:self selector:@selector(updateMotion) name:SGRFieldShaderChanged object:nil];
     [center addObserver:self selector:@selector(updateMotion) name:SGPlayerTransitionNotification object:nil];
     [center addObserver:self selector:@selector(updateMotion) name:SGPlayerTransitionEndedNotification object:nil];
     [center addObserver:self selector:@selector(updateDim) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
@@ -420,10 +424,6 @@ static CAReplicatorLayer *softCopy(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf updateMotion]; });
 }
 
-- (AVPlayerItem *)shaderItem {
-    return !_stopped && self.window && !self.hidden ? _player.currentItem : nil;
-}
-
 - (BOOL)clipVisible {
     if (!seen(self)) return NO;
     if (_inCover) {
@@ -438,7 +438,6 @@ static CAReplicatorLayer *softCopy(void) {
 // being in one. A failure is rebuilt only while this holds, so a pause, a detachment or a stand-down cancels
 // the recovery it would have had.
 - (BOOL)mayPlay {
-    if (!_inCover && SGRPlayerField().shaderMode == SGRFieldShaderOpaque) return NO;
     return !_stopped && [self clipVisible] && !SGPlayerRenderHoldEnds()
         && !SGRReduceMotion() && !SGRMotionHeldForPowerOrHeat()
         && !SGPlayerState().isPaused;

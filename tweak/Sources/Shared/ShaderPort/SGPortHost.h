@@ -1,21 +1,25 @@
-// Adapted from SpyGdev/Clover for Spotifix on 2026-12-15. GPL-3.0, see README.md.
+// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
 #import "SGPortRenderer.h"
 #import <AVFoundation/AVFoundation.h>
 
 // Implemented in the redesigned layer. No player or layout lookup in the Metal renderer.
-void ShaderHostOwnField(UIView *shader, UIView *field, BOOL usesVideo);
-BOOL ShaderHostOffscreen(UIView *field);
-BOOL ShaderHostClosing(UIView *field);
-void ShaderHostCoverChanged(UIView *field);
-void ShaderHostRefreshFeed(void);
-void SGRShaderAudio(BOOL need, BOOL detailed);
+void SGRNeedSpectrumReader(BOOL need);
+void SGRShaderDetailReader(BOOL need);
 void SGRSpectrumShaderRead(float spectrum[128], float wave[256], float keys[12]);
+enum { SGPortBands = 24 };
+uint64_t SGRShaderSound(uint64_t previous, float bands[SGPortBands], float spectrum[128], float wave[256]);
 CGRect SGRShaderCover(UIView *host);
-UIImage *SGRShaderArtworkForURI(NSString *uri);
-UIView *SGRShaderLyricsCanvas(UIView *page);
+BOOL SGRShaderHostVisible(UIView *host, SGShaderPortSpot spot);
+FOUNDATION_EXPORT NSNotificationName const SGRPlayerVisibilityDidChangeNotification;
 AVPlayerItem *SGRShaderMotionItem(void);
+void SGPortOwnField(UIView *shader, UIView *field);
+void SGPortCoverChanged(UIView *field);
+void SGPortLyricsChanged(UIView *host);
+void SGPortLyricsStage(UIView *page, UIView *player, CGRect stage, BOOL tucking);
 
 @protocol SGPortLyricsHost <NSObject>
+- (UIView *)sg_shaderCanvas;
+- (CAGradientLayer *)sg_shaderFade;
 - (NSArray<SGPortLine *> *)sg_shaderLines:(SGPortShader *)shader device:(id<MTLDevice>)device frame:(SGPortFrame *)frame;
 - (void)sg_restoreWords;
 @end

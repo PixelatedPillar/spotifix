@@ -25,7 +25,9 @@
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/AutoMix/AutoMixMark.h"
 #import "Shared/MixDJ/MixDJ.h"
+#if SG_CLOVER
 #import "Shared/ShaderPort/SGShaderPort.h"
+#endif
 #import "Shared/MixDJ/MixDJBadge.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/ListeningStats/ListeningStats.h"
@@ -276,6 +278,16 @@ static UIViewController *modSettingsPage(void) {
 
     // The tile colors are the system palette's, in dark mode except where SGColorRGB gives a lighter or deeper shade.
     // None is a violet (hue 230 to 300) but the DJ's and AutoMix's, which are the brand's ultraviolet: one violet on the page.
+#if SG_CLOVER
+    NSString *cloverTitle = SGL(@"clover.settings.title", @"Clover");
+    SGModRow *clover = foundBy(pageRow(cloverTitle, SGCloverSymbol, UIColor.systemGreenColor, ^UIViewController *{
+        SGModPage *page = [[SGModPage alloc] initWithTitle:cloverTitle intro:nil sections:SGShaderPortSections() footer:nil];
+        page.tiles = YES;
+        return page;
+    }), SGKeyShaderPort, SGL(@"clover.settings.search", @"shaders Metal WGSL player lyrics lock screen"));
+    clover.tileImage = SGCloverTile();
+    clover.value = ^{ return SGShaderPortOn() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); };
+#endif
     [sections addObject:category(@"look", SGL(@"settings.main.look.header", @"Look & navigation"),
         SGL(@"settings.main.look.summary", @"Appearance, layout, tabs and language"), @"paintpalette.fill", UIColor.systemTealColor, @[
         SGRedesignedUIRow(),
@@ -283,8 +295,9 @@ static UIViewController *modSettingsPage(void) {
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", UIColor.systemTealColor, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
                 SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
-        foundBy(pageRow(SGL(@"settings.clover.name", @"Clover"), @"suit.club.fill", UIColor.systemTealColor, ^UIViewController *{ return SGCloverSettingsPage(); }),
-                SGKeyShaderPort, SGL(@"settings.clover.keywords", @"Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen")),
+#if SG_CLOVER
+        clover,
+#endif
         foundBy(power, SGKeyOptimizeLowPower, SGL(@"settings.search.optimized.keywords", @"battery energy saver animations performance")),
         foundBy(language, SGKeyLanguage, SGL(@"settings.search.language.keywords", @"language system English Korean Spanish French Russian 한국어 언어 español idioma français langue русский язык")),
         foundByLook(looked, pageRow(SGL(@"settings.main.tabbar.title", @"Tab bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
@@ -353,9 +366,9 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
     lock.value = ^NSString *{
-        if (SGFlag(SGKeyShaderPort, NO) && !SGCloverPaused() &&
-            !SGBelowiOS26() && SGString(SGKeyShaderPortLockScreen).length)
-            return SGL(@"settings.clover.name", @"Clover");
+#if SG_CLOVER
+        if (SGShaderPortLockOverride()) return SGL(@"settings.clover.name", @"Clover");
+#endif
         switch (SGLockScreenArtwork()) {
             case SGLockArtworkMotion: return SGL(@"settings.lockscreen.artwork.choice.moving", @"Moving artwork");
             case SGLockArtworkEverySong: return SGL(@"settings.lockscreen.artwork.choice.every_song", @"Every song");

@@ -63,6 +63,9 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 }
 
 @interface SGRKaraokeView () {
+#if SG_CLOVER
+    SGRShaderLyricsState *_shaderState;
+#endif
     UIScrollView *_scroll;
     SGRLyricTap *_tap;
     CALayer *_pressPlate;
@@ -205,6 +208,9 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 - (BOOL)visibleForTranslationOf:(NSString *)track;
 - (void)leaveTranslationPage;
 - (void)presentPendingTranslationAlert;
+#if SG_CLOVER
+- (void)sg_syncShaderGeometry;
+#endif
 @end
 
 @interface SGRKaraokeView (Actions) <UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate>

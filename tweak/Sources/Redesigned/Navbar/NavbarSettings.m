@@ -581,7 +581,11 @@ static BOOL tabSection(NSInteger section) {
     if (tabSection(section)) return [self group:section].count + 1;
     if (section == SGRNavbarSectionSymbols && SGBelowiOS26()) return 2;
     if (section == SGRNavbarSectionTint) return SGInt(SGRKeyTabTint, -1) < 0 ? 1 : 2;
+#if SG_CLOVER
+    if (section == SGRNavbarSectionFade) return 6;
+#else
     if (section == SGRNavbarSectionFade) return 5;
+#endif
     return section == SGRNavbarSectionLinks || section == SGRNavbarSectionActions ? 2 : 1;
 }
 
@@ -818,6 +822,16 @@ static BOOL tabSection(NSInteger section) {
             }
             UISwitch *toggle = [UISwitch new];
             toggle.onTintColor = SGGreen();
+#if SG_CLOVER
+            if (path.row == 5) {
+                SGFillCell(cell, SGL(@"settings.tabbar.shader.title", @"Tab bar shader"),
+                           SGL(@"settings.tabbar.shader.subtitle", @"Show a soft, animated glow behind the tab bar, even when the fade is off"), nil, nil);
+                toggle.on = SGRBarAmbienceEnabled();
+                [toggle addTarget:self action:@selector(shaderToggled:) forControlEvents:UIControlEventValueChanged];
+                cell.accessoryView = toggle;
+                break;
+            }
+#endif
             SGFillCell(cell, SGL(@"settings.tabbar.fade.title", @"Fade under the bar"),
                        SGL(@"settings.tabbar.fade.subtitle", @"The page darkens toward the foot of the screen, behind the tab bar and the now playing bar"), nil, nil);
             toggle.on = SGEnabled(SGRKeyNavbarFade);
@@ -1039,6 +1053,12 @@ static BOOL tabSection(NSInteger section) {
     [self showChoices];
 }
 
+#if SG_CLOVER
+- (void)shaderToggled:(UISwitch *)toggle {
+    SGSetEnabled(SGKeyShaderPortAmbience, toggle.on);
+    SGRRefreshBarFade();
+}
+#endif
 
 - (void)fadeToggled:(UISwitch *)toggle {
     SGSetEnabled(SGRKeyNavbarFade, toggle.on);

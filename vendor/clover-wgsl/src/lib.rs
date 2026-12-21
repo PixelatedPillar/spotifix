@@ -1,8 +1,16 @@
+// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
 use naga::back::msl;
 use std::ffi::{c_char, CStr, CString};
 use std::ptr;
 
+#[cfg(panic = "abort")]
+compile_error!("The WGSL compiler's C boundary requires panic unwinding");
+
 fn translate(source: &str) -> Result<String, String> {
+    #[cfg(test)]
+    if source == "panic during translation" {
+        panic!("compiler panic");
+    }
     let module = naga::front::wgsl::parse_str(source).map_err(|e| e.emit_to_string(source))?;
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
@@ -96,7 +104,7 @@ fn translate(source: &str) -> Result<String, String> {
         let name = name.map_err(|e| format!("MSL entry {}: {e}", entry.name))?;
         if matches!(
             entry.name.as_str(),
-            "chromaVertex" | "chromaFragment" | "chromaStateFragment"
+            "cloverVertex" | "cloverFragment" | "cloverStateFragment"
         ) && name != entry.name
         {
             return Err(format!("MSL entry name changed: {} -> {name}", entry.name));
@@ -158,9 +166,9 @@ mod tests {
     fn resource_contract_and_reflection_names() {
         let msl = translate(include_str!("../tests/smoke.wgsl")).unwrap();
         for token in [
-            "chromaVertex(",
-            "chromaFragment(",
-            "chromaStateFragment(",
+            "cloverVertex(",
+            "cloverFragment(",
+            "cloverStateFragment(",
             "[[buffer(0)]]",
             "[[sampler(0)]]",
             "paramSlots;",
@@ -168,13 +176,24 @@ mod tests {
             "time;",
             "resolution;",
             "inner[4]",
-            "chromaArtworkTexture",
-            "chromaPreviousTexture",
+            "cloverArtworkTexture",
+            "cloverPreviousTexture",
         ] {
             assert!(msl.contains(token), "missing {token}:\n{msl}");
         }
         for slot in 0..6 {
             assert!(msl.contains(&format!("[[texture({slot})]]")));
+        }
+    }
+
+    #[test]
+    fn compiler_panic_returns_a_c_error() {
+        unsafe {
+            let mut error = ptr::null_mut();
+            assert!(clover_msl(c"panic during translation".as_ptr(), &mut error).is_null());
+            assert!(!error.is_null());
+            assert_eq!(CStr::from_ptr(error), c"internal WGSL compiler panic");
+            clover_free(error);
         }
     }
 
@@ -200,7 +219,7 @@ mod tests {
             assert!(CStr::from_ptr(output)
                 .to_str()
                 .unwrap()
-                .contains("chromaFragment("));
+                .contains("cloverFragment("));
             clover_free(output);
             clover_free(ptr::null_mut());
         }

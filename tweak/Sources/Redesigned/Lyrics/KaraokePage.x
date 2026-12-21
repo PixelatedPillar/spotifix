@@ -22,6 +22,12 @@ static char kKaraokeKey;
     if (view.superview == host) [host bringSubviewToFront:view];
     else [host addSubview:view];
     view.frame = host.bounds;
+#if SG_CLOVER
+    Class full = NSClassFromString(@"_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView");
+    UIView *canvas = host.superview;
+    while (canvas && ![canvas isKindOfClass:full]) canvas = canvas.superview;
+    view.shaderCanvas = canvas;
+#endif
     [view syncSiblings];
 }
 %end
