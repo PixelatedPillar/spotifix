@@ -1,7 +1,7 @@
 # Retrine Architecture & Module Map
 
 Spotifix uses [Retrine v1.0.4-beta.2](https://github.com/oneulddu/Retrine/tree/d5bc710a700b8ae15cde7f9e3aa5502470cb84e6)
-as its app source. The optional Pixie component keeps its separate Spotifix version.
+as its app source. The Spotifix feature layer leaves upstream companions unchanged.
 The map below describes the upstream layout. Spotifix adds Echo, AutoMix,
 Home layouts, settings and artwork customisation in the same layers.
 The Clover store loads both the Workshop pack and the Spotifix collections.

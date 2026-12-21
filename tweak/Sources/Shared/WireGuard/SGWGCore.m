@@ -2085,7 +2085,7 @@ static NSString *N(id v) { return v ? [NSString stringWithFormat:@"%@", v] : @"-
 NSString *SGWGDiagnosticsReport(NSDictionary<NSString *, NSString *> *checks) {
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     NSProcessInfo *info = NSProcessInfo.processInfo;
-    [lines addObject:[NSString stringWithFormat:@"Spotifix app-local WireGuard diagnostics v%@", SGWGVersion]];
+    [lines addObject:[NSString stringWithFormat:@"Retrine app-local WireGuard diagnostics v%@", SGWGVersion]];
     [lines addObject:[NSString stringWithFormat:@"app: Spotify %@ | OS %@ | %@", SGWGAppVersion(), info.operatingSystemVersionString, DeviceModel()]];
     [lines addObject:[NSString stringWithFormat:@"setting.enabled: %@ | active this launch: %@ | supported OS: %@",
         SGWGSettingEnabled() ? @"yes" : @"no", gActive ? @"yes" : @"no", SGWGIsSupportedOS() ? @"yes" : @"no"]];

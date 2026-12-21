@@ -3979,7 +3979,7 @@
 "settings.search.live_activity.keywords" = "dynamique île verrou écran pomme montre carplay activité carte";
 "settings.search.lock_screen.keywords" = "verrou écran papier peint mobile paroles d'art widget";
 "settings.search.lyrics.keywords" = "karaoké traduction romanisation furigana retard de synchronisation";
-"settings.search.mixdj.keywords" = "dj mix disco voice host talk next chant vibe";
+"settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next chant vibe";
 "settings.search.none" = "Aucun résultat. Essayez un autre mot.";
 "settings.search.optimized.keywords" = "batterie énergie économie animations performances";
 "settings.search.pip.keywords" = "Vidéo de paroles flottantes PiP";
@@ -4693,11 +4693,11 @@
 "settings.wireguard.later" = "Plus tard";
 "settings.wireguard.lyrics" = "Demandes de renseignements";
 "settings.wireguard.lyrics_all" = "Toutes les sources de paroles directement";
-"settings.wireguard.lyrics_all_footer" = "Seules les paroles de Spotifix demandent aux hôtes HTTPS listés de se connecter directement, même lorsque le tunnel n'est pas prêt. Ces sites voient votre véritable IP et la chanson que vous cherchez. D'autres demandes, y compris le trafic de Spotify, maintiennent la protection existante du tunnel. S'applique immédiatement aux nouvelles demandes.";
+"settings.wireguard.lyrics_all_footer" = "Seules les paroles de Retrine demandent aux hôtes HTTPS listés de se connecter directement, même lorsque le tunnel n'est pas prêt. Ces sites voient votre véritable IP et la chanson que vous cherchez. D'autres demandes, y compris le trafic de Spotify, maintiennent la protection existante du tunnel. S'applique immédiatement aux nouvelles demandes.";
 "settings.wireguard.lyrics_blocked" = "Direct pour les sources bloquées seulement";
-"settings.wireguard.lyrics_blocked_footer" = "Seules les paroles de Spotifix demandent à Genius de se connecter directement, même si le tunnel n'est pas prêt. Genius voit votre vrai IP et la chanson que vous regardez. D'autres demandes, y compris le trafic de Spotify, maintiennent la protection existante du tunnel. S'applique immédiatement aux nouvelles demandes.";
+"settings.wireguard.lyrics_blocked_footer" = "Seules les paroles de Retrine demandent à Genius de se connecter directement, même si le tunnel n'est pas prêt. Genius voit votre vrai IP et la chanson que vous regardez. D'autres demandes, y compris le trafic de Spotify, maintiennent la protection existante du tunnel. S'applique immédiatement aux nouvelles demandes.";
 "settings.wireguard.lyrics_tunnel" = "À travers le tunnel";
-"settings.wireguard.lyrics_tunnel_footer" = "Les propres paroles de Spotifix demandent d'utiliser le tunnel et d'échouer quand il n'est pas prêt ; les sources bloquées peuvent tomber en arrière. Les connexions directes révéleraient votre adresse IP réelle et la chanson que vous cherchez à ces sites. Le trafic de Spotify maintient la protection existante du tunnel. S'applique immédiatement aux nouvelles demandes.";
+"settings.wireguard.lyrics_tunnel_footer" = "Les propres paroles de Retrine demandent d'utiliser le tunnel et d'échouer quand il n'est pas prêt ; les sources bloquées peuvent tomber en arrière. Les connexions directes révéleraient votre adresse IP réelle et la chanson que vous cherchez à ces sites. Le trafic de Spotify maintient la protection existante du tunnel. S'applique immédiatement aux nouvelles demandes.";
 "settings.wireguard.no" = "non";
 "settings.wireguard.no_profile" = "Importez d'abord un fichier WireGuard .conf.";
 "settings.wireguard.no_profile_title" = "Pas de profil";
@@ -4713,7 +4713,7 @@
 "settings.wireguard.paused_message" = "L'appareil est hors ligne. Le tunnel reprendra automatiquement lorsque la connectivité réseau reviendra.";
 "settings.wireguard.paused_title" = "Tunnel en pause (hors ligne)";
 "settings.wireguard.port" = "Port";
-"settings.wireguard.reason_engine_incompatible" = "Le moteur WireGuard est incompatible avec cette version Spotifix. Réinstaller un IPA correspondant.";
+"settings.wireguard.reason_engine_incompatible" = "Le moteur WireGuard est incompatible avec cette version Retrine. Réinstaller un IPA correspondant.";
 "settings.wireguard.reason_engine_load" = "Impossible de charger le moteur WireGuard (libsgwg.dylib). Vérifiez la signature de l'application ou réinstallez l'IPA.";
 "settings.wireguard.reason_engine_missing" = "Le moteur WireGuard (libsgwg.dylib) est absent de cette application. Réinstaller un IPA compatible WireGuard.";
 "settings.wireguard.reason_images_pending" = "Les composants Spotify sont toujours en charge. Attendez un moment et essayez encore.";

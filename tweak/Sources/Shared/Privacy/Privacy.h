@@ -1,5 +1,5 @@
 // Privacy: telemetry blocking (Privacy.x), an NSURLProtocol that answers the analytics endpoints
-// itself and counts what it stopped. Blocking is opt-in and takes effect on launch.
+// itself and counts what it stopped, and clean shared links. Both on unless switched off.
 #import <UIKit/UIKit.h>
 
 #define SGKeyBlockTelemetry @"spotifyglass.blockTelemetry"

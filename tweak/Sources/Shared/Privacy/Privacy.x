@@ -150,7 +150,7 @@ static NSURLSessionConfiguration *carryingProtocol(NSURLSessionConfiguration *co
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             [counter() flush];
         }];
-    if (SGHidden(SGKeyBlockTelemetry)) {
+    if (SGEnabled(SGKeyBlockTelemetry)) {
         [NSURLProtocol registerClass:SGBlockProtocol.class];
         %init;
     }

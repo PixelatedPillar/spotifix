@@ -3979,7 +3979,7 @@
 "settings.search.live_activity.keywords" = "dynamic island màn hình khóa apple watch carplay thẻ hoạt động";
 "settings.search.lock_screen.keywords" = "màn hình khóa hình nền ảnh bìa động lời bài hát tiện ích";
 "settings.search.lyrics.keywords" = "lời bài hát karaoke dịch phiên âm furigana đồng bộ độ trễ";
-"settings.search.mixdj.keywords" = "dj mix disco voice host talk next song vibe";
+"settings.search.mixdj.keywords" = "echo dj mix disco voice host talk next song vibe";
 "settings.search.none" = "Không có kết quả";
 "settings.search.optimized.keywords" = "battery energy saver animations performance";
 "settings.search.pip.keywords" = "PiP hình trong hình lời bài hát nổi video";
@@ -4693,11 +4693,11 @@
 "settings.wireguard.later" = "Để sau";
 "settings.wireguard.lyrics" = "Yêu cầu lời bài hát";
 "settings.wireguard.lyrics_all" = "Trực tiếp cho mọi nguồn lời";
-"settings.wireguard.lyrics_all_footer" = "Chỉ các yêu cầu lời bài hát của riêng Spotifix tới các máy chủ cung cấp HTTPS được liệt kê mới kết nối trực tiếp, ngay cả khi đường hầm chưa sẵn sàng. Các trang đó sẽ thấy IP thật của bạn và bài hát bạn tra cứu. Các yêu cầu khác, gồm cả lưu lượng của riêng Spotify, vẫn giữ nguyên lớp bảo vệ của đường hầm. Áp dụng ngay cho yêu cầu mới.";
+"settings.wireguard.lyrics_all_footer" = "Chỉ các yêu cầu lời bài hát của riêng Retrine tới các máy chủ cung cấp HTTPS được liệt kê mới kết nối trực tiếp, ngay cả khi đường hầm chưa sẵn sàng. Các trang đó sẽ thấy IP thật của bạn và bài hát bạn tra cứu. Các yêu cầu khác, gồm cả lưu lượng của riêng Spotify, vẫn giữ nguyên lớp bảo vệ của đường hầm. Áp dụng ngay cho yêu cầu mới.";
 "settings.wireguard.lyrics_blocked" = "Chỉ trực tiếp cho nguồn bị chặn";
-"settings.wireguard.lyrics_blocked_footer" = "Chỉ các yêu cầu lời bài hát của riêng Spotifix tới Genius mới kết nối trực tiếp, ngay cả khi đường hầm chưa sẵn sàng. Genius sẽ thấy IP thật của bạn và bài hát bạn tra cứu. Các yêu cầu khác, gồm cả lưu lượng của riêng Spotify, vẫn giữ nguyên lớp bảo vệ của đường hầm. Áp dụng ngay cho yêu cầu mới.";
+"settings.wireguard.lyrics_blocked_footer" = "Chỉ các yêu cầu lời bài hát của riêng Retrine tới Genius mới kết nối trực tiếp, ngay cả khi đường hầm chưa sẵn sàng. Genius sẽ thấy IP thật của bạn và bài hát bạn tra cứu. Các yêu cầu khác, gồm cả lưu lượng của riêng Spotify, vẫn giữ nguyên lớp bảo vệ của đường hầm. Áp dụng ngay cho yêu cầu mới.";
 "settings.wireguard.lyrics_tunnel" = "Qua đường hầm";
-"settings.wireguard.lyrics_tunnel_footer" = "Yêu cầu lời bài hát của riêng Spotifix dùng đường hầm và sẽ thất bại khi đường hầm chưa sẵn sàng; các nguồn bị chặn có thể dự phòng. Kết nối trực tiếp sẽ làm lộ IP thật và bài hát bạn tra cứu cho các trang đó. Lưu lượng của riêng Spotify vẫn giữ lớp bảo vệ của đường hầm. Áp dụng ngay cho yêu cầu mới.";
+"settings.wireguard.lyrics_tunnel_footer" = "Yêu cầu lời bài hát của riêng Retrine dùng đường hầm và sẽ thất bại khi đường hầm chưa sẵn sàng; các nguồn bị chặn có thể dự phòng. Kết nối trực tiếp sẽ làm lộ IP thật và bài hát bạn tra cứu cho các trang đó. Lưu lượng của riêng Spotify vẫn giữ lớp bảo vệ của đường hầm. Áp dụng ngay cho yêu cầu mới.";
 "settings.wireguard.no" = "không";
 "settings.wireguard.no_profile" = "Hãy nhập tệp WireGuard .conf trước.";
 "settings.wireguard.no_profile_title" = "Chưa có hồ sơ";
@@ -4713,7 +4713,7 @@
 "settings.wireguard.paused_message" = "Thiết bị đang ngoại tuyến. Đường hầm sẽ tự động tiếp tục khi có kết nối mạng trở lại.";
 "settings.wireguard.paused_title" = "Đường hầm đã tạm dừng (ngoại tuyến)";
 "settings.wireguard.port" = "Cổng";
-"settings.wireguard.reason_engine_incompatible" = "Công cụ WireGuard đi kèm không tương thích với phiên bản Spotifix này. Hãy cài đặt lại IPA khớp phiên bản.";
+"settings.wireguard.reason_engine_incompatible" = "Công cụ WireGuard đi kèm không tương thích với phiên bản Retrine này. Hãy cài đặt lại IPA khớp phiên bản.";
 "settings.wireguard.reason_engine_load" = "Không thể tải công cụ WireGuard (libsgwg.dylib). Hãy kiểm tra chữ ký ứng dụng hoặc cài đặt lại IPA.";
 "settings.wireguard.reason_engine_missing" = "Công cụ WireGuard (libsgwg.dylib) bị thiếu trong gói ứng dụng này. Hãy cài đặt lại IPA có hỗ trợ WireGuard.";
 "settings.wireguard.reason_images_pending" = "Các thành phần Spotify vẫn đang tải. Hãy đợi một lát rồi thử lại.";

@@ -3979,7 +3979,7 @@
 "settings.search.live_activity.keywords" = "dynamic island pantalla bloqueo apple watch carplay tarjeta actividad";
 "settings.search.lock_screen.keywords" = "pantalla bloqueo fondo portada animada letras widget";
 "settings.search.lyrics.keywords" = "karaoke traducción romanización furigana sincronización retardo";
-"settings.search.mixdj.keywords" = "# Mezcla disco voz host hablar siguiente canción vibe #";
+"settings.search.mixdj.keywords" = "echo # Mezcla disco voz host hablar siguiente canción vibe #";
 "settings.search.none" = "Sin resultados. Prueba con otra palabra.";
 "settings.search.optimized.keywords" = "batería energía ahorro animaciones rendimiento";
 "settings.search.pip.keywords" = "PiP letras flotantes vídeo";
@@ -4693,11 +4693,11 @@
 "settings.wireguard.later" = "Más tarde";
 "settings.wireguard.lyrics" = "Solicitudes de letras";
 "settings.wireguard.lyrics_all" = "Todas las fuentes de letras directas";
-"settings.wireguard.lyrics_all_footer" = "Sólo las propias letras de Spotifix solicitan que el proveedor de HTTPS se conecte directamente, incluso cuando el túnel no esté listo. Esos sitios ven tu IP real y la canción que buscas. Otras solicitudes, incluyendo el propio tráfico de Spotify, mantienen la protección existente del túnel. Se aplica a nuevas solicitudes inmediatamente.";
+"settings.wireguard.lyrics_all_footer" = "Solo las solicitudes de letras propias de Retrine a hosts HTTPS listados se conectan directamente, aunque el túnel no esté listo. Esos sitios ven tu IP real y la canción que buscas. El resto del tráfico, incluido el de Spotify, mantiene la protección actual del túnel. Se aplica al instante a nuevas solicitudes.";
 "settings.wireguard.lyrics_blocked" = "Directo solo para fuentes bloqueadas";
-"settings.wireguard.lyrics_blocked_footer" = "Sólo las propias letras de Spotifix solicitan a Genius conectarse directamente, incluso cuando el túnel no está listo. Genius ve su IP real y la canción que buscas. Otras solicitudes, incluyendo el propio tráfico de Spotify, mantienen la protección existente del túnel. Se aplica a nuevas solicitudes inmediatamente.";
+"settings.wireguard.lyrics_blocked_footer" = "Solo las solicitudes de letras propias de Retrine a Genius se conectan directamente, aunque el túnel no esté listo. Genius ve tu IP real y la canción que buscas. El resto del tráfico, incluido el de Spotify, mantiene la protección actual del túnel. Se aplica al instante a nuevas solicitudes.";
 "settings.wireguard.lyrics_tunnel" = "A través del túnel";
-"settings.wireguard.lyrics_tunnel_footer" = "Las propias peticiones de letras de Spotifix utilizan el túnel y fallan cuando no está listo; las fuentes bloqueadas pueden retroceder. Las conexiones directas revelarían su IP real y la canción que usted busca hasta esos sitios. El propio tráfico de Spotify mantiene la protección existente del túnel. Se aplica a nuevas solicitudes inmediatamente.";
+"settings.wireguard.lyrics_tunnel_footer" = "Las solicitudes de letras propias de Retrine usan el túnel y fallan si no está listo; las fuentes bloqueadas pueden usar alternativas. Las conexiones directas revelarían tu IP real y la canción buscada a esos sitios. El tráfico propio de Spotify mantiene la protección actual del túnel. Se aplica al instante a nuevas solicitudes.";
 "settings.wireguard.no" = "no";
 "settings.wireguard.no_profile" = "Importa primero un archivo .conf de WireGuard.";
 "settings.wireguard.no_profile_title" = "Sin perfil";
@@ -4713,7 +4713,7 @@
 "settings.wireguard.paused_message" = "El dispositivo está sin conexión. El túnel se reanudará automáticamente cuando vuelva la red.";
 "settings.wireguard.paused_title" = "Túnel en pausa (sin conexión)";
 "settings.wireguard.port" = "Puerto";
-"settings.wireguard.reason_engine_incompatible" = "El motor WireGuard enlazado es incompatible con esta versión Spotifix. Reinstalar un IPA que coincida.";
+"settings.wireguard.reason_engine_incompatible" = "El motor WireGuard incluido es incompatible con esta versión de Retrine. Reinstala un IPA compatible.";
 "settings.wireguard.reason_engine_load" = "No se pudo cargar el motor WireGuard (libsgwg.dylib). Comprueba la firma de la app o reinstala el IPA.";
 "settings.wireguard.reason_engine_missing" = "Falta el motor WireGuard (libsgwg.dylib) en este paquete de la app. Reinstala un IPA con WireGuard activado.";
 "settings.wireguard.reason_images_pending" = "Los componentes de Spotify aún se están cargando. Espera un momento e inténtalo de nuevo.";

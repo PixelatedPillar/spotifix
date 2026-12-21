@@ -20,9 +20,18 @@ work independently in either layout. The disc in settings lights up on the left 
 and on the right for AutoMix.
 
 The app is based on [Retrine 1.0.4 beta 2](https://github.com/oneulddu/Retrine/releases/tag/v1.0.4-beta.2).
-The optional [Pixie 1.5](https://github.com/Glongq/Vitrine-Pixie/releases/tag/vitrine-b22-pixie-v1.5-spotify-9.2.4)
-component is unchanged from the Retrine 1.0.2 base.
-Pixie reports that Offline Backup can hang on Spotify 9.2.8. See [Pixie compatibility](docs/pixie.md) before enabling it.
+Echo is the sole DJ in the Spotifix layer. Its settings and AutoMix appear first.
+The [Spotifix source layer](scripts/spotifix_layer.py) contains only app changes from that
+release. It leaves Retrine’s bundled companions, privacy defaults, network settings,
+workflows, and top-level build scripts in place. The repository checkout also
+contains older development files that are excluded from this export.
+
+To export the app changes from a clean checkout, pass the original release ZIP
+and a new output filename to the script.
+
+```sh
+python3 -B scripts/spotifix_layer.py Retrine-1.0.4-beta.2.zip Spotifix-features.zip
+```
 
 You’ll need your own decrypted Spotify IPA and a way to sign it. You can build without a Mac or a
 jailbreak. No Spotify IPA is included.
@@ -359,10 +368,10 @@ French or Russian and restart Spotify. Some screens still contain English text.
 
 | Component | What to expect |
 | --- | --- |
-| Spotify **9.2.2** | The previous Spotifix reference version. Pixie still includes its profile. |
+| Spotify **9.2.2** | The previous Spotifix reference version. |
 | Spotify **9.1.90**, **9.2.0**, **9.2.4** | Also supported by the upstream base. |
 | Spotify **9.2.6** | The default for Spotifix builds. Spotifix’s DJ and AutoMix still need device testing on this version. |
-| Spotify **9.2.10** | Included in the updated app UI version list. Untested on device. Pixie support is unchanged. |
+| Spotify **9.2.10** | Included in the updated app UI version list. Untested on device. |
 | iOS **16.1+** | Spotify’s familiar layout. Live Activity requires iOS 17+ and app extensions. |
 | iOS **26+** | Liquid Glass redesign. |
 
@@ -431,8 +440,7 @@ See [the contributor notes](AGENTS.md) for source checks and test selection.
 
 ## Privacy
 
-**Block telemetry** is off by default. Turn it on and restart Spotify to block selected
-third-party analytics requests. Spotify’s own listening events still go through.
+**Block telemetry** follows Retrine’s default. It blocks selected third-party analytics requests unless switched off. Spotify’s own listening events still go through.
 
 **Listening.** Basic picks, spoken introductions and AutoMix work without a third-party AI key.
 Use **DJ → What the DJ has learned → Forget** to clear learned preferences.

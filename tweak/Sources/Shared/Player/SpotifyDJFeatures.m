@@ -1,5 +1,4 @@
 #import "DJQueue.h"
 
-// Production always uses the lightweight queue observer for Spotifix's own DJ.
-// The upstream queue harness supplies its own implementation to exercise the other path.
+// Echo owns the DJ controls. Keep its queue observer active in both layouts.
 BOOL SGSpotifyDJFeatures(void) { return NO; }

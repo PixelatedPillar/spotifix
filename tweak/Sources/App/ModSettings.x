@@ -232,7 +232,7 @@ static UIViewController *modSettingsPage(void) {
     // A dedicated first group keeps both playback tools within reach in either layout.
     SGModRow *dj = foundBy(pageRow(SGL(@"settings.main.dj.title", @"DJ"), @"headphones", SGBrandUltraviolet(), ^UIViewController *{ return SGMixDJSettingsPage(); }),
                            namedFor(@"dj"),
-                           SGL(@"settings.search.mixdj.keywords", @"dj mix disco voice host talk next song vibe"));
+                           SGL(@"settings.search.mixdj.keywords", @"echo dj mix disco voice host talk next song vibe"));
     dj.tileGlyph = SGMixDJBadge(YES, 20);
     dj.value = ^NSString *{ return SGMixDJSummary(); };
     SGWithNew(dj, @"djPage");

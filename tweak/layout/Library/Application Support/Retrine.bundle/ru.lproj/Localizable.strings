@@ -3979,7 +3979,7 @@
 "settings.search.live_activity.keywords" = "dynamic island экран блокировки apple watch carplay карточка активность";
 "settings.search.lock_screen.keywords" = "экран блокировки обои живая обложка текст виджет";
 "settings.search.lyrics.keywords" = "караоке перевод романизация фуригана синхронизация задержка";
-"settings.search.mixdj.keywords" = "Дискография Disco Voice Host Talk Next Song";
+"settings.search.mixdj.keywords" = "echo Дискография Disco Voice Host Talk Next Song";
 "settings.search.none" = "Ничего не найдено. Попробуйте другое слово.";
 "settings.search.optimized.keywords" = "батарея аккумулятор энергосбережение анимация производительность";
 "settings.search.pip.keywords" = "PiP картинка в картинке плавающий текст видео";
@@ -4693,11 +4693,11 @@
 "settings.wireguard.later" = "Позже";
 "settings.wireguard.lyrics" = "Запросы текстов";
 "settings.wireguard.lyrics_all" = "Все источники текстов напрямую";
-"settings.wireguard.lyrics_all_footer" = "Только собственные текстовые запросы Spotifix к перечисленным хостам HTTPS-провайдеров подключаются напрямую, даже когда туннель не готов. Эти сайты видят ваш реальный IP и песню, которую вы ищете. Другие запросы, в том числе собственный трафик Spotify, сохраняют существующую защиту туннеля. Применяется к новым запросам немедленно.";
+"settings.wireguard.lyrics_all_footer" = "Только собственные запросы Retrine к перечисленным HTTPS-хостам провайдеров текстов идут напрямую, даже если туннель не готов. Эти сайты видят ваш реальный IP и запрашиваемую песню. Остальные запросы, включая трафик самого Spotify, сохраняют текущую защиту туннеля. К новым запросам применяется сразу.";
 "settings.wireguard.lyrics_blocked" = "Напрямую только заблокированные источники";
-"settings.wireguard.lyrics_blocked_footer" = "Только собственные тексты Spotifix просят Genius подключиться напрямую, даже когда туннель не готов. Genius видит ваш реальный IP и песню, которую вы ищете. Другие запросы, в том числе собственный трафик Spotify, сохраняют существующую защиту туннеля. Применяется к новым запросам немедленно.";
+"settings.wireguard.lyrics_blocked_footer" = "Только собственные запросы Retrine к Genius идут напрямую, даже если туннель не готов. Genius видит ваш реальный IP и запрашиваемую песню. Остальные запросы, включая трафик самого Spotify, сохраняют текущую защиту туннеля. К новым запросам применяется сразу.";
 "settings.wireguard.lyrics_tunnel" = "Через туннель";
-"settings.wireguard.lyrics_tunnel_footer" = "Собственные текстовые запросы Spotifix используют туннель и терпят неудачу, когда он не готов; заблокированные источники могут отступить. Прямые соединения раскроют ваш реальный IP и песню, которую вы ищете на этих сайтах. Собственный трафик Spotify сохраняет существующую защиту туннеля. Применяется к новым запросам немедленно.";
+"settings.wireguard.lyrics_tunnel_footer" = "Собственные запросы Retrine к текстам идут через туннель и завершаются ошибкой, когда он не готов; заблокированные источники могут использовать резервный путь. Прямые подключения раскрыли бы этим сайтам ваш реальный IP и запрашиваемую песню. Трафик самого Spotify сохраняет защиту туннеля. К новым запросам применяется сразу.";
 "settings.wireguard.no" = "нет";
 "settings.wireguard.no_profile" = "Сначала импортируйте файл .conf WireGuard.";
 "settings.wireguard.no_profile_title" = "Нет профиля";
@@ -4713,7 +4713,7 @@
 "settings.wireguard.paused_message" = "Устройство не в сети. Туннель возобновит работу автоматически при восстановлении подключения.";
 "settings.wireguard.paused_title" = "Туннель на паузе (офлайн)";
 "settings.wireguard.port" = "Порт";
-"settings.wireguard.reason_engine_incompatible" = "Двигатель WireGuard несовместим с этой версией Spotifix. Установите соответствующий IPA.";
+"settings.wireguard.reason_engine_incompatible" = "Встроенный движок WireGuard несовместим с этой версией Retrine. Переустановите подходящий IPA.";
 "settings.wireguard.reason_engine_load" = "Не удалось загрузить движок WireGuard (libsgwg.dylib). Проверьте подпись приложения или переустановите IPA.";
 "settings.wireguard.reason_engine_missing" = "Движок WireGuard (libsgwg.dylib) отсутствует в этом пакете приложения. Переустановите IPA с поддержкой WireGuard.";
 "settings.wireguard.reason_images_pending" = "Компоненты Spotify ещё загружаются. Подождите немного и попробуйте снова.";

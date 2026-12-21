@@ -83,7 +83,7 @@ static NSString *SGWGLocalizedFailureReason(SGWGFailureReason reason, OSStatus c
         case SGWGFailureEngineLoadFailed:
             return SGL(@"settings.wireguard.reason_engine_load", @"Could not load the WireGuard engine (libsgwg.dylib). Check app signing or reinstall the IPA.");
         case SGWGFailureEngineIncompatible:
-            return SGL(@"settings.wireguard.reason_engine_incompatible", @"The bundled WireGuard engine is incompatible with this Spotifix version. Reinstall a matching IPA.");
+            return SGL(@"settings.wireguard.reason_engine_incompatible", @"The bundled WireGuard engine is incompatible with this Retrine version. Reinstall a matching IPA.");
         case SGWGFailureKeychainLocked:
             return SGL(@"settings.wireguard.reason_keychain_locked", @"Keychain is locked. Unlock the device and reopen Spotify.");
         case SGWGFailureKeychainMissingEntitlement:
@@ -314,10 +314,6 @@ static NSString *SGWGFormatStateLine(NSDictionary *status, SGWGFailureReason pre
     self.kindControl = [[UISegmentedControl alloc] initWithItems:@[@"WireGuard", @"HTTP", @"HTTPS", @"SOCKS5"]];
     [self.kindControl addTarget:self action:@selector(kindChanged) forControlEvents:UIControlEventValueChanged];
     // The same segmented control Retrine's Flags page draws: the accent behind the chosen segment, 11pt text.
-    self.kindControl.selectedSegmentTintColor = SGGreen();
-    UIFont *segmentFont = SGCappedFont(SGSubtitleFont(), 15);
-    [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: segmentFont} forState:UIControlStateNormal];
-    [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: SGOnAccent(), NSFontAttributeName: segmentFont} forState:UIControlStateSelected];
     NSDictionary *server = SGWGSettingExternalProxy();
     self.hostField = [self field:@"proxy.example.com" text:server[@"host"]];
     self.portField = [self field:@"8080" text:server[@"port"]];
@@ -341,9 +337,6 @@ static NSString *SGWGFormatStateLine(NSDictionary *status, SGWGFailureReason pre
     UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 200, 34)];
     UIFont *font = SGCappedFont(SGTitleFont(), 22);
     field.font = font;
-    field.textColor = UIColor.whiteColor;
-    field.tintColor = SGGreen();
-    field.keyboardAppearance = UIKeyboardAppearanceDark;
     field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:placeholder ?: @"" attributes:@{NSForegroundColorAttributeName: SGGrey(), NSFontAttributeName: font}];
     field.accessibilityLabel = placeholder;
     field.text = text;
@@ -454,11 +447,11 @@ static NSArray<NSString *> *Kinds(void) { return @[SGWGKindWireGuard, SGWGKindHT
         case WGSectionLyrics:
             switch (SGWGSettingLyricsRoute()) {
                 case SGWGLyricsBlockedDirect:
-                    return SGL(@"settings.wireguard.lyrics_blocked_footer", @"Only Spotifix's own lyrics requests to Genius connect directly, even when the tunnel is not ready. Genius sees your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.");
+                    return SGL(@"settings.wireguard.lyrics_blocked_footer", @"Only Retrine's own lyrics requests to Genius connect directly, even when the tunnel is not ready. Genius sees your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.");
                 case SGWGLyricsAllDirect:
-                    return SGL(@"settings.wireguard.lyrics_all_footer", @"Only Spotifix's own lyrics requests to listed HTTPS provider hosts connect directly, even when the tunnel is not ready. Those sites see your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.");
+                    return SGL(@"settings.wireguard.lyrics_all_footer", @"Only Retrine's own lyrics requests to listed HTTPS provider hosts connect directly, even when the tunnel is not ready. Those sites see your real IP and the song you look up. Other requests, including Spotify's own traffic, keep the tunnel's existing protection. Applies to new requests immediately.");
                 default:
-                    return SGL(@"settings.wireguard.lyrics_tunnel_footer", @"Spotifix's own lyrics requests use the tunnel and fail when it is not ready; blocked sources can fall back. Direct connections would reveal your real IP and the song you look up to those sites. Spotify's own traffic keeps the tunnel's existing protection. Applies to new requests immediately.");
+                    return SGL(@"settings.wireguard.lyrics_tunnel_footer", @"Retrine's own lyrics requests use the tunnel and fail when it is not ready; blocked sources can fall back. Direct connections would reveal your real IP and the song you look up to those sites. Spotify's own traffic keeps the tunnel's existing protection. Applies to new requests immediately.");
             }
         case WGSectionServer:
             return self.selectedWireGuard ? nil : SGL(@"settings.wireguard.footer_server", @"HTTP and HTTPS use CONNECT. HTTP sends proxy credentials without encryption; prefer HTTPS. HTTPS verifies the proxy certificate. Credentials are bound to the connection type, server, port and user, and cleared when these change.");
@@ -521,6 +514,10 @@ static NSArray<NSString *> *Kinds(void) { return @[SGWGKindWireGuard, SGWGKindHT
             cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
             cell.backgroundColor = SGCardBackground();
             cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            self.kindControl.selectedSegmentTintColor = SGGreen();
+            UIFont *segmentFont = SGCappedFont(SGSubtitleFont(), 15);
+            [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: SGPagePrimary(), NSFontAttributeName: segmentFont} forState:UIControlStateNormal];
+            [self.kindControl setTitleTextAttributes:@{NSForegroundColorAttributeName: SGOnAccent(), NSFontAttributeName: segmentFont} forState:UIControlStateSelected];
             [self.kindControl removeFromSuperview];
             self.kindControl.translatesAutoresizingMaskIntoConstraints = NO;
             [cell.contentView addSubview:self.kindControl];
@@ -544,6 +541,11 @@ static NSArray<NSString *> *Kinds(void) { return @[SGWGKindWireGuard, SGWGKindHT
             NSArray *fields = @[self.hostField, self.portField, self.userField, self.passField];
             cell = [self cellTitled:labels[row] subtitle:nil color:nil];
             UITextField *field = fields[row];
+            field.textColor = SGPagePrimary();
+            field.tintColor = SGGreen();
+            field.keyboardAppearance = SGPageKeyboard();
+            field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:field.placeholder ?: @""
+                attributes:@{NSForegroundColorAttributeName: SGGrey(), NSFontAttributeName: field.font}];
             field.frame = CGRectMake(0, 0, MIN(220, self.view.bounds.size.width - 150), 34);
             field.accessibilityLabel = labels[row];
             cell.accessoryView = field;
