@@ -42,6 +42,9 @@ static BOOL cornerControlShown(UIView *view) {
     [CATransaction setDisableActions:YES];
     _fade.locations = locations;
     [CATransaction commit];
+#if SG_CLOVER
+    SGPortLyricsChanged(self);
+#endif
     if (_study) [self placeLinesWithBudget:0];
     [self updateScrollExtent];
 }

@@ -22,6 +22,13 @@
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Player/Player.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGPortHost.h"
+#import "Redesigned/Kit/SGRField.h"
+#import "Redesigned/ShaderPort/SGRShaderAtlas.inc"
+@interface SGRKaraokeView () <SGPortLyricsHost>
+@end
+#endif
 
 // The size of the words and the room between lines are the Lyrics page's (LyricsLook.h). The lines stand the Music
 // app's 32 pt in from the sides, as the player's title and bar do (Redesigned/Player/Player.h, SGRPlayerSideMargin).
@@ -549,6 +556,12 @@ static char kExtrasGlassKey;
     _placedHeight = self.bounds.size.height;
     _browseTimeLine = nil;
     [self updateBrowseTime];
+#if SG_CLOVER
+    if (!_sample && _sizePlace != SGRLyricsPlaceNone) {
+        _shaderState.layout++;
+        SGShaderPortAttach(self, SGShaderPortSpotLyrics, NO);
+    }
+#endif
 }
 
 - (UIView *)translationCover {
@@ -630,6 +643,9 @@ static char kTranslationCoverContext;
     return _anchorTop > 0 ? _anchorTop : self.bounds.size.height * kAnchor;
 }
 
+#if SG_CLOVER
+#import "Redesigned/ShaderPort/SGRShaderLines.inc"
+#endif
 
 - (CGFloat)lineAscent {
     return _font.ascender;

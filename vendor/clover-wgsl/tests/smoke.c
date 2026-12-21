@@ -1,37 +1,38 @@
+// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
 #include "clover_wgsl.h"
-#include <assert.h>
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); return EXIT_FAILURE; } } while (0)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 int main(int argc, char **argv) {
-    assert(argc == 3);
+    CHECK(argc == 3);
     FILE *f = fopen(argv[1], "rb");
-    assert(f);
-    assert(fseek(f, 0, SEEK_END) == 0);
+    CHECK(f);
+    CHECK(fseek(f, 0, SEEK_END) == 0);
     long length = ftell(f);
-    assert(length >= 0);
+    CHECK(length >= 0);
     rewind(f);
     char *source = malloc((size_t)length + 1);
-    assert(source);
-    assert(fread(source, 1, (size_t)length, f) == (size_t)length);
+    CHECK(source);
+    CHECK(fread(source, 1, (size_t)length, f) == (size_t)length);
     source[length] = 0;
     fclose(f);
     char *error = NULL;
     char *msl = clover_msl(source, &error);
     if (!msl) fprintf(stderr, "%s\n", error ? error : "no diagnostic");
-    assert(msl && !error);
-    assert(strstr(msl, "chromaVertex("));
-    assert(strstr(msl, "chromaFragment("));
-    assert(strstr(msl, "chromaStateFragment("));
+    CHECK(msl && !error);
+    CHECK(strstr(msl, "cloverVertex("));
+    CHECK(strstr(msl, "cloverFragment("));
+    CHECK(strstr(msl, "cloverStateFragment("));
     f = fopen(argv[2], "wb");
-    assert(f);
-    assert(fwrite(msl, 1, strlen(msl), f) == strlen(msl));
+    CHECK(f);
+    CHECK(fwrite(msl, 1, strlen(msl), f) == strlen(msl));
     fclose(f);
     clover_free(msl);
     free(source);
-    assert(!clover_msl("invalid WGSL", &error));
-    assert(error);
+    CHECK(!clover_msl("invalid WGSL", &error));
+    CHECK(error);
     clover_free(error);
     clover_free(NULL);
     puts("C ABI smoke passed");

@@ -16,6 +16,9 @@
 #define SGRKeyLyricsLineCorrections @"spotifyglass.redesign.lyrics.lineCorrections"
 
 @interface SGRKaraokeView : UIView
+#if SG_CLOVER
+@property (nonatomic, weak) UIView *shaderCanvas;
+#endif
 // The Lyrics page's preview: `lines` played on a clock of its own, round and round every `length` ms, in
 // the look the page sets. It takes no touches and asks nothing of the player, the sources, Genius or Sing.
 - (instancetype)initWithSampleLines:(NSArray<SGKaraokeLine *> *)lines length:(NSInteger)length;

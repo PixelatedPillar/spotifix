@@ -11,6 +11,7 @@
 #import "Home.h"
 #import "HomeArtwork.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Redesigned/Theme/SGRTheme.h"
 
 // The cover's rounded corners follow the inside of the 14pt tile with a constant 5pt gap.
 const CGFloat SGRHomeTileRadius = 14;
@@ -228,7 +229,24 @@ static void retitle(UIView *tile, UIView *square) {
     if (!CGRectEqualToRect(mine.frame, frame)) mine.frame = frame;
 }
 
+// Encore bakes the artist's circle into the image alpha. Only the loading placeholder needs Spotify's dark square.
+static char kBackingKey;
+static void setArtworkVisible(UIView *square, BOOL visible) {
+    UIColor *backing = square.backgroundColor;
+    if (visible) {
+        if (!backing) return;
+        objc_setAssociatedObject(square, &kBackingKey, backing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        square.backgroundColor = nil;
+    } else {
+        UIColor *saved = objc_getAssociatedObject(square, &kBackingKey);
+        if (!saved) return;
+        if (!backing) square.backgroundColor = saved;
+        objc_setAssociatedObject(square, &kBackingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 void SGRHomeUnstyleTile(UIView *button) {
+    setArtworkVisible(partsOf(button).square, NO);
     objc_setAssociatedObject(button, &kOwnershipKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *surface = objc_getAssociatedObject(button, &kSurfaceKey);
     UILabel *mine = objc_getAssociatedObject(button, &kMineKey);
@@ -366,6 +384,7 @@ static void refresh(UIView *tile) {
     if (!cover || !square || (!tall && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width))) return;
     UIView *surface = surfaceIn(tile, parts.fill);
     UIImage *image = tall ? SGRHomeSquareCover(cover) : cover.image;
+    setArtworkVisible(square, image != nil);
     if (tall) {
         poster(tile, parts, surface, image);
     } else {
@@ -373,6 +392,14 @@ static void refresh(UIView *tile) {
         if (SGRHomeShortcutGlass()) retitle(tile, square);
     }
 
+    if (SGRThemeStyle) {
+        SGRThemePalette *palette = SGRThemeForPage(@"home");
+        SGRThemeStyle(surface, nil, palette.card);
+        UILabel *title = objc_getAssociatedObject(tile, &kMineKey);
+        if (title) SGRThemeStyle(title, palette.primary, nil);
+        objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
     if (!image) {
         objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         tint(tile, surface, nil, NO);

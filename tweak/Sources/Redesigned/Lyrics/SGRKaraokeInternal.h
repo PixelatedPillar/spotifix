@@ -69,6 +69,10 @@ static const double kBreakCollapse = 0.5;
 @end
 
 @interface SGRKaraokeLineView : UIView
+#if SG_CLOVER
+@property (nonatomic, readonly) NSArray<UIView *> *lyricWords;
+@property (nonatomic, readonly) NSArray<UIView *> *lyricGlyphs;
+#endif
 @property (nonatomic, readonly) SGKaraokeLine *line;
 @property (nonatomic, readonly) CGRect lyricBounds;
 - (CGFloat)displayedBaseline:(CGFloat)baseline projecting:(CGRect)rect frame:(CGRect *)frame;

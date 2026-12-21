@@ -7,6 +7,9 @@
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "LockScreenLyrics.h"
+#if SG_CLOVER
+#import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#endif
 #import "Shared/Lyrics/KaraokeTiming.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
@@ -186,6 +189,9 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     *wait = -1;
     if (intervalStartMs) *intervalStartMs = NSIntegerMin;
     if (intervalEndMs) *intervalEndMs = NSIntegerMax;
+#if SG_CLOVER
+    if (SGShaderPortLockOverride()) return nil;
+#endif
     SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
     // The player's track can lag behind the now playing info; its lyrics would then be another song's.
     if (![state.track.trackTitle isEqualToString:info[MPMediaItemPropertyTitle]]) return nil;
@@ -510,6 +516,10 @@ static void lookNow(void) {
     static SGLockRowPlayer *player;
     player = [SGLockRowPlayer new];
     SGAddPlayerStateObserver(player);
+#if SG_CLOVER
+    [NSNotificationCenter.defaultCenter addObserverForName:SGLockArtworkOverrideChanged object:nil queue:nil
+        usingBlock:^(NSNotification *note) { tick(NO); }];
+#endif
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSpeedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         [player playerStateDidReport:SGPlayerState()];
     }];

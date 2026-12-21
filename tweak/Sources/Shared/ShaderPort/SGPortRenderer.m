@@ -1,12 +1,69 @@
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 #import "SGPortRenderer.h"
 #import "Core/SGCore.h"
 #import <CoreText/CoreText.h>
 #import <ImageIO/ImageIO.h>
+#import <os/lock.h>
+#include <time.h>
+
+static const MTLPipelineOption frameReflection = MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo;
+enum { frameCapacity = 3 };
+
+static os_unfair_lock metricsLock = OS_UNFAIR_LOCK_INIT;
+static SGPortCompileMetrics metrics;
+
+SGPortCompileMetrics SGPortCompilation(void) {
+    os_unfair_lock_lock(&metricsLock);
+    SGPortCompileMetrics snapshot = metrics;
+    os_unfair_lock_unlock(&metricsLock);
+    return snapshot;
+}
+
+static void count(NSUInteger *counter) {
+    os_unfair_lock_lock(&metricsLock);
+    (*counter)++;
+    os_unfair_lock_unlock(&metricsLock);
+}
+
+void SGPortSkipPreparation(void) { count(&metrics.skipped); }
+
+void SGPortCancelPreparation(NSProgress *job) {
+    if (!job || job.cancelled) return;
+    [job cancel];
+    count(&metrics.cancelled);
+}
+
+static void recordCost(NSUInteger *counter, uint64_t *total, uint64_t start) {
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    BOOL main = NSThread.isMainThread;
+    os_unfair_lock_lock(&metricsLock);
+    (*counter)++;
+    *total += elapsed;
+    if (main && counter != &metrics.preparations) metrics.mainCompiles++;
+    os_unfair_lock_unlock(&metricsLock);
+}
+
+static id<MTLLibrary> compileLibrary(id<MTLDevice> device, NSString *source, NSError **error) {
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    id<MTLLibrary> result = [device newLibraryWithSource:source options:nil error:error];
+    recordCost(&metrics.libraries, &metrics.libraryNS, start);
+    return result;
+}
+
+static id<MTLRenderPipelineState> compilePipeline(id<MTLDevice> device, MTLRenderPipelineDescriptor *descriptor,
+        MTLRenderPipelineReflection **reflection, NSError **error, NSProgress *job) {
+    if (job.cancelled) return nil;
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    id<MTLRenderPipelineState> result = [device newRenderPipelineStateWithDescriptor:descriptor
+        options:reflection ? frameReflection : MTLPipelineOptionNone reflection:reflection error:error];
+    recordCost(&metrics.pipelines, &metrics.pipelineNS, start);
+    return result;
+}
 
 static id<MTLFunction> stage(id<MTLLibrary> library, MTLFunctionType type, NSString *suffix) {
-    NSString *exact = type == MTLFunctionTypeVertex ? @"chromaVertex" : @"chromaFragment";
+    NSString *exact = type == MTLFunctionTypeVertex ? @"cloverVertex" : @"cloverFragment";
     if ([library.functionNames containsObject:exact]) return [library newFunctionWithName:exact];
-    for (NSString *prefix in @[@"glass_", @"chroma_", @"port_"]) {
+    for (NSString *prefix in @[@"glass_", @"clover_", @"port_"]) {
         NSString *name = [prefix stringByAppendingString:suffix];
         if (![library.functionNames containsObject:name]) continue;
         id<MTLFunction> fn = [library newFunctionWithName:name];
@@ -23,7 +80,7 @@ static id<MTLFunction> stage(id<MTLLibrary> library, MTLFunctionType type, NSStr
 // same view-to-local transform. This pass never samples its own render target.
 static NSString *const auxiliary =
     @"\nstruct SGMapInput { metal::float2 local [[user(loc0)]]; };\n"
-    "fragment metal::float4 sgMap(SGMapInput in [[stage_in]],constant ChromaLine &line [[buffer(1)]],"
+    "fragment metal::float4 sgMap(SGMapInput in [[stage_in]],constant CloverLine &line [[buffer(1)]],"
     "metal::texture2d<float> ink [[texture(0)]],metal::texture2d<uint> ids [[texture(1)]],"
     "metal::texture2d<float> info [[texture(2)]]) {\n"
     "constexpr metal::sampler s(metal::filter::linear,metal::address::clamp_to_edge);\n"
@@ -49,57 +106,58 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     return [command renderCommandEncoderWithDescriptor:pass];
 }
 
-@implementation SGPortRenderer {
-    id<MTLCommandQueue> _queue;
-    id<MTLRenderPipelineState> _pipeline;
+// Published only after validation. No frame data, assets, parameter values or permits are shared.
+@interface SGPortProgram : NSObject {
+@public
+    NSString *_problem;
+    id<MTLRenderPipelineState> _pipeline, _mapPass, _backPass, _upscale, _statePass;
     MTLStructType *_structure;
-    NSMutableData *_uniforms;
-    NSArray<SGPortShaderParam *> *_params;
+    NSUInteger _uniformBytes;
     NSMutableDictionary<NSNumber *, NSString *> *_textures;
     NSMutableIndexSet *_samplers;
-    id<MTLSamplerState> _sampler;
-    id<MTLTexture> _blank, _artwork, _lyrics;
-    id<MTLTexture> _sound, _previous, _text, _map, _background;
-    id<MTLRenderPipelineState> _mapPass, _backPass, _upscale;
-    id<MTLRenderPipelineState> _statePass;
-    id<MTLTexture> _state, _nextState, _images[4];
-    simd_float4 _lyricLines[4], _lyricWords[96];
-    float _lyricsTiming, _imageReady[4];
-    BOOL _linePass, _prism, _wantsSound;
-    float _backgroundScale, _textAspect[4];
-    NSString *_track;
-    NSArray *_labels;
-    UIImage *_image;
-    NSString *_line;
-    UIColor *_colors[4];
+    BOOL _wantsLyrics, _wantsWordAtlas, _feedback, _wantsClip, _wantsText, _wantsAudio, _wantsSound;
+}
+@end
+
+@implementation SGPortProgram
++ (instancetype)programFor:(SGPortShader *)shader device:(id<MTLDevice>)device job:(NSProgress *)job {
+    static NSCache *programs;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        programs = [NSCache new];
+        programs.countLimit = SGShaderPortSpotLockScreen + 1;
+    });
+    NSString *source = shader.source;
+    NSArray *key = @[device, source, @(shader.linePass), @(shader.backgroundPass)];
+    // Only compiler workers enter this lock. A movie and two simultaneous hosts can miss together.
+    @synchronized (programs) {
+        if (job.cancelled) return nil;
+        SGPortProgram *cached = [programs objectForKey:key];
+        if (cached) { count(&metrics.hits); return cached; }
+        SGPortProgram *program = [[self alloc] initWithShader:shader source:source device:device job:job];
+        if (job.cancelled) return nil;
+        if (!program->_problem) [programs setObject:program forKey:key];
+        return program;
+    }
 }
 
-- (instancetype)initWithShader:(SGPortShader *)shader {
+- (instancetype)initWithShader:(SGPortShader *)shader source:(NSString *)source device:(id<MTLDevice>)device job:(NSProgress *)job {
     if (!(self = [super init])) return nil;
-    _device = MTLCreateSystemDefaultDevice();
-    _queue = [_device newCommandQueue];
-    if (!_queue) {
-        _problem = @"Metal command queue unavailable.";
-        return self;
-    }
-    _params = shader.params;
     _textures = [NSMutableDictionary dictionary];
     _samplers = [NSMutableIndexSet indexSet];
     NSError *error = nil;
-    _linePass = shader.linePass;
-    _prism = shader.builtInPrism;
-    _backgroundScale = shader.backgroundScale ?: 1;
-    NSString *source = _linePass ? [shader.source stringByAppendingString:auxiliary] : shader.source;
-    id<MTLLibrary> library = [_device newLibraryWithSource:source options:nil error:&error];
+    BOOL linePass = shader.linePass;
+    id<MTLLibrary> library = compileLibrary(device, linePass ? [source stringByAppendingString:auxiliary] : source, &error);
+    if (job.cancelled) return nil;
     if (!library) {
-        _problem = error.localizedDescription ?: @"Metal source did not compile.";
+        _problem = error.localizedDescription ?: SGL(@"clover.metal.compile", @"Metal source did not compile.");
         return self;
     }
     MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
-    descriptor.vertexFunction = _linePass ? [library newFunctionWithName:@"chromaLineVertex"] : stage(library, MTLFunctionTypeVertex, @"vertex");
-    descriptor.fragmentFunction = _linePass ? [library newFunctionWithName:@"chromaLineFragment"] : stage(library, MTLFunctionTypeFragment, @"fragment");
+    descriptor.vertexFunction = linePass ? [library newFunctionWithName:@"cloverLineVertex"] : stage(library, MTLFunctionTypeVertex, @"vertex");
+    descriptor.fragmentFunction = linePass ? [library newFunctionWithName:@"cloverLineFragment"] : stage(library, MTLFunctionTypeFragment, @"fragment");
     if (!descriptor.vertexFunction || !descriptor.fragmentFunction) {
-        _problem = @"Expected a Metal vertex and fragment function.";
+        _problem = SGL(@"clover.metal.functions", @"Expected a Metal vertex and fragment function.");
         return self;
     }
     MTLRenderPipelineColorAttachmentDescriptor *color = descriptor.colorAttachments[0];
@@ -107,34 +165,29 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     color.blendingEnabled = YES;
     color.sourceRGBBlendFactor = color.sourceAlphaBlendFactor = MTLBlendFactorOne;
     color.destinationRGBBlendFactor = color.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
-    // Both passes bind the same frame at buffer(0). Request its layout on
-    // both pipelines, including the pass that advances interactive state.
-    MTLPipelineOption reflectionOptions = MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo;
     MTLRenderPipelineReflection *reflection = nil;
-    _pipeline = [_device newRenderPipelineStateWithDescriptor:descriptor
-        options:reflectionOptions reflection:&reflection error:&error];
+    _pipeline = compilePipeline(device, descriptor, &reflection, &error, job);
     if (!_pipeline || !reflection) {
-        _problem = error.localizedDescription ?: @"Metal pipeline reflection unavailable.";
+        _problem = error.localizedDescription ?: SGL(@"clover.metal.reflection", @"Metal pipeline reflection unavailable.");
         return self;
     }
-    if (_linePass) {
-        [self configureLines:shader library:library descriptor:descriptor reflection:reflection];
+    if (linePass) {
+        [self configureLines:shader library:library descriptor:descriptor reflection:reflection job:job];
         if (_problem) return self;
     }
-    for (id<MTLBinding> binding in _linePass ? @[] : reflection.vertexBindings) {
+    for (id<MTLBinding> binding in linePass ? @[] : reflection.vertexBindings) {
         if (!binding.used) continue;
-        _problem = @"The vertex function must generate a triangle from vertex_id alone.";
+        _problem = SGL(@"clover.metal.vertex", @"The vertex function must generate a triangle from vertex_id alone.");
         return self;
     }
-    NSArray *bindings = _linePass ? @[] : reflection.fragmentBindings;
-    if (!_linePass && [library.functionNames containsObject:@"chromaStateFragment"]) {
-        descriptor.fragmentFunction = [library newFunctionWithName:@"chromaStateFragment"];
+    NSArray *bindings = linePass ? @[] : reflection.fragmentBindings;
+    if (!linePass && [library.functionNames containsObject:@"cloverStateFragment"]) {
+        descriptor.fragmentFunction = [library newFunctionWithName:@"cloverStateFragment"];
         color.pixelFormat = MTLPixelFormatRGBA32Float;
         color.blendingEnabled = NO;
         MTLRenderPipelineReflection *state = nil;
-        _statePass = [_device newRenderPipelineStateWithDescriptor:descriptor options:reflectionOptions
-            reflection:&state error:&error];
-        if (!_statePass || !state) { _problem = error.localizedDescription ?: @"Invalid state pass."; return self; }
+        _statePass = compilePipeline(device, descriptor, &state, &error, job);
+        if (!_statePass || !state) { _problem = error.localizedDescription ?: SGL(@"clover.metal.state", @"Invalid state pass."); return self; }
         bindings = [bindings arrayByAddingObjectsFromArray:state.fragmentBindings];
     }
     for (id<MTLBinding> binding in bindings) {
@@ -144,42 +197,192 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
             if (texture.textureType != MTLTextureType2D || texture.arrayLength > 1 ||
                 (texture.textureDataType != MTLDataTypeFloat && texture.textureDataType != MTLDataTypeHalf) ||
                 binding.access != MTLBindingAccessReadOnly) {
-                _problem = @"Only read-only float or half texture2d inputs are supported.";
+                _problem = SGL(@"clover.metal.inputs", @"Only read-only float or half texture2d inputs are supported.");
                 return self;
             }
             NSString *name = binding.name.lowercaseString ?: @"";
             if (_textures[@(binding.index)] && ![_textures[@(binding.index)] isEqual:name]) {
-                _problem = @"Conflicting state texture bindings."; return self;
+                _problem = SGL(@"clover.metal.textures", @"Conflicting state texture bindings."); return self;
             }
             _textures[@(binding.index)] = name;
-            if ([name isEqualToString:@"chromalyricstexture"]) _wantsLyrics = YES;
-            if ([name isEqual:@"chromaprevioustexture"]) _feedback = YES;
-            if ([name isEqual:@"chromacliptexture"]) _wantsClip = YES;
-            if ([name isEqual:@"chromatexttexture"]) _wantsText = YES;
+            if ([name isEqual:@"cloversoundtexture"]) _wantsSound = YES;
+            if ([name isEqualToString:@"cloverlyricstexture"]) _wantsLyrics = YES;
+            if ([name isEqual:@"cloverprevioustexture"]) _feedback = YES;
+            if ([name isEqual:@"clovercliptexture"]) _wantsClip = YES;
+            if ([name isEqual:@"clovertexttexture"]) _wantsText = YES;
         } else if (binding.type == MTLBindingTypeSampler) {
             [_samplers addIndex:binding.index];
         } else if (binding.type == MTLBindingTypeBuffer && binding.index == 0) {
             id<MTLBufferBinding> buffer = (id<MTLBufferBinding>)binding;
-            if (!buffer.bufferStructType.members.count || !buffer.bufferDataSize || binding.access != MTLBindingAccessReadOnly) {
-                _problem = @"Expected a constant uniform struct at fragment buffer(0).";
+            _structure = buffer.bufferStructType;
+            if (!_structure.members.count || !buffer.bufferDataSize || binding.access != MTLBindingAccessReadOnly) {
+                _problem = SGL(@"clover.metal.uniform", @"Expected a constant uniform struct at fragment buffer(0).");
                 return self;
             }
-            if (_uniforms && _uniforms.length != buffer.bufferDataSize) {
-                _problem = @"Conflicting state frame layouts."; return self;
+            if (_uniformBytes && _uniformBytes != buffer.bufferDataSize) {
+                _problem = SGL(@"clover.metal.layouts", @"Conflicting state frame layouts."); return self;
             }
-            if (!_uniforms) {
-                _structure = buffer.bufferStructType;
-                _uniforms = [NSMutableData dataWithLength:buffer.bufferDataSize];
-            }
+            _uniformBytes = buffer.bufferDataSize;
         } else {
-            _problem = [NSString stringWithFormat:@"Unsupported fragment binding: %@", binding.name];
+            _problem = [NSString stringWithFormat:SGL(@"clover.metal.binding", @"Unsupported fragment binding: %@"), binding.name];
             return self;
         }
     }
     _wantsWordAtlas = _wantsLyrics && [_structure memberByName:@"lyricWords"] != nil;
-    _wantsSound = _linePass ? _textures[@3] != nil : [_textures.allValues containsObject:@"chromasoundtexture"];
-    _wantsDetailedAudio = _wantsSound || [_structure memberByName:@"key"] != nil;
+    _wantsAudio = _wantsSound;
+    for (NSString *name in @[@"level", @"levelSmooth", @"energy", @"bass", @"bassSmooth", @"mid", @"treble",
+                             @"beat", @"beatCount", @"beatConfidence", @"beatPhase", @"bpm", @"heard"]) {
+        if ([_structure memberByName:name]) { _wantsAudio = YES; break; }
+    }
+    return self;
+}
+
+// Validate the generated contract before binding by slot. Never reinterpret
+// arbitrary resources as a word-id texture or copy a short uniform record.
+- (BOOL)checkLines:(MTLRenderPipelineReflection *)reflection background:(BOOL)background {
+    for (id<MTLBinding> b in reflection.vertexBindings)
+        if (b.used && b.type == MTLBindingTypeTexture) return NO;
+    NSArray *names = @[@"cloverGlyphTexture", @"cloverWordTexture", @"cloverLineDataTexture",
+        @"cloverSoundTexture", @"cloverArtworkTexture", @"cloverPreviousTexture", @"cloverLineMapTexture"];
+    for (id<MTLBinding> b in [reflection.vertexBindings arrayByAddingObjectsFromArray:reflection.fragmentBindings]) {
+        if (!b.used) continue;
+        if (b.type == MTLBindingTypeBuffer && b.access == MTLBindingAccessReadOnly) {
+            id<MTLBufferBinding> buffer = (id)b;
+            if (b.index == 0 && buffer.bufferDataSize > 0 && buffer.bufferDataSize <= 4096) {
+                if (_uniformBytes && _uniformBytes != buffer.bufferDataSize) return NO;
+                _structure = buffer.bufferStructType;
+                _uniformBytes = buffer.bufferDataSize;
+            } else if (background || b.index != 1 || buffer.bufferDataSize != sizeof(SGPortLineRecord) ||
+                       [buffer.bufferStructType memberByName:@"texRect"].offset != offsetof(SGPortLineRecord,texRect)) return NO;
+        } else if (b.type == MTLBindingTypeTexture && b.index < names.count && [b.name isEqual:names[b.index]]) {
+            id<MTLTextureBinding> t = (id)b;
+            if (t.textureType != MTLTextureType2D || t.arrayLength > 1 || b.access != MTLBindingAccessReadOnly ||
+                t.textureDataType != (b.index == 1 ? MTLDataTypeUInt : MTLDataTypeFloat) ||
+                (background && b.index < 3)) return NO;
+            _textures[@(b.index)] = b.name;
+            if ([b.name isEqual:@"cloverSoundTexture"]) _wantsSound = YES;
+            if (b.index == 5) _feedback = YES;
+        } else return NO;
+    }
+    return _structure && _uniformBytes;
+}
+
+- (void)configureLines:(SGPortShader *)shader library:(id<MTLLibrary>)library
+            descriptor:(MTLRenderPipelineDescriptor *)d reflection:(MTLRenderPipelineReflection *)reflection job:(NSProgress *)job {
+    if (![self checkLines:reflection background:NO]) {
+        _problem = SGL(@"clover.metal.lines", @"Unsupported lyrics line bindings.");
+        return;
+    }
+    NSError *error = nil;
+    id<MTLFunction> lineVertex = d.vertexFunction;
+    if (shader.backgroundPass) {
+        d.vertexFunction = [library newFunctionWithName:@"cloverBackgroundVertex"];
+        d.fragmentFunction = [library newFunctionWithName:@"cloverBackgroundFragment"];
+        if (!d.vertexFunction || !d.fragmentFunction) { _problem = SGL(@"clover.metal.stage", @"Missing lyrics background stage."); return; }
+        MTLRenderPipelineReflection *back = nil;
+        _backPass = compilePipeline(library.device, d, &back, &error, job);
+        if (!_backPass || ![self checkLines:back background:YES]) {
+            _problem = error.localizedDescription ?: SGL(@"clover.metal.background", @"Unsupported lyrics background bindings.");
+            return;
+        }
+        d.vertexFunction = [library newFunctionWithName:@"sgFullscreen"];
+        d.fragmentFunction = [library newFunctionWithName:@"sgUpscale"];
+        d.colorAttachments[0].blendingEnabled = NO;
+        _upscale = compilePipeline(library.device, d, NULL, &error, job);
+        if (!_upscale) { _problem = error.localizedDescription ?: SGL(@"clover.metal.scale", @"Cannot scale background."); return; }
+    }
+    if (_textures[@6]) {
+        d.vertexFunction = lineVertex;
+        d.fragmentFunction = [library newFunctionWithName:@"sgMap"];
+        MTLRenderPipelineColorAttachmentDescriptor *color = d.colorAttachments[0];
+        color.pixelFormat = MTLPixelFormatRGBA8Unorm;
+        color.blendingEnabled = YES;
+        color.rgbBlendOperation = color.alphaBlendOperation = MTLBlendOperationMax;
+        _mapPass = compilePipeline(library.device, d, NULL, &error, job);
+        if (!_mapPass) _problem = error.localizedDescription ?: SGL(@"clover.metal.map", @"Cannot render lyrics map.");
+    }
+}
+
+@end
+
+@implementation SGPortRenderer {
+    id<MTLCommandQueue> _queue;
+    SGPortProgram *_program;
+    id<MTLTexture> _scene, _sceneBackdrop;
+    MTLStructType *_structure;
+    NSMutableData *_uniforms;
+    NSArray<SGPortShaderParam *> *_params;
+    NSDictionary<NSNumber *, NSString *> *_textures;
+    NSIndexSet *_samplers;
+    id<MTLSamplerState> _sampler;
+    id<MTLTexture> _blank, _artwork, _lyrics;
+    id<MTLTexture> _sound[frameCapacity], _previous, _text, _map, _background;
+    dispatch_semaphore_t _permits[frameCapacity];
+    NSUInteger _slot;
+    __fp16 _samples[2][256];
+    BOOL _hasSamples;
+    id<MTLTexture> _state, _nextState, _images[4];
+    simd_float4 _lyricLines[4], _lyricWords[96];
+    float _lyricsTiming, _imageReady[4];
+    BOOL _linePass, _prism;
+    float _textAspect[4];
+    NSString *_track;
+    NSArray *_labels;
+    UIImage *_image;
+    NSString *_line;
+    UIColor *_colors[4];
+}
+
+- (instancetype)initWithShader:(SGPortShader *)shader {
+    return [self initWithShader:shader job:nil];
+}
+
+- (instancetype)initWithShader:(SGPortShader *)shader job:(NSProgress *)job {
+    if (!(self = [super init]) || job.cancelled) return nil;
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    [self prepare:shader job:job];
+    recordCost(&metrics.preparations, &metrics.prepareNS, start);
+#if SG_DRIVER
+    SGPortCompileMetrics m = SGPortCompilation();
+    SGLog(@"shader port: %@ totals prepare=%lu/%.2fms library=%lu/%.2fms pipeline=%lu/%.2fms main=%lu hit=%lu skipped=%lu cancelled=%lu",
+        shader.identifier, (unsigned long)m.preparations, m.prepareNS/1e6, (unsigned long)m.libraries, m.libraryNS/1e6,
+        (unsigned long)m.pipelines, m.pipelineNS/1e6, (unsigned long)m.mainCompiles, (unsigned long)m.hits,
+        (unsigned long)m.skipped, (unsigned long)m.cancelled);
+#endif
+    return job.cancelled ? nil : self;
+}
+
+- (void)prepare:(SGPortShader *)shader job:(NSProgress *)job {
+    _device = MTLCreateSystemDefaultDevice();
+    _queue = [_device newCommandQueue];
+    if (!_queue) {
+        _problem = SGL(@"clover.metal.queue", @"Metal command queue unavailable.");
+        return;
+    }
+    _program = [SGPortProgram programFor:shader device:_device job:job];
+    if (!_program) return;
+    _problem = _program->_problem;
+    if (_problem) return;
+    _structure = _program->_structure;
+    if (_program->_uniformBytes) _uniforms = [NSMutableData dataWithLength:_program->_uniformBytes];
+    _textures = _program->_textures;
+    _samplers = _program->_samplers;
+    _wantsSound = _program->_wantsSound;
+    _wantsDetailedAudio = _wantsSound || [_program->_structure memberByName:@"key"] != nil;
+    _wantsAudio = _program->_wantsAudio || _wantsDetailedAudio;
+    _wantsLyrics = _program->_wantsLyrics;
+    _wantsWordAtlas = _program->_wantsWordAtlas;
+    _wantsClip = _program->_wantsClip;
+    _wantsText = _program->_wantsText;
+    _feedback = _program->_feedback;
+    _params = shader.params;
+    _slot = NSNotFound;
+    for (NSUInteger i = 0; i < frameCapacity; i++) _permits[i] = dispatch_semaphore_create(1);
+    _linePass = shader.linePass;
+    _prism = shader.builtInPrism;
+    _backgroundScale = shader.backgroundScale ?: 1;
     for (NSNumber *slot in shader.imageFiles) {
+        if (job.cancelled) return;
         NSURL *url = shader.imageFiles[slot];
         NSUInteger i = slot.unsignedIntegerValue;
         if (i >= 4) continue;
@@ -189,97 +392,40 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         if (image && CGImageGetWidth(image) <= 4096 && CGImageGetHeight(image) <= 4096)
             _images[i] = [self texture:image width:CGImageGetWidth(image) height:CGImageGetHeight(image) mipmaps:YES];
         if (image) CGImageRelease(image);
-        if (!_images[i]) { _problem = [@"Cannot decode " stringByAppendingString:url.lastPathComponent]; return self; }
+        if (!_images[i]) { _problem = [NSString stringWithFormat:SGL(@"clover.metal.decode", @"Cannot decode %@"), url.lastPathComponent]; return; }
         _imageReady[i] = 1;
     }
     if (_textures.count || _linePass) {
         _blank = [self texture:NULL width:1 height:1];
-        if (!_blank) _problem = @"Could not allocate a texture.";
+        if (!_blank) _problem = SGL(@"clover.metal.texture", @"Could not allocate a texture.");
     }
     if (_samplers.count) {
         MTLSamplerDescriptor *sampler = [MTLSamplerDescriptor new];
         sampler.minFilter = sampler.magFilter = MTLSamplerMinMagFilterLinear;
         _sampler = [_device newSamplerStateWithDescriptor:sampler];
-        if (!_sampler) _problem = @"Could not allocate a sampler.";
+        if (!_sampler) _problem = SGL(@"clover.metal.sampler", @"Could not allocate a sampler.");
     }
-    SGLog(@"shader port: compiled %@, %lu bytes, %lu members, %lu textures", shader.identifier,
-          (unsigned long)_uniforms.length, (unsigned long)_structure.members.count, (unsigned long)_textures.count);
-    return self;
 }
 
-// Validate the generated contract before binding by slot. Never reinterpret
-// arbitrary resources as a word-id texture or copy a short uniform record.
-- (BOOL)checkLines:(MTLRenderPipelineReflection *)reflection background:(BOOL)background {
-    NSArray *names = @[@"chromaGlyphTexture", @"chromaWordTexture", @"chromaLineDataTexture",
-        @"chromaSoundTexture", @"chromaArtworkTexture", @"chromaPreviousTexture", @"chromaLineMapTexture"];
-    for (id<MTLBinding> b in [reflection.vertexBindings arrayByAddingObjectsFromArray:reflection.fragmentBindings]) {
-        if (!b.used) continue;
-        if (b.type == MTLBindingTypeBuffer && b.access == MTLBindingAccessReadOnly) {
-            id<MTLBufferBinding> buffer = (id)b;
-            if (b.index == 0 && buffer.bufferDataSize > 0 && buffer.bufferDataSize <= 4096) {
-                if (_uniforms && _uniforms.length != buffer.bufferDataSize) return NO;
-                _structure = buffer.bufferStructType;
-                if (!_uniforms) _uniforms = [NSMutableData dataWithLength:buffer.bufferDataSize];
-            } else if (background || b.index != 1 || buffer.bufferDataSize != sizeof(SGPortLineRecord) ||
-                       [buffer.bufferStructType memberByName:@"texRect"].offset != offsetof(SGPortLineRecord,texRect)) return NO;
-        } else if (b.type == MTLBindingTypeTexture && b.index < names.count && [b.name isEqual:names[b.index]]) {
-            id<MTLTextureBinding> t = (id)b;
-            if (t.textureType != MTLTextureType2D || t.arrayLength > 1 || b.access != MTLBindingAccessReadOnly ||
-                t.textureDataType != (b.index == 1 ? MTLDataTypeUInt : MTLDataTypeFloat) ||
-                (background && b.index < 3)) return NO;
-            _textures[@(b.index)] = b.name;
-            if (b.index == 5) _feedback = YES;
-        } else return NO;
+- (BOOL)beginFrame {
+    for (NSUInteger i = 0; i < frameCapacity; i++) {
+        if (dispatch_semaphore_wait(_permits[i], DISPATCH_TIME_NOW)) continue;
+        _slot = i;
+        return YES;
     }
-    return _structure && _uniforms;
+    return NO;
 }
 
-- (void)configureLines:(SGPortShader *)shader library:(id<MTLLibrary>)library
-            descriptor:(MTLRenderPipelineDescriptor *)d reflection:(MTLRenderPipelineReflection *)reflection {
-    if (![self checkLines:reflection background:NO]) {
-        _problem = @"Unsupported lyrics line bindings.";
-        return;
-    }
-    NSError *error = nil;
-    id<MTLFunction> lineVertex = d.vertexFunction;
-    if (shader.backgroundPass) {
-        d.vertexFunction = [library newFunctionWithName:@"chromaBackgroundVertex"];
-        d.fragmentFunction = [library newFunctionWithName:@"chromaBackgroundFragment"];
-        if (!d.vertexFunction || !d.fragmentFunction) { _problem = @"Missing lyrics background stage."; return; }
-        MTLRenderPipelineReflection *back = nil;
-        _backPass = [_device newRenderPipelineStateWithDescriptor:d options:MTLPipelineOptionBindingInfo | MTLPipelineOptionBufferTypeInfo
-            reflection:&back error:&error];
-        if (!_backPass || ![self checkLines:back background:YES]) {
-            _problem = error.localizedDescription ?: @"Unsupported lyrics background bindings.";
-            return;
-        }
-        d.vertexFunction = [library newFunctionWithName:@"sgFullscreen"];
-        d.fragmentFunction = [library newFunctionWithName:@"sgUpscale"];
-        d.colorAttachments[0].blendingEnabled = NO;
-        _upscale = [_device newRenderPipelineStateWithDescriptor:d error:&error];
-        if (!_upscale) { _problem = error.localizedDescription ?: @"Cannot scale background."; return; }
-    }
-    if (_textures[@6]) {
-        d.vertexFunction = lineVertex;
-        d.fragmentFunction = [library newFunctionWithName:@"sgMap"];
-        MTLRenderPipelineColorAttachmentDescriptor *color = d.colorAttachments[0];
-        color.pixelFormat = MTLPixelFormatRGBA8Unorm;
-        color.blendingEnabled = YES;
-        color.rgbBlendOperation = color.alphaBlendOperation = MTLBlendOperationMax;
-        _mapPass = [_device newRenderPipelineStateWithDescriptor:d error:&error];
-        if (!_mapPass) _problem = error.localizedDescription ?: @"Cannot render lyrics map.";
-    }
+- (void)cancelFrame {
+    dispatch_semaphore_signal(_permits[_slot]);
+    _slot = NSNotFound;
 }
 
 - (void)takeSound:(const float *)spectrum wave:(const float *)wave {
     if (!_wantsSound) return;
-    __fp16 values[512] = {};
-    for (int i=0; i<128; i++) values[i] = spectrum[i];
-    for (int i=0; i<256; i++) values[256+i] = wave[i];
-    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float width:256 height:2 mipmapped:NO];
-    // replaceRegion on a texture still being sampled by a previous frame races the GPU.
-    _sound = [_device newTextureWithDescriptor:desc];
-    [_sound replaceRegion:MTLRegionMake2D(0,0,256,2) mipmapLevel:0 withBytes:values bytesPerRow:512];
+    _hasSamples = YES;
+    for (int i=0; i<128; i++) _samples[0][i] = spectrum[i];
+    for (int i=0; i<256; i++) _samples[1][i] = wave[i];
 }
 
 // Downsample the original CGImage once, independently of whether a host has its final bounds yet.
@@ -314,15 +460,11 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     return texture;
 }
 
-- (void)resetScene {
-    _previous = nil;
-    _state = _nextState = nil;
-}
-
 - (void)takeFeed:(SGShaderPortFeed *)feed {
     if (_track != feed.trackURI && ![_track isEqual:feed.trackURI]) {
         _track = feed.trackURI;
-        [self resetScene];
+        _previous = nil;
+        _state = _nextState = nil;
     }
     if (_wantsText && _labels != feed.labels && ![_labels isEqual:feed.labels]) {
         _labels = feed.labels.copy;
@@ -333,7 +475,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
             format.scale = 1;
             UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1536,288) format:format];
             UIImage *image = [r imageWithActions:^(UIGraphicsImageRendererContext *context) {
-                for (NSUInteger i = 0; i < MIN(3, _labels.count); i++) {
+                for (int i=0; i<MIN(3,_labels.count); i++) {
                     NSString *label = _labels[i];
                     if (!label.length) continue;
                     NSDictionary *a = @{NSFontAttributeName:[UIFont boldSystemFontOfSize:72],NSForegroundColorAttributeName:UIColor.whiteColor};
@@ -354,10 +496,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     if (_image == feed.artwork) return;
     _image = feed.artwork;
     CGImageRef image = _image.CGImage;
-    // Line effects always bind glyph textures. Only binding 4 needs the
-    // full sleeve. Palette and artworkReady above still work without it.
-    BOOL needsArt = _linePass ? _textures[@4] != nil : _textures.count != 0;
-    _artwork = image && needsArt ? [self texture:image width:512 height:512] : nil;
+    _artwork = image && _textures.count ? [self texture:image width:512 height:512] : nil;
 }
 
 // A transparent image of the sung line, separate from the karaoke controls and their gestures.
@@ -557,6 +696,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     PUT("fade",1);
     PUT("backgroundScale",_backgroundScale);
     [self array:@"key" values:f.keys count:12];
+    PUT("isTablet", f.isTablet);
     if (_linePass) {
         simd_float4 rects[16] = {}, lines[16] = {};
         NSUInteger count = MIN(16,_lines.count);
@@ -582,7 +722,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     PUT("reduceMotion", f.reduceMotion);
     PUT("landscape", width > height);
     PUT("artworkReady", _image != nil);
-    PUT("backgroundOn", !_linePass || _backPass != nil);
+    PUT("backgroundOn", !_linePass || _program->_backPass != nil);
     PUT("strength", 1);
     PUT("brightness", 1);
     PUT("bass", f.bass);
@@ -618,7 +758,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
 }
 
 - (id<MTLTexture>)reuse:(id<MTLTexture>)old width:(NSUInteger)w height:(NSUInteger)h format:(MTLPixelFormat)format {
-    if (old && old.width == w && old.height == h) return old;
+    if (old && old.width == w && old.height == h && old.pixelFormat == format) return old;
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:w height:h mipmapped:NO];
     d.storageMode = MTLStorageModePrivate;
     d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
@@ -628,14 +768,14 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
 - (void)bindFrame:(id<MTLRenderCommandEncoder>)encoder {
     [encoder setVertexBytes:_uniforms.bytes length:_uniforms.length atIndex:0];
     [encoder setFragmentBytes:_uniforms.bytes length:_uniforms.length atIndex:0];
-    [encoder setFragmentTexture:_sound ?: _blank atIndex:3];
+    [encoder setFragmentTexture:_sound[_slot] ?: _blank atIndex:3];
     [encoder setFragmentTexture:_artwork ?: _blank atIndex:4];
     [encoder setFragmentTexture:_previous ?: _blank atIndex:5];
     [encoder setFragmentTexture:_map ?: _blank atIndex:6];
 }
 
 - (void)drawLines:(id<MTLRenderCommandEncoder>)encoder map:(BOOL)map {
-    [encoder setRenderPipelineState:map ? _mapPass : _pipeline];
+    [encoder setRenderPipelineState:map ? _program->_mapPass : _program->_pipeline];
     if (map) [encoder setVertexBytes:_uniforms.bytes length:_uniforms.length atIndex:0];
     else [self bindFrame:encoder];
     for (SGPortLine *item in _lines) {
@@ -649,10 +789,10 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     }
 }
 
-- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target textOnly:(BOOL)textOnly {
-    id<MTLTexture> canvas = _backdrop ?: target;
+- (BOOL)encodeLines:(id<MTLCommandBuffer>)cmd target:(id<MTLTexture>)target backdrop:(id<MTLTexture>)backdrop textOnly:(BOOL)textOnly {
+    id<MTLTexture> canvas = backdrop ?: target;
     NSUInteger w = canvas.width, h = canvas.height;
-    if (_mapPass) {
+    if (_program->_mapPass) {
         _map = [self reuse:_map width:(w+3)/4 height:(h+3)/4 format:MTLPixelFormatRGBA8Unorm];
         if (!_map) return NO;
         id<MTLRenderCommandEncoder> map = beginPass(cmd,_map,NO);
@@ -660,31 +800,31 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [self drawLines:map map:YES];
         [map endEncoding];
     }
-    if (_backPass && !textOnly) {
+    if (_program->_backPass && !textOnly) {
         _background = [self reuse:_background width:ceil(w*_backgroundScale) height:ceil(h*_backgroundScale) format:target.pixelFormat];
         if (!_background) return NO;
         id<MTLRenderCommandEncoder> back = beginPass(cmd,_background,NO);
         if (!back) return NO;
-        [back setRenderPipelineState:_backPass];
+        [back setRenderPipelineState:_program->_backPass];
         [self bindFrame:back];
         [back drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [back endEncoding];
     }
     id<MTLRenderCommandEncoder> encoder = beginPass(cmd,canvas,NO);
     if (!encoder) return NO;
-    if (_backPass && !textOnly) {
+    if (_program->_backPass && !textOnly) {
         simd_float2 size = {w,h};
-        [encoder setRenderPipelineState:_upscale];
+        [encoder setRenderPipelineState:_program->_upscale];
         [encoder setFragmentBytes:&size length:sizeof(size) atIndex:0];
         [encoder setFragmentTexture:_background atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     }
-    if (_backdrop) {
+    if (backdrop) {
         [encoder endEncoding];
         encoder = beginPass(cmd,target,NO);
         if (!encoder) return NO;
     }
-    if (_backdrop || textOnly) {
+    if (backdrop || textOnly) {
         // Fragment [[position]] must stay in the same full-screen coordinates
         // as the line map. Clip the words without shifting their viewport.
         CGRect clip = CGRectIntersection(CGRectIntegral(_stagePixels),CGRectMake(0,0,target.width,target.height));
@@ -713,14 +853,14 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         NSString *name = _textures[slot];
         id<MTLTexture> texture = nil;
         if ([name hasPrefix:@"art"] || [name hasPrefix:@"base"] || [name hasPrefix:@"photo"]) texture = _artwork;
-        if ([name isEqualToString:@"chromalyricstexture"]) texture = _lyrics;
-        if ([name isEqual:@"chromacovertexture"] || [name isEqual:@"chromaartworktexture"]) texture = _artwork;
-        if ([name isEqual:@"chromacliptexture"]) texture = _clip ?: _artwork;
-        if ([name isEqual:@"chromasoundtexture"]) texture = _sound;
-        if ([name isEqual:@"chromatexttexture"]) texture = _text;
-        if ([name isEqual:@"chromaprevioustexture"]) texture = _previous;
-        if ([name isEqual:@"chromastatetexture"]) texture = _state;
-        if ([name hasPrefix:@"chromaimage"] && slot.unsignedIntegerValue >= 12 && slot.unsignedIntegerValue < 16)
+        if ([name isEqualToString:@"cloverlyricstexture"]) texture = _lyrics;
+        if ([name isEqual:@"clovercovertexture"] || [name isEqual:@"cloverartworktexture"]) texture = _artwork;
+        if ([name isEqual:@"clovercliptexture"]) texture = _clip ?: _artwork;
+        if ([name isEqual:@"cloversoundtexture"]) texture = _sound[_slot];
+        if ([name isEqual:@"clovertexttexture"]) texture = _text;
+        if ([name isEqual:@"cloverprevioustexture"]) texture = _previous;
+        if ([name isEqual:@"cloverstatetexture"]) texture = _state;
+        if ([name hasPrefix:@"cloverimage"] && slot.unsignedIntegerValue >= 12 && slot.unsignedIntegerValue < 16)
             texture = _images[slot.unsignedIntegerValue-12];
         [encoder setFragmentTexture:texture ?: _blank atIndex:slot.unsignedIntegerValue];
     }
@@ -732,10 +872,84 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     return YES;
 }
 
-- (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
-    if (!target || !_pipeline || _problem) return nil;
++ (id<MTLRenderPipelineState>)prepareEDRForDevice:(id<MTLDevice>)device job:(NSProgress *)job {
+    static id<MTLRenderPipelineState> pipeline;
+    if (job.cancelled) return nil;
+    if (pipeline.device == device) { count(&metrics.hits); return pipeline; }
+    pipeline = nil;
+    NSString *source =
+        @"#include <metal_stdlib>\nusing namespace metal;\n"
+        "vertex float4 fullscreen(uint i [[vertex_id]]) {return float4(float2((i<<1)&2u,i&2u)*2-1,0,1);}\n"
+        "fragment float4 expand(float4 p [[position]],texture2d<float,access::read> scene [[texture(0)]],"
+        "constant float &headroom [[buffer(0)]]) {\n"
+        "    float4 c = scene.read(uint2(p.xy));\n"
+        "    if (c.a == 0) return float4(0);\n"
+        "    float3 rgb = saturate(c.rgb / c.a);\n"
+        "    float3 linear = select(rgb / 12.92f, pow((rgb + 0.055f) / 1.055f, float3(2.4f)), rgb > 0.04045f);\n"
+        "    float peak = max(linear.r, max(linear.g, linear.b));\n"
+        "    float gain = mix(1.0f, headroom, smoothstep(0.5f, 1.0f, peak));\n"
+        "    return float4(linear * gain * c.a, c.a);\n"
+        "}\n";
+    NSError *error = nil;
+    id<MTLLibrary> library = compileLibrary(device, source, &error);
+    if (library) {
+        MTLRenderPipelineDescriptor *descriptor = [MTLRenderPipelineDescriptor new];
+        descriptor.vertexFunction = [library newFunctionWithName:@"fullscreen"];
+        descriptor.fragmentFunction = [library newFunctionWithName:@"expand"];
+        descriptor.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
+        pipeline = compilePipeline(device, descriptor, NULL, &error, job);
+    }
+    if (!pipeline && !job.cancelled) SGLog(@"shader port: EDR unavailable: %@", error);
+    return pipeline;
+}
+
+- (void)releaseEDR {
+    _edr = nil;
+    _scene = _sceneBackdrop = nil;
+    _headroom = 0;
+}
+
+- (void)purgeLiveTextures {
+    // Feed and lyric keys can outlive a failed upload. Keep their textures paired with them.
+    _scene = _sceneBackdrop = _previous = _background = _map = nil;
+}
+
+- (BOOL)expand:(id<MTLCommandBuffer>)command scene:(id<MTLTexture>)scene into:(id<MTLTexture>)drawable {
+    id<MTLRenderCommandEncoder> encoder = beginPass(command, drawable, NO);
+    if (!encoder) return NO;
+    [encoder setRenderPipelineState:_edr];
+    [encoder setFragmentBytes:&_headroom length:sizeof(_headroom) atIndex:0];
+    [encoder setFragmentTexture:scene atIndex:0];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [encoder endEncoding];
+    return YES;
+}
+
+- (id<MTLCommandBuffer>)encode:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
+    if (!target || !_program || !_program->_pipeline || _problem) return nil;
+    id<MTLTexture> drawable = target, backdrop = _backdrop;
+    if (backdrop && backdrop.pixelFormat != target.pixelFormat) return nil;
+    // Keep package inputs and feedback in their original SDR space. Only presentation expands.
+    if (_edr) {
+        if (target.pixelFormat != MTLPixelFormatRGBA16Float) return nil;
+        target = _scene = [self reuse:_scene width:target.width height:target.height format:MTLPixelFormatBGRA8Unorm];
+        if (!target) return nil;
+        if (backdrop) {
+            backdrop = _sceneBackdrop = [self reuse:_sceneBackdrop width:backdrop.width height:backdrop.height format:MTLPixelFormatBGRA8Unorm];
+            if (!backdrop) return nil;
+        }
+    } else if (target.pixelFormat != MTLPixelFormatBGRA8Unorm) return nil;
+    if (_hasSamples) {
+        if (!_sound[_slot]) {
+            MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR16Float
+                width:256 height:2 mipmapped:NO];
+            _sound[_slot] = [_device newTextureWithDescriptor:desc];
+            if (!_sound[_slot]) return nil;
+        }
+        [_sound[_slot] replaceRegion:MTLRegionMake2D(0,0,256,2) mipmapLevel:0 withBytes:_samples bytesPerRow:sizeof(_samples[0])];
+    }
     id<MTLCommandBuffer> command = [_queue commandBuffer];
-    id<MTLTexture> history = _backdrop ?: target;
+    id<MTLTexture> history = backdrop ?: target;
     if (_feedback) {
         id<MTLTexture> old = _previous;
         _previous = [self reuse:old width:history.width height:history.height format:history.pixelFormat];
@@ -743,19 +957,19 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         if (old != _previous) [beginPass(command,_previous,NO) endEncoding];
     }
     if (_uniforms.length) [self fill:frame];
-    if (_statePass) {
+    if (_program->_statePass) {
         if (!_state) {
             _state = [self reuse:nil width:16 height:1 format:MTLPixelFormatRGBA32Float];
             _nextState = [self reuse:nil width:16 height:1 format:MTLPixelFormatRGBA32Float];
             if (!_state || !_nextState) return nil;
             [beginPass(command,_state,NO) endEncoding];
         }
-        if (![self encodePlayer:command target:_nextState opaque:NO pipeline:_statePass]) return nil;
+        if (![self encodePlayer:command target:_nextState opaque:NO pipeline:_program->_statePass]) return nil;
         id<MTLTexture> old = _state;
         _state = _nextState;
         _nextState = old;
     }
-    if (_linePass ? ![self encodeLines:command target:target textOnly:frame.lyricTextOnly] : ![self encodePlayer:command target:target opaque:opaque pipeline:_pipeline]) return nil;
+    if (_linePass ? ![self encodeLines:command target:target backdrop:backdrop textOnly:frame.lyricTextOnly] : ![self encodePlayer:command target:target opaque:opaque pipeline:_program->_pipeline]) return nil;
     // All reads precede this copy on the same queue, including when several frames are in flight.
     if (_feedback) {
         id<MTLBlitCommandEncoder> copy = [command blitCommandEncoder];
@@ -763,6 +977,21 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         [copy copyFromTexture:history toTexture:_previous];
         [copy endEncoding];
     }
+    if (_edr && (![self expand:command scene:target into:drawable] ||
+        (backdrop && ![self expand:command scene:backdrop into:_backdrop]))) return nil;
+    return command;
+}
+
+- (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {
+    if (_slot == NSNotFound && ![self beginFrame]) return nil;
+    id<MTLCommandBuffer> command = [self encode:frame into:target opaque:opaque];
+    if (!command) {
+        [self cancelFrame];
+        return nil;
+    }
+    dispatch_semaphore_t permit = _permits[_slot];
+    _slot = NSNotFound;
+    [command addCompletedHandler:^(id<MTLCommandBuffer> result) { dispatch_semaphore_signal(permit); }];
     return command;
 }
 @end

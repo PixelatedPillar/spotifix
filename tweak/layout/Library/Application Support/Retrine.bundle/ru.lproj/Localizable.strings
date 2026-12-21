@@ -66,6 +66,114 @@
 
 "bulk.title" = "Массовый перевод текстов";
 
+"clover.card.interlude" = "Проигрыш";
+"clover.card.line" = "СТРОКА";
+"clover.card.next" = "ДАЛЕЕ  %@";
+"clover.card.play" = "▶ ПУСК";
+"clover.card.post" = "←   Запись";
+"clover.card.rest" = "ПАУЗА";
+
+"clover.draft.compile" = "Ошибка компиляции WGSL.";
+"clover.draft.export" = "Для этого черновика нужен экспорт из Workshop со сгенерированным кодом Metal. Проверьте библиотеки, изображения и метки.";
+"clover.draft.feature" = "Неподдерживаемая функция черновика: %@. Вместо этого импортируйте сгенерированный Workshop JSON.";
+"clover.draft.params" = "Недопустимые параметры или атрибуты WGSL. Clover предоставляет точки входа и привязки шейдера.";
+"clover.draft.source" = "Ожидался манифест плеера Contract 1 и исходный код WGSL в кодировке UTF-8.";
+"clover.draft.zip" = "Выберите корректный ZIP-архив черновика с файлами manifest.json и shader.wgsl (максимум 16 КБ и 128 КБ).";
+
+"clover.import.added" = "%@ добавлено в «%@».";
+"clover.import.disabled" = "%@ добавлено в «%@». Включите Clover для использования.";
+"clover.import.failure" = "Ошибка импорта";
+"clover.import.manifest" = "Один манифест не может работать сам по себе. Выберите ZIP-архив черновика WGSL или Workshop JSON со сгенерированным кодом Metal.";
+"clover.import.metal" = "Metal недоступен.";
+"clover.import.size" = "Выберите непустой читаемый файл размером до 8 МБ.";
+"clover.import.success" = "Импортировано";
+"clover.import.tabbar" = "Панель вкладок поддерживает только встроенный шейдер.";
+"clover.import.unsupported" = "Неподдерживаемый файл. Для WGSL выберите весь ZIP-архив черновика, а не отдельный файл из него.";
+"clover.import.use" = "Использовать сейчас";
+
+"clover.library.contract" = "Неподдерживаемый контракт шейдера.";
+"clover.library.fragment" = "В файле отсутствует функция fragment.";
+"clover.library.image" = "Недопустимый слот изображения или имя файла.";
+"clover.library.images" = "Отсутствуют изображения: %@";
+"clover.library.kind" = "Неизвестный тип шейдера.";
+"clover.library.lyrics" = "Синхронный текст (встроенный)";
+"clover.library.missing" = "%@ (отсутствует)";
+"clover.library.package" = "Некорректный пакет или отсутствует сгенерированный код Metal.";
+"clover.library.prism" = "Prism (встроенный)";
+"clover.library.read" = "Не удалось прочитать файл.";
+"clover.library.sidecar" = "Недопустимый sidecar-файл JSON.";
+"clover.library.style" = "Недопустимый или неподдерживаемый стиль экрана блокировки.";
+"clover.library.vertex" = "В файле отсутствует функция vertex (шейдер должен содержать собственную).";
+
+"clover.lock.cache" = "Проверка кэша…";
+"clover.lock.card" = "Карточка готова";
+"clover.lock.clip" = "Клип готов";
+"clover.lock.clip_failed" = "Ошибка клипа";
+"clover.lock.encoding" = "Ошибка кодирования карточки";
+"clover.lock.foreground" = "Ожидание активного режима";
+"clover.lock.playback" = "Ожидание воспроизведения";
+"clover.lock.preparing_clip" = "Подготовка клипа…";
+"clover.lock.preview" = "Подготовка предпросмотра…";
+"clover.lock.preview_failed" = "Ошибка предпросмотра";
+"clover.lock.support" = "Ожидание поддержки обложек 3:4";
+
+"clover.metal.background" = "Неподдерживаемые привязки фона текста песни.";
+"clover.metal.binding" = "Неподдерживаемая привязка fragment: %@";
+"clover.metal.compile" = "Исходный код Metal не скомпилировался.";
+"clover.metal.decode" = "Не удаётся декодировать %@";
+"clover.metal.frame" = "Не удалось закодировать кадр Metal.";
+"clover.metal.functions" = "Ожидались функции vertex и fragment для Metal.";
+"clover.metal.inputs" = "Поддерживаются только входные текстуры texture2d типа float или half в режиме только для чтения.";
+"clover.metal.layouts" = "Конфликт макетов кадра состояния.";
+"clover.metal.lines" = "Неподдерживаемые привязки строк текста песни.";
+"clover.metal.map" = "Не удаётся отрисовать карту текста песни.";
+"clover.metal.queue" = "Очередь команд Metal недоступна.";
+"clover.metal.reflection" = "Рефлексия конвейера Metal недоступна.";
+"clover.metal.render" = "Metal не удалось отрисовать этот шейдер.";
+"clover.metal.sampler" = "Не удалось выделить сэмплер.";
+"clover.metal.scale" = "Не удаётся масштабировать фон.";
+"clover.metal.stage" = "Отсутствует этап фона текста песни.";
+"clover.metal.state" = "Недопустимый проход состояния.";
+"clover.metal.texture" = "Не удалось выделить текстуру.";
+"clover.metal.textures" = "Конфликт привязок текстур состояния.";
+"clover.metal.uniform" = "Ожидалась константная структура uniform в fragment buffer(0).";
+"clover.metal.vertex" = "Функция vertex должна создавать треугольник только на основе vertex_id.";
+
+"clover.performance.auto" = "Автоматически";
+"clover.performance.balanced" = "Баланс";
+"clover.performance.device" = "На этом устройстве: %@";
+"clover.performance.full" = "До %ld кадр/с · Исходное разрешение шейдера";
+"clover.performance.note" = "При нагреве устройства эффекты в плеере и тексте песни замедляются. У отдельных шейдеров частота кадров может быть ниже.";
+"clover.performance.quality" = "Качество";
+"clover.performance.saver" = "Экономия заряда";
+"clover.performance.scaled" = "До %ld кадр/с · Разрешение плеера %ld%%";
+"clover.performance.title" = "Производительность";
+
+"clover.settings.adjust" = "Настроить выбранный шейдер";
+"clover.settings.count" = "Импортировано: %lu";
+"clover.settings.discord" = "Discord";
+"clover.settings.enable" = "Включить Clover";
+"clover.settings.formats" = "ZIP черновика WGSL, Workshop JSON или исходник Metal";
+"clover.settings.github" = "GitHub";
+"clover.settings.hdr" = "Блики HDR";
+"clover.settings.hdr.subtitle" = "Светлые участки шейдеров в реальном времени выглядят ярче на совместимых дисплеях";
+"clover.settings.import" = "Импортировать шейдер из Файлов";
+"clover.settings.info" = "Импортируйте ZIP черновика WGSL, пакет Workshop JSON или файл Metal из Файлов. Clover компилирует шейдеры прямо на устройстве. Они могут реагировать на музыку, позицию воспроизведения и цвета обложки. Видео для экрана блокировки подготавливаются, пока Spotify активен.";
+"clover.settings.issues" = "Проблемы: %lu";
+"clover.settings.lock" = "Шейдер экрана блокировки";
+"clover.settings.lock_note" = "Заменяет обложку и текст на экране блокировки, пока не выключено";
+"clover.settings.lyrics" = "Шейдер текста песни";
+"clover.settings.lyrics_note" = "Оформляет текст песни или его фон в плеере, на весь экран и в горизонтальном режиме";
+"clover.settings.player" = "Шейдер плеера";
+"clover.settings.player_note" = "Рисует поверх фона плеера";
+"clover.settings.power" = "В режиме энергосбережения или при сильном нагреве устройства эффекты приостанавливаются.";
+"clover.settings.redesign" = "Включите «Обновлённый интерфейс» и перезапустите Spotify для работы шейдеров в приложении";
+"clover.settings.rescan" = "Пересканировать библиотеку";
+"clover.settings.search" = "шейдеры шейдер Metal WGSL плеер текст песни экран блокировки";
+"clover.settings.select" = "Выберите шейдер для каждой области ниже";
+"clover.settings.telegram" = "Telegram";
+"clover.settings.title" = "Clover";
+
 "common.add" = "Добавить";
 
 "common.cancel" = "Отмена";
@@ -994,7 +1102,6 @@
 "settings.background.mode.subtitle" = "Используется, когда движущаяся обложка недоступна.";
 "settings.background.mode.title" = "Фон";
 
-"settings.clover.adjust" = "Настроить эффект";
 "settings.clover.adjust_hint" = "Сначала выберите эффект с настройками.";
 "settings.clover.after_dark" = "После заката";
 "settings.clover.animation" = "Анимация";
@@ -1011,43 +1118,29 @@
 "settings.clover.dance" = "Танцоры двигаются в такт музыке. Добавьте видео, если хотите заменить анимацию.";
 "settings.clover.drama" = "Драма и триллер";
 "settings.clover.duotone" = "Дуотон";
-"settings.clover.effects" = "Эффекты";
-"settings.clover.failed" = "Ошибка импорта";
-"settings.clover.formats" = "JSON из Workshop, Metal или ZIP с черновиком WGSL";
 "settings.clover.full_lyrics" = "Текст на весь экран";
-"settings.clover.import" = "Импортировать из «Файлов»";
 "settings.clover.imported" = "Импортировано";
-"settings.clover.imported_into" = "Эффект «%@» добавлен в раздел «%@».";
 "settings.clover.included" = "Входит в Clover";
 "settings.clover.iris_note" = "Кольцо частот расширяется в такт басу.";
-"settings.clover.keywords" = "Clover шейдеры Prism Metal WGSL эффекты анимированный фон плеер текст экран блокировки";
 "settings.clover.levels_note" = "Сегментный индикатор для каждой полосы частот.";
 "settings.clover.listening_room" = "Зал прослушивания";
 "settings.clover.lock_note" = "Оставьте Spotify открытым, пока Prism готовит первый цикл. Карточки с текстом обновляются по ходу песни.";
 "settings.clover.lock_screen" = "Экран блокировки";
-"settings.clover.lyrics" = "Текст";
 "settings.clover.match" = "Как в плеере";
 "settings.clover.match_note" = "Показывать сцену плеера или карточку с текстом песни из той же коллекции.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "Газета";
 "settings.clover.paused" = "Clover приостановлен";
-"settings.clover.power" = "В режиме энергосбережения Clover приостанавливается. При отключении Clover настройки сохраняются.";
-"settings.clover.reload" = "Обновить библиотеку";
-"settings.clover.requires_ios" = "Для эффектов на экране блокировки нужна iOS 26.";
-"settings.clover.requires_ui" = "Включите новый интерфейс и перезапустите Spotify, чтобы использовать эффекты в плеере и тексте песен.";
 "settings.clover.reset" = "Восстановить настройки";
 "settings.clover.resume" = "Эффекты возобновятся, когда режим энергосбережения будет выключен и устройство остынет.";
 "settings.clover.retry" = "Нажмите, чтобы повторить попытку.";
 "settings.clover.scifi" = "Фантастика";
+"settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Киноплёнка с обложкой альбома.";
 "settings.clover.still" = "Сцена остаётся неподвижной, пока вы не добавите ролик длиной до 30 секунд из приложения «Файлы».";
-"settings.clover.subtitle" = "Выберите анимированные эффекты для музыки.";
 "settings.clover.tab_bar" = "Панель вкладок";
 "settings.clover.trace_note" = "Тонкие линии повторяют звуковую волну.";
-"settings.clover.trust" = "Импортируйте эффекты только из надёжных источников. Файлы компилируются на этом устройстве.";
-"settings.clover.try_prism" = "Выберите сцену в плеере и коснитесь изображения во время воспроизведения.";
 "settings.clover.typography" = "Типографика";
-"settings.clover.use" = "Применить";
 "settings.clover.video" = "Выбрать видео для сцены";
 "settings.clover.video_error" = "Не удалось сохранить видео. Выберите воспроизводимый файл MP4 или MOV длительностью до 30 секунд и размером до 100 МБ.";
 "settings.clover.video_hint" = "Повторять без звука видео из приложения «Файлы» длиной до 30 секунд. Оно останется на этом устройстве.";
@@ -1433,7 +1526,10 @@
 "settings.home.previews.title" = "Видео- и плейлист-превью";
 "settings.home.pull_to_refresh.title" = "Потянуть для обновления";
 "settings.home.shelf.first" = "Первая подборка";
+"settings.home.shelf.hide" = "Скрыть подборку";
+"settings.home.shelf.reset" = "Вернуть первую подборку";
 "settings.home.shelf.restore" = "Восстановить скрытые подборки";
+"settings.home.shelf.use" = "Использовать для «Лучшее для вас»";
 "settings.home.shelves.header" = "Подборки";
 "settings.home.shelves.none" = "Пока не встречались";
 "settings.home.shelves.note" = "Подборки, показанные на Главной за последние 30 дней. Подборка определяется по заголовку, поэтому на другом языке Spotify она появится как отдельная.";
@@ -4221,6 +4317,8 @@
 "settings.tabbar.reset_alert.message" = "Все стандартные вкладки Spotify вернутся на свои места, добавленные вами вкладки удалятся, и разделение вкладок отключится.";
 "settings.tabbar.reset_alert.title" = "Вкладки Spotify";
 "settings.tabbar.reset_backdrop" = "Сбросить размытие и затемнение";
+"settings.tabbar.shader.subtitle" = "Мягкое переливающееся свечение за панелью вкладок, даже если затемнение отключено";
+"settings.tabbar.shader.title" = "Шейдер панели вкладок";
 "settings.tabbar.split.intro" = "Включённые здесь вкладки располагаются отдельно от остальных у правого края панели, как «Поиск» в приложении «Музыка». Скрытые вкладки остаются скрытыми.";
 "settings.tabbar.split.status.default" = "С остальными";
 "settings.tabbar.split.status.hidden" = "Скрыто";
@@ -4689,6 +4787,8 @@
 "studio.glass" = "Цветное стекло";
 
 "studio.glow" = "Мягкое свечение";
+
+"studio.keywords" = "свои обложки альбомы исполнители логотипы изображения фото дизайн эффекты фокус масштаб";
 
 "studio.monochrome" = "Монохромный контраст";
 

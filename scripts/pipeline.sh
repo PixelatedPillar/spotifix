@@ -173,7 +173,7 @@ else
 fi
 cp -R "$STAGE" "$WORK/Retrine.bundle"
 if [ -n "$PREBUILT" ]; then
-  cp -R "$PREBUILT/CloverShaders" "$WORK/Retrine.bundle/"
+  cp -R "$ROOT/tweak/CloverShaders" "$WORK/Retrine.bundle/"
 fi
 python3 -B "$ROOT/scripts/extract-flags.py" "$IN" -o "$WORK/Retrine.bundle/flags.plist"
 FILES=("$TWEAK_DYLIB" "$WORK/Retrine.bundle")

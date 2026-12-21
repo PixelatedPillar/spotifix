@@ -1,4 +1,4 @@
-Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 https://github.com/SpyGdev/Clover
 
                     GNU GENERAL PUBLIC LICENSE

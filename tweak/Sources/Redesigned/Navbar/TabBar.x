@@ -799,6 +799,32 @@ static void logBarOnce(UITabBar *bar) {
 // above the now playing card to half black at the screen's foot by default. The fade is the
 // stock bar's own subview, behind the glass, so it slides away with the bar when a page hides it; Spotify's
 // bar does not clip, or the glass bar would not have stood over the now playing bar before the room was made.
+#if SG_CLOVER
+@interface SGRBarAmbience : UIView
+@end
+
+@implementation SGRBarAmbience
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.alpha = .4;
+    CAGradientLayer *mask = [CAGradientLayer layer];
+    mask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
+    mask.locations = @[@0, @0.55];
+    self.layer.mask = mask;
+    return self;
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    SGShaderPortAttach(self, SGShaderPortSpotTabBar, NO);
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.layer.mask.frame = self.bounds;
+    SGShaderPortAttach(self, SGShaderPortSpotTabBar, NO);
+}
+@end
+#endif
 
 @interface SGRBarFade : SGRBarBackdrop
 @property (nonatomic, strong) NSArray<NSLayoutConstraint *> *placement;
@@ -806,7 +832,25 @@ static void logBarOnce(UITabBar *bar) {
 @end
 
 @implementation SGRBarFade {
+#if SG_CLOVER
+    SGRBarAmbience *_ambience;
+#endif
 }
+#if SG_CLOVER
+- (void)refresh {
+    [super refresh];
+    if (!SGRBarAmbienceEnabled()) {
+        [_ambience removeFromSuperview];
+        _ambience = nil;
+    } else if (!_ambience) {
+        _ambience = [[SGRBarAmbience alloc] initWithFrame:self.bounds];
+        _ambience.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [self addSubview:_ambience];
+    } else if (self.layer.sublayers.lastObject != _ambience.layer) {
+        [self.layer addSublayer:_ambience.layer];
+    }
+}
+#endif
 @end
 
 // The now playing card (56), its gap over the bar (8) and 24 more, whether a song is playing or not.

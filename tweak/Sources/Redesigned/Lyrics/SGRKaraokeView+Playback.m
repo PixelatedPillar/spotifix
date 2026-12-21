@@ -104,6 +104,9 @@ static int compareVoiceEvents(const void *a, const void *b) {
 - (void)displayTick:(CADisplayLink *)link {
     _displayTarget = link.targetTimestamp;
     [self tick];
+#if SG_CLOVER
+    [self sg_syncShaderGeometry];
+#endif
     _displayTarget = 0;
 }
 

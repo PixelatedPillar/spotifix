@@ -16,6 +16,10 @@
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+void cloverChecks(void);
+#endif
 
 #pragma mark - the system, underneath
 
@@ -50,6 +54,10 @@ void SGMigrateKey(NSString *from, NSString *to) {}
 BOOL harnessActivityOn;
 static BOOL artistBlockOn, featured;
 BOOL SGFlag(NSString *key, BOOL fallback) {
+#if SG_CLOVER
+    if ([key isEqual:SGKeyShaderPort] || [key isEqual:SGKeyLockScreenDimArtwork])
+        return [NSUserDefaults.standardUserDefaults boolForKey:key];
+#endif
     if ([key isEqual:SGKeyArtistBlock]) return artistBlockOn;
     if ([key isEqual:SGKeyArtistBlockFeatured]) return featured;
     if ([key isEqual:SGKeyLiveActivity]) return harnessActivityOn;
@@ -915,6 +923,10 @@ int main(void) {
         sg_lines = @[lineOf(@"Hello", 0, 100), lineOf(@"Later", 60000, 61000)];
         BOOL lyrics = getenv("LSL") != NULL;
         printf("lock screen lyrics %s\n", lyrics ? "on" : "off");
+#if SG_CLOVER
+        cloverChecks();
+        return failures != 0;
+#endif
         if (getenv("ARTIST_SKIP")) { songBlockOccurrence(); return failures != 0; }
         if (lyrics) progressBar();
         if (lyrics) translation();

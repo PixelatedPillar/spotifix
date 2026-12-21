@@ -169,6 +169,12 @@ UIViewController *SGAppearancePage(void) {
     NSArray<SGModRow *> *fonts = SGAppFontRows();
     foundBy(fonts, SGL(@"settings.search.appearance.everywhere.keywords", @"typeface font app icon"));
     [sections addObject:SGSection(SGL(@"settings.appearance.text.header", @"Text"), fonts)];
+    SGModRow *studio = named(SGPageRow(SGL(@"studio.title", @"Cover & Logo Studio"), ^UIViewController *{
+        return SGRArtworkManager();
+    }), @"appearance.artworkStudio");
+    studio.value = ^NSString *{ return SGArtworkCount(); };
+    SGSearchKeywords(studio, SGL(@"studio.keywords", @"custom album covers artist logos artwork photos design effects focus scale"));
+    [sections addObject:SGSection(nil, @[SGWithSymbol(studio, @"photo.stack")])];
     return SGStudioAppearancePage(sections);
 }
 

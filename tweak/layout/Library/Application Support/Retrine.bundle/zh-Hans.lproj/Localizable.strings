@@ -66,6 +66,114 @@
 
 "bulk.title" = "批量翻译歌词";
 
+"clover.card.interlude" = "间奏";
+"clover.card.line" = "歌词";
+"clover.card.next" = "下一句  %@";
+"clover.card.play" = "▶ 播放";
+"clover.card.post" = "←   帖子";
+"clover.card.rest" = "间奏";
+
+"clover.draft.compile" = "WGSL 编译失败。";
+"clover.draft.export" = "此草稿需要从 Workshop 导出并附带生成的 Metal 代码。请检查库、图片和标签。";
+"clover.draft.feature" = "不支持的草稿功能：%@。请改为导入生成的 Workshop JSON。";
+"clover.draft.params" = "参数或 WGSL 属性无效。着色器入口点和绑定由 Clover 提供。";
+"clover.draft.source" = "需要 Contract 1 播放器清单和 UTF-8 WGSL 源代码。";
+"clover.draft.zip" = "请选择有效的草稿 ZIP，其中包含 manifest.json 和 shader.wgsl（最大分别为 16 KB 和 128 KB）。";
+
+"clover.import.added" = "已将 %@ 添加到 %@。";
+"clover.import.disabled" = "已将 %@ 添加到 %@。启用 Clover 后即可使用。";
+"clover.import.failure" = "导入失败";
+"clover.import.manifest" = "只有清单无法运行。请选择 WGSL 草稿 ZIP，或包含生成的 Metal 代码的 Workshop JSON。";
+"clover.import.metal" = "Metal 不可用。";
+"clover.import.size" = "请选择可读、非空且不超过 8 MB 的文件。";
+"clover.import.success" = "已导入";
+"clover.import.tabbar" = "标签栏仅支持内置着色器。";
+"clover.import.unsupported" = "不支持的文件。对于 WGSL，请选择整个草稿 ZIP，而不是其中单个文件。";
+"clover.import.use" = "立即使用";
+
+"clover.library.contract" = "不支持的着色器契约。";
+"clover.library.fragment" = "文件中没有片段函数。";
+"clover.library.image" = "图片槽位或文件名无效。";
+"clover.library.images" = "缺少图片：%@";
+"clover.library.kind" = "未知的着色器类型。";
+"clover.library.lyrics" = "同步歌词（内置）";
+"clover.library.missing" = "%@（缺失）";
+"clover.library.package" = "软件包无效，或缺少生成的 Metal 源代码。";
+"clover.library.prism" = "Prism（内置）";
+"clover.library.read" = "无法读取文件。";
+"clover.library.sidecar" = "JSON 附属文件无效。";
+"clover.library.style" = "锁屏样式无效或不受支持。";
+"clover.library.vertex" = "文件中没有顶点函数（着色器必须自带）。";
+
+"clover.lock.cache" = "正在检查缓存…";
+"clover.lock.card" = "卡片已就绪";
+"clover.lock.clip" = "片段已就绪";
+"clover.lock.clip_failed" = "片段生成失败";
+"clover.lock.encoding" = "卡片编码失败";
+"clover.lock.foreground" = "等待应用回到前台";
+"clover.lock.playback" = "正在等待播放";
+"clover.lock.preparing_clip" = "正在准备片段…";
+"clover.lock.preview" = "正在准备预览…";
+"clover.lock.preview_failed" = "预览失败";
+"clover.lock.support" = "等待 3:4 封面支持";
+
+"clover.metal.background" = "不支持的歌词背景绑定。";
+"clover.metal.binding" = "不支持的片段绑定：%@";
+"clover.metal.compile" = "Metal 源代码编译失败。";
+"clover.metal.decode" = "无法解码 %@";
+"clover.metal.frame" = "无法编码 Metal 帧。";
+"clover.metal.functions" = "需要 Metal 顶点函数和片段函数。";
+"clover.metal.inputs" = "仅支持只读的 float 或 half texture2d 输入。";
+"clover.metal.layouts" = "状态帧布局冲突。";
+"clover.metal.lines" = "不支持的歌词行绑定。";
+"clover.metal.map" = "无法渲染歌词映射。";
+"clover.metal.queue" = "Metal 命令队列不可用。";
+"clover.metal.reflection" = "Metal 管线反射不可用。";
+"clover.metal.render" = "Metal 无法渲染此着色器。";
+"clover.metal.sampler" = "无法分配采样器。";
+"clover.metal.scale" = "无法缩放背景。";
+"clover.metal.stage" = "缺少歌词背景阶段。";
+"clover.metal.state" = "状态通道无效。";
+"clover.metal.texture" = "无法分配纹理。";
+"clover.metal.textures" = "状态纹理绑定冲突。";
+"clover.metal.uniform" = "需要在片段 buffer(0) 处提供 constant uniform 结构体。";
+"clover.metal.vertex" = "顶点函数必须仅根据 vertex_id 生成三角形。";
+
+"clover.performance.auto" = "自动";
+"clover.performance.balanced" = "均衡";
+"clover.performance.device" = "此设备使用：%@";
+"clover.performance.full" = "最高 %ld FPS · 着色器原始分辨率";
+"clover.performance.note" = "设备发热时，播放器和歌词特效的帧率会降低。部分着色器的帧率可能更低。";
+"clover.performance.quality" = "画质优先";
+"clover.performance.saver" = "省电";
+"clover.performance.scaled" = "最高 %ld FPS · 播放器分辨率 %ld%%";
+"clover.performance.title" = "性能";
+
+"clover.settings.adjust" = "调整所选着色器";
+"clover.settings.count" = "已导入：%lu";
+"clover.settings.discord" = "Discord";
+"clover.settings.enable" = "启用 Clover";
+"clover.settings.formats" = "WGSL 草稿 ZIP、Workshop JSON 或 Metal 源代码";
+"clover.settings.github" = "GitHub";
+"clover.settings.hdr" = "HDR 高光";
+"clover.settings.hdr.subtitle" = "在支持的显示屏上提升实时着色器高光区域的亮度";
+"clover.settings.import" = "从“文件”导入着色器";
+"clover.settings.info" = "从“文件”导入 WGSL 草稿 ZIP、Workshop JSON 软件包或 Metal 文件。Clover 在你的设备上编译着色器。它们可以随音乐、播放位置和封面颜色变化。锁屏视频会在 Spotify 处于活跃状态时准备。";
+"clover.settings.issues" = "问题：%lu";
+"clover.settings.lock" = "锁屏着色器";
+"clover.settings.lock_note" = "替换锁屏封面和歌词，直到关闭为止";
+"clover.settings.lyrics" = "歌词着色器";
+"clover.settings.lyrics_note" = "为播放器、全屏和横屏中的歌词或其背景添加样式";
+"clover.settings.player" = "播放器着色器";
+"clover.settings.player_note" = "绘制在播放器背景之上";
+"clover.settings.power" = "开启低电量模式或设备过热时，特效将暂停。";
+"clover.settings.redesign" = "启用重新设计界面并重启 Spotify，以使用应用内着色器";
+"clover.settings.rescan" = "重新扫描库";
+"clover.settings.search" = "着色器 Metal WGSL 播放器 歌词 锁屏";
+"clover.settings.select" = "为下方每个界面选择着色器";
+"clover.settings.telegram" = "Telegram";
+"clover.settings.title" = "Clover";
+
 "common.add" = "添加";
 
 "common.cancel" = "取消";
@@ -994,7 +1102,6 @@
 "settings.background.mode.subtitle" = "当动态封面不可用时采用。";
 "settings.background.mode.title" = "背景";
 
-"settings.clover.adjust" = "Adjust effect";
 "settings.clover.adjust_hint" = "Select a shader with adjustable parameters first.";
 "settings.clover.after_dark" = "After Dark";
 "settings.clover.animation" = "Animation";
@@ -1011,43 +1118,29 @@
 "settings.clover.dance" = "舞者会随着音乐起舞。仅在想替换动画时才需要添加视频。";
 "settings.clover.drama" = "Drama & Suspense";
 "settings.clover.duotone" = "双色调";
-"settings.clover.effects" = "Effects";
-"settings.clover.failed" = "Import failed";
-"settings.clover.formats" = "Workshop JSON, Metal or a WGSL draft ZIP";
 "settings.clover.full_lyrics" = "Full-screen lyrics";
-"settings.clover.import" = "Import from Files";
 "settings.clover.imported" = "Imported";
-"settings.clover.imported_into" = "%@ was added to %@.";
 "settings.clover.included" = "Included with Clover";
 "settings.clover.iris_note" = "随低音扩张的频谱环。";
-"settings.clover.keywords" = "Clover shaders Prism Metal WGSL effects animated background player lyrics Lock Screen";
 "settings.clover.levels_note" = "每个频段均有独立的分段电平表。";
 "settings.clover.listening_room" = "听音室";
 "settings.clover.lock_note" = "Prism 首次准备循环动画时，请保持 Spotify 打开。歌词卡片会随歌曲播放而更新。";
 "settings.clover.lock_screen" = "Lock Screen";
-"settings.clover.lyrics" = "Lyrics";
 "settings.clover.match" = "跟随播放器";
 "settings.clover.match_note" = "跟随播放器场景，或使用对应系列的歌词卡片。";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "报纸";
 "settings.clover.paused" = "Clover is paused";
-"settings.clover.power" = "Low Power Mode pauses Clover. Turning Clover off keeps your choices.";
-"settings.clover.reload" = "Reload library";
-"settings.clover.requires_ios" = "Lock Screen effects require iOS 26.";
-"settings.clover.requires_ui" = "Turn on Redesigned UI and restart Spotify to use player and lyrics effects.";
 "settings.clover.reset" = "Reset to defaults";
 "settings.clover.resume" = "Effects resume when Low Power Mode is off and your device is cool.";
 "settings.clover.retry" = "Tap to retry.";
 "settings.clover.scifi" = "Sci-Fi";
+"settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "用专辑封面制成的胶片。";
 "settings.clover.still" = "从“文件”添加最长 30 秒的视频前，此场景会显示静态画面。";
-"settings.clover.subtitle" = "Choose animated effects for your music.";
 "settings.clover.tab_bar" = "Tab bar";
 "settings.clover.trace_note" = "纤细的线条跟随实时声波起伏。";
-"settings.clover.trust" = "Only import effects you trust. Files are compiled on this device.";
-"settings.clover.try_prism" = "Choose a scene in Player, then tap the artwork during playback to interact.";
 "settings.clover.typography" = "文字排版";
-"settings.clover.use" = "Use now";
 "settings.clover.video" = "Choose scene video";
 "settings.clover.video_error" = "Couldn’t save the clip. Choose a playable MP4 or MOV up to 30 seconds and 100 MB.";
 "settings.clover.video_hint" = "Loop a silent clip from Files, up to 30 seconds. It stays on this device.";
@@ -1433,7 +1526,10 @@
 "settings.home.previews.title" = "视频和歌单预览";
 "settings.home.pull_to_refresh.title" = "下拉刷新";
 "settings.home.shelf.first" = "第一个栏目";
+"settings.home.shelf.hide" = "隐藏栏目";
+"settings.home.shelf.reset" = "重置为第一个栏目";
 "settings.home.shelf.restore" = "恢复已隐藏的栏目";
+"settings.home.shelf.use" = "用于“为你精选”";
 "settings.home.shelves.header" = "栏目";
 "settings.home.shelves.none" = "尚未发现";
 "settings.home.shelves.note" = "首页过去 30 天显示过的栏目。栏目以其标题识别，因此 Spotify 在其他语言中命名不同的栏目会被再次列出。";
@@ -4221,6 +4317,8 @@
 "settings.tabbar.reset_alert.message" = "Spotify 的所有标签页都恢复到其原始位置，你添加的标签页将被移除，且没有任何标签页单独分开。";
 "settings.tabbar.reset_alert.title" = "使用 Spotify 的标签页";
 "settings.tabbar.reset_backdrop" = "重置模糊和渐隐效果";
+"settings.tabbar.shader.subtitle" = "在标签栏后方显示柔和流动的光晕，关闭渐隐效果后仍可显示";
+"settings.tabbar.shader.title" = "标签栏着色器";
 "settings.tabbar.split.intro" = "此处开启的标签页会与其他标签页分开，位于标签栏最右侧，就像“音乐” App 将“搜索”单独分开一样。隐藏的标签页会保持隐藏。";
 "settings.tabbar.split.status.default" = "与其他标签页一起";
 "settings.tabbar.split.status.hidden" = "已隐藏";
@@ -4689,6 +4787,8 @@
 "studio.glass" = "彩色玻璃";
 
 "studio.glow" = "柔光";
+
+"studio.keywords" = "自定义 专辑 封面 艺人 歌手 标志 图标 logo 图片 照片 设计 效果 焦点 缩放";
 
 "studio.monochrome" = "黑白对比";
 

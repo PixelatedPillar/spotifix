@@ -62,6 +62,8 @@ jobs:
         with:
           brew: aria2
 
+      - uses: ./.github/actions/setup-clover
+
       # Never build against an iOS SDK older than the one the code is known to build with (Xcode 26.6's): if an
       # image ever ships an older newest Xcode, this stops here and says so instead of failing on a missing API.
       - name: Check the iOS SDK

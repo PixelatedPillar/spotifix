@@ -10,6 +10,8 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 import zipfile
 
 import prebuilt_kit
@@ -27,7 +29,8 @@ class ArchiveTests(unittest.TestCase):
         self.kit = self.root / "kit.tar.gz"
         self.out = self.root / "out"
         self.record = {"mode": 0o755, "size": 3, "sha256": hashlib.sha256(b"abc").hexdigest()}
-        self.manifest = {"format_version": 1, "compiled_inputs_sha256": "0" * 64, "files": {"bin/tool": self.record}}
+        self.manifest = {"format_version": 1, "compiled_inputs_sha256": "0" * 64,
+                         "clover_shaders_sha256": "1" * 64, "files": {"bin/tool": self.record}}
 
     def write(self, extra=None):
         with tarfile.open(self.kit, "w:gz") as tar:
@@ -86,21 +89,42 @@ class ArchiveTests(unittest.TestCase):
         (stage / "tweak/standard/spotifyglass.dylib").write_bytes(b"dylib")
         (stage / "tweak/standard/spotifyglass.dylib").chmod(0o755)
         (stage / "tweak/standard/Retrine.bundle/en.lproj/Localizable.strings").write_bytes(b"strings")
-        prebuilt_kit.pack(stage, self.kit, {"compiled_inputs_sha256": "0" * 64, "pixie_companions": []})
+        prebuilt_kit.pack(stage, self.kit, {"compiled_inputs_sha256": "0" * 64, "clover_shaders_sha256": "1" * 64,
+                                           "pixie_companions": []})
         prebuilt_kit.verify_extract(self.kit, self.out)
         dylib = self.out / "tweak/standard/spotifyglass.dylib"
         strings = self.out / "tweak/standard/Retrine.bundle/en.lproj/Localizable.strings"
         self.assertEqual((dylib.read_bytes(), dylib.stat().st_mode & 0o777), (b"dylib", 0o755))
         self.assertEqual((strings.read_bytes(), strings.stat().st_mode & 0o777), (b"strings", 0o644))
 
-    def test_source_mismatch_is_distinct_from_integrity_failure(self):
+    def test_old_kit_or_shader_drift_routes_to_source_without_extraction(self):
+        current = prebuilt_kit.compiled_inputs_sha256()
+        for compiled, shader in (("0" * 64, None), (current, "1" * 64)):
+            with self.subTest(compiled=compiled):
+                self.manifest["compiled_inputs_sha256"] = compiled
+                if shader is None:
+                    del self.manifest["clover_shaders_sha256"]
+                else:
+                    self.manifest["clover_shaders_sha256"] = shader
+                self.write()
+                result = subprocess.run([sys.executable, "-B", prebuilt_kit.__file__, "verify-extract", self.kit,
+                                         "--out", self.out, "--check-inputs"], text=True, capture_output=True)
+                self.assertEqual((result.returncode, json.loads(result.stdout)["outcome"]), (3, "source_required"))
+                self.assertFalse(self.out.exists())
+
+    def test_invalid_shader_digest_cannot_be_extracted(self):
+        self.manifest["compiled_inputs_sha256"] = prebuilt_kit.compiled_inputs_sha256()
+        del self.manifest["clover_shaders_sha256"]
         self.write()
-        result = subprocess.run([sys.executable, "-B", prebuilt_kit.__file__, "verify-extract", self.kit,
-                                 "--out", self.out, "--check-inputs"], text=True, capture_output=True)
-        self.assertEqual((result.returncode, json.loads(result.stdout)["outcome"]), (3, "source_required"))
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
+            prebuilt_kit.verify_extract(self.kit, self.out, check_inputs=True)
+        self.manifest["clover_shaders_sha256"] = "bad"
+        self.write()
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
+            prebuilt_kit.verify_extract(self.kit, self.out)
         self.assertFalse(self.out.exists())
 
-    def test_all_variants_share_one_shader_pack(self):
+    def test_variants_pack_only_generated_bundle_contents(self):
         stage = self.root / "stage"
         bundle = self.root / "Retrine.bundle"
         (bundle / "CloverShaders/Player").mkdir(parents=True)
@@ -108,11 +132,9 @@ class ArchiveTests(unittest.TestCase):
         (bundle / "flags.plist").write_bytes(b"flags")
         for variant in ("standard", "wireguard", "standard-driver", "wireguard-driver"):
             prebuilt_kit.stage_bundle(stage, variant, bundle)
-        prebuilt_kit.pack(stage, self.kit, {"compiled_inputs_sha256": "0" * 64})
+        prebuilt_kit.pack(stage, self.kit, {"compiled_inputs_sha256": "0" * 64, "clover_shaders_sha256": "1" * 64})
         prebuilt_kit.verify_extract(self.kit, self.out)
-        shared = self.out / "CloverShaders/Player/demo.json"
-        self.assertEqual(list(self.out.rglob("demo.json")), [shared])
-        self.assertEqual(shared.read_bytes(), b"demo")
+        self.assertFalse(list(self.out.rglob("CloverShaders")))
         self.assertEqual(len(list(self.out.glob("tweak/*/Retrine.bundle/flags.plist"))), 4)
 
     def test_incremental_bundle_keeps_unchanged_shaders_until_disabled(self):
@@ -132,11 +154,11 @@ class ArchiveTests(unittest.TestCase):
             self.assertTrue(os.path.samestat(os.fstat(original.fileno()), shader.stat()))
         sync("0")
         self.assertFalse(pack.exists())
+        for name in ("ChromaShaders", "CinemaCards", "SpotifixLyrics"):
+            self.assertFalse((bundle / name).exists())
         self.assertEqual((bundle / "flags.plist").read_bytes(), b"flags")
 
-    def test_shader_and_translator_sources_but_not_local_archives_invalidate_kit(self):
-        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        (self.root / ".gitignore").write_bytes((prebuilt_kit.ROOT / ".gitignore").read_bytes())
+    def test_translator_but_not_source_shaders_or_local_archives_invalidates_kit(self):
         crate = self.root / "vendor/clover-wgsl"
         (crate / "src").mkdir(parents=True)
         source = crate / "src/lib.rs"
@@ -152,7 +174,7 @@ class ArchiveTests(unittest.TestCase):
         shader.write_text("first")
         before = prebuilt_kit.compiled_inputs_sha256(self.root)
         shader.write_text("updated")
-        self.assertNotEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
+        self.assertEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
 
 
 class CompatibilityTests(unittest.TestCase):
@@ -163,9 +185,21 @@ class CompatibilityTests(unittest.TestCase):
         self.kit.mkdir()
         self.ipa = Path(tmp.name) / "input.ipa"
         self.write_ipa("9.9.9", "999", bytes([2]) * 16, bytes([6]) * 16)
-        self.manifest = {"format_version": 1, "compiled_inputs_sha256": "0"*64, "pixie_companions": [], "files": {}}
+        root = self.kit.parent
+        (root / "scripts").symlink_to(prebuilt_kit.ROOT / "scripts", target_is_directory=True)
+        self.shader = root / "tweak/CloverShaders/Player/demo.json"
+        self.shader.parent.mkdir(parents=True)
+        self.shader.write_bytes(b"demo")
+        self.font = root / "tweak/CloverShaders/Fonts/demo.ttf"
+        self.font.parent.mkdir()
+        self.font.write_bytes(b"font")
+        checkout = patch.object(prebuilt_kit, "ROOT", root)
+        checkout.start()
+        self.addCleanup(checkout.stop)
+        self.manifest = {"format_version": 1, "compiled_inputs_sha256": prebuilt_kit.compiled_inputs_sha256(root),
+                         "pixie_companions": [], "files": {},
+                         "clover_shaders_sha256": prebuilt_kit.shader_inputs_sha256(root)}
         self.add("tweak/standard/spotifyglass.dylib", b"abc")
-        self.add("CloverShaders/Player/demo.json", b"demo")
 
     def write_ipa(self, version, build, main, shared):
         info = {"CFBundleShortVersionString": version, "CFBundleVersion": build,
@@ -193,27 +227,72 @@ class CompatibilityTests(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("prebuilt kits include Clover; CLOVER=0 requires building from source", run.stdout + run.stderr)
 
-    def test_new_identity_needs_source_only_for_profiled_build(self):
+    def test_non_git_checkout_with_matching_shaders_needs_source_only_for_unknown_profile(self):
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, True, False), "source_required")
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, False, False), "ready")
 
-    def test_variant_without_shared_pack_cannot_assemble(self):
-        name = "CloverShaders/Player/demo.json"
-        del self.manifest["files"][name]
-        (self.kit / name).unlink()
+    def test_old_kit_needs_source_only_when_checking_different_inputs(self):
+        del self.manifest["clover_shaders_sha256"]
+        self.manifest["compiled_inputs_sha256"] = "0" * 64
         (self.kit / "manifest.json").write_text(json.dumps(self.manifest))
-        with self.assertRaisesRegex(ValueError, "shared shader pack"):
+        self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, False, False, check_inputs=True), "source_required")
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, False, False)
+
+    def test_malformed_shader_digest_is_not_source_drift(self):
+        self.manifest["clover_shaders_sha256"] = "x" * 64
+        (self.kit / "manifest.json").write_text(json.dumps(self.manifest))
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, False, False, check_inputs=True)
+
+    def test_missing_shader_requires_source(self):
+        self.shader.unlink()
+        self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, False, False), "source_required")
+
+    def test_modified_or_truncated_font_requires_source(self):
+        for content in (b"edit", b"fo"):
+            with self.subTest(content=content):
+                self.font.write_bytes(content)
+                self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, False, False, check_inputs=True),
+                                 "source_required")
+
+    def test_extra_shader_requires_source(self):
+        self.shader.with_name("extra.json").write_bytes(b"demo")
+        command = ["prebuilt_kit.py", "check-ipa", str(self.ipa), "--kit", str(self.kit),
+                   "--enable-pixie", "0", "--enable-wireguard", "0"]
+        for flags in ([], ["--check-inputs"]):
+            with self.subTest(flags=flags), patch.object(sys, "argv", command + flags), redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(prebuilt_kit.main(), 3)
+                self.assertEqual(json.loads(out.getvalue())["outcome"], "source_required")
+
+    def test_missing_empty_or_symlinked_shader_directory_rejected(self):
+        folder = self.shader.parent.parent
+        moved = folder.rename(self.kit.parent / "shaders")
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, False, False)
+        folder.mkdir()
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, False, False)
+        folder.rmdir()
+        folder.symlink_to(moved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, False, False)
+
+    def test_symlink_to_matching_shader_rejected(self):
+        target = self.shader.rename(self.kit.parent / "demo.json")
+        self.shader.symlink_to(target)
+        with self.assertRaisesRegex(ValueError, "CloverShaders"):
             prebuilt_kit.check_ipa(self.ipa, self.kit, False, False)
 
     def test_built_companions_serve_the_matching_ipa(self):
         target = Target("9.9.9", "999", bytes([2]) * 16, bytes([6]) * 16, True, "")
-        for lyrics, backup in prebuilt_kit.COMPANION_VARIANTS:
-            self.add(f"pixie/companions/lyrics{lyrics}-backup{backup}.dylib", b"companion%d%d" % (lyrics, backup),
-                     companion_identity(target, lyrics, backup))
+        self.add("pixie/companions/profile.dylib", b"companion", companion_identity(target))
         self.assertEqual(prebuilt_kit.check_ipa(self.ipa, self.kit, True, False), "ready")
-        copy_prebuilt_companion(self.ipa.with_name("out.dylib"), self.kit, target, offline_lyrics_patched=True,
-                                offline_backup_patched=False)
-        self.assertEqual(self.ipa.with_name("out.dylib").read_bytes(), b"companion10")
+        copy_prebuilt_companion(self.ipa.with_name("out.dylib"), self.kit, target)
+        self.assertEqual(self.ipa.with_name("out.dylib").read_bytes(), b"companion")
+        self.add("pixie/companions/duplicate.dylib", b"other", companion_identity(target))
+        with self.assertRaisesRegex(ValueError, "duplicate kit companion"):
+            prebuilt_kit.check_ipa(self.ipa, self.kit, True, False)
 
     def test_altered_extracted_file_is_rejected(self):
         (self.kit / "tweak/standard/spotifyglass.dylib").write_bytes(b"abd")

@@ -29,6 +29,9 @@
 #import "PlayerCoverSlot.h"
 #import "PlayerMix.h"
 #import "PlayerTrackMotion.h"
+#if SG_CLOVER
+#import "Redesigned/ShaderPort/SGRShaderPlayer.h"
+#endif
 #import "PlayerLyricLine.h"
 
 // The Music app's paused cover: 590 px wide on screen where its playing one is 809 px (and Retrine's at 0.71 was 574 px),
@@ -1420,6 +1423,9 @@ static void retirePlaceholderTilt(UIView *tilt) {
     %orig;
     // UIKit can finish a reused cell's only layout before activation. Binding pixels still waits for coverActive.
     UIView *cell = coverCellOf(tilt);
+#if SG_CLOVER
+    if (cell) SGRShaderCoverLaidOut(cell);
+#endif
     UIView *placeholder = cell ? nil : eligiblePlaceholderOf(tilt);
     if (placeholder) cell = placeholder;
     SGRPlayerCoverCDView *cd = cdIn(tilt);

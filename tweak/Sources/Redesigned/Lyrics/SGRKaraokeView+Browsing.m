@@ -110,6 +110,9 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
     [self stir];    // follow the presentation-layer offset and finish any budgeted rows
     [self showLinesInSight];
     [self updateBrowseTime];
+#if SG_CLOVER
+    [self sg_syncShaderGeometry];
+#endif
 }
 
 // The Music app decides on its controls here, by the flick the finger leaves: toward the lines to come hides them, back toward the ones sung brings them back.

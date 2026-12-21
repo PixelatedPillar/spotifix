@@ -167,8 +167,7 @@ static const float kBehindLyricsRate = 30, kStillRate = 15;
 static NSUInteger sg_readers;
 
 // The reader on while any eligible view follows a playing stream, including silence awaiting new sound.
-// One balanced claim per visible spectrum consumer, including Clover.
-void SGRPlayerNeedSpectrum(BOOL need) {
+void SGRNeedSpectrumReader(BOOL need) {
     if (need) {
         if (sg_readers++ == 0) {
             SGRSpectrumPrepare();
@@ -349,7 +348,6 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     [center addObserver:self selector:@selector(becomeActive) name:UIApplicationDidBecomeActiveNotification object:nil];
     SGRObserveSceneChanges(self, @selector(updateMotion));
     [center addObserver:self selector:@selector(updateMotion) name:SGRPlayerVisibilityDidChangeNotification object:nil];
-    [center addObserver:self selector:@selector(updateMotion) name:SGRFieldShaderChanged object:nil];
     [center addObserver:self selector:@selector(updateMotion) name:SGPlayerTransitionNotification object:nil];
     [center addObserver:self selector:@selector(updateMotion) name:SGPlayerTransitionEndedNotification object:nil];
     [center addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
@@ -367,7 +365,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_link invalidate];
     [_wakeTimer invalidate];
-    if (_reading) SGRPlayerNeedSpectrum(NO);
+    if (_reading) SGRNeedSpectrumReader(NO);
 }
 
 - (void)stopRendering {
@@ -866,7 +864,6 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 }
 
 - (BOOL)presentationEligible {
-    if (self.superview == SGRPlayerField() && SGRPlayerField().shaderMode != SGRFieldShaderOff) return NO;
     if (_stopped || _inactive || !self.window || UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         SGRSceneBackgrounded(self.window) || SGRPlayerLandscapeCovers(self.window)) return NO;
     UIView *field = SGRPlayerField();
@@ -947,7 +944,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         _idle = NO;
         _last = 0;
     }
-    SGRPlayerNeedSpectrum(reading);
+    SGRNeedSpectrumReader(reading);
 }
 
 - (void)setMoving:(BOOL)moving {
@@ -1391,7 +1388,7 @@ void SGRPlayerVisualiserUpdate(void) {
         [sg_view appear:field.window != nil];
         if (field.backdropChanged) field.backdropChanged(SGRCrossfade);
         SGRPlayerHoldField();
-        SGLog(@"%@", @"redesign player: visualizer on the field");
+        SGLog(@"redesign player: visualizer on the field");
         [sg_shuffle viewMade];
     } else {
         BOOL open = SGRPlayerPageOpen();

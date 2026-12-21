@@ -66,6 +66,114 @@
 
 "bulk.title" = "Traducir letras en lote";
 
+"clover.card.interlude" = "Interludio";
+"clover.card.line" = "VERSO";
+"clover.card.next" = "SIGUIENTE  %@";
+"clover.card.play" = "▶ REPRODUCIR";
+"clover.card.post" = "←   Publicación";
+"clover.card.rest" = "PAUSA";
+
+"clover.draft.compile" = "Error al compilar WGSL.";
+"clover.draft.export" = "Este borrador necesita una exportación de Workshop con Metal generado. Revisa bibliotecas, imágenes y etiquetas.";
+"clover.draft.feature" = "Función de borrador no compatible: %@. Importa un Workshop JSON generado en su lugar.";
+"clover.draft.params" = "Parámetros o atributos WGSL no válidos. Clover proporciona los puntos de entrada y los enlaces del shader.";
+"clover.draft.source" = "Se esperaba un manifiesto de reproductor de Contract 1 y código fuente WGSL en UTF-8.";
+"clover.draft.zip" = "Elige un ZIP de borrador válido que contenga manifest.json y shader.wgsl (máximo 16 KB y 128 KB).";
+
+"clover.import.added" = "Se añadió %@ a %@.";
+"clover.import.disabled" = "Se añadió %@ a %@. Activa Clover para usarlo.";
+"clover.import.failure" = "Error al importar";
+"clover.import.manifest" = "Un manifiesto por sí solo no puede ejecutarse. Selecciona un ZIP de borrador WGSL o un Workshop JSON con Metal generado.";
+"clover.import.metal" = "Metal no está disponible.";
+"clover.import.size" = "Elige un archivo legible y no vacío de hasta 8 MB.";
+"clover.import.success" = "Importado";
+"clover.import.tabbar" = "La barra de pestañas solo admite su shader integrado.";
+"clover.import.unsupported" = "Archivo no compatible. Para WGSL, selecciona todo el ZIP del borrador en lugar de un archivo suelto de su interior.";
+"clover.import.use" = "Usar ahora";
+
+"clover.library.contract" = "Contrato de shader no compatible.";
+"clover.library.fragment" = "No hay función de fragmento en el archivo.";
+"clover.library.image" = "Ranura de imagen o nombre de archivo no válido.";
+"clover.library.images" = "Faltan imágenes: %@";
+"clover.library.kind" = "Tipo de shader desconocido.";
+"clover.library.lyrics" = "Letra sincronizada (incluida)";
+"clover.library.missing" = "%@ (falta)";
+"clover.library.package" = "Paquete no válido o falta el código fuente Metal generado.";
+"clover.library.prism" = "Prism (integrado)";
+"clover.library.read" = "No se pudo leer el archivo.";
+"clover.library.sidecar" = "Archivo sidecar JSON no válido.";
+"clover.library.style" = "Estilo de pantalla de bloqueo no válido o no compatible.";
+"clover.library.vertex" = "No hay función de vértice en el archivo (el shader debe incluir la suya propia).";
+
+"clover.lock.cache" = "Comprobando caché…";
+"clover.lock.card" = "Tarjeta lista";
+"clover.lock.clip" = "Clip listo";
+"clover.lock.clip_failed" = "Error en el clip";
+"clover.lock.encoding" = "Error al codificar la tarjeta";
+"clover.lock.foreground" = "Esperando primer plano";
+"clover.lock.playback" = "Esperando la reproducción";
+"clover.lock.preparing_clip" = "Preparando clip…";
+"clover.lock.preview" = "Preparando vista previa…";
+"clover.lock.preview_failed" = "Error en la vista previa";
+"clover.lock.support" = "Esperando compatibilidad con portadas 3:4";
+
+"clover.metal.background" = "Enlaces de fondo de letras no compatibles.";
+"clover.metal.binding" = "Enlace de fragmento no compatible: %@";
+"clover.metal.compile" = "El código fuente de Metal no compiló.";
+"clover.metal.decode" = "No se puede decodificar %@";
+"clover.metal.frame" = "No se pudo codificar el fotograma de Metal.";
+"clover.metal.functions" = "Se esperaba una función de vértice y otra de fragmento de Metal.";
+"clover.metal.inputs" = "Solo se admiten entradas texture2d de solo lectura en float o half.";
+"clover.metal.layouts" = "Diseños de fotograma de estado en conflicto.";
+"clover.metal.lines" = "Enlaces de líneas de letras no compatibles.";
+"clover.metal.map" = "No se puede renderizar el mapa de letras.";
+"clover.metal.queue" = "Cola de comandos de Metal no disponible.";
+"clover.metal.reflection" = "Reflexión del pipeline de Metal no disponible.";
+"clover.metal.render" = "Metal no pudo renderizar este shader.";
+"clover.metal.sampler" = "No se pudo asignar un sampler.";
+"clover.metal.scale" = "No se puede escalar el fondo.";
+"clover.metal.stage" = "Falta la etapa de fondo de letras.";
+"clover.metal.state" = "Paso de estado no válido.";
+"clover.metal.texture" = "No se pudo asignar una textura.";
+"clover.metal.textures" = "Enlaces de texturas de estado en conflicto.";
+"clover.metal.uniform" = "Se esperaba una estructura uniform constante en fragment buffer(0).";
+"clover.metal.vertex" = "La función de vértice debe generar un triángulo únicamente a partir de vertex_id.";
+
+"clover.performance.auto" = "Automático";
+"clover.performance.balanced" = "Equilibrado";
+"clover.performance.device" = "En este dispositivo: %@";
+"clover.performance.full" = "Hasta %ld FPS · Resolución original del shader";
+"clover.performance.note" = "Los efectos del reproductor y la letra se ralentizan cuando el dispositivo se calienta. Algunos shaders pueden usar menos fotogramas por segundo.";
+"clover.performance.quality" = "Calidad";
+"clover.performance.saver" = "Ahorro de batería";
+"clover.performance.scaled" = "Hasta %ld FPS · Resolución del reproductor al %ld%%";
+"clover.performance.title" = "Rendimiento";
+
+"clover.settings.adjust" = "Ajustar shader seleccionado";
+"clover.settings.count" = "Importados: %lu";
+"clover.settings.discord" = "Discord";
+"clover.settings.enable" = "Activar Clover";
+"clover.settings.formats" = "ZIP de borrador WGSL, Workshop JSON o código Metal";
+"clover.settings.github" = "GitHub";
+"clover.settings.hdr" = "Brillo HDR";
+"clover.settings.hdr.subtitle" = "Realza las zonas luminosas de los shaders en tiempo real en pantallas compatibles";
+"clover.settings.import" = "Importar shader desde Archivos";
+"clover.settings.info" = "Importa un ZIP de borrador WGSL, paquete Workshop JSON o archivo Metal desde Archivos. Clover compila los shaders en tu dispositivo. Pueden reaccionar a la música, la posición de reproducción y los colores de la portada. Los vídeos de la pantalla de bloqueo se preparan mientras Spotify está activo.";
+"clover.settings.issues" = "Problemas: %lu";
+"clover.settings.lock" = "Shader de pantalla de bloqueo";
+"clover.settings.lock_note" = "Reemplaza la portada y las letras de la pantalla de bloqueo hasta desactivarlo";
+"clover.settings.lyrics" = "Shader de letras";
+"clover.settings.lyrics_note" = "Estiliza las letras o su fondo en el reproductor, a pantalla completa y en horizontal";
+"clover.settings.player" = "Shader del reproductor";
+"clover.settings.player_note" = "Dibuja sobre el fondo del reproductor";
+"clover.settings.power" = "Los efectos se pausan en el modo de bajo consumo o si el dispositivo se calienta demasiado.";
+"clover.settings.redesign" = "Activa Interfaz rediseñada y reinicia Spotify para usar shaders dentro de la app";
+"clover.settings.rescan" = "Volver a escanear biblioteca";
+"clover.settings.search" = "shaders shader Metal WGSL reproductor letras pantalla bloqueo";
+"clover.settings.select" = "Selecciona un shader para cada superficie a continuación";
+"clover.settings.telegram" = "Telegram";
+"clover.settings.title" = "Clover";
+
 "common.add" = "Añadir";
 
 "common.cancel" = "Cancelar";
@@ -994,7 +1102,6 @@
 "settings.background.mode.subtitle" = "Se usa cuando no hay portada animada disponible.";
 "settings.background.mode.title" = "Fondo";
 
-"settings.clover.adjust" = "Ajustar efecto";
 "settings.clover.adjust_hint" = "Elige primero un efecto que puedas ajustar.";
 "settings.clover.after_dark" = "De noche";
 "settings.clover.animation" = "Animación";
@@ -1011,43 +1118,29 @@
 "settings.clover.dance" = "Los bailarines se mueven al ritmo de la música. Añade un vídeo solo si quieres sustituir la animación.";
 "settings.clover.drama" = "Drama y suspense";
 "settings.clover.duotone" = "Duotono";
-"settings.clover.effects" = "Efectos";
-"settings.clover.failed" = "Error al importar";
-"settings.clover.formats" = "JSON de Workshop, Metal o ZIP de borrador WGSL";
 "settings.clover.full_lyrics" = "Letras a pantalla completa";
-"settings.clover.import" = "Importar desde Archivos";
 "settings.clover.imported" = "Importado";
-"settings.clover.imported_into" = "Se añadió %@ a %@.";
 "settings.clover.included" = "Incluido con Clover";
 "settings.clover.iris_note" = "Un anillo de frecuencias que se abre con los graves.";
-"settings.clover.keywords" = "Clover shaders Prism Metal WGSL efectos fondo animado reproductor letras pantalla de bloqueo";
 "settings.clover.levels_note" = "Un medidor por segmentos para cada banda de frecuencia.";
 "settings.clover.listening_room" = "Sala de escucha";
 "settings.clover.lock_note" = "Mantén Spotify abierto mientras Prism prepara su primer bucle. Las tarjetas de letra se actualizan al reproducir la canción.";
 "settings.clover.lock_screen" = "Pantalla de bloqueo";
-"settings.clover.lyrics" = "Letras";
 "settings.clover.match" = "Seguir al reproductor";
 "settings.clover.match_note" = "Sigue la escena del reproductor o usa la tarjeta de letra de su colección.";
 "settings.clover.name" = "Clover";
 "settings.clover.newspaper" = "Periódico";
 "settings.clover.paused" = "Clover en pausa";
-"settings.clover.power" = "El modo de bajo consumo pausa Clover. Si desactivas Clover, se guardan tus ajustes.";
-"settings.clover.reload" = "Volver a cargar la biblioteca";
-"settings.clover.requires_ios" = "Los efectos de la pantalla de bloqueo requieren iOS 26.";
-"settings.clover.requires_ui" = "Activa la interfaz rediseñada y reinicia Spotify para usar los efectos del reproductor y las letras.";
 "settings.clover.reset" = "Restablecer valores predeterminados";
 "settings.clover.resume" = "Los efectos volverán cuando desactives el modo de bajo consumo y tu dispositivo se haya enfriado.";
 "settings.clover.retry" = "Toca para volver a intentarlo.";
 "settings.clover.scifi" = "Ciencia ficción";
+"settings.clover.sleeve" = "Sleeve";
 "settings.clover.sleeve_detail" = "Una tira de película con la portada del álbum.";
 "settings.clover.still" = "Se muestra una imagen fija hasta que añadas un vídeo de hasta 30 segundos desde Archivos.";
-"settings.clover.subtitle" = "Elige efectos animados para tu música.";
 "settings.clover.tab_bar" = "Barra de pestañas";
 "settings.clover.trace_note" = "Unas líneas finas siguen la onda sonora en directo.";
-"settings.clover.trust" = "Importa solo efectos de confianza. Los archivos se compilan en este dispositivo.";
-"settings.clover.try_prism" = "Elige una escena en Reproductor y toca la imagen mientras suena la música para interactuar.";
 "settings.clover.typography" = "Tipografía";
-"settings.clover.use" = "Usar ahora";
 "settings.clover.video" = "Elegir vídeo para la escena";
 "settings.clover.video_error" = "No se pudo guardar el vídeo. Elige un MP4 o MOV reproducible de hasta 30 segundos y 100 MB.";
 "settings.clover.video_hint" = "Reproduce en bucle un vídeo sin sonido de Archivos de hasta 30 segundos. Se guarda en este dispositivo.";
@@ -1433,7 +1526,10 @@
 "settings.home.previews.title" = "Vistas previas de vídeo y playlist";
 "settings.home.pull_to_refresh.title" = "Deslizar para actualizar";
 "settings.home.shelf.first" = "Primera sección";
+"settings.home.shelf.hide" = "Ocultar sección";
+"settings.home.shelf.reset" = "Volver a la primera sección";
 "settings.home.shelf.restore" = "Restaurar secciones ocultas";
+"settings.home.shelf.use" = "Usar para Selección principal";
 "settings.home.shelves.header" = "Secciones";
 "settings.home.shelves.none" = "Ninguna vista aún";
 "settings.home.shelves.note" = "Las secciones que Inicio ha mostrado en los últimos 30 días. Una sección se identifica por su encabezado, así que una a la que Spotify dé otro nombre en otro idioma vuelve a listarse.";
@@ -4221,6 +4317,8 @@
 "settings.tabbar.reset_alert.message" = "Cada pestaña de Spotify vuelve al lugar donde Spotify la puso, las pestañas que añadiste desaparecen y ninguna pestaña queda separada.";
 "settings.tabbar.reset_alert.title" = "Usar las pestañas de Spotify";
 "settings.tabbar.reset_backdrop" = "Restablecer desenfoque y degradado";
+"settings.tabbar.shader.subtitle" = "Muestra un suave resplandor animado detrás de la barra de pestañas, incluso sin difuminado";
+"settings.tabbar.shader.title" = "Shader de la barra de pestañas";
 "settings.tabbar.split.intro" = "Las pestañas activadas aquí se sitúan aparte al extremo derecho de la barra, como Buscar en la app Música. Las pestañas ocultas siguen ocultas.";
 "settings.tabbar.split.status.default" = "Con las demás";
 "settings.tabbar.split.status.hidden" = "Oculta";
@@ -4689,6 +4787,8 @@
 "studio.glass" = "Cristal teñido";
 
 "studio.glow" = "Resplandor suave";
+
+"studio.keywords" = "personalizar portadas álbumes artistas logos imágenes fotos diseño efectos enfoque escala";
 
 "studio.monochrome" = "Contraste monocromático";
 

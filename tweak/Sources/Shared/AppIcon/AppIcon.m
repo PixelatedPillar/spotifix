@@ -22,10 +22,18 @@ static NSString *collectionKey(NSString *name) {
     if ([name hasPrefix:@"Spotifix_"]) return @"Spotifix";
     if ([name hasPrefix:@"Custom_"]) return @"Custom";
     if ([name hasPrefix:@"Disco_"] || [name isEqual:@"20th_Anniversary"]) return @"Anniversary";
+    if ([name isEqual:@"Retrine"] || [name hasPrefix:@"Retrine_"]) return @"Retrine";
+    if ([name hasPrefix:@"Asta_Liebe_"] || [name hasPrefix:@"Eevee_"] || [name hasPrefix:@"Superman"] ||
+        [@[@"Eevify", @"Hello_Kittify", @"Miku_Spotify", @"Smallville_Spotify",
+           @"Spotify_Cat", @"Spotify_Frieren", @"Spotify_Miku"] containsObject:name]) return @"Characters";
+    if ([@[@"Goldify", @"Greenify", @"Pinkly", @"Spotify_Dark_Blue", @"Spotify_Deep_Green",
+           @"Spotify_Pink", @"Spotify_Purple_Neon"] containsObject:name]) return @"Colours";
+    if ([name hasPrefix:@"Evil_Spotify"]) return @"Remixes";
     if ([@[@"Spotify_Monochrome", @"Spotify_Midnight", @"Spotify_Inverted", @"Spotify_Liquid_Glass"] containsObject:name]) return @"Retrine";
     if ([@[@"Neon", @"Chrome", @"Holo", @"Glass"] containsObject:name]) return @"Finishes";
     if ([@[@"Mono_Light", @"Mono_Dark", @"Inverted"] containsObject:name]) return @"Minimal";
     if ([@[@"Ocean", @"Sunset", @"Midnight"] containsObject:name]) return @"Daylight";
+    if ([name hasPrefix:@"Spotify_"]) return @"Spotify";
     return @"Other";
 }
 

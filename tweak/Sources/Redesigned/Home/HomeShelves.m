@@ -165,6 +165,8 @@ void SGRHomeSelectShelf(NSString *identity) {
 }
 
 void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {
+    if (!shown && [identity isEqualToString:SGRHomeTopPicksFrom()])
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
     for (NSString *name in identity ? @[identity] : SGRHomeHiddenShelves()) {
         SGRHomeNoteShelf(name);
         SGSetEnabled(SGRHomeShelfHideKey(name), !shown);

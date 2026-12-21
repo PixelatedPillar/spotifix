@@ -1,7 +1,7 @@
 # Alternate icons
 
 In **Spotifix → Appearance → App icon**, tap the collection name and choose a group.
-The picker opens on the current icon’s group. The standard gallery includes 120 designs
+The picker opens on the current icon’s group. The standard gallery includes 157 alternate designs
 across 13 collections. **Spotifix** contains Garnet, Orbit, Relay, Ribbon and Tide.
 **Default** restores the primary icon, usually Disco Violet.
 

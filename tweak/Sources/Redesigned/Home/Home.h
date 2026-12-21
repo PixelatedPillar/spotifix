@@ -132,6 +132,7 @@ BOOL SGRHomeInTopPicks(UIView *view);
 // picks heading keeps the heading.
 UIControl *SGRHomeTopPicksShowAll(NSString **title);
 // The header and shelf menus share the same visibility preferences as Home settings.
+BOOL SGRHomeTopPicksActive(void);
 BOOL SGRHomeCanEditShelves(UICollectionView *list);
 void SGRHomeRefreshShelves(UICollectionView *list);
 UIMenu *SGRHomeOptionsMenu(UICollectionView *list);
