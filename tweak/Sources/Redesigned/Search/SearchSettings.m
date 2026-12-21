@@ -7,7 +7,6 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
-#import "Redesigned/Kit/SGRFocus.h"
 #import "Search.h"
 
 // The glass search field under the title.
@@ -17,17 +16,13 @@ static const NSUInteger kPromoCover = 3;
 static const CGFloat kPromo = 52, kPromoRadius = 8, kPromoBar = 9, kPromoBarShare = 0.45, kPromoPad = 12;
 // Browse all: two columns of cards, a heading bar over them. Each card is its color with a bar for its title at the
 // top leading corner and its cover turned at the trailing edge, as Spotify draws it (SearchCards.x).
-static const NSUInteger kCategoryRows = 3, kCategoryColumns = 2, kFirstCategory = 0;
+static const NSUInteger kCategoryRows = 3, kFirstCategory = 0;
 static const CGFloat kCategory = 50, kCategoryGap = 8, kCategoryArt = 34, kCategoryTurn = 25 * M_PI / 180;
 // How far in from the card's trailing and bottom edges the turned cover's middle sits, in the cover's sides.
 static const CGSize kCategoryArtIn = {0.3, 0.25};
 static const CGFloat kCategoryBar = 8, kCategoryBarShare = 0.45, kHeadingBar = 9, kHeadingBarShare = 0.3, kHeadingGap = 8;
-// Spotify's own card: corner 4 and its title 8 in; on tinted glass: the card radius and the title 12 in, the color
-// running to this much of its brightness at the far corner, a rim catching the light (SearchCards.x).
-static const CGFloat kSpotifyRadius = 4, kSpotifyTitleInset = 8, kGlassRadius = 12, kGlassTitleInset = 12;
+static const CGFloat kSpotifyRadius = 4, kSpotifyTitleInset = 8;
 static const CGFloat kFarBrightness = 0.55, kRimAlpha = 0.3;
-// Focus keeps the title clear of its upright cover.
-static const CGFloat kFocusTitleInset = 12;
 
 static UIColor *darker(UIColor *color) {
     CGFloat h = 0, s = 0, b = 0, a = 0;
@@ -40,7 +35,6 @@ static UIColor *darker(UIColor *color) {
 static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, NSString *cardsName, NSString *glassName) {
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.search_tab.preview.a11y", @"Preview of Search")];
     SGRPreviewAddTitle(card, SGL(@"settings.search_tab.title", @"Search"));
-    BOOL focus = SGRFocus();
 
     UIView *field = SGRPreviewGlass();
     UIImageView *fieldGlyph = SGRPreviewAddSymbol(field, @"magnifyingglass", SGRSecondary());
@@ -79,15 +73,15 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
 
     UIView *heading = SGRPreviewBar(SGRPrimary());
     NSMutableArray<NSArray<UIView *> *> *categories = [NSMutableArray array];
-    for (NSUInteger i = 0; i < kCategoryRows * kCategoryColumns; i++) {
+    for (NSUInteger i = 0; i < kCategoryRows * SGRSearchColumns; i++) {
         UIColor *color = SGRPreviewColor(kFirstCategory + i);
         UIView *plate = [UIView new];
         plate.backgroundColor = color;
         plate.clipsToBounds = YES;
         plate.layer.cornerCurve = kCACornerCurveContinuous;
-        UIView *glass = SGRPreviewGradient(@[color, darker(color)], CGPointZero, CGPointMake(1, 1));
+        UIView *glass = SGRPreviewGradient(@[darker(color), color], CGPointZero, CGPointMake(1, 1));
         glass.layer.borderColor = [UIColor colorWithWhite:1 alpha:kRimAlpha].CGColor;
-        glass.layer.borderWidth = 1 / UIScreen.mainScreen.scale;
+        if (i < SGRSearchColumns) glass.layer.borderWidth = 1 / UIScreen.mainScreen.scale;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         UIImageView *art = SGRPreviewCover(kFirstCategory + i);
         UIView *bar = SGRPreviewBar(SGRPrimary());
@@ -99,22 +93,22 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
         CGFloat headingHeight = kHeadingBar * unit;
         heading.frame = CGRectMake(SGRPagePreviewMargin, 0, width * kHeadingBarShare, headingHeight);
         CGFloat gap = kCategoryGap * unit, top = headingHeight + kHeadingGap * unit, height = kCategory * unit;
-        CGFloat cardWidth = (width - 2 * SGRPagePreviewMargin - (kCategoryColumns - 1) * gap) / kCategoryColumns;
-        CGFloat radius = (onGlass ? kGlassRadius : focus ? SGRRadiusCover : kSpotifyRadius) * unit;
-        CGFloat inset = (focus ? kFocusTitleInset : onGlass ? kGlassTitleInset : kSpotifyTitleInset) * unit;
-        CGFloat art = focus ? MIN(cardWidth * 0.32, height * 0.48) : kCategoryArt * unit;
+        CGFloat cardWidth = (width - 2 * SGRPagePreviewMargin - (SGRSearchColumns - 1) * gap) / SGRSearchColumns;
         [categories enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
-            NSUInteger row = i / kCategoryColumns, column = i % kCategoryColumns;
+            NSUInteger row = i / SGRSearchColumns, column = i % SGRSearchColumns;
+            BOOL featured = onGlass && row == 0;
+            CGFloat radius = (!onGlass ? kSpotifyRadius : featured ? SGRRadiusArtwork : SGRRadiusCover) * unit;
+            CGFloat inset = (featured ? SGRGrid * 1.5 : kSpotifyTitleInset) * unit;
+            CGFloat art = (featured ? kCategoryArt + SGRGrid : kCategoryArt) * unit;
             views[0].frame = CGRectMake(SGRPagePreviewMargin + column * (cardWidth + gap), top + row * (height + gap), cardWidth, height);
             views[0].layer.cornerRadius = radius;
             views[1].frame = views[0].bounds;
             views[1].layer.cornerRadius = radius;
             views[1].alpha = onGlass;
             views[2].bounds = CGRectMake(0, 0, art, art);
-            views[2].center = focus ? CGPointMake(cardWidth - inset - art / 2, height - art / 2 - 4 * unit)
-                                    : CGPointMake(cardWidth - art * kCategoryArtIn.width, height - art * kCategoryArtIn.height);
-            views[2].transform = focus ? CGAffineTransformIdentity : CGAffineTransformMakeRotation(kCategoryTurn);
-            views[3].frame = CGRectMake(inset, inset, cardWidth * kCategoryBarShare, kCategoryBar * unit);
+            views[2].center = CGPointMake(cardWidth - art * kCategoryArtIn.width, height - art * kCategoryArtIn.height);
+            views[2].transform = CGAffineTransformMakeRotation(kCategoryTurn);
+            views[3].frame = CGRectMake(inset, inset, cardWidth * kCategoryBarShare, (featured ? kCategoryBar : kCategoryBar * 0.75) * unit);
         }];
         return top + kCategoryRows * height + (kCategoryRows - 1) * gap;
     }];
@@ -124,8 +118,7 @@ static SGRPagePreview *searchPreview(NSString *videosName, NSString *otherName, 
     [card addTabBarShowing:SGRPreviewTabSearch];
 
     card.state = ^id<NSObject> {
-        return @[@(SGFlag(SGRKeySearchHideWatchFeeds, !focus)), @(SGEnabled(SGRKeySearchHideOther)),
-                 @(SGEnabled(SGRKeySearchGlassCards))];
+        return @[@(SGEnabled(SGRKeySearchHideWatchFeeds)), @(SGEnabled(SGRKeySearchHideOther)), @(SGEnabled(SGRKeySearchGlassCards))];
     };
     card.apply = ^(SGRPagePreview *preview, NSArray<NSNumber *> *state) {
         [preview setPart:videos shown:!state[0].boolValue];
@@ -149,19 +142,17 @@ NSArray<SGModSection *> *SGRSearchSections(void) {
     NSString *otherName = SGL(@"settings.search_tab.hide.other.title", @"Everything else");
     NSString *cardsName = SGL(@"settings.search_tab.cards.header", @"Category cards");
     NSString *glassName = SGL(@"settings.search_tab.glass_cards.title", @"Tinted glass");
-    SGModSection *cards = SGSection(cardsName, @[
-        SGSwitchRow(glassName, SGL(@"settings.search_tab.glass_cards.subtitle", @"Each card as Liquid Glass in its own color. Off, the cards are Spotify's own."),
-                    SGRKeySearchGlassCards),
-    ]);
-    SGModRow *videos = SGSwitchRow(videosName, SGL(@"settings.search_tab.hide.watch_feeds.subtitle", @"Playlists you can watch, Explore episodes for you"),
-                                   SGRKeySearchHideWatchFeeds);
-    videos.defaultOn = !SGRFocus();
-    NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithArray:@[
+    return @[
         SGNotedSection(SGL(@"settings.search_tab.hide.header", @"Hide on Search"), @[
-            videos,
+            SGSwitchRow(videosName, SGL(@"settings.search_tab.hide.watch_feeds.subtitle", @"Playlists you can watch, Explore episodes for you"),
+                        SGRKeySearchHideWatchFeeds),
             SGSwitchRow(otherName, SGL(@"settings.search_tab.hide.other.subtitle", @"Promos and any other section Spotify sends"),
                         SGRKeySearchHideOther),
         ], SGL(@"settings.search_tab.hide.note", @"The category cards always stay.")),
+        SGSection(cardsName, @[
+            SGSwitchRow(glassName, SGL(@"settings.search_tab.glass_cards.subtitle", @"Each card as Liquid Glass in its own color. Off, the cards are Spotify's own."),
+                        SGRKeySearchGlassCards),
+        ]),
         SGSection(SGL(@"settings.search_tab.header.header", @"Header"), @[
             SGOptionRow(SGL(@"settings.search_tab.spotify_codes.title", @"Spotify Codes"),
                         SGL(@"settings.search_tab.spotify_codes.subtitle", @"Spotify's camera beside the avatar, to scan a Spotify Code"),
@@ -172,7 +163,5 @@ NSArray<SGModSection *> *SGRSearchSections(void) {
                         SGL(@"settings.search_tab.result_color.subtitle", @"Tint the results page with the first result's artwork"),
                         SGRKeySearchResultColor),
         ]),
-    ]];
-    if (cards) [sections insertObject:cards atIndex:1];
-    return sections;
+    ];
 }

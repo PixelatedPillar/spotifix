@@ -5,11 +5,12 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "AIServicesInternal.h"
+#import "TranslationMemo.h"
 
 // Stable Keychain service for existing keys, including deletion.
 static NSString *const kService = @"Vitrine.OpenAI", *const kLegacyAccount = @"api-key";
 static NSString *const kBase = @"https://api.openai.com/v1", *const kModel = @"gpt-4o-mini";
-static NSMutableDictionary *sg_done;
+static SGTranslationMemo sg_done;
 
 NSURL *SGOpenAICompletionURL(NSString *base) {
     if (![base isKindOfClass:NSString.class] || !base.length || base.length > 2048) return nil;
@@ -134,7 +135,7 @@ static BOOL storeKey(NSString *key, NSString *host) {
     if (!host.length) return NO;
     SGLyricsCredentialChanged(SGLyricsAIOpenAI);
     [sg_keyAvailable removeObjectForKey:host];
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     NSDictionary *query = keyQuery(host);
     OSStatus status;
     if (!key.length) {
@@ -228,7 +229,7 @@ BOOL SGOpenAIForgetKeys(void) {
     @synchronized (kService) { sg_hostsMigrated = NO; }
     SGLyricsCredentialChanged(SGLyricsAIOpenAI);
     [sg_keyAvailable removeAllObjects];
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     OSStatus status = SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
                                                                 (__bridge id)kSecAttrService: kService});
     if (status != errSecSuccess && status != errSecItemNotFound) SGLog(@"openai translation: the keys could not be cleared (%d)", (int)status);
@@ -275,11 +276,10 @@ void SGOpenAITranslateLyrics(NSString *trackID, NSArray *lines, NSString *langua
             hasText |= !blank;
         }
         if (!hasText) { done([texts copy], nil); return; }
-        if (!sg_done) sg_done = [NSMutableDictionary dictionary];
         NSString *instruction = SGLyricsTranslationInstructionForLanguage(format, languageTag);
         NSString *memo = [NSString stringWithFormat:@"%@|%@|%ld|%@", trackID, languageTag, (long)format, instruction];
-        NSDictionary *cached = trackID ? sg_done[memo] : nil;
-        if ([cached[@"texts"] isEqual:texts] && [cached[@"base"] isEqual:base] && [cached[@"model"] isEqual:model]) { done(cached[@"translations"], nil); return; }
+        NSArray *cached = SGTranslationMemoRead(&sg_done, trackID ? memo : nil, texts, model, base);
+        if (cached) { done(cached, nil); return; }
         NSUInteger generation = SGLyricsCredentialGeneration(SGLyricsAIOpenAI);
         SGLyricsTranslateAIRows(texts, format, ^(NSArray *rows, void (^receive)(NSArray *, NSString *)) {
         if (generation != SGLyricsCredentialGeneration(SGLyricsAIOpenAI)) { receive(nil, SGLyricsKeyChangedProblem()); return; }
@@ -306,12 +306,8 @@ void SGOpenAITranslateLyrics(NSString *trackID, NSArray *lines, NSString *langua
         });
         }, ^(NSArray *translated, NSString *problem) {
             if (generation != SGLyricsCredentialGeneration(SGLyricsAIOpenAI)) { done(nil, SGLyricsKeyChangedProblem()); return; }
-            if (translated && !problem) {
-                if (trackID) {
-                    if (sg_done.count >= 32) [sg_done removeAllObjects];
-                    sg_done[memo] = @{@"texts": [texts copy], @"translations": translated, @"base": base, @"model": model};
-                }
-            }
+            if (translated && !problem && trackID)
+                SGTranslationMemoSave(&sg_done, memo, @{@"texts": [texts copy], @"translations": translated, @"base": base, @"model": model});
             done(translated, problem);
         });
     });
@@ -334,7 +330,7 @@ static void askForBase(void) {
         NSString *base = [weakAlert.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (!SGOpenAICompletionURL(base) || !migrateKey()) return;
         [NSUserDefaults.standardUserDefaults setObject:base forKey:SGKeyLyricsOpenAIBaseURL];
-        [sg_done removeAllObjects];
+        SGTranslationMemoClear(&sg_done);
         SGLyricsTranslationServiceSettingsChanged();
     }];
     __weak UIAlertAction *weakSave = save;
@@ -411,7 +407,7 @@ SGModRow *SGOpenAIPresetRow(void) {
             [NSUserDefaults.standardUserDefaults setObject:preset[@"base"] forKey:SGKeyLyricsOpenAIBaseURL];
             [NSUserDefaults.standardUserDefaults setObject:preset[@"model"] forKey:SGKeyLyricsOpenAIModel];
             SGLyricsTranslationServiceSettingsChanged();
-            [sg_done removeAllObjects];
+            SGTranslationMemoClear(&sg_done);
         });
 }
 

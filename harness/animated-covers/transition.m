@@ -39,6 +39,9 @@
 @end
 
 CGRect SGRPlayerCoverFrameIn(UIView *host) { return CGRectMake(20,80,260,260); }
+UIColor *SGRPlayerOpeningColor(void) { return UIColor.blackColor; }
+CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
+void SGRPlayerLandOpeningCover(UIView *host) {}
 CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) { return CGRectNull; }
 void SGRPlayerSetCoverHidden(BOOL hidden) {}
 CGFloat SGRPlayerCoverScale(void) { return 1; }

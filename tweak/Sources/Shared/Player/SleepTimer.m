@@ -113,7 +113,14 @@ NSTimeInterval SGSleepTimerTrackLeft(SPTPlayerState *state) {
     return duration > 0 && position >= 0 ? MAX(0, duration - position / 1000.0) : -1;
 }
 
+static NSUInteger sg_revision;
+
+NSUInteger SGSleepTimerRevision(void) {
+    return sg_revision;
+}
+
 static void stopChecking(void) {
+    sg_revision++;
     if (sg_timer) dispatch_source_cancel(sg_timer);
     sg_timer = nil;
     sg_mode = SGSleepTimerOff;

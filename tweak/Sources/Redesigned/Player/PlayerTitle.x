@@ -43,6 +43,7 @@
 #import "Headers/SPTPlayer.h"
 #import "Player.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "PlayerTheme.h"
 
 static char kOriginalKey, kRoleKey, kWantsHiddenKey, kMarkKey, kSpacingKey, kMarginsKey, kTitleHoldKey, kAddKey;
 // Spotify's add button, whose slot in the title row PlayerMenu.m gives the ⋯, or leaves to the star.
@@ -265,6 +266,9 @@ static NSString *setterKey(Class class, SEL selector) {
 static IMP spotifys(UIView *view, SEL selector) {
     for (Class class = object_getClass(view); class; class = class_getSuperclass(class)) {
         NSValue *setter = sg_setters[setterKey(class, selector)];
+        // The theme can install UILabel hooks after this subclass cached the original setters.
+        if (setter && SGRThemeEnabled() && (selector == @selector(setTextColor:) || selector == @selector(setAttributedText:)))
+            return class_getMethodImplementation(class_getSuperclass(class), selector);
         if (setter) return (IMP)setter.pointerValue;
     }
     return class_getMethodImplementation(UILabel.class, selector);
@@ -442,6 +446,12 @@ static void refresh(void) {
 }
 
 void SGRShownTitleRestyle(void) {
+    if (SGRThemeStyle && sg_titleView.window) {
+        UIColor *primary = SGRThemeForPage(@"player").primary;
+        SGForEachView(sg_titleView, ^(UIView *view) {
+            if ([view isKindOfClass:UILabel.class]) SGRThemeStyle(view, primary, nil);
+        });
+    }
     for (UILabel *label in @[sg_titleLabel ?: (id)NSNull.null, sg_artistLabel ?: (id)NSNull.null]) {
         if ([label isKindOfClass:UILabel.class] && ![label.font isEqual:shownFont(isTitle(label), label.font)]) [label setFont:label.font];
     }
@@ -689,8 +699,33 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     }
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     NSArray<UIView *> *arranged = row.arrangedSubviews;
+    NSUInteger titleIndex = [arranged indexOfObject:element];
+    if (titleIndex) {
+        UIView *slot = arranged[titleIndex - 1];
+        UIView *tilt = SGFirstView(slot, ^BOOL(UIView *view) { return SGClassEndsWith(view.class, @"CoverArtTiltView"); });
+        if (tilt) {
+            // A hidden arranged view collapses on the stack's next pass. A hidden child or
+            // transparent slot does not: reclaim both its width and its gap without hiding Spotify's view.
+            BOOL empty = NO;
+            for (UIView *v = tilt; v != row; v = v.superview) {
+                watchMarkVisibility(v, NO);
+                empty |= v.hidden || v.alpha < 0.01;
+            }
+            [row layoutIfNeeded];
+            NSNumber *saved = objc_getAssociatedObject(slot, &kSpacingKey);
+            if (empty && !slot.hidden) {
+                if (!saved) objc_setAssociatedObject(slot, &kSpacingKey, @([row customSpacingAfterView:slot]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                CGFloat spacing = -slot.bounds.size.width;
+                if ([row customSpacingAfterView:slot] != spacing) [row setCustomSpacing:spacing afterView:slot];
+            } else if (saved) {
+                [row setCustomSpacing:saved.doubleValue afterView:slot];
+                objc_setAssociatedObject(slot, &kSpacingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            [row layoutIfNeeded];
+        }
+    }
     UIView *next = nil;
-    for (NSUInteger i = [arranged indexOfObject:element] + 1; i < arranged.count && !next; i++) {
+    for (NSUInteger i = titleIndex + 1; i < arranged.count && !next; i++) {
         if (!arranged[i].hidden) next = arranged[i];
     }
     // The add button's slot, where the ⋯ or the star stands: the title reaches it, the ⋯ there counted though put away.
@@ -810,6 +845,31 @@ static void placeMark(SGRTitleMark *mark, UIView *titleView, UILabel *title) {
     if (![mark.tintColor isEqual:SGRSecondary()]) mark.tintColor = SGRSecondary();
 }
 
+static void fadeOverflow(UIView *view, UILabel *title) {
+    static char key;
+    CAGradientLayer *fade = objc_getAssociatedObject(view, &key);
+    if (view.layer.mask && view.layer.mask != fade) return;
+    CGFloat width = view.bounds.size.width;
+    if (width <= 0 || title.intrinsicContentSize.width <= width + 0.5) {
+        if (fade && view.layer.mask == fade) view.layer.mask = nil;
+        return;
+    }
+    if (!fade) {
+        fade = [CAGradientLayer layer];
+        fade.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+        objc_setAssociatedObject(view, &key, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL rtl = view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat edge = MIN(title.font.pointSize / width, 0.2);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    fade.frame = view.bounds;
+    fade.startPoint = CGPointMake(rtl ? edge : 1 - edge, 0.5);
+    fade.endPoint = CGPointMake(rtl ? 0 : 1, 0.5);
+    if (view.layer.mask != fade) view.layer.mask = fade;
+    [CATransaction commit];
+}
+
 static void placeRowNow(void) {
     sg_videoSlotReady = NO;
     UIView *titleView = sg_titleView, *artistView = sg_artistView;
@@ -887,6 +947,7 @@ static void placeRowNow(void) {
     widenRow(titleView, title, drawn ? side + side * kMarkGapPerSide : 0);
     // Hiding a holder can collapse the badge stack during widening, even without a mark to draw.
     if (badges) [container layoutIfNeeded];
+    fadeOverflow(titleView, title);
     if (shown) placeMark(mark, titleView, title);
     if (badges && artistView.superview == container) {
         BOOL others = NO;
@@ -1023,7 +1084,7 @@ void SGRShownTitleWatch(UIView *unit) {
     if (!unit) return;
     sg_titleUnit = unit;
     sg_titleIsDJ = isDJUnit(unit);
-    sg_titleView = SGRFindByIdentifier(unit, @"now-playing-title-label", NULL);
+    sg_titleView = SGRFindByIdentifier(unit, SGRPlayerTitleID, NULL);
     sg_artistView = SGRFindByIdentifier(unit, @"now-playing-subtitle-label", NULL);
     for (UIView *v = sg_titleView; v && ![v isKindOfClass:UIWindow.class]; v = v.superview) {
         watchMarkVisibility(v, NO);

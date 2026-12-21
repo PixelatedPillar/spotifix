@@ -46,6 +46,12 @@ static char kCollapsedKey, kListState, kLatestReceipt, kHeadingStackKey, kRestor
 @implementation SGRHomeStoreReceipt
 @end
 
+typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
+    SGRHomeModelUnread,
+    SGRHomeModelAwaitingGeneration,
+    SGRHomeModelFinished,
+};
+
 @interface SGRHomeSectionsState : NSObject
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSString *> *shelves;
 @property (nonatomic, weak) UICollectionView *list;
@@ -53,12 +59,16 @@ static char kCollapsedKey, kListState, kLatestReceipt, kHeadingStackKey, kRestor
 @property (nonatomic, weak) id source;
 @property (nonatomic, strong) SGRHomeStoreReceipt *receipt;
 @property (nonatomic, strong) NSMutableIndexSet *known, *dropped;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *shelfHeights;
+@property CGFloat shelfEstimate;
 @property (nonatomic, strong) NSIndexSet *modelSections;
+@property (nonatomic, copy) NSArray *model;
 @property (nonatomic, strong) NSIndexPath *banner;
 @property (nonatomic, strong) NSHashTable<UICollectionViewCell *> *refit;
 @property (nonatomic, strong) CADisplayLink *link;
 @property (nonatomic, strong) id backgroundObserver, foregroundObserver;
-@property BOOL modelRead, hasModel, dirty, refitVisible, notify, scheduled, background;
+@property SGRHomeModelRead modelRead;
+@property BOOL hasModel, dirty, refitVisible, notify, scheduled, background;
 - (void)requestDrain;
 - (void)drain;
 - (void)stopLink;
@@ -72,7 +82,7 @@ static char kCollapsedKey, kListState, kLatestReceipt, kHeadingStackKey, kRestor
 
 @interface SGRHomeFeed : NSObject
 + (NSArray *)sectionsOf:(id)page;
-+ (NSArray *)sectionsOf:(id)page items:(NSArray *)identifiers generation:(id)generation;
++ (NSArray *)sectionsOf:(id)page items:(NSArray *)identifiers generation:(id)generation awaitingGeneration:(BOOL *)pending;
 @end
 @interface __UIDiffableDataSource : NSObject
 @end
@@ -95,7 +105,7 @@ static UICollectionView *homeListOf(id source) {
     return [((UICollectionView *)list).delegate isKindOfClass:NSClassFromString(@"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] ? list : nil;
 }
 
-static NSArray *captureModel(UICollectionView *list, id source, id generation) {
+static NSArray *captureModel(UICollectionView *list, id source, id generation, BOOL *pending) {
     SEL itemSelector = @selector(itemIdentifierForIndexPath:);
     NSArray *model = nil;
     if (generation && [source respondsToSelector:@selector(numberOfSectionsInCollectionView:)] &&
@@ -108,7 +118,7 @@ static NSArray *captureModel(UICollectionView *list, id source, id generation) {
                 ((id (*)(id, SEL, NSIndexPath *))objc_msgSend)(source, itemSelector, [NSIndexPath indexPathForItem:0 inSection:section]) : nil;
             [identifiers addObject:identifier ?: NSNull.null];
         }
-        model = [SGRHomeFeed sectionsOf:list.delegate items:identifiers generation:generation];
+        model = [SGRHomeFeed sectionsOf:list.delegate items:identifiers generation:generation awaitingGeneration:pending];
     }
     return model;
 }
@@ -119,7 +129,11 @@ static id installedSource(UICollectionView *list) {
     id wrapper = list.dataSource;
     Class impl = NSClassFromString(@"__UIDiffableDataSource");
     if ([wrapper isKindOfClass:impl]) return wrapper;
-    if (![wrapper isKindOfClass:UICollectionViewDiffableDataSource.class]) return nil;
+    // UIKit's Swift generic source inherits NSObject, not the ObjC diffable wrapper.
+    if (![wrapper isKindOfClass:UICollectionViewDiffableDataSource.class]) {
+        id backing = sendIfAnswered(wrapper, @"_diffableDataSourceImpl");
+        return [backing isKindOfClass:impl] ? backing : nil;
+    }
     id source = sendIfAnswered(wrapper, @"impl") ?: sendIfAnswered(wrapper, @"_impl");
     if (!source) {
         Ivar ivar = class_getInstanceVariable(object_getClass(wrapper), "_impl");
@@ -160,10 +174,15 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
         state.known = [NSMutableIndexSet indexSet];
         state.dropped = [NSMutableIndexSet indexSet];
         state.banner = nil;
-        state.modelRead = NO;
+        state.modelRead = SGRHomeModelUnread;
         state.hasModel = NO;
         state.modelSections = nil;
+        state.model = nil;
         state.notify = YES;
+    }
+    if (changed || state.layout != list.collectionViewLayout) {
+        state.shelfHeights = [NSMutableDictionary dictionary];
+        state.shelfEstimate = 0;
     }
     if (state.layout != list.collectionViewLayout) {
         state.layout = list.collectionViewLayout;
@@ -173,21 +192,17 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
     return state;
 }
 
-static void publishModel(SGRHomeSectionsState *state) {
-    SGRHomeStoreReceipt *receipt = state.receipt;
-    if (!receipt.returned || !receipt.inputGeneration || state.modelRead) return;
-    state.modelRead = YES;
-    UICollectionView *list = state.list;
-    NSArray *model = captureModel(list, state.source, receipt.inputGeneration);
-    if (!model || stateForList(list) != state || state.receipt != receipt) return;
+static void classifyModel(SGRHomeSectionsState *state) {
     NSMutableIndexSet *classified = [NSMutableIndexSet indexSet];
-    [model enumerateObjectsUsingBlock:^(id entry, NSUInteger i, BOOL *stop) {
+    NSMutableArray<NSString *> *shelves = [NSMutableArray array];
+    [state.model enumerateObjectsUsingBlock:^(id entry, NSUInteger i, BOOL *stop) {
         if ([entry isKindOfClass:NSArray.class] && [entry count] == 3 && [entry[2] isKindOfClass:NSIndexPath.class])
             state.banner = entry[2];
         if ([state.known containsIndex:i]) return;
         NSString *name = nil;
         SGRHomeKind kind = kindForEntry(entry, &name);
         if (name.length) state.shelves[@(i)] = name;
+        if (name.length) [shelves addObject:name];
         if (kind != SGRHomeKindPending) [classified addIndex:i];
         if (kind == SGRHomeKindDrop) {
             [state.dropped addIndex:i];
@@ -195,9 +210,37 @@ static void publishModel(SGRHomeSectionsState *state) {
         }
     }];
     state.modelSections = classified;
-    state.hasModel = YES;
+    state.hasModel = state.model != nil;
     state.notify = YES;
     [state requestDrain];
+    SGRHomeNoteShelves(shelves);
+}
+
+static void publishModel(SGRHomeSectionsState *state, SGRHomeModelRead phase) {
+    SGRHomeStoreReceipt *receipt = state.receipt;
+    if (!receipt.returned || !receipt.inputGeneration || state.modelRead != phase) return;
+    state.modelRead = SGRHomeModelFinished;
+    UICollectionView *list = state.list;
+    BOOL pending = NO;
+    NSArray *model = captureModel(list, state.source, receipt.inputGeneration, &pending);
+    if (stateForList(list) != state || state.receipt != receipt) return;
+    if (!model) {
+        if (pending && phase == SGRHomeModelUnread) state.modelRead = SGRHomeModelAwaitingGeneration;
+        return;
+    }
+    state.model = model;
+    classifyModel(state);
+}
+
+id SGRHomeFeedReceipt(UICollectionView *list) {
+    return stateForList(list).receipt;
+}
+
+NSArray *SGRHomeFeedModel(UICollectionView *list) {
+    SGRHomeSectionsState *state = stateForList(list);
+    if (!state) return [SGRHomeFeed sectionsOf:list.delegate];
+    publishModel(state, SGRHomeModelUnread);
+    return state.model;
 }
 
 static BOOL settled(SGRHomeSectionsState *state) {
@@ -222,6 +265,7 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
     _background = UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
     __weak typeof(self) weak = self;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(shelvesChanged:) name:SGRHomeShelvesChanged object:nil];
     _backgroundObserver = [center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         dispatch_block_t stop = ^{ weak.background = YES; [weak stopLink]; };
         if (NSThread.isMainThread) stop(); else dispatch_async(dispatch_get_main_queue(), stop);
@@ -230,6 +274,16 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
         dispatch_async(dispatch_get_main_queue(), ^{ weak.background = NO; [weak requestDrain]; });
     }];
     return self;
+}
+- (void)shelvesChanged:(NSNotification *)note {
+    if (stateForList(_list) != self) return;
+    [_shelfHeights removeAllObjects];
+    _shelfEstimate = 0;
+    [_known removeAllIndexes];
+    [_dropped removeAllIndexes];
+    _dirty = _refitVisible = YES;
+    // A newer snapshot can already be in the renderer. Reclassify only this receipt's entries.
+    classifyModel(self);
 }
 - (void)stopLink { [_link invalidate]; _link = nil; }
 - (void)dealloc {
@@ -259,6 +313,23 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
         return;
     }
     [self stopLink];
+    // Spotify can publish the matching renderer snapshot just after UIKit stores it.
+    // Resolve that handoff before offscreen hidden shelves become scroll-time estimates.
+    publishModel(self, SGRHomeModelAwaitingGeneration);
+    // Seed unvisited shelves from the first measured viewport once. Updating the
+    // estimate on every scroll would itself invalidate the entire feed again.
+    if (!_shelfEstimate && _shelfHeights.count) {
+        CGFloat total = 0;
+        for (NSNumber *height in _shelfHeights.objectEnumerator) total += height.doubleValue;
+        _shelfEstimate = total / _shelfHeights.count;
+    }
+#if SG_DRIVER
+    if (_notify || _dirty) {
+        SGLog(@"home geometry drain: generation=%d model=%lu classified=%lu known=%lu dropped=%lu invalidate=%d estimate=%.1f",
+              _receipt.inputGeneration != nil, (unsigned long)_model.count, (unsigned long)_modelSections.count,
+              (unsigned long)_known.count, (unsigned long)_dropped.count, _dirty, _shelfEstimate);
+    }
+#endif
     UICollectionViewLayout *layout = _layout;
     SGRHomeStoreReceipt *epoch = _receipt;
     if (_refitVisible) {
@@ -295,6 +366,7 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
 @end
 
 static NSMapTable<UIView *, UICollectionView *> *followingLists;
+static NSHashTable<UICollectionView *> *shelfLists;
 
 static BOOL isFollowingList(UICollectionView *list) {
     if (!followingLists.count) return NO;
@@ -308,7 +380,7 @@ BOOL SGRHomeCanEditShelves(UICollectionView *list) {
         !isFollowingList(list);
 }
 
-void SGRHomeShelvesChanged(UICollectionView *list) {
+void SGRHomeRefreshShelves(UICollectionView *list) {
     // The renderer can have advanced beyond the committed snapshot. Preserve all
     // non-shelf classifications, especially previews unsafe to construct on demand.
     if (!stateForList(list)) [list.collectionViewLayout invalidateLayout];
@@ -343,37 +415,61 @@ static void resolveFilter(NSNotification *note) {
         if (!followingLists) followingLists = [NSMapTable weakToWeakObjectsMapTable];
         [followingLists setObject:next forKey:note.object];
     } else [followingLists removeObjectForKey:note.object];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeHeadingVisibilityChanged object:note.object];
     refitFeed(old);
     refitFeed(next);
 }
 
-static BOOL sectionDrops(UICollectionViewCompositionalLayout *layout, NSInteger section) {
+static SGRHomeSectionsState *stateForLayout(UICollectionViewCompositionalLayout *layout) {
     SGRHomeSectionsState *state = stateForList(layout.collectionView);
-    if (state.layout != layout) return NO;
-    publishModel(state);
-    return [state.dropped containsIndex:section] && !isFollowingList(state.list);
+    if (!state || state.layout != layout) return nil;
+    publishModel(state, SGRHomeModelUnread);
+    return isFollowingList(state.list) ? nil : state;
 }
+
+static _Thread_local CGFloat sg_sectionEstimate;
+
+%hook NSCollectionLayoutSize
++ (instancetype)sizeWithWidthDimension:(NSCollectionLayoutDimension *)width heightDimension:(NSCollectionLayoutDimension *)height {
+    if (!sg_sectionEstimate || !height.isEstimated) return %orig;
+    return %orig(width, [NSCollectionLayoutDimension estimatedDimension:sg_sectionEstimate]);
+}
+%end
 
 // `layout` gives the layout once it is made. Hidden content has no estimated items to recreate.
 static UICollectionViewCompositionalLayoutSectionProvider withoutDroppedSections(UICollectionViewCompositionalLayoutSectionProvider inner,
                                                                                UICollectionViewCompositionalLayout *(^layout)(void)) {
     return ^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
         UICollectionViewCompositionalLayout *owner = layout();
-        if (sectionDrops(owner, section)) {
+        SGRHomeSectionsState *state = stateForLayout(owner);
+        if ([state.dropped containsIndex:section]) {
             NSCollectionLayoutSize *size = [NSCollectionLayoutSize
                 sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
                 heightDimension:[NSCollectionLayoutDimension absoluteDimension:0]];
             return [NSCollectionLayoutSection sectionWithGroup:
                 [NSCollectionLayoutGroup verticalGroupWithLayoutSize:size subitems:@[[NSCollectionLayoutItem itemWithLayoutSize:size]]]];
         }
-        return inner(section, environment);
+        if (!state.shelfEstimate && !sg_sectionEstimate) return inner(section, environment);
+        CGFloat previous = sg_sectionEstimate;
+        sg_sectionEstimate = 0;
+        if (state.shelfEstimate) {
+            id entry = (NSUInteger)section < state.model.count ? state.model[section] : nil;
+            NSString *kind = [entry isKindOfClass:NSArray.class] ? [entry firstObject] : nil;
+            if (!kind || [kind isEqual:@"shelf"] || [kind isEqual:@"recents"])
+                sg_sectionEstimate = [state.shelfHeights[@(section)] doubleValue] ?: state.shelfEstimate;
+        }
+        @try {
+            return inner(section, environment);
+        } @finally {
+            sg_sectionEstimate = previous;
+        }
     };
 }
 
 %hook UICollectionViewCompositionalLayout
 - (UICollectionViewLayoutAttributes *)layoutAttributesForItemAtIndexPath:(NSIndexPath *)path {
     UICollectionViewLayoutAttributes *attributes = %orig;
-    if (attributes || !sectionDrops(self, path.section)) return attributes;
+    if (attributes || ![stateForLayout(self).dropped containsIndex:path.section]) return attributes;
     // UIKit can omit even a standard item when its entire group has zero extent.
     // Diffable transitions still query it by index path, outside the visible rect.
     UICollectionView *list = ((UICollectionViewLayout *)self).collectionView;
@@ -415,7 +511,7 @@ static void finishStore(id source, SGRHomeStoreReceipt *receipt) {
     receipt.returned = YES;
     dispatch_block_t reconcile = ^{
         SGRHomeSectionsState *state = stateForList(homeListOf(source));
-        publishModel(state);
+        publishModel(state, SGRHomeModelUnread);
         [state requestDrain];
     };
     if (NSThread.isMainThread) reconcile(); else dispatch_async(dispatch_get_main_queue(), reconcile);
@@ -446,6 +542,21 @@ static UICollectionView *listAround(UIView *view) {
 
 static BOOL isSection(UIView *content) {
     return [listAround(content).delegate isKindOfClass:NSClassFromString(@"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")];
+}
+
+UICollectionView *SGRHomeShelfList(UIView *shelf) {
+    // Without the Home look HomeHeader doesn't resolve Following, so only Settings can edit shelves.
+    if (!SGRHomeLook()) return nil;
+    if (![shelf isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) return nil;
+    UIView *cell = shelf.superview;
+    while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) cell = cell.superview;
+    UIView *content = ((UICollectionViewCell *)cell).contentView;
+    if (!isSection(content) || content.subviews.firstObject.subviews.firstObject != shelf || SGRHomeSectionCollapsed(cell)) return nil;
+    UICollectionView *list = listAround(cell);
+    if (isFollowingList(list)) return nil;
+    if (!shelfLists) shelfLists = [NSHashTable weakObjectsHashTable];
+    [shelfLists addObject:list];
+    return list;
 }
 
 static NSMutableSet<NSString *> *sg_loggedMessages;
@@ -598,7 +709,10 @@ void SGRHomeMeasureAgain(UIView *view) {
     CFTimeInterval began = SGRHomeProbeBegin();
     UICollectionView *list = listAround(cell);
     if (isFollowingList(list)) {
-        if (SGRHomeSectionCollapsed(cell)) SGRRestoreCell(cell, &kCollapsedKey);
+        if (SGRHomeSectionCollapsed(cell)) {
+            SGRRestoreCell(cell, &kCollapsedKey);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeHeadingVisibilityChanged object:cell];
+        }
         restoreDJHeading(content);
         UICollectionViewLayoutAttributes *result = %orig;
         SGRHomeProbeEnd(SGRHomeProbeSections, began);
@@ -610,6 +724,15 @@ void SGRHomeMeasureAgain(UIView *view) {
     NSString *rootName = nil;
     SGRHomeSectionsState *state = stateForList(list);
     NSIndexPath *live = [list indexPathForCell:cell];
+#if SG_DRIVER
+    if (!state) {
+        static dispatch_once_t missing;
+        dispatch_once(&missing, ^{
+            SGLog(@"home geometry missing receipt: source=%@ impl=%@", NSStringFromClass(object_getClass(list.dataSource)),
+                  NSStringFromClass(object_getClass(installedSource(list))));
+        });
+    }
+#endif
     if (state && ![live isEqual:attributes.indexPath]) {
         [state.refit addObject:cell];
         [state requestDrain];
@@ -649,11 +772,20 @@ void SGRHomeMeasureAgain(UIView *view) {
         if (collapsed) SGRRestoreCell(cell, &kCollapsedKey);
         // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         UIView *root = content.subviews.firstObject.subviews.firstObject;
+        if (state && SGRHomeLook() && result.size.height > 0 && [root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
+            state.shelfHeights[@(section)] = @(result.size.height);
+            if (!state.shelfEstimate) {
+                state.dirty = YES;
+                [state requestDrain];
+            }
+        }
         if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
         if (log) SGLog(@"redesign home: kept a section of %@", rootName);
     } else if (log) {
         SGLog(@"redesign home: sized a section before its root was in, left as it is: %@", rootName ?: @"no root");
     }
+    if (collapsed != SGRHomeSectionCollapsed(cell))
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeHeadingVisibilityChanged object:cell];
     SGRHomeProbeEnd(SGRHomeProbeSections, began);
     return result;
 }
@@ -690,6 +822,10 @@ BOOL SGRHomeSectionCollapsed(UIView *cell) {
     if (SGRHomeLook()) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRHomeFilterResolved object:nil queue:nil
             usingBlock:^(NSNotification *note) { resolveFilter(note); }];
+        // On UIKit versions without a compatible store hook only measured cells classify the feed.
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRHomeShelvesChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+            for (UICollectionView *list in shelfLists.allObjects) if (!stateForList(list)) refitFeed(list);
+        }];
     }
     %init;
     Class source = NSClassFromString(@"__UIDiffableDataSource");

@@ -11,6 +11,8 @@ mkdir -p "$APP/Contents/MacOS"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 sed -n '/^static const CGFloat kBarFillAlpha =/,/^static char kBarKey,/{ /^static char kBarKey,/!p; }' \
     "$SRC/Redesigned/Player/PlayerControls.x" > "$OUT/bar-colors.inc"
+sed -n -e '/^static const CGFloat kTimesDrop =/,/^static __weak UISlider \*sg_scrubSlider;/p' \
+       -e '/^static CGAffineTransform timesDrop(/,/^}/p' "$SRC/Redesigned/Player/PlayerControls.x" > "$OUT/time-row.inc"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I"$SRC" -I"$SRC/Redesigned/Player" -I"$HERE" -I"$OUT" -Wall -Wno-unused-parameter -Wno-deprecated-declarations \
@@ -28,5 +30,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
+sh "$HERE/../catalyst-scene.sh" "$APP" BackdropInkApp
 codesign -f -s - "$APP" >/dev/null 2>&1
 "$APP/Contents/MacOS/Check"

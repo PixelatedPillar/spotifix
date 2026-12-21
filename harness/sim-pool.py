@@ -12,7 +12,7 @@ def simctl(*args, timeout=None):
     return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
-def pooled_device(pool, action, device, runtime, timeout):
+def pooled_device(pool, action, device, runtime, timeout, install):
     if action == "clone":
         inventory = json.loads(simctl("list", "devices", "available", "-j"))
         device, version = next((d["deviceTypeIdentifier"], version)
@@ -26,20 +26,24 @@ def pooled_device(pool, action, device, runtime, timeout):
                       key=lambda r: tuple(map(int, r["version"].split("."))))["identifier"]
     with socket.socket(socket.AF_UNIX) as client:
         client.connect(pool)
-        client.sendall(json.dumps([device, version]).encode())
+        client.sendall(json.dumps([device, version, install.name if install else None]).encode())
         client.shutdown(socket.SHUT_WR)
         with client.makefile("rb") as response:
-            udid, fresh = json.load(response)
+            udid, fresh, retained = json.load(response)
     if fresh:
         simctl("bootstatus", udid, "-b", timeout=timeout)
+    if install and not retained:
+        simctl("install", udid, install)
+    if retained:
+        print("reusing installed", install.name, flush=True)
     return udid
 
 
 @contextmanager
-def simulator(action, name, device, *runtime, timeout=None, handoff=False):
+def simulator(action, name, device, *runtime, timeout=None, handoff=False, install=None):
     pool = os.environ.get("HARNESS_SIM_POOL")
     if pool:
-        yield pooled_device(pool, action, device, runtime, timeout)
+        yield pooled_device(pool, action, device, runtime, timeout, install)
         return
 
     pending = None
@@ -63,6 +67,8 @@ def simulator(action, name, device, *runtime, timeout=None, handoff=False):
             if pending:
                 raise SystemExit(128 + pending)
             simctl("bootstatus", udid, "-b", timeout=timeout)
+            if install:
+                simctl("install", udid, install)
             yield udid
             transferred = handoff
         finally:

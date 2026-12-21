@@ -1,9 +1,12 @@
 #import "LyricsSources.h"
+#import "LyricsHosts.h"
 #import "RetryAfter.h"
 #import <os/lock.h>
 
 @interface SGLyricsHostLimit : NSObject
 @property (nonatomic) NSTimeInterval until;
+@property (nonatomic) NSTimeInterval streakExpiry;
+@property (nonatomic) NSUInteger streak;
 @property (nonatomic) BOOL originUnavailable;
 @end
 @implementation SGLyricsHostLimit
@@ -12,6 +15,8 @@
 static os_unfair_lock sg_hostRateLimitLock = OS_UNFAIR_LOCK_INIT;
 static NSMutableDictionary<NSString *, SGLyricsHostLimit *> *sg_hostRateLimits;
 static const NSUInteger kMaxRateLimitedHosts = 64;
+static const NSUInteger kDisableAfterFailures = 3;
+static const NSTimeInterval kHealthWindowSeconds = 10 * 60;
 
 // Standalone host checks that omit Core/SGOptionalWork.m link against this fallback.
 __attribute__((weak)) BOOL SGOptionalWorkPathKnownUnsatisfied(void) { return NO; }
@@ -21,17 +26,24 @@ static NSString *normalizedHost(NSString *host) {
     return lower.length ? lower : nil;
 }
 
-static void noteHostRateLimit(NSString *host, NSTimeInterval until, BOOL originUnavailable) {
+static void noteHostOutcome(NSString *host, BOOL failed, BOOL slow, NSTimeInterval until, BOOL originUnavailable) {
     NSString *key = normalizedHost(host);
-    if (!key || until <= 0) return;
+    if (!key) return;
+    BOOL provider = [SGLyricsProviderHosts() containsObject:key];
+    if (!provider && !until) return;
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
-    if (until <= now) return;
     os_unfair_lock_lock(&sg_hostRateLimitLock);
-    if (!sg_hostRateLimits) sg_hostRateLimits = [NSMutableDictionary dictionary];
-    for (NSString *existing in [sg_hostRateLimits.allKeys copy]) {
-        if (sg_hostRateLimits[existing].until <= now) [sg_hostRateLimits removeObjectForKey:existing];
+    SGLyricsHostLimit *limit = sg_hostRateLimits[key];
+    if (!failed && !slow) {
+        // A concurrent success must not shorten another request's Retry-After.
+        limit.streak = 0;
+        limit.streakExpiry = 0;
+        if (limit.until <= now) [sg_hostRateLimits removeObjectForKey:key];
+        os_unfair_lock_unlock(&sg_hostRateLimitLock);
+        return;
     }
-    if (!sg_hostRateLimits[key] && sg_hostRateLimits.count >= kMaxRateLimitedHosts) {
+    if (!sg_hostRateLimits) sg_hostRateLimits = [NSMutableDictionary dictionary];
+    if (!limit && sg_hostRateLimits.count >= kMaxRateLimitedHosts) {
         NSString *earliestKey = nil;
         NSTimeInterval earliest = DBL_MAX;
         for (NSString *existing in sg_hostRateLimits) {
@@ -40,31 +52,43 @@ static void noteHostRateLimit(NSString *host, NSTimeInterval until, BOOL originU
         }
         if (earliestKey) [sg_hostRateLimits removeObjectForKey:earliestKey];
     }
-    SGLyricsHostLimit *limit = sg_hostRateLimits[key];
     if (!limit) sg_hostRateLimits[key] = limit = [SGLyricsHostLimit new];
-    limit.originUnavailable = originUnavailable && (!limit.until || limit.originUnavailable);
-    limit.until = MAX(limit.until, until);
+    if (provider) {
+        limit.streak = failed ? (limit.streakExpiry > now ? limit.streak + 1 : 1) : 0;
+        limit.streakExpiry = now + kHealthWindowSeconds;
+    }
+    if (until > now) {
+        limit.originUnavailable = originUnavailable && (limit.until <= now || limit.originUnavailable);
+        limit.until = MAX(limit.until, until);
+    }
     os_unfair_lock_unlock(&sg_hostRateLimitLock);
 }
 
-static NSTimeInterval hostLimit(NSString *host, BOOL *originUnavailable) {
+static SGLyricsHostState hostState(NSString *host, NSTimeInterval *deadline, BOOL *originUnavailable) {
     NSString *key = normalizedHost(host);
-    if (!key) return 0;
+    if (!key) return SGLyricsHostHealthy;
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
     os_unfair_lock_lock(&sg_hostRateLimitLock);
     SGLyricsHostLimit *stored = sg_hostRateLimits[key];
-    NSTimeInterval until = stored.until;
-    if (originUnavailable) *originUnavailable = stored.originUnavailable;
-    if (stored && until <= now) {
-        [sg_hostRateLimits removeObjectForKey:key];
-        until = 0;
-    }
+    BOOL cooling = stored.until > now;
+    BOOL degraded = stored.streakExpiry > now;
+    BOOL disabled = degraded && stored.streak >= kDisableAfterFailures;
+    if (deadline) *deadline = MAX(cooling ? stored.until : 0, disabled ? stored.streakExpiry : 0);
+    if (originUnavailable) *originUnavailable = cooling && stored.originUnavailable;
+    if (stored && !degraded && !cooling) [sg_hostRateLimits removeObjectForKey:key];
     os_unfair_lock_unlock(&sg_hostRateLimitLock);
-    return until;
+    return disabled ? SGLyricsHostDisabled : cooling ? SGLyricsHostCooling :
+        degraded ? SGLyricsHostDegraded : SGLyricsHostHealthy;
+}
+
+SGLyricsHostState SGLyricsHostHealth(NSString *host) {
+    return hostState(host, NULL, NULL);
 }
 
 NSTimeInterval SGLyricsHostRateLimitUntil(NSString *host) {
-    return hostLimit(host, NULL);
+    NSTimeInterval until = 0;
+    hostState(host, &until, NULL);
+    return until;
 }
 
 BOOL SGLyricsHostCooldownActive(NSString *host, BOOL exempt) {
@@ -74,10 +98,12 @@ BOOL SGLyricsHostCooldownActive(NSString *host, BOOL exempt) {
 BOOL SGLyricsSkipRateLimitedHost(SGLyricsRequestContext *context, NSURL *url) {
     if (context.batch == SGLyricsBatchPixie || context.userInitiated) return NO;
     BOOL originUnavailable = NO;
-    NSTimeInterval until = hostLimit(url.host, &originUnavailable);
+    NSTimeInterval until = 0;
+    SGLyricsHostState state = hostState(url.host, &until, &originUnavailable);
     if (until <= 0) return NO;
     [context noteFailure:YES];
     context.originUnavailable = originUnavailable;
+    if (state == SGLyricsHostDisabled) context.recoveryUnavailable = YES;
     context.rateLimitUntil = MAX(context.rateLimitUntil, until);
     return YES;
 }
@@ -163,18 +189,34 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
     }
 }
 - (void)noteResponse:(NSURLResponse *)response error:(NSError *)error {
+    [self noteResponse:response error:error URL:response.URL elapsed:0];
+}
+- (void)noteResponse:(NSURLResponse *)response error:(NSError *)error URL:(NSURL *)url elapsed:(NSTimeInterval)seconds {
+    if (self.cancelled) {
+        if (self.batch != SGLyricsBatchPixie && seconds >= SGLyricsHedgeDelaySeconds &&
+            [error.domain isEqual:NSURLErrorDomain] && error.code == NSURLErrorCancelled)
+            noteHostOutcome(url.host, YES, YES, 0, NO);
+        return;
+    }
     [self noteFailure:SGLyricsReplyFailed(response, error)];
     NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
     if (error || (status && (status < 200 || status >= 300) && status != 404))
         @synchronized (self) { _nameSearchFailed = YES; }
     BOOL pixie = self.batch == SGLyricsBatchPixie;
     self.originUnavailable = !error && status == 530 && ![(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"Retry-After"].length;
+    NSTimeInterval until = 0;
     if (!error && (status == 429 || (!pixie && status >= 500 && status < 600))) {
-        NSTimeInterval seconds = SGRetryAfterSeconds((NSHTTPURLResponse *)response, 60);
-        NSTimeInterval until = NSDate.date.timeIntervalSince1970 + MAX(1, seconds);
+        NSTimeInterval pause = SGRetryAfterSeconds((NSHTTPURLResponse *)response, 60);
+        until = NSDate.date.timeIntervalSince1970 + MAX(1, pause);
         self.rateLimitUntil = MAX(self.rateLimitUntil, until);
-        if (!pixie) noteHostRateLimit(response.URL.host, until, self.originUnavailable);
     }
+    if (pixie) return;
+    BOOL slow = seconds >= SGLyricsHedgeDelaySeconds;
+    BOOL networkFailure = [error.domain isEqual:NSURLErrorDomain] && (error.code == NSURLErrorTimedOut ||
+        error.code == NSURLErrorCannotConnectToHost || error.code == NSURLErrorCannotFindHost ||
+        error.code == NSURLErrorNetworkConnectionLost);
+    if (networkFailure || (!error && (until || (status >= 200 && status < 300) || status == 404)))
+        noteHostOutcome(url.host, networkFailure || until, slow, until, self.originUnavailable);
 }
 @end
 

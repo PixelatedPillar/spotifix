@@ -44,12 +44,13 @@ xcrun clang "${COMMON_CFLAGS[@]}" \
     "$HERE/../settings-search/search-attach-stub.m" \
     -Wl,-dead_strip \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
-    -o "$APP/Contents/MacOS/PlanLabelCheck"
+    "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/PlanLabelCheck"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>PlanLabelCheck</string>
+<key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>com.retrine.plan-label-check</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>UIApplicationSceneManifest</key><dict><key>UISceneConfigurations</key><dict>
@@ -61,4 +62,4 @@ PLIST
 codesign -f -s - "$APP" >/dev/null
 export CFFIXED_USER_HOME="$OUT/home"
 export TMPDIR="$OUT/home"
-"$APP/Contents/MacOS/PlanLabelCheck" -AppleLanguages '(en)'
+sh "$HERE/../launch-catalyst.sh" "$APP" 'plan-label: [1-9][0-9]* checks passed' --args -AppleLanguages '(en)'

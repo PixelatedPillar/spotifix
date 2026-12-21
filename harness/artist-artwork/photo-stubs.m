@@ -1,7 +1,8 @@
 // What photo-hero-check does not compile: the rest of the artist header's pass (the Kit's header info and lookups,
-// Follow, About, the logo), which the harness never runs, and the hooks the field leans on elsewhere.
+// Follow, Info, Share, the logo), which the harness never runs, and the hooks the field leans on elsewhere.
 #import <UIKit/UIKit.h>
 #import "motion-view-stubs.h"
+#import "../shared/no-artist-profile.h"
 #import "../shared/no-music-spectrum.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #if __has_include("ArtistLogoBinding.h")
@@ -16,9 +17,11 @@
 @end
 void SGRChooseArtistLogo(UIView *anchor, SGArtistLogoEdit *edit, NSString *name, UIColor *field, BOOL (^current)(void)) {}
 #endif
-NSString *SGRArtistURI(UIView *page, NSString *moreIdentifier) { return nil; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
-UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) { return nil; }
+void SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor)) {}
+// The top bar's Share, never tapped here.
+UIViewController *SGTopController(void) { return nil; }
+void SGPresentDark(UIViewController *controller) {}
 
 const CGFloat SGRHeaderInfoBottom = 14;
 const CGFloat SGRHeaderInfoTitleRise = 56;
@@ -54,10 +57,11 @@ const CGFloat SGRHeaderInfoTitleRise = 56;
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about { return NO; }
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor {}
+- (void)showLeadingSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action {}
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     return self.tag > 0 ? (CGFloat)self.tag : 132;
 }
-- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll {}
+- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll onPage:(UIView *)page hero:(UIView *)hero {}
 @end
 
 // Play's hold to shuffle (ArtistShuffleHold.h): never pressed here.
@@ -130,9 +134,16 @@ UIImageView *SGRHeaderArtworkIn(UIView *root) {
 BOOL SGRObserveLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
 void SGRBlankView(UIView *view) {}
 SGRMirrorButton *SGRPinnedMore(UIView *page, const void *key, UIView *more) { return nil; }
+void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UIView *bar) {}
 // Album/AlbumField.x: the page is in no navigation controller here.
 void SGRClearPageNavigationBar(UIView *view) {}
 
-// Artist/ArtistFollow.x and ArtistSections.x.
+// Shared/ArtistProfile/SGArtistFollow.x and ArtistSections.x.
+#if __has_include("Shared/ArtistProfile/SGArtistFollow.h")
+BOOL SGArtistFollowing(UIView *page, NSString *identity, BOOL *following, void (^changed)(void)) { return NO; }
+#else
+// BASELINE builds without the shared collection watch.
+NSString *SGRArtistURI(UIView *page, NSString *identifier) { return identifier; }
 BOOL SGRArtistFollowing(UIView *page, NSString *moreIdentifier, BOOL *following, void (^changed)(void)) { return NO; }
+#endif
 BOOL SGRArtistListenersInAbout(void) { return NO; }

@@ -6,11 +6,43 @@
     return CGRectGetMinY([table rectForSection:(NSInteger)controls]) - table.adjustedContentInset.top;
 }
 
-- (NSString *)placementKey:(SPTPlayerTrack *)track {
-    return [NSString stringWithFormat:@"%@\t%.1f", SGURIString(track.URI) ?: @"", self.headHeight];
+- (dispatch_block_t)readingPositionFor:(SPTPlayerTrack *)current {
+    if (!_musicStyle || !_placed || !self.isViewLoaded || !self.tableView.window) return nil;
+    UITableView *table = self.tableView;
+    CGFloat offset = table.contentOffset.y, shift = offset - [self restOffset];
+    if (fabs(shift) < 1.5) return nil;
+    BOOL history = shift < 0;
+    NSMutableArray<NSArray *> *anchors = [NSMutableArray array];
+    // A reorder of the same queue keeps the drop location, not the song moved away from it.
+    BOOL keepDrop = _finishingDrop && [historyKey(current) isEqualToString:historyKey(_current)];
+    for (NSIndexPath *path in keepDrop ? nil : table.indexPathsForVisibleRows) {
+        if ([self groupAt:path.section].history != history) continue;
+        CGRect row = [table rectForRowAtIndexPath:path];
+        if (CGRectGetMaxY(row) <= offset + _cut) continue;
+        NSString *key = historyKey([self trackAt:path]);
+        if (key) [anchors addObject:@[key, @(CGRectGetMinY(row) - offset)]];
+    }
+    return ^{
+        for (NSArray *anchor in anchors) {
+            NSIndexPath *updated = [self pathOfKey:anchor[0] history:history];
+            if (!updated) continue;
+            [self restoreOffsetY:CGRectGetMinY([table rectForRowAtIndexPath:updated]) - [anchor[1] doubleValue]];
+            return;
+        }
+        [self restoreOffsetY:[self restOffset] + shift];
+    };
 }
 
-// The Music app's list opens at rest, and goes back to it for each new song while nobody is scrolling it. The rows
+- (void)reloadRestoring:(dispatch_block_t)restore {
+    [self.tableView reloadData];
+    [self placeAtUpcomingForcingLayout:YES];
+    if (restore) {
+        restore();
+        [self reportScroll];
+    }
+}
+
+// The Music app's list opens at rest, and follows each new song while still at rest. The rows
 // under the toggles always reach the bottom of the list, so the rest can be scrolled to however few songs are left.
 - (void)placeAtUpcomingForcingLayout:(BOOL)forceLayout {
     if (!_musicStyle || !self.isViewLoaded || _reordering) return;
@@ -30,11 +62,10 @@
         inset.bottom = room;
         table.contentInset = inset;
     }
-    NSString *track = [self placementKey:_current];
-    if ([_placedFor isEqualToString:track] || table.tracking || table.dragging || table.decelerating) {
+    if (_placed || table.tracking || table.dragging || table.decelerating) {
         if (_anchorKey) {
             SGLog(@"redesign queue: not placed (%@), the anchor is dropped; offset %.0f, rest %.0f",
-                  [_placedFor isEqualToString:track] ? @"already placed for this song" : @"a finger is on the list", table.contentOffset.y, [self restOffset]);
+                  _placed ? @"already placed" : @"a finger is on the list", table.contentOffset.y, [self restOffset]);
         }
         _anchorKey = nil;
         _pickedSnap = nil;
@@ -43,7 +74,7 @@
         [self reportScroll];
         return;
     }
-    _placedFor = track;
+    _placed = YES;
     CGFloat rest = [self restOffset];
     SGLog(@"redesign queue: placing for %@ head %.0f; anchor %@; offset %.0f, rest %.0f", SGURIString(_current.URI), self.headHeight,
           _anchorKey ? @"set" : @"none", table.contentOffset.y, rest);
@@ -51,7 +82,7 @@
     // at once, so nothing that follows its offset (the thumbnail, the title, the toggles) moves; the rows slide instead.
     CGFloat slide = 0;
     if (_anchorKey) {
-        NSIndexPath *path = [self pathOfKey:_anchorKey];
+        NSIndexPath *path = [self pathOfKey:_anchorKey history:NO];
         if (path) slide = _anchorY - (CGRectGetMinY([table rectForRowAtIndexPath:path]) - rest);
         _anchorKey = nil;
     }
@@ -178,12 +209,14 @@ static const CFTimeInterval kSlideDuration = 0.45;
     if (self.isViewLoaded) [self updateHistoryVisibility];
     SGLog(@"redesign queue: the page asks the list back to rest (the room over the toggles is %.0f); offset %.0f, rest %.0f",
           self.headHeight, self.isViewLoaded ? self.tableView.contentOffset.y : 0, self.isViewLoaded ? [self restOffset] : 0);
-    _placedFor = nil;
+    _placed = NO;
     [self placeAtUpcomingForcingLayout:YES];
 }
 
 - (void)reportScroll {
-    if (!_musicStyle || !self.isViewLoaded) return;
+    if (!self.isViewLoaded) return;
+    [self placeSearch];
+    if (!_musicStyle) return;
     [self placePins];
     // To the pixel: the thumbnail and the title ride on it with the rows, which the list moves by the pixel. Whole points
     // stepped them against the rows (three pixels at a time on a 3x screen), which read as a lower frame rate.
@@ -224,6 +257,18 @@ static void cutUnder(UIView *view, UITableView *table, CGFloat cut) {
         mask.cutEnd = end;
         mask.hasCut = YES;
         mask.locations = @[@(start), @(end)];
+    }
+}
+
+- (void)clipQueueRows {
+    UITableView *table = self.tableView;
+    if (!_musicStyle) _cut = _bareSearch ? table.adjustedContentInset.top + kPinFade : 0;
+    for (UITableViewCell *cell in table.visibleCells) {
+        if (cell != _lifted) cutUnder(cell, table, _cut);
+    }
+    for (NSInteger s = 0; s < table.numberOfSections; s++) {
+        UIView *head = [table headerViewForSection:s];
+        if (head) [self showHeading:head section:s];
     }
 }
 
@@ -320,13 +365,7 @@ static const CGFloat kPinZ = 100;
     _cut = cut;
     // The rows and headings in the list: hidden under what is held, the held section's own heading entirely while the
     // held one stands in for it.
-    for (UITableViewCell *cell in table.visibleCells) {
-        if (cell != _lifted) cutUnder(cell, table, cut);
-    }
-    for (NSInteger s = 0; s < table.numberOfSections; s++) {
-        UIView *head = [table headerViewForSection:s];
-        if (head) [self showHeading:head section:s];
-    }
+    [self clipQueueRows];
     // zPosition draws them over the rows, but a touch goes by the order of the list's subviews, where it adds rows as
     // they come: brought to the front so a tap on a toggle never reaches the row under it.
     // Both must be over every row: with the toggles last and the held heading behind rows the list added since, a tap on
@@ -344,13 +383,15 @@ static const CGFloat kPinZ = 100;
 }
 
 - (void)showHeading:(UIView *)head section:(NSInteger)section {
-    CGFloat alpha = section == _heldSection ? 0 : 1;
-    if (head.alpha != alpha) head.alpha = alpha;
+    if (_musicStyle) {
+        CGFloat alpha = section == _heldSection ? 0 : 1;
+        if (head.alpha != alpha) head.alpha = alpha;
+    }
     cutUnder(head, self.tableView, _cut);
 }
 
 - (void)tableView:(UITableView *)table willDisplayHeaderView:(UIView *)view forSection:(NSInteger)section {
-    if (_musicStyle) [self showHeading:view section:section];
+    [self showHeading:view section:section];
 }
 
 // The list's offsets as the Music app's are, from the top of its content: History above, the rest R where the songs to
@@ -420,18 +461,17 @@ static const CGFloat kSnapDistance = 200;
     if (!_musicStyle) return;
     [self endReturning];
     _dragStart = scrollView.contentOffset.y;
-    if (!_feedback) _feedback = [UIImpactFeedbackGenerator new];
-    [_feedback prepare];
+    SGRPrepareHaptic(SGRHapticImpact);
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     [self reportScroll];
-    if (!_musicStyle || !scrollView.tracking) return;
+    if (!_musicStyle || _query.length || !scrollView.tracking) return;
     CGFloat rest = [self restOffset], y = scrollView.contentOffset.y;
     CGFloat pull = _dragStart >= rest ? rest - y : y - [self historyOpenOffset];
     if (pull < kSnapDistance) _hapticArmed = YES;
     else if (_hapticArmed) {
-        [_feedback impactOccurred];
+        SGRPlayHaptic(SGRHapticImpact);
         _hapticArmed = NO;
     }
 }
@@ -441,7 +481,7 @@ static const CGFloat kSnapDistance = 200;
 // Without a flick, a pull of kSnapDistance switches, a shorter one goes back. A stop inside the room the playing song's
 // thumbnail and title stand in goes on past it, and any target moved settles fast.
 - (void)scrollViewWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)target {
-    if (!_musicStyle || !target) return;
+    if (!_musicStyle || _query.length || !target) return;
     CGFloat rest = [self restOffset], open = [self historyOpenOffset], y = scrollView.contentOffset.y;
     CGFloat height = scrollView.bounds.size.height, start = _dragStart, v = velocity.y;
     CGFloat proposed = target->y, t = proposed;
@@ -462,17 +502,17 @@ static const CGFloat kSnapDistance = 200;
 
 - (void)setHeadHeight:(CGFloat)headHeight {
     if (fabs(headHeight - _headHeight) < 0.5) return;
+    dispatch_block_t restore = [self readingPositionFor:_current];
     _headHeight = headHeight;
     if (!self.isViewLoaded || _reordering) return;
-    [self.tableView reloadData];
-    [self placeAtUpcomingForcingLayout:YES];
+    [self reloadRestoring:restore];
 }
 
 // The Music app's page with no song to come: the message under the toggles, as the list's footer, so it rides with the
 // list and leaves History above it alone. Nothing while a song is to come, or while nothing plays at all.
 - (void)placeEmpty {
     UITableView *table = self.tableView;
-    BOOL shows = !_tracks.count && _current;
+    BOOL shows = _query.length ? _groups.count == 1 : !_tracks.count && _current;
     if (table.backgroundView) table.backgroundView = nil;
     if (!shows) {
         if (table.tableFooterView) table.tableFooterView = nil;
@@ -498,6 +538,7 @@ static const CGFloat kSnapDistance = 200;
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    [self placeSearch];
     if (_musicStyle && self.tableView.tableFooterView) [self placeEmpty];
     [self placeAtUpcomingForcingLayout:NO];
 }

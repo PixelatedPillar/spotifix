@@ -1,8 +1,15 @@
 #import "../shared/redesigned-page-stubs.m"
 
 #import "motion-player-double.h"
+@interface _TtC19LegacyUI_ECMCoreKit12HeaderLayout : UIView @end
+@implementation _TtC19LegacyUI_ECMCoreKit12HeaderLayout @end
 #if __has_include("Shared/AnimatedArtwork/SGAlbumCovers.h")
 #import "../album-covers/automatic-stills.h"
+#import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
+void SGROpenAlbumStudio(UIViewController *owner, NSString *uri, NSString *title, NSString *artist, SGArtworkKind kind) {}
+void SGRBindAlbumLogo(SGRHeaderInfo *info, NSString *uri, NSString *title, NSString *artist) {}
+UIImage *SGRDesignCover(UIImageView *view, NSString *uri, UIImage *source) { return source; }
+void SGRDesignMotion(CALayer *motion, NSString *uri) {}
 NSString *fixtureEditionURI;
 void (^fixtureEditionResult)(NSURL *);
 NSDictionary *SGAlbumCoverChoice(NSString *uri, NSError **error) {
@@ -58,8 +65,16 @@ void SGRAlbumPlaysMarkMenu(NSString *album, NSString *title) {}
 #import "../motion/no-recording-lookup.h"
 void SGRAlbumPlaysMarkSpotifyMenu(NSString *trackURI, SGRAlbumCountPage *page) {}
 dispatch_block_t barsIndexReply;
+NSData *countdownAlbumFixture;
+NSArray<NSString *> *barsFixtureArguments;
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
-    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    if (countdownAlbumFixture && !body) {
+        NSData *json = countdownAlbumFixture;
+        countdownAlbumFixture = nil;
+        done(json, 200, nil);
+        return ^{};
+    }
+    NSArray<NSString *> *args = barsFixtureArguments ?: NSProcessInfo.processInfo.arguments;
     BOOL loadedOrdinal = [args containsObject:@"verify-loaded-credit-hidden-ordinals"];
     if (([args containsObject:@"ordinal-layout"] || loadedOrdinal) && !body) {
         BOOL bars = [args containsObject:@"playing-bars"];

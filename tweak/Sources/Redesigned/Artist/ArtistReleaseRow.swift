@@ -19,6 +19,15 @@ final class SGRArtistReleaseRow: NSObject {
         return row(configuration)
     }
 
+    @objc(shapeOf:)
+    static func shape(of content: UIView) -> String? {
+        guard let configuration = SGStoredField.child(content, "elementConfiguration"),
+              let props = SGStoredField.child(configuration, "props") else { return nil }
+        let mirror = Mirror(reflecting: props)
+        let label = mirror.displayStyle == .enum ? mirror.children.first?.label : nil
+        return "\(String(reflecting: type(of: props))) case=\(label ?? "-")"
+    }
+
     private static func row(_ configuration: Any) -> Any? {
         guard let props = SGStoredField.child(configuration, "props") else { return nil }
         let model = String(reflecting: type(of: props))

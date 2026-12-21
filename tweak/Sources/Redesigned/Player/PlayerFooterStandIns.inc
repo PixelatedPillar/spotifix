@@ -71,7 +71,8 @@ static void drawConnect(UIImageView *drawn) {
     SGRGlyphView *glyph = shownStandIn(drawn);
     NSNumber *lit = objc_getAssociatedObject(drawn, &kConnectLitKey);
     if (!glyph || !lit) return;
-    NSString *target = (lit.boolValue ? sg_remoteSymbol : nil) ?: sg_portSymbol ?: restingSymbol();
+    NSString *target = SGEnabled(SGRKeyPlayerDeviceSymbols)
+        ? ((lit.boolValue ? sg_remoteSymbol : nil) ?: sg_portSymbol ?: restingSymbol()) : kConnectSymbol;
     UIImage *image = SGSymbolImage(target);
     if (!image) {
         target = kConnectSymbol;

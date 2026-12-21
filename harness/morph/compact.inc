@@ -3,6 +3,8 @@
 static CGFloat recordedFactor;
 #ifdef COVER_TRANSITION_ONLY
 static dispatch_block_t atCapture;
+#else
+void SGRPlayerLandOpeningCover(UIView *host) {}
 #endif
 static CGFloat originalFactor;
 static id<UITimingCurveProvider> recordedTiming, originalTiming;
@@ -238,6 +240,7 @@ static void afterFrames(void (^block)(void)) {
 }
 
 @interface CompactChecks : NSObject
+@property (nonatomic, strong) UIView *delayedSlot;
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) CompactContext *context;
 @property (nonatomic, strong) _TtC19MainUI_TabBarUIImpl24CompactOverlayTransition *transition;
@@ -327,9 +330,18 @@ static void afterFrames(void (^block)(void)) {
         [container addSubview:context.from.view];
     }
     UIView *player = opening ? context.to.view : context.from.view;
-    MorphField *field = [[MorphField alloc] initWithFrame:player.bounds];
+    MorphField *field = [[MorphField alloc] initWithFrame:opening ? CGRectZero : player.bounds];
     field.backgroundColor = UIColor.blackColor;
     [player addSubview:field];
+    if (opening) {
+        field.translatesAutoresizingMaskIntoConstraints = NO;
+        [NSLayoutConstraint activateConstraints:@[
+            [field.leadingAnchor constraintEqualToAnchor:player.leadingAnchor],
+            [field.trailingAnchor constraintEqualToAnchor:player.trailingAnchor],
+            [field.topAnchor constraintEqualToAnchor:player.topAnchor],
+            [field.bottomAnchor constraintEqualToAnchor:player.bottomAnchor]
+        ]];
+    }
     liveField = field;
     UIView *grabber = [[UIView alloc] initWithFrame:CGRectMake(165,52,60,6)];
     grabber.backgroundColor = UIColor.whiteColor;
@@ -378,6 +390,18 @@ static void afterFrames(void (^block)(void)) {
                 slot.layer.cornerRadius = slot.bounds.size.width / 2;
                 slot.clipsToBounds = YES;
                 break;
+            case 8:
+                mini.backgroundColor = UIColor.redColor;
+                break;
+            case 9: {
+                self.delayedSlot = slot;
+                [slot removeFromSuperview];
+                [field removeFromSuperview];
+                liveField = nil;
+                sg_liveDisc = nil;
+                sg_fieldColor = UIColor.redColor;
+                break;
+            }
         }
     }
     context.interactive = interactive;
@@ -664,6 +688,15 @@ static void afterFrames(void (^block)(void)) {
         });
     });
 }
+- (void)checkRestoredField:(UIView *)overlay {
+    HARNESS_CHECK(liveField && overlay.subviews.firstObject == liveField && !liveField.translatesAutoresizingMaskIntoConstraints);
+    CGRect bounds = overlay.bounds;
+    overlay.bounds = CGRectMake(0, 0, 360, 780);
+    [overlay layoutIfNeeded];
+    HARNESS_CHECK(CGRectEqualToRect(liveField.frame, overlay.bounds));
+    overlay.bounds = bounds;
+    [overlay layoutIfNeeded];
+}
 - (void)cancelPullUp:(NSInteger)variant {
     self.variant = variant;
     [self fixtureInteractive:YES opening:YES];
@@ -683,8 +716,9 @@ static void afterFrames(void (^block)(void)) {
             return self.context.completed && !sg_coverHeld;
         }, ^{
             HARNESS_CHECK(!self.flyingDisc && (!sg_liveDisc || sg_liveDisc.alpha == 1) && !self.context.result);
+            [self checkRestoredField:self.context.to.view];
             if (variant) [self cancelPullUp:variant == 4 ? 7 : 0];
-            else [self tapOpen:4];
+            else [self renderAheadOpen];
         });
     });
 }
@@ -748,11 +782,21 @@ static void afterFrames(void (^block)(void)) {
 }
 - (void)interrupted:(BOOL)reparent {
     [self fixtureInteractive:YES opening:YES];
+    liveField.backgroundColor = UIColor.whiteColor;
     [self drag:.35 velocity:1];
     afterFrames(^{
         UIView *overlay = self.context.to.view;
-        CALayer *mask = overlay.layer.mask.presentationLayer;
-        nearValue(mask ? mask.bounds.size.width : [self drawn:overlay].size.width, 379.6, @"interactive open face");
+        nearValue([self drawn:liveField].size.width, 379.6, @"interactive open face");
+        HARNESS_CHECK(liveField.superview == overlay && !liveField.translatesAutoresizingMaskIntoConstraints);
+        // Sample the same presentation clock as the follower; UIKit snapshots resample the paused native animator.
+        CALayer *scene = self.context.containerView.layer.presentationLayer;
+        // At 35% the white field covers x=5.2…384.8, y=453.05…784.85 at 35% opacity.
+        checkCoverPixel(scene, CGPointMake(6,620), 89,89,89, @"open left edge");
+        checkCoverPixel(scene, CGPointMake(383,620), 89,89,89, @"open right edge");
+        checkCoverPixel(scene, CGPointMake(195,783), 89,89,89, @"open bottom edge");
+        checkCoverPixel(scene, CGPointMake(195,454), 89,89,89, @"open top edge");
+        checkCoverPixel(scene, CGPointMake(195,452), 0,0,0, @"above open face");
+        checkCoverPixel(scene, CGPointMake(195,785), 0,0,0, @"below open face");
         CGFloat artWidth = [self drawn:self.flyer].size.width;
         [self checkDiscPrint];
         HARNESS_CHECK(artWidth > 40 && artWidth < 342 && sg_cover.alpha == 0);
@@ -760,7 +804,7 @@ static void afterFrames(void (^block)(void)) {
         HARNESS_CHECK(range.minimum == 80 && range.maximum == 120 && range.preferred == 120);
         [self drag:.98 velocity:1];
         afterFrames(^{
-            nearValue(overlay.layer.mask.presentationLayer.bounds.size.width, 389.68, @"held open face");
+            nearValue([self drawn:liveField].size.width, 389.68, @"held open face");
             [self checkDiscPrint];
             UIImageView *oldArt = self.flyer;
             HARNESS_CHECK([self drawn:oldArt].size.width > artWidth);
@@ -806,6 +850,7 @@ static void afterFrames(void (^block)(void)) {
                             afterFrames(^{
                                 nearValue([self drawn:overlay].origin.y, 697, @"native close endpoint");
                                 [self release:NO then:^{
+                                    [self checkRestoredField:overlay];
                                     if (!reparent) [self interrupted:YES];
                                     else [self tapCheck];
                                 }];
@@ -813,6 +858,113 @@ static void afterFrames(void (^block)(void)) {
                         });
                     });
                 });
+            });
+        });
+    });
+}
+// The render server draws the presented player where its animation is at display time, past the position the
+// follower last read. Moving the player on without a tick must move the card's color with its face.
+- (void)renderAheadOpen {
+    self.variant = 0;
+    sg_fieldColor = UIColor.redColor;
+    [self fixtureInteractive:YES opening:YES];
+    liveField.backgroundColor = UIColor.whiteColor;
+    UIView *overlay = self.context.to.view;
+    [self drag:.35 velocity:1];
+    afterFrames(^{
+        self.observedLink.paused = YES;
+        self.transition->animator.fractionComplete = .45;
+        HarnessWhen(@"player drawn past the follower's frame", ^BOOL {
+            return fabs([self drawn:overlay].origin.y - 697 * .55) < .5;
+        }, ^{
+            CALayer *scene = self.context.containerView.layer.presentationLayer;
+            // Placed at 35% (face y 453.05…784.85), drawn 69.7pt higher at 45% opacity: the face ends at y 715.15.
+            checkCoverPixel(scene, CGPointMake(195,690), 115,115,115, @"face drawn ahead");
+            checkCoverPixel(scene, CGPointMake(195,770), 0,0,0, @"no card color left at the follower's bottom edge");
+            checkCoverPixel(scene, CGPointMake(6,770), 0,0,0, @"no card color left at the follower's bottom corner");
+            self.observedLink.paused = NO;
+            sg_fieldColor = nil;
+            [self.transition releaseCancelling:NO];
+            HarnessWhen(@"render-ahead open completes", ^BOOL { return self.context.completed && !overlay.layer.mask; }, ^{
+                HARNESS_CHECK(self.context.result && !overlay.layer.backgroundColor);
+                [self clipTakesSleeveOpen];
+            });
+        });
+    });
+}
+// The first open after a launch: the player's clip arrives after the morph has begun and takes the sleeve.
+// The bar's thumbnail shows exactly once throughout: under the flying sleeve, then on the card itself.
+- (void)clipTakesSleeveOpen {
+    self.variant = 8;
+    [self fixtureInteractive:NO opening:YES];
+    CGRect thumbnail = [sg_barArt convertRect:sg_barArt.bounds toView:self.context.containerView];
+    CGPoint art = CGPointMake(CGRectGetMidX(thumbnail), CGRectGetMidY(thumbnail));
+    UIViewPropertyAnimator *running = self.transition->animator;
+    [running pauseAnimation];
+    running.fractionComplete = .01;
+    HarnessWhen(@"open's first drawn frame", ^BOOL { return self.context.to.view.layer.presentationLayer != nil; }, ^{
+        sg_card.alpha = 0; // Spotify hides the bar while its stand-ins move
+        checkCoverPixel(self.context.containerView.layer.presentationLayer, art, 0,0,255, @"sleeve over the bar's thumbnail");
+        running.fractionComplete = .45;
+        afterFrames(^{
+            // The sleeve has flown off; the black player face, not a second thumbnail, is over the card.
+            checkCoverPixel(self.context.containerView.layer.presentationLayer, art, 0,0,0, @"no thumbnail left behind the flying sleeve");
+            running.fractionComplete = .01;
+            sg_stage = YES;
+            afterFrames(^{
+                HARNESS_CHECK(self.flyer.layer.presentationLayer.opacity == 0);
+                checkCoverPixel(self.context.containerView.layer.presentationLayer, art, 255,0,0, @"thumbnail kept when no sleeve flies");
+                [running continueAnimationWithTimingParameters:nil durationFactor:1];
+                HarnessWhen(@"clip open completes", ^BOOL { return self.context.completed && !self.context.to.view.layer.mask; }, ^{
+                    sg_stage = NO;
+                    sg_card.alpha = 1;
+                    HARNESS_CHECK(self.context.result && !self.flyer && !sg_coverHeld);
+                    [self coldFirstOpenCancelling:YES];
+                });
+            });
+        });
+    });
+}
+- (void)coldFirstOpenCancelling:(BOOL)cancel {
+    self.variant = 9;
+    [self fixtureInteractive:YES opening:YES];
+    UIView *overlay = self.context.to.view;
+    CGRect thumbnail = [sg_barArt convertRect:sg_barArt.bounds toView:self.context.containerView];
+    HARNESS_CHECK(!liveField && CGRectIsNull(SGRPlayerCoverFrameIn(overlay)));
+    HARNESS_CHECK(self.flyer && !self.flyer.hidden && self.flyer.alpha == 1);
+    checkCoverPixel(self.context.containerView.layer, CGPointMake(CGRectGetMidX(thumbnail), CGRectGetMidY(thumbnail)), 0,0,255,
+                    @"sleeve on the cold open's first frame");
+    if (SGRedesignAvailable()) HARNESS_CHECK(CGColorEqualToColor(overlay.layer.backgroundColor, UIColor.redColor.CGColor));
+    [self drag:.4 velocity:1];
+    HarnessWhen(@"sleeve expanding before the player exists", ^BOOL {
+        return [self drawn:self.flyer].size.width > 120;
+    }, ^{
+        CGRect before = self.flyer.frame;
+        checkCoverPixels(self.context.containerView.layer.presentationLayer, [self drawn:self.flyer], @"cold flight");
+        MorphField *field = [[MorphField alloc] initWithFrame:overlay.bounds];
+        field.backgroundColor = sg_fieldColor;
+        [overlay insertSubview:field atIndex:0];
+        liveField = field;
+        self.delayedSlot.alpha = sg_coverHeld ? 0 : 1;
+        [overlay addSubview:self.delayedSlot];
+        self.delayedSlot = nil;
+        SEL tick = self.observedTick;
+        ((void (*)(id,SEL,id))[self.observedTarget methodForSelector:tick])(self.observedTarget,tick,self.observedLink);
+        HARNESS_CHECK(CGRectEqualToRect(self.flyer.frame, before) && sg_coverHeld && sg_cover.alpha == 0);
+        [self drag:.95 velocity:1];
+        HarnessWhen(@"sleeve converges to the larger real slot", ^BOOL {
+            return [self drawn:self.flyer].size.width > 315;
+        }, ^{
+            HARNESS_CHECK(sg_coverHeld && sg_cover.alpha == 0);
+            [self.transition releaseCancelling:cancel];
+            HarnessWhen(@"cold open releases the native sleeve", ^BOOL {
+                return self.context.completed && !overlay.layer.mask;
+            }, ^{
+                sg_fieldColor = nil;
+                HARNESS_CHECK(self.context.result == !cancel && !self.flyer && !sg_coverHeld && sg_cover.alpha == 1);
+                HARNESS_CHECK(!overlay.layer.backgroundColor);
+                if (cancel) [self coldFirstOpenCancelling:NO];
+                else [self tapOpen:4];
             });
         });
     });
@@ -842,7 +994,7 @@ static void afterFrames(void (^block)(void)) {
     HarnessWhen(@"tap open follows the moving native bar", ^BOOL {
         CALayer *overlay = self.context.to.view.layer.presentationLayer;
         return overlay && fabs(overlay.opacity - fraction) < .001 &&
-               self.context.to.view.layer.mask.presentationLayer.bounds.size.width > (first ? 374 : 380);
+               [self drawn:liveField].size.width > (first ? 374 : 380);
     }, ^{
         CALayer *shown = landing.layer.presentationLayer;
         HARNESS_CHECK(shown.opacity > 0 && !shown.hidden && shown.masksToBounds && shown.cornerRadius == 24);
@@ -871,6 +1023,7 @@ static void afterFrames(void (^block)(void)) {
             return self.context.completed && !self.context.to.view.layer.mask;
         }, ^{
             HARNESS_CHECK(self.context.result && !landing.superview && !bar.layer.mask && !sg_coverHeld && !self.flyer);
+            [self checkRestoredField:self.context.to.view];
             if (self.variant == 4) [self tapOpen:0];
             else [self protectedPathsCheck];
         });
@@ -946,7 +1099,7 @@ static void afterFrames(void (^block)(void)) {
     HARNESS_CHECK(overlay.layer.mask && self.transition->tabBarSnapshotView.hidden);
     [self drag:.8 velocity:1];
     HarnessWhen(@"live glass and CD in the open morph", ^BOOL {
-        return overlay.layer.mask.bounds.size.width > 380 && sg_coverHeld;
+        return [self drawn:liveField].size.width > 380 && sg_coverHeld;
     }, ^{
         __block SGRPlayerCoverCDView *disc = nil;
         __block UIView *glass = nil;

@@ -40,6 +40,9 @@ SGRGlyphButton *SGRPlayerQueueGlyphIn(UIView *host, BOOL djFooter) {
     return glyph;
 }
 
+#import "Redesigned/Podcast/Podcast.h"
+BOOL (*SGRPodcastPresent)(UIView *source);
+
 static NSString *playingEpisode(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI), *prefix = @"spotify:episode:";
     return [uri hasPrefix:prefix] && uri.length > prefix.length ? [uri substringFromIndex:prefix.length] : nil;
@@ -50,6 +53,7 @@ static void updateLyricsButton(SGRGlyphButton *glyph) {
     glyph.accessibilityLabel = glyph.largeContentTitle = episode ? SGL(@"settings.player.transcript", @"Transcript")
                                                                  : SGL(@"settings.main.lyrics.title", @"Lyrics");
     BOOL enabled = episode || open || SGRPlayerLyricsAvailable();
+    glyph.accessibilityTraits = UIAccessibilityTraitButton | (open ? UIAccessibilityTraitSelected : 0);
     BOOL wasOpen = [glyph.glyph.symbol isEqualToString:kLyricsSymbolOpen];
     if (glyph.enabled == enabled && wasOpen == open) {
         // Nothing to animate, but the glyph may be another (a new reading of the backdrop does not look, markActive).
@@ -100,11 +104,13 @@ SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host) {
         glyph.contextMenuInteractionEnabled = YES;
         footerWeight(glyph);
         glyph.glyph.tintColor = footerRest(glyph);
+        __weak SGRGlyphButton *source = glyph;
         glyph.onTap = ^{
             NSString *episode = playingEpisode();
-            if (episode && !SGRPlayerLyricsOpen())
+            if (episode && !SGRPlayerLyricsOpen()) {
+                if (SGRPodcastPresent && SGRPodcastPresent(source)) return;
                 SGOpenSpotifyURI([NSURL URLWithString:[@"spotify:readalong:" stringByAppendingString:episode]]);
-            else SGRPlayerToggleLyrics();
+            } else SGRPlayerToggleLyrics();
         };
         footerPress(glyph);
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

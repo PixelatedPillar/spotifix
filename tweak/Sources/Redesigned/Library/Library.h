@@ -24,6 +24,12 @@
 #define SGRKeyLibraryHideChips @"spotifyglass.redesign.library.hideChips"
 #define SGRKeyLibraryPlayingColour @"spotifyglass.redesign.library.playingColor"
 BOOL SGRLibraryCompact(void);
+void SGRLibraryRefreshRowLayers(UIView *cell);
+void SGRLibraryRefreshHeaderLayers(UIView *header);
+void SGRLibraryThemeControl(UIView *view);
+#define SGRLibraryListIdentifier @"YourLibraryContent.collectionView"
+void SGRLibraryThemeList(UIView *list);
+void SGRLibraryThemeFilters(UIView *filters);
 
 @class SGRPagePreview, SGModSection;
 SGRPagePreview *SGRLibraryPreview(void);

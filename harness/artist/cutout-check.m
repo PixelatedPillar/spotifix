@@ -29,7 +29,7 @@
 // The accent hook (SGRAccent.x): the check's own accent, which it changes.
 static UIColor *sgh_accent;
 UIColor *SGRAccentColor(void) { return sgh_accent; }
-BOOL SGMotionAppleMusicOn(void) { return YES; }
+SGModRow *SGArtistSourcesRow(void) { return SGPageRow(@"Artist photo", ^UIViewController *{ return nil; }); }
 // Shared/AlbumQueue: the album's ⋯ records its album; no menu here.
 void SGAlbumQueueMarkSource(UIView *view) {}
 // Shared/Player/SGLastTrack.m, which brings the player: the card's placeholder art, a square of the color.
@@ -112,6 +112,13 @@ static BOOL sameShot(Shot *a, Shot *b, CGFloat tolerance) {
 
 #pragma mark - Spotify's play button
 
+@interface _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView : UIView {
+@public
+    BOOL isPlaying;
+}
+@end
+@implementation _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView @end
+
 // Spotify's play button as the capsule reads it: a control named by its word, holding its glyph in an image view its
 // own size (as ../artist/main.m builds it), which counts what fires it.
 @interface MockPlayButton : UIControl
@@ -138,7 +145,7 @@ static UIWindow *sgh_window;
 
 // Off screen in the window, as Spotify's concealed button is under the redesign's.
 static MockPlayButton *spotifyPlay(UIImage *glyph) {
-    UIView *source = [[UIView alloc] initWithFrame:CGRectMake(-200, 0, 48, 48)];
+    UIView *source = [[_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView alloc] initWithFrame:CGRectMake(-200, 0, 48, 48)];
     MockPlayButton *button = [[MockPlayButton alloc] initWithFrame:source.bounds];
     button.disc.image = glyph;
     [source addSubview:button];
@@ -453,12 +460,13 @@ static void checkHeader(BOOL baseline) {
 
     UIView *roundStage = stage(CGRectMake(20, 200, 390, 140));
     SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:roundStage.bounds];
+    info.artistControls = YES;
     info.roundPlay = YES;
     [roundStage addSubview:info];
     [info showShuffle:nil play:spotify.superview trailing:nil trailingFallback:nil playColor:page];
     [info layoutIfNeeded];
     SGRPlayCapsule *play = [info valueForKey:@"play"];
-    shoot(roundStage, @"round-play");
+    Shot *roundShot = shoot(roundStage, @"round-play");
     if (baseline) {
         NSLog(@"[harness] PASS baseline drawn");
         return;
@@ -472,6 +480,14 @@ static void checkHeader(BOOL baseline) {
 
     if (play.cutOut != cut) HARNESS_FAIL(@"round Play cut out %d with the setting %d", play.cutOut, cut);
     if (!cut) {
+        CGRect frame = [play convertRect:play.bounds toView:roundStage];
+        NSUInteger inkRows = 0;
+        for (size_t y = CGRectGetMinY(frame) * kScale; y < CGRectGetMaxY(frame) * kScale; y++) {
+            for (size_t x = CGRectGetMinX(frame) * kScale; x < CGRectGetMaxX(frame) * kScale; x++) {
+                if (near(rgbAt([roundShot at:x y:y]), rgbOf(page), 8)) { inkRows++; break; }
+            }
+        }
+        HARNESS_CHECK(inkRows >= 26 * kScale);
         if (play.layer.mask || ![play.fillColor isEqual:UIColor.whiteColor] || glyphOf(play).alpha != 1 || ![glyphOf(play).tintColor isEqual:page])
             HARNESS_FAIL(@"cut-out off: round Play is not white with its glyph in the page's color");
         NSLog(@"[harness] PASS cut-out off: round Play white, its glyph painted in the page's color");
@@ -498,6 +514,30 @@ static void checkHeader(BOOL baseline) {
             expectCut(@"artist header: round Play in the new accent", roundStage, play, background, painted, ink, rgbOf(fill), sgh_accent, 1);
         }
     }
+    ((_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView *)spotify.superview)->isPlaying = YES;
+    spotify.accessibilityLabel = @"Pause";
+    spotify.disc.image = pauseCanvas();
+    [info layoutIfNeeded];
+    HARNESS_CHECK([play.accessibilityLabel isEqual:@"Pause"] && glyphOf(play).image.isSymbolImage);
+    HARNESS_CHECK(!sameShot(roundShot, shoot(roundStage, nil), 3));
+    BOOL heart = SGFlag(SGKeyArtistFollowHeart, NO);
+    __block BOOL following = NO;
+    info.trailingState = ^BOOL(BOOL *on) { *on = following; return YES; };
+    info.trailingOffSymbol = SGArtistFollowSymbol(heart, NO);
+    info.trailingOnSymbol = SGArtistFollowSymbol(heart, YES);
+    UIButton *source = [UIButton new];
+    source.accessibilityLabel = @"Follow";
+    [info showShuffle:nil play:spotify.superview trailing:source trailingFallback:nil playColor:page];
+    [info layoutIfNeeded];
+    UIImageView *follow = [info valueForKeyPath:@"trailing.glyph"];
+    BOOL expectHeart = [sgh_mode isEqual:@"accent"];
+    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:expectHeart ? @"heart" : @"star"]]);
+    HARNESS_CHECK([follow.tintColor isEqual:SGRSecondary()]);
+    following = YES;
+    [info trailingStateChanged];
+    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:expectHeart ? @"heart.fill" : @"star.fill"]]);
+    HARNESS_CHECK([follow.tintColor isEqual:sgh_accent]);
+    NSLog(@"[harness] PASS artist Follow %@: neutral to accent", expectHeart ? @"heart" : @"star");
     for (UIView *view in @[albumStage, roundStage, spotify.superview]) [view removeFromSuperview];
 }
 
@@ -546,6 +586,11 @@ static void checkSettings(UINavigationController *nav) {
     SGRPagePreview *card = cardIn(page.view);
     UIView *controls = withIdentifier(card, @"retrine.preview.header.controls");
     if (!card || controls.subviews.count != 3) HARNESS_FAIL(@"no preview card or header controls");
+    SGModRow *heart = rowWithKey((SGModPage *)page, SGKeyArtistFollowHeart);
+    HARNESS_CHECK(heart && !heart.defaultOn);
+    UIImageView *follow = (UIImageView *)controls.subviews.lastObject.subviews.lastObject;
+    NSString *expectedSymbol = [sgh_mode isEqual:@"accent"] ? @"heart" : @"star";
+    HARNESS_CHECK([follow.image isEqual:SGRPreviewSymbol(expectedSymbol, UIColor.whiteColor).image]);
     UIView *play = controls.subviews[1];
     UIImageView *glyph = nil;
     for (UIView *view in play.subviews) if ([view isKindOfClass:UIImageView.class]) glyph = (UIImageView *)view;
@@ -651,6 +696,7 @@ static void checkHiddenReleases(UINavigationController *nav) {
 @implementation CutOutScene
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     sgh_window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    sgh_window.traitOverrides.displayScale = kScale;
     sgh_window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     UINavigationController *nav = [UINavigationController new];
     sgh_window.rootViewController = nav;

@@ -172,6 +172,15 @@ void SGRBulkTranslate(SGRBulkSession *s, NSArray *lines, void (^done)(BOOL)) {
     [started addObject:key];
     [s send:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://translator.invalid/"]]
         translating:YES done:^(NSData *data, NSInteger status, NSError *error) {
+            NSDictionary *body = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            if ([body[@"partial"] boolValue]) {
+                [s send:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://translator.invalid/remainder"]]
+                    translating:YES done:^(NSData *tail, NSInteger status, NSError *error) {
+                        check(status >= 400, @"failed remainder reaches the provider");
+                        late = ^{ [saved addObject:key]; done(NO); };
+                    }];
+                return;
+            }
             if (status == 200) [saved addObject:key];
             done(status == 200);
         }];
@@ -286,6 +295,26 @@ static void sessions(void) {
         check(s.failed == 1 && s.message.length && !saved.count && !pauses.count, @"fatal authentication or quota stops before next song");
     }
     NSArray *busy = @[@429, @{}];
+    NSArray *partial = @[@200, @{@"partial":@YES}];
+    for (NSArray *failures in @[@[@[@401, @{}]], @[@[@456, @{}]],
+        @[@[@429, @{}, @{@"Retry-After":@"121"}]], @[busy, busy, busy, busy]]) {
+        s = start([@[two, partial] arrayByAddingObjectsFromArray:failures], @[], YES);
+        [s confirm];
+        until(^BOOL { return late != nil || !s.active; });
+        check(late && s.active && active && !saved.count && !s.failed && !responses.count,
+              @"terminal HTTP status waits for the provider's partial save with the job still current");
+        late();
+        check(!s.active && !active && s.message.length && !s.translated && s.failed == 1 &&
+              [started isEqual:@[identifier(7)]] && [saved containsObject:identifier(7)],
+              @"one partial song retained and counted as failed, no request for the next song");
+    }
+    s = start(@[two, partial, @[@400, @{}], @[@200, @{}]], @[], YES);
+    [s confirm];
+    until(^BOOL { return late != nil; });
+    late();
+    until(^BOOL { return !s.active; });
+    check(!s.message && s.failed == 1 && s.translated == 1 && saved.count == 2 && requests.count == 4,
+          @"a recoverable partial song is retained without hiding failure or blocking the next song");
     s = start(@[two, busy, busy, busy, busy], @[], YES);
     [s confirm];
     until(^BOOL { return !s.active; });

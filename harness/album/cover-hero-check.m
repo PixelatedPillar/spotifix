@@ -13,6 +13,10 @@
 //         its picture is never drawn
 //   off   <png> the setting off: no drawn picture, and the hero as drawn written to <png> for cover-check.sh to compare
 //         with an earlier revision's
+//   dissolve  (with the setting off or on) flat bright, dark, neutral and vibrant covers dissolving into the page: no
+//         step, crease (dissolve-profile.h) or seam, and with it off the title's area mostly the page's colour
+//   pulled  (the setting on) a light cover with its title scrim pulled down into the field's fade to black and let go:
+//         no seam at the hero's foot, the title's area held to L 0.58, drawn as before once let go
 //
 // Logs PASS or FAIL lines and exits 1 on the first failure (../harness-fail.h).
 #import <UIKit/UIKit.h>
@@ -29,6 +33,7 @@
 #import "Redesigned/Kit/SGRTokens.h"
 #import "../harness-fail.h"
 #import "cover-fixtures.h"
+#import "dissolve-profile.h"
 
 // All catalog answers and downloaded files belong to this run, not the Mac's Retrine cache.
 NSURL *SGDataRoot(NSSearchPathDirectory directory) {
@@ -532,6 +537,39 @@ static const CGFloat kUnsettledRow = 150, kSettledRow = 60;
 }
 @end
 
+@interface FixtureAlbum_PageImpl20FooterStructuredData : UIView @end
+@implementation FixtureAlbum_PageImpl20FooterStructuredData @end
+
+static void checkConcertPaint(void) {
+    Page p = makePage(colourfulCover());
+    p.page.traitOverrides.displayScale = kRenderScale;
+    MotionRows *rows = [MotionRows new];
+    UICollectionViewCell *cell = mountTrack(p, rows);
+    UICollectionView *list = (id)cell.superview;
+    UICollectionViewFlowLayout *layout = (id)list.collectionViewLayout;
+    layout.itemSize = CGSizeMake(list.bounds.size.width, 64);
+    [list layoutIfNeeded];
+    cell = list.visibleCells.firstObject;
+    [cell prepareForReuse];
+    [cell.contentView.subviews.firstObject removeFromSuperview];
+    UIView *footer = [[FixtureAlbum_PageImpl20FooterStructuredData alloc] initWithFrame:cell.bounds];
+    [cell.contentView addSubview:footer];
+    [cell layoutIfNeeded];
+    UIView *wrapper = [[UIView alloc] initWithFrame:footer.bounds];
+    UIView *card = [[UIView alloc] initWithFrame:CGRectInset(wrapper.bounds, 16, 0)];
+    card.layer.cornerRadius = 8;
+    UIColor *surface = [UIColor colorWithWhite:31.0/255 alpha:1];
+    card.backgroundColor = surface;
+    [wrapper addSubview:card];
+    wrapper.layer.backgroundColor = UIColor.blackColor.CGColor;
+    [footer addSubview:wrapper];
+    list.contentOffset = CGPointMake(0, 4);
+    [list layoutSubviews];
+    HARNESS_CHECK(!wrapper.layer.backgroundColor || CGColorGetAlpha(wrapper.layer.backgroundColor) == 0);
+    HARNESS_CHECK(CGColorEqualToColor(card.layer.backgroundColor, surface.CGColor));
+    NSLog(@"[harness] PASS late Concerts wrapper clear after scroll, inset card retained");
+}
+
 // The separator is drawn on the row's settled bottom edge, not where the row was before its content laid out, once the
 // list has laid out again as the run loop's next pass would.
 static void checkRowSettle(void) {
@@ -984,12 +1022,9 @@ static void checkRenderCacheReuse(void) {
     NSLog(@"[harness] PASS render cache reuse: expired source address and identical draw inputs cannot return its transition to a different cover");
 }
 
-// The hero's picture checked against the cover drawn where the hero lays it out, the top square of the hero.
-static void checkCover(NSString *name, UIImage *cover, CGFloat sharpFrom, CGFloat sharpTo, CGFloat edgeFraction) {
-    Page p = makePage(cover);
-    SGRCoverReading *reading = readingOf(cover);
-    // The field asked for the read colour; what it paints for it is measured off the page below.
-    UIColor *page = reading.pageColor;
+// The hero's picture drawn for the cover's final reading, the page's field in the read colour.
+static void awaitDrawn(NSString *name, Page p, UIImage *cover) {
+    UIColor *page = readingOf(cover).pageColor;
     if (!HarnessRunUntil(^BOOL { return renderOf(p.hero).contents && [fieldOf(p).overrideColor isEqual:page]; }))
         HARNESS_FAIL(@"%@: no picture drawn (%@) or the field not given the read colour (%@, read %@)", name,
                      renderOf(p.hero).contents ? @"drawn" : @"none", fieldOf(p).overrideColor, page);
@@ -997,6 +1032,13 @@ static void checkCover(NSString *name, UIImage *cover, CGFloat sharpFrom, CGFloa
     HARNESS_AWAIT([(SGRCoverReading *)[p.hero valueForKey:@"coverReading"] final] &&
         [[installedCache objectForKey:[p.hero valueForKey:@"renderKey"]] valueForKey:@"image"] != nil &&
         renderOf(p.hero).contents == (__bridge id)[(UIImage *)[[installedCache objectForKey:[p.hero valueForKey:@"renderKey"]] valueForKey:@"image"] CGImage]);
+}
+
+// The hero's picture checked against the cover drawn where the hero lays it out, the top square of the hero.
+static void checkCover(NSString *name, UIImage *cover, CGFloat sharpFrom, CGFloat sharpTo, CGFloat edgeFraction) {
+    Page p = makePage(cover);
+    // The field asked for the read colour; what it paints for it is measured off the page below.
+    awaitDrawn(name, p, cover);
     CALayer *render = renderOf(p.hero);
     CGImageRef drawn = (__bridge CGImageRef)render.contents;
     size_t wide = CGImageGetWidth(drawn), minWide = (size_t)lround(kWidth * kRenderScale);
@@ -1060,8 +1102,10 @@ static void checkCover(NSString *name, UIImage *cover, CGFloat sharpFrom, CGFloa
     }
     // The title's area as the hero draws it: the picture with every gradient over it composited in sRGB as Core
     // Animation blends a layer's alpha (a snapshot on the Mac draws a gradient's colours through another colour space).
+    // The title scrim lies on the dissolving surface, in the hero's coordinates at rest.
     size_t titleRow = (size_t)lround((kHeroHeight - SGRHeaderInfoTitleRise) * scale), count = 0, light = 0;
-    for (CALayer *layer in p.hero.layer.sublayers) {
+    UIView *surface = [p.hero valueForKey:@"content"];
+    for (CALayer *layer in [p.hero.layer.sublayers arrayByAddingObjectsFromArray:surface.layer.sublayers]) {
         if (![layer isKindOfClass:CAGradientLayer.class] || layer.hidden || layer.zPosition < renderOf(p.hero).zPosition) continue;
         compositeGradient((CAGradientLayer *)layer, shown, wide, high, scale);
     }
@@ -1097,7 +1141,194 @@ static void checkDarkPortrait(void) {
         HARNESS_FAIL(@"dark portrait: a layer keeps the low grey; the AMOLED rule (SGRAmoled.x) is not in the build");
     checkCover(@"dark portrait", portrait, 0.60, 0.90, 1);
 }
+
+// A cover dissolving into the page under it as the page draws the two (the field, the hero and its gradients), at
+// kRenderScale, from `from` points (under the status bar's scrim, the cover above it flat) to kUnder points below the
+// hero: every channel smooth (dissolve-profile.h), the hero's last row the field's first. The hero is the cover's
+// square, as a full-bleed page lays it out: under a taller one the system's extension of the cover
+// (UIBackgroundExtensionView) draws nothing on the Mac. Given `page` (the setting off), the page is that colour, far
+// from the cover, as a cover whose foot is not its body gets, and the title's area shows at most kTitleCover of the
+// cover; without (on), the page has the cover's read colour. YES when a channel changed enough to be checked for a crease.
+static BOOL checkSmoothDissolve(NSString *name, UIImage *cover, CGFloat from, UIColor *page) {
+    static const CGFloat kUnder = 24, kSeamLevels = 2, kTitleCover = 0.18;
+    BOOL adaptive = !page;
+    Page p = makePage(cover);
+    CGFloat side = kWidth;
+    [p.hero setValue:@(side) forKey:@"restHeight"];
+    p.hero.frame = CGRectMake(0, 0, kWidth, side);
+    [p.hero layoutIfNeeded];
+    if (adaptive) {
+        awaitDrawn(name, p, cover);
+    } else {
+        HARNESS_AWAIT(![fieldColorOf(p) isEqual:SGRNeutralField()]);
+        fieldOf(p).overrideColor = page;
+        [p.page layoutIfNeeded];
+        HARNESS_CHECK(!renderOf(p.hero));
+    }
+    size_t wide = (size_t)lround(kWidth * kRenderScale), high = (size_t)lround((side + kUnder) * kRenderScale);
+    size_t top = (size_t)lround(from * kRenderScale), foot = (size_t)lround(side * kRenderScale) - top;
+    size_t title = (size_t)lround((side - SGRHeaderInfoTitleRise) * kRenderScale) - top, n = high - top;
+    NSData *drawn = pixels(wide, high, kRenderScale, ^(CGContextRef c) { [p.page.layer renderInContext:c]; });
+    const uint8_t *bytes = drawn.bytes;
+    NSMutableData *levels = [NSMutableData dataWithLength:n * sizeof(double)];
+    double *v = levels.mutableBytes, widest = 0, titleCover = 0;
+    BOOL creased = NO;
+    NSMutableString *measured = [NSMutableString string];
+    for (int c = 0; c < 3; c++) {
+        for (size_t row = 0; row < n; row++) {
+            double sum = 0;
+            for (size_t x = 0; x < wide; x++) sum += bytes[((row + top) * wide + x) * 4 + c];
+            v[row] = sum / wide;
+        }
+        DissolveProfile m;
+        NSString *defect = dissolveDefect(v, n, kRenderScale, &m);
+        if (defect) HARNESS_FAIL(@"%@ (%@): %c %@", name, adaptive ? @"on" : @"off", "RGB"[c], defect);
+        double seam = fabs(v[foot] - v[foot - 1]);
+        if (seam > kSeamLevels)
+            HARNESS_FAIL(@"%@ (%@): %c steps %.1f levels where the hero meets the page", name, adaptive ? @"on" : @"off", "RGB"[c], seam);
+        creased |= fabs(m.total) >= kDissolveCreaseLevels;
+        if (fabs(m.total) > widest) {
+            widest = fabs(m.total);
+            titleCover = fabs(v[title] - v[n - 1]) / widest;
+        }
+        [measured appendFormat:@" %c %+.0f levels, steepest %.2f a row, turn %.0f%%;", "RGB"[c], m.total, m.steepest, 100 * m.crease];
+    }
+    if (!adaptive && titleCover > kTitleCover)
+        HARNESS_FAIL(@"%@ (off): the title's area shows %.0f%% of the cover (limit %.0f%%)", name, 100 * titleCover, 100 * kTitleCover);
+    NSLog(@"[harness] dissolve %@ (%@):%@ title's top %.0f%% cover", name, adaptive ? @"on" : @"off", measured, 100 * titleCover);
+    return creased;
+}
+
+// The light sleeve drawn picture-aware, its title scrim on, its square hero pulled down until the foot is well inside
+// the field's fade to black (which begins at 55% of the window's height), then let go. Pulled, the page's rows just
+// above and just below the foot are the same colour, the field under the foot darker than at rest (so the foot is in
+// the fade), and at most 10% of the title's area (the hero's last SGRHeaderInfoTitleRise) over L 0.58; let go, the
+// page is drawn as before the pull.
+static void checkPulledFoot(void) {
+    static const CGFloat kUnder = 24, kSeamLevels = 2, kDarkerLevels = 10, kTitleL = 0.58, kTitleShare = 0.9;
+    static const CGFloat kPulls[] = {0, 160, 300, 0};
+    UIImage *cover = solidLightCover();
+    Page p = makePage(cover);
+    CGFloat side = kWidth;
+    [p.hero setValue:@(side) forKey:@"restHeight"];
+    p.hero.frame = CGRectMake(0, 0, kWidth, side);
+    [p.hero layoutIfNeeded];
+    awaitDrawn(@"pulled", p, cover);
+    double scrim = [[p.hero valueForKey:@"scrimAlpha"] doubleValue];
+    if (scrim <= 0) HARNESS_FAIL(@"pulled: the light sleeve's title needs no scrim (alpha %.2f); nothing to check", scrim);
+    size_t wide = (size_t)lround(kWidth * kRenderScale);
+    NSData *rest = nil;
+    double restBelow = 0;
+    NSMutableString *measured = [NSMutableString string];
+    for (size_t i = 0; i < sizeof kPulls / sizeof *kPulls; i++) {
+        CGFloat pull = kPulls[i], foot = side + pull;
+        p.hero.frame = CGRectMake(0, 0, kWidth, foot);
+        [p.hero layoutIfNeeded];
+        size_t footRow = (size_t)lround(foot * kRenderScale), high = (size_t)lround((foot + kUnder) * kRenderScale);
+        NSData *drawn = pixels(wide, high, kRenderScale, ^(CGContextRef c) { [p.page.layer renderInContext:c]; });
+        const uint8_t *bytes = drawn.bytes;
+        double above[3] = {0}, below[3] = {0}, seam = 0;
+        for (size_t x = 0; x < wide; x++) {
+            for (int c = 0; c < 3; c++) {
+                above[c] += bytes[((footRow - 1) * wide + x) * 4 + c] / (double)wide;
+                below[c] += bytes[(footRow * wide + x) * 4 + c] / (double)wide;
+            }
+        }
+        for (int c = 0; c < 3; c++) seam = MAX(seam, fabs(above[c] - below[c]));
+        size_t light = 0, count = 0;
+        for (size_t row = footRow - (size_t)lround(SGRHeaderInfoTitleRise * kRenderScale); row < footRow; row++) {
+            const uint8_t *pixel = bytes + row * wide * 4;
+            for (size_t x = 0; x < wide; x++, pixel += 4, count++) light += SGRLabFromRGB8(pixel).L > kTitleL;
+        }
+        double brightest = MAX(below[0], MAX(below[1], below[2]));
+        [measured appendFormat:@" pull %.0f: above %.1f,%.1f,%.1f below %.1f,%.1f,%.1f, title %.1f%% over L %.2f;", pull, above[0], above[1],
+                               above[2], below[0], below[1], below[2], 100.0 * light / count, kTitleL];
+        if (seam > kSeamLevels)
+            HARNESS_FAIL(@"pulled %.0fpt: the hero's foot is %.1f levels from the field under it (%.1f,%.1f,%.1f over %.1f,%.1f,%.1f)", pull, seam,
+                         above[0], above[1], above[2], below[0], below[1], below[2]);
+        if (light > count * (1 - kTitleShare))
+            HARNESS_FAIL(@"pulled %.0fpt: %.1f%% of the title's area over L %.2f", pull, 100.0 * light / count, kTitleL);
+        if (!rest) {
+            rest = drawn;
+            restBelow = brightest;
+        } else if (pull == 0) {
+            for (size_t row = 0; row < high; row++) {
+                int difference = rowDifference(drawn, rest, wide, row);
+                if (difference > 1) HARNESS_FAIL(@"let go: row %zu is drawn %d levels from before the pull", row, difference);
+            }
+        } else if (pull == kPulls[2] && restBelow - brightest < kDarkerLevels) {
+            HARNESS_FAIL(@"pulled %.0fpt: the field under the foot (%.1f) is not in its fade to black (%.1f at rest)", pull, brightest, restBelow);
+        }
+    }
+    NSLog(@"[harness] PASS pulled foot, scrim %.2f:%@ let go, drawn as before", scrim, measured);
+}
 #endif
+
+@interface _TtC11LiquidGlass12GradientView : UIView @end
+@implementation _TtC11LiquidGlass12GradientView @end
+
+@interface FixtureHeaderNavigationBar : UIView
+@property (nonatomic, strong) UIView *pendingWash;
+@end
+@implementation FixtureHeaderNavigationBar
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (self.pendingWash) {
+        [self insertSubview:self.pendingWash atIndex:0];
+        self.pendingWash = nil;
+    }
+}
+@end
+
+static void checkBarWash(UIView *page) {
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 121)];
+    host.traitOverrides.displayScale = kRenderScale;
+    [page addSubview:host];
+    FixtureHeaderNavigationBar *bar = [[FixtureHeaderNavigationBar alloc] initWithFrame:host.bounds];
+    bar.accessibilityIdentifier = @"CreativeWorkPlatform.HeaderNavigationBar";
+    [host addSubview:bar];
+    UIView *direct = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:bar.bounds];
+    direct.backgroundColor = UIColor.redColor;
+    [bar addSubview:direct];
+    UIView *wrapper = [[UIView alloc] initWithFrame:bar.bounds];
+    [bar addSubview:wrapper];
+    UILabel *title = [UILabel new];
+    title.text = @"After Hours";
+    [bar addSubview:title];
+    UIButton *back = [UIButton new];
+    [bar addSubview:back];
+    [page setNeedsLayout];
+    [page layoutIfNeeded];
+    HARNESS_CHECK(direct.layer.mask && CGRectIsEmpty(direct.layer.mask.bounds));
+    [direct removeFromSuperview];
+    UIView *late = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:bar.bounds];
+    [wrapper addSubview:late];
+    [wrapper setNeedsLayout];
+    [wrapper layoutIfNeeded];
+    HARNESS_CHECK(late.layer.mask && CGRectIsEmpty(late.layer.mask.bounds));
+    UIView *replacement = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:bar.bounds];
+    bar.pendingWash = replacement;
+    [bar setNeedsLayout];
+    [bar layoutIfNeeded];
+    HARNESS_CHECK(replacement.superview == bar && replacement.layer.mask && CGRectIsEmpty(replacement.layer.mask.bounds));
+    UIView *container = [[UIView alloc] initWithFrame:bar.bounds];
+    container.accessibilityIdentifier = @"LiquidGlass.gradientContainer";
+    bar.pendingWash = container;
+    [bar setNeedsLayout];
+    [bar layoutIfNeeded];
+    HARNESS_CHECK(container.superview == bar && container.layer.mask && CGRectIsEmpty(container.layer.mask.bounds));
+    FixtureHeaderNavigationBar *other = [[FixtureHeaderNavigationBar alloc] initWithFrame:bar.bounds];
+    other.accessibilityIdentifier = bar.accessibilityIdentifier;
+    UIView *foreign = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:other.bounds];
+    other.pendingWash = foreign;
+    [other setNeedsLayout];
+    [other layoutIfNeeded];
+    HARNESS_CHECK(foreign.superview == other && !foreign.layer.mask && !foreign.hidden && foreign.alpha == 1);
+    for (UIView *v in @[host, bar, back, title])
+        HARNESS_CHECK(!v.hidden && v.alpha == 1 && !v.layer.mask && !v.accessibilityElementsHidden);
+    [host removeFromSuperview];
+    NSLog(@"[harness] PASS sticky album gradient: bar-only direct and container rebuilds, nested replacement concealed, title, back and foreign bar intact");
+}
 
 // Spotify's header rebuilt, through the page's own header pass (AlbumHeader.x's applyHeader): the cover element gone for
 // one pass, then back with a replacement artwork view still under the lookup's 80pt on that pass. A picture landing in
@@ -1127,6 +1358,7 @@ static void checkRebuiltUndersized(void) {
     HARNESS_CHECK(hero);
     UIImageView *picture = [hero valueForKey:@"picture"];
     HARNESS_CHECK(picture.image == retired.image);
+    checkBarWash(page);
 
     // The element gone for one of the header's passes.
     [element removeFromSuperview];
@@ -1482,10 +1714,10 @@ int main(int argc, char *argv[]) {
 #if !SGR_COVER_BASELINE
         if ([mode isEqual:@"motion-align"]) { checkMotionAlign(); return 0; }
         if ([mode isEqual:@"tall-page"]) { checkTallPage(nil, NO); return 0; }
-        if ([mode isEqual:@"tall-window"]) return UIApplicationMain(argc, argv, nil, NSStringFromClass(TallPageHost.class));
+        if ([mode isEqual:@"tall-window"] || [mode isEqual:@"countdown"]) return UIApplicationMain(argc, argv, nil, nil);
         if ([mode isEqual:@"motion-verified"]) { checkVerifiedEdition(); return 0; }
         if ([mode isEqual:@"nav-appearance"]) { checkNavigationAppearance(); return 0; }
-        if ([mode isEqual:@"row-settle"]) { checkRowSettle(); return 0; }
+        if ([mode isEqual:@"row-settle"]) { checkRowSettle(); checkConcertPaint(); return 0; }
         if ([mode isEqual:@"motion-identifiers"]) {
             checkMotionIdentifiers(SGMotionIdentifierMiss, NO);
             checkMotionIdentifiers(SGMotionIdentifierMiss, YES);
@@ -1518,6 +1750,31 @@ int main(int argc, char *argv[]) {
                   @"a dark portrait");
             return 0;
         }
+        if ([mode isEqualToString:@"dissolve"]) {
+            BOOL adaptive = [NSUserDefaults.standardUserDefaults boolForKey:@"spotifyglass.redesign.album.adaptiveCover"];
+            // Off, a flat cover dissolves from 54% down, into a page far from it. On, a flat sleeve with its art over the
+            // middle 40% is sharp to at least the art's bottom (70%), above the title scrim's lead, and from there drawn
+            // into its read colour: read from the first row wholly under the art.
+            static const CGFloat kArtShare = 0.4;
+            CGFloat from = adaptive ? ceil((1 + kArtShare) / 2 * kWidth * kRenderScale) / kRenderScale : 160;
+            BOOL (^check)(NSString *, CGFloat, CGFloat, CGFloat, UIColor *) = ^BOOL(NSString *name, CGFloat r, CGFloat g, CGFloat b, UIColor *page) {
+                UIImage *cover = adaptive ? flatSleeve(r, g, b, kArtShare) : fixture(^(CGContextRef c, CGFloat side) {
+                    fill(c, CGRectMake(0, 0, side, side), r, g, b);
+                });
+                return checkSmoothDissolve(name, cover, from, adaptive ? nil : page);
+            };
+            BOOL bright = check(@"bright", 0.96, 0.95, 0.92, [UIColor colorWithRed:0.10 green:0.10 blue:0.12 alpha:1]);
+            BOOL dark = check(@"dark", 0.12, 0.10, 0.42, [UIColor colorWithRed:0 green:0 blue:0 alpha:1]);
+            BOOL neutral = check(@"neutral", 0.62, 0.62, 0.62, [UIColor colorWithRed:0.20 green:0.20 blue:0.20 alpha:1]);
+            BOOL vibrant = check(@"vibrant", 0.95, 0.15, 0.55, [UIColor colorWithRed:0.05 green:0.35 blue:0.45 alpha:1]);
+            // Off, each page is far from its cover; on, the light sleeve's read colour is.
+            if (!bright || (!adaptive && !(dark && neutral && vibrant)))
+                HARNESS_FAIL(@"a dissolve changed too little to be checked for a crease");
+            NSLog(@"[harness] PASS smooth dissolve (%@): bright, dark, neutral and vibrant covers into the page, no step, crease or seam",
+                  adaptive ? @"picture-aware" : @"plain");
+            return 0;
+        }
+        if ([mode isEqualToString:@"pulled"]) { checkPulledFoot(); return 0; }
         if ([mode isEqualToString:@"dark-portrait"]) {
             checkDarkPortrait();
             NSLog(@"[harness] PASS picture-aware hero: a dark portrait");
@@ -1555,6 +1812,10 @@ int main(int argc, char *argv[]) {
 __attribute__((constructor(101))) static void harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
     [NSUserDefaults.standardUserDefaults setInteger:SGRAlbumNotesOff forKey:SGRKeyAlbumNotesPlace];
+#if !SGR_COVER_BASELINE
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"countdown"])
+        setAlbumLaunchFlag(SGRKeyAlbumTrackNumbers, YES, NO);
+#endif
     // The picture-aware cover is the Full screen layout's, which an album no longer has unset.
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign.album.fullCover"];
 }

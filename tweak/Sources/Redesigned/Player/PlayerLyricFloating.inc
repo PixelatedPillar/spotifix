@@ -737,6 +737,29 @@ static void watchVideoSurfaces(UIView *host, BOOL needed) {
     }
 }
 
+// The player entry belongs to Martini, not the DJ, playlist prompt or a generic chat control.
+static BOOL isChatEntry(UIControl *button) {
+    NSString *identifier = button.accessibilityIdentifier;
+    if ([identifier isEqual:@"npv_agent_button"] || [identifier isEqual:@"floating_chat_entry_point"]) return YES;
+    if ([NSStringFromClass(button.class) hasPrefix:@"Martini_NPVCardProviderImpl."]) return YES;
+    for (id target in button.allTargets) {
+        if ([NSStringFromClass([target class]) hasPrefix:@"Martini_NPVCardProviderImpl."]) return YES;
+    }
+    return NO;
+}
+
+static NSSet<UIView *> *hiddenContextButtons(UIView *host) {
+    BOOL dislike = SGHidden(SGRKeyPlayerHideDislike), chat = SGHidden(SGRKeyPlayerHideAIChat);
+    if (!host || (!dislike && !chat)) return nil;
+    NSMutableSet *buttons = [NSMutableSet set];
+    SGForEachView(host, ^(UIView *view) {
+        if (![view isKindOfClass:UIControl.class]) return;
+        if ((dislike && [view.accessibilityIdentifier isEqual:SGRPlayerDislikeIdentifier]) ||
+            (chat && isChatEntry((UIControl *)view))) [buttons addObject:view];
+    });
+    return buttons;
+}
+
 static BOOL reconcileFloatingControls(UIView *host) {
     if (sg_reconcilingFloating) return sg_suppressedFloating.count > 0;
     sg_reconcilingFloating = YES;
@@ -748,7 +771,14 @@ static BOOL reconcileFloatingControls(UIView *host) {
     BOOL overlayHolding = SGRPlayerPageOpen() || SGRPlayerOverlayFaded(unit);
     if (!overlayHolding) [sg_pageRestoredFloating removeAllObjects];
 
+    NSSet<UIView *> *context = hiddenContextButtons(covered ? nil : host);
+    BOOL suppressedAny = NO;
+    for (UIView *button in context) {
+        suppressFloatingView(button, button.accessibilityIdentifier, host);
+        if ([button isDescendantOfView:unit]) suppressedAny = YES;
+    }
     for (UIView *v in [sg_suppressedFloating.allObjects copy]) {
+        if ([context containsObject:v]) continue;
         SGRFloatingSuppressedState *state = objc_getAssociatedObject(v, &kFloatingSuppressKey);
         BOOL isHideSwitch = hideSwitch && [state.suppressedIdentifier isEqualToString:SGVideoSwitchIdentifier];
         BOOL attachedTarget = state && attached && v.window == unit.window && [v isDescendantOfView:unit]
@@ -777,7 +807,6 @@ static BOOL reconcileFloatingControls(UIView *host) {
         return NO;
     }
 
-    BOOL suppressedAny = NO;
     BOOL mountedVideoSwitch = NO;
     UIView *switchView = findFloatingByID(unit, SGVideoSwitchIdentifier, 0);
     UIView *chaptersView = findFloatingByID(unit, kChaptersIdentifier, 0);
@@ -819,7 +848,7 @@ static BOOL reconcileFloatingControls(UIView *host) {
     }
 
     for (UIView *v in [sg_suppressedFloating.allObjects copy]) {
-        if (v != switchView && v != chaptersCtrl) restoreFloatingView(v);
+        if (v != switchView && v != chaptersCtrl && ![context containsObject:v]) restoreFloatingView(v);
     }
 
     watchVideoSurfaces(host, mountedVideoSwitch);

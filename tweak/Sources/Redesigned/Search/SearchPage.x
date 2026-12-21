@@ -20,6 +20,7 @@
 #import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Search.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Redesigned/Kit/SGRFocus.h"
@@ -53,6 +54,7 @@ static UIView *findOutsideList(UIView *view, NSString *identifier) {
 // header alone, so the page keeps looking while it loads.
 static BOOL findParts(UIView *view) {
     if (sg_row && sg_list && [sg_row isDescendantOfView:view] && [sg_list isDescendantOfView:view]) return YES;
+    sg_list = nil;
     for (UIView *sub in view.subviews) {
         if ([sub isKindOfClass:UICollectionView.class] && [sub.accessibilityIdentifier isEqualToString:SGRSearchListIdentifier]) {
             sg_list = (UICollectionView *)sub;
@@ -192,8 +194,14 @@ static void layoutHeader(UIStackView *row) {
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
-    if (!view || !findParts(view)) return;
-    if (sg_list.superview == view) SGApplyPageWash(sg_list, sg_row.superview ?: sg_row);
+    if (!view) return;
+    BOOL ready = findParts(view);
+    if (SGRThemeStyle) {
+        UIColor *canvas = SGRThemeForPage(nil).canvas;
+        SGRThemeStyle(view, nil, canvas);
+        SGRThemeStyle(sg_list, nil, canvas);
+    }
+    if (!ready) return;
     layoutHeader(sg_row);
     if (SGBelowiOS26()) {
         UIView *block = sg_row;

@@ -1,9 +1,8 @@
 // Adapted from upstream Vitrine's SGRStretchHero (21d46863), GPL-3.0.
 #import "SGRStretchHero.h"
+#import "SGRHeaderInfo.h"
 #import <objc/runtime.h>
 
-const CGFloat SGRStretchHeroDissolve = 0.46;
-static const CGFloat kScrimHeight = 140, kScrimAlpha = 0.28;
 static void *kListContext = &kListContext;
 static char kIndicator;
 
@@ -14,7 +13,41 @@ static char kIndicator;
 @end
 @implementation SGRPageIndicator @end
 
-// The overlay's range changes as offscreen estimates become measured rows. Anchor the
+@interface SGRFeedIndicator : SGRPageIndicator
+@property BOOL automatic;
+@property UIEdgeInsets supplied, written;
+@end
+@implementation SGRFeedIndicator @end
+
+// The drawer can leave only a sliver of Home in the safe area, even on a cancelled
+// transition. The track belongs to the full feed, not that sliver. Keep the vertical
+// clearance UIKit added to Spotify's margins, and use the window's physical side cutouts.
+void SGRLayoutFeedIndicator(UIScrollView *feed) {
+    SGRFeedIndicator *track = objc_getAssociatedObject(feed, &kIndicator);
+    UIEdgeInsets current = feed.verticalScrollIndicatorInsets;
+    if (!track) {
+        track = [SGRFeedIndicator new];
+        track.automatic = feed.automaticallyAdjustsScrollIndicatorInsets;
+        track.supplied = current;
+        objc_setAssociatedObject(feed, &kIndicator, track, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIEdgeInsets margins = track.supplied;
+    if (current.top != track.written.top) margins.top = current.top;
+    if (current.bottom != track.written.bottom) margins.bottom = current.bottom;
+    track.supplied = margins;
+    if (track.automatic) {
+        margins.top += feed.safeAreaInsets.top;
+        margins.bottom += feed.safeAreaInsets.bottom;
+    }
+    UIEdgeInsets sides = feed.window.safeAreaInsets;
+    margins.left = MIN(feed.safeAreaInsets.left, sides.left);
+    margins.right = MIN(feed.safeAreaInsets.right, sides.right);
+    track.written = margins;
+    if (feed.automaticallyAdjustsScrollIndicatorInsets) feed.automaticallyAdjustsScrollIndicatorInsets = NO;
+    if (!UIEdgeInsetsEqualToEdgeInsets(current, margins)) feed.verticalScrollIndicatorInsets = margins;
+}
+
+// The list's range changes as offscreen estimates become measured rows. Anchor the
 // thumb at the last scroll position and interpolate to UIKit's actual endpoints.
 CGRect SGRPageIndicatorFrame(UIView *indicator, CGRect frame) {
     UIScrollView *scroll = (id)indicator.superview;
@@ -75,8 +108,7 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
 @implementation SGRStretchHero {
     __weak UIScrollView *_list;
     SGRPageIndicator *_indicator;
-    CALayer *_mask, *_opaque;
-    CAGradientLayer *_fade;
+    CAGradientLayer *_mask;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -88,37 +120,12 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
     [self addSubview:_content];
     _scrim = [CAGradientLayer layer];
     _scrim.zPosition = 1;
-    _scrim.colors = @[(id)[UIColor colorWithWhite:0 alpha:kScrimAlpha].CGColor,
-                     (id)UIColor.clearColor.CGColor];
     [self.layer addSublayer:_scrim];
-    _mask = [CALayer layer];
-    _opaque = [CALayer layer];
-    _opaque.backgroundColor = UIColor.blackColor.CGColor;
-    [_mask addSublayer:_opaque];
-    _fade = [CAGradientLayer layer];
-    _fade.colors = @[(id)UIColor.blackColor.CGColor, (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor,
-                     (id)UIColor.clearColor.CGColor];
-    _fade.locations = @[@0, @0.62, @1];
-    [_mask addSublayer:_fade];
+    _mask = [CAGradientLayer layer];
     _stretchesContent = YES;
     _dissolves = YES;
     _content.layer.mask = _mask;
     return self;
-}
-
-- (void)useSoftDissolve {
-    // A single continuous mask avoids a hairline where two layers meet during a fractional pull.
-    [_opaque removeFromSuperlayer];
-    _opaque = nil;
-    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:33];
-    for (NSInteger i = 0; i <= 32; i++) {
-        CGFloat t = i / 32.0;
-        CGFloat alpha = 1 - t * t * (3 - 2 * t);
-        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:alpha].CGColor];
-    }
-    _fade.locations = nil;
-    _fade.colors = colors;
-    [self setNeedsLayout];
 }
 
 static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *indicator) {
@@ -149,6 +156,7 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
     if (_dissolves == dissolves) return;
     _dissolves = dissolves;
     _content.layer.mask = dissolves ? _mask : nil;
+    [_statusInfo sgr_updateHeroStatus];
 }
 
 - (void)setStretchesContent:(BOOL)stretchesContent {
@@ -165,7 +173,7 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (_restHeight <= 0 || self.bounds.size.height <= 0) return;
+    if (_restHeight <= 0) return;
     CGFloat scale = _stretchesContent ? self.bounds.size.height / _restHeight : 1;
     CGRect rest = self.restBounds;
     CGFloat fade = (_dissolveHeight > 0 ? _dissolveHeight : round((_restHeight - _topOverhang) * SGRStretchHeroDissolve)) / scale;
@@ -175,15 +183,8 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
     _content.center = CGPointMake(CGRectGetMidX(rest), _stretchesContent ? self.bounds.size.height / 2
                                                                        : self.stretch + _restHeight / 2);
     _content.transform = CGAffineTransformMakeScale(scale, scale);
-    _scrim.frame = CGRectMake(0, 0, rest.size.width, MIN(kScrimHeight, self.bounds.size.height));
-    _mask.frame = rest;
-    if (_opaque) {
-        _opaque.frame = CGRectMake(0, 0, rest.size.width, _restHeight - fade);
-        _fade.frame = CGRectMake(0, _restHeight - fade, rest.size.width, fade);
-    } else {
-        _fade.frame = rest;
-        _fade.startPoint = CGPointMake(0.5, 1 - fade / _restHeight);
-    }
+    SGRHeroTopScrim(_scrim, self.bounds);
+    if (_dissolves) SGRHeroDissolve(_mask, rest, fade);
     [CATransaction commit];
 }
 
@@ -204,6 +205,7 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    [_statusInfo sgr_updateHeroStatus];
     UIScrollView *list = self.window ? SGRStretchHeroScrollAbove(self) : nil;
     if (list == _list) return;
     detach(self, _list, _indicator);

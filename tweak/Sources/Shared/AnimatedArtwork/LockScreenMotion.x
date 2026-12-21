@@ -181,7 +181,12 @@ static UIImage *filled(UIImage *image, CGSize size) {
 }
 
 static MPMediaItemArtwork *attachStill(id owner, UIImage *image) {
-    MPMediaItemArtwork *still = [[MPMediaItemArtwork alloc] initWithBoundsSize:image.size requestHandler:^UIImage *(CGSize size) {
+    // Square slots use the bounds' aspect ratio; keep the long edge for portrait transition requests.
+    CGFloat edge = MAX(image.size.width, image.size.height) * image.scale;
+    MPMediaItemArtwork *still = [[MPMediaItemArtwork alloc] initWithBoundsSize:CGSizeMake(edge, edge) requestHandler:^UIImage *(CGSize size) {
+        if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 0 || size.height <= 0) return image;
+        // Subpixel differences can straddle a rounding boundary in filled().
+        if (fabs(size.width - size.height) < 1) size.width = size.height = MAX(size.width, size.height);
         return filled(image, size);
     }];
     objc_setAssociatedObject(owner, &sg_posterStillKey, still, OBJC_ASSOCIATION_RETAIN);
@@ -194,18 +199,21 @@ static BOOL matchesInfo(SGShownTrack *track, NSDictionary *info) {
     return ![uri isKindOfClass:NSString.class] || ![uri hasPrefix:@"spotify:"] || [track.uri isEqual:uri];
 }
 
-// The system reads ordinary artwork between animated offers, including on a setter ahead of the player report.
-MPMediaItemArtwork *SGLockMotionStillForInfo(NSDictionary *info) {
-    SGLockArtwork choice = atomic_load(&sg_choice);
-    if (!motionOn(choice) || (choice == SGLockArtworkMotionLyrics && SGFlag(SGKeyLockScreenKeepWidgetCover, NO))) return nil;
-    id animated = info[MPNowPlayingInfoProperty3x4AnimatedArtwork] ?: info[MPNowPlayingInfoProperty1x1AnimatedArtwork];
-    if (animated) return objc_getAssociatedObject(animated, &sg_posterStillKey);
-    if (choice != SGLockArtworkMotion) return nil;
+static MPMediaItemArtwork *standaloneStill(NSDictionary *info) {
     @synchronized (SGLockCoverOffer.class) {
         BOOL current = matchesInfo(sg_currentCover, info), next = matchesInfo(sg_nextCover, info);
         if (current == next) return nil;
         return objc_getAssociatedObject(current ? sg_currentCover : sg_nextCover, &sg_posterStillKey);
     }
+}
+
+// The system reads ordinary artwork between animated offers, including on a setter ahead of the player report.
+MPMediaItemArtwork *SGLockMotionStillForInfo(NSDictionary *info) {
+    SGLockArtwork choice = atomic_load(&sg_choice);
+    if (!motionOn(choice) || SGFlag(SGKeyLockScreenKeepWidgetCover, NO)) return nil;
+    id animated = info[MPNowPlayingInfoProperty3x4AnimatedArtwork] ?: info[MPNowPlayingInfoProperty1x1AnimatedArtwork];
+    if (animated) return objc_getAssociatedObject(animated, &sg_posterStillKey);
+    return choice == SGLockArtworkMotion ? standaloneStill(info) : nil;
 }
 
 API_AVAILABLE(ios(26.0))
@@ -215,9 +223,8 @@ static void applyChoice(SGLockArtwork choice) {
     if (sg_choice == SGLockArtworkMotion) {
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
         // Clearing an animated extra resends its own dictionary. A standalone still has no extra to clear.
-        restore = !info[MPMediaItemPropertyArtwork] && !info[MPNowPlayingInfoProperty3x4AnimatedArtwork]
-            && !info[MPNowPlayingInfoProperty1x1AnimatedArtwork]
-            && SGLockMotionStillForInfo(info);
+        restore = !info[MPNowPlayingInfoProperty3x4AnimatedArtwork] && !info[MPNowPlayingInfoProperty1x1AnimatedArtwork]
+            && standaloneStill(info);
         @synchronized (SGLockCoverOffer.class) { sg_currentCover = sg_nextCover = nil; }
     }
     sg_choice = choice;
@@ -754,18 +761,23 @@ static void startLockMotion(void) {
             resolveMissingStill();
             retryPresentation();
         }];
+        __block BOOL keepWidgetCover = SGFlag(SGKeyLockScreenKeepWidgetCover, NO);
         // Heard on the writing thread and handed to main without waiting: a main-queue observer makes every
         // background defaults write wait for main, which deadlocks launch while main waits on Spotify's CoreThread.
         SGLockArtworkObserve(^(NSNotification *note) {
             SGPrefsChanged();
             if (SGLockScreenArtwork() == SGLockArtworkOff && atomic_load(&sg_choice) == SGLockArtworkOff) return;
-            dispatch_async(dispatch_get_main_queue(), ^{
+            dispatch_block_t reconcile = ^{
                 SGLockArtwork choice = SGLockScreenArtwork();
                 if (choice == SGLockArtworkOff && sg_choice == SGLockArtworkOff) return;
                 SGLyricsBackgroundStyle background = SGLyricsBackgroundRead(@"spotifyglass.lockscreen.background");
                 BOOL changed = ![SGLyricsBackgroundIdentity(background) isEqual:SGLyricsBackgroundIdentity(sg_background)];
                 sg_background = background;
+                BOOL nowKeep = SGFlag(SGKeyLockScreenKeepWidgetCover, NO);
+                BOOL widgetChanged = nowKeep != keepWidgetCover;
+                keepWidgetCover = nowKeep;
                 if (choice == sg_choice) {
+                    if (widgetChanged && !SGLockArtworkShowsLyrics(choice)) SGNowPlayingResend(nil, nil);
                     if (!changed || !sg_fallbackPicture) return;
                     cancelPresentation(NO);
                     if (sg_title.length) SGNowPlayingSetExtras(@"motion", nil, sg_title);
@@ -789,7 +801,8 @@ static void startLockMotion(void) {
                         SGNowPlayingSetExtras(@"motion", nil, nil);
                     }
                 }
-            });
+            };
+            dispatch_async(dispatch_get_main_queue(), reconcile);
         });
     }
 }

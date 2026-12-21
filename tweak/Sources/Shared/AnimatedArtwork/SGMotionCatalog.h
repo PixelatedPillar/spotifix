@@ -12,8 +12,8 @@ void SGMotionPageDetail(NSString *artist, NSString *album, NSURL *address, CGFlo
 void SGMotionPageStill(NSString *artist, NSString *album, NSString *uri, SGMotionIdentifierOutcome outcome, CGFloat pixels,
                        void (^done)(UIImage *image, UIColor *background));
 
-// Main queue. Only an unambiguous, exact artist AND edition match supplies notes.
-// The dictionary contains plain-text "short" and "standard", or is nil.
+// Main queue. Only an unambiguous, exact artist AND edition match supplies metadata.
+// Optional plain-text fields: "short" and "standard" together, "genre" independently.
 // Edition evidence keys: trackCount, releaseYear, explicit (NSNumber, absent
 // when unknown). Count, year and the page-established explicit flag are all
 // required and must agree. Unknown rating never authorizes a note.
@@ -30,9 +30,11 @@ typedef NS_ENUM(NSUInteger, SGMotionArtistArtworkOutcome) {
     SGMotionArtistArtworkMetadataFailed,
     SGMotionArtistArtworkPartial,
 };
-// When both assets are requested the first available one may arrive as Partial.
-// The terminal callback always includes all available assets.
-void SGMotionArtistArtwork(NSString *artist, NSArray<NSString *> *titles, CGFloat pixels,
+// Main thread. A uniquely matched page can reopen without waiting for rows.
+BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist);
+// `tracks` matches against top songs instead of releases. The first available asset may
+// arrive as Partial; the terminal callback always includes all available assets.
+void SGMotionArtistArtwork(NSString *pageID, NSString *artist, NSArray<NSString *> *titles, BOOL tracks, CGFloat pixels,
                           BOOL photo, BOOL motion, void (^done)(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome));
 // New release rows may re-evaluate a NeedsEvidence result. Metadata failures are
 // not cached: a new page can retry them. Finished includes failed asset attempts.

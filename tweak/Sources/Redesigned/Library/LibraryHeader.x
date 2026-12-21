@@ -3,7 +3,7 @@
 // that opens the side drawer at the trailing edge. Neither the soft scroll edge nor the translucent scrim
 // hides the sort row through gaps between the chips, so the root backs them with the page surface.
 //
-// The filter chips under the row stay Spotify's, untouched. They were taken out when the redesign was first
+// The filter chips under the row stay Spotify's. They were taken out when the redesign was first
 // built and the header closed up by the 49pt they left, and sorting a library turned out to be something the
 // page cannot do without (issue #20). Spotify already draws them on the system's own glass
 // (Reprise_LiquidGlassKit.LiquidGlass.ChipGlassView, trees/clean/library/03.txt:1210), so they belong here as
@@ -71,7 +71,10 @@
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Library.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Kit/SGRPass.h"
+#import "Redesigned/Theme/SGRTheme.h"
+#import "Shared/AppBackground/SGAppBackgroundView.h"
 
 // Spotify's own inset for the header's controls: a 48pt button flush against the header's trailing edge has its
 // 24pt glyph 20pt from the screen, and the 32pt avatar inside its own 48pt box 16pt from it, which is the
@@ -102,7 +105,7 @@ void SGRLibraryClearScrim(UIView *header) {
 }
 
 UIScrollView *SGRLibraryListIn(UIView *page) {
-    UIView *found = SGRFindByIdentifier(page, @"YourLibraryContent.collectionView", &kListKey);
+    UIView *found = SGRFindByIdentifier(page, SGRLibraryListIdentifier, &kListKey);
     return [found isKindOfClass:UIScrollView.class] ? (UIScrollView *)found : nil;
 }
 
@@ -481,6 +484,89 @@ static UIView *folderHeader(UIView *page) {
 }
 
 static char kRaising, kReserve, kWritten, kFade, kBackingKey;
+static void paintHeaderLayers(CAGradientLayer *fade, CALayer *backing, SGRThemePalette *palette, SGAppBackgroundView *host) {
+    UIColor *canvas = palette.canvas ?: UIColor.blackColor;
+    if (fade) {
+        fade.hidden = host != nil;
+        NSArray *colors = @[(id)[canvas colorWithAlphaComponent:0.90].CGColor,
+            (id)[canvas colorWithAlphaComponent:0.86].CGColor, (id)UIColor.clearColor.CGColor];
+        if (![fade.colors isEqual:colors]) fade.colors = colors;
+    }
+    if (backing) {
+        backing.backgroundColor = host ? NULL : canvas.CGColor;
+        [host coverBacking:backing];
+        backing.sublayers.firstObject.backgroundColor = (palette.hairline ?: SGRStockHairline()).CGColor;
+    }
+}
+
+// Only the header owns the snapshots. A native layout may replace either the layer or its stops.
+static char kNativeFades;
+static void paintScrim(UIView *header, CAGradientLayer *layer, UIColor *canvas) {
+    NSMapTable *saved = objc_getAssociatedObject(header, &kNativeFades);
+    NSArray *previous = [saved objectForKey:layer];
+    NSArray *original = [layer.colors isEqual:previous.lastObject] ? previous.firstObject : layer.colors;
+    if (!original.count) return;
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:original.count];
+    for (id stop in original) {
+        CGColorRef color = (__bridge CGColorRef)stop;
+        CGFloat alpha = CGColorGetAlpha(color), white;
+        if (alpha && (![[UIColor colorWithCGColor:color] getWhite:&white alpha:NULL] || white > 0.10)) return;
+        [colors addObject:(id)[canvas colorWithAlphaComponent:alpha * CGColorGetAlpha(canvas.CGColor)].CGColor];
+    }
+    if ([layer.colors isEqual:colors]) return;
+    if (!saved) {
+        saved = NSMapTable.weakToStrongObjectsMapTable;
+        objc_setAssociatedObject(header, &kNativeFades, saved, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [saved setObject:@[original, colors] forKey:layer];
+    layer.colors = colors;
+}
+
+static void paintScrimTree(UIView *header, CALayer *layer, UIColor *canvas) {
+    if ([layer isKindOfClass:CAGradientLayer.class]) paintScrim(header, (id)layer, canvas);
+    for (CALayer *sub in layer.sublayers) paintScrimTree(header, sub, canvas);
+}
+
+void SGRLibraryRefreshHeaderLayers(UIView *header) {
+    CAGradientLayer *fade = objc_getAssociatedObject(header, &kFade);
+    CALayer *backing = objc_getAssociatedObject(header, &kBackingKey);
+    NSMapTable *saved = objc_getAssociatedObject(header, &kNativeFades);
+    SGRThemePalette *palette = SGRThemeEnabled() && header.window ? SGRThemeForPage(@"library") : nil;
+    SGAppBackgroundView *host = backing && !backing.hidden ? SGBackgroundForRoot(SGRLibraryPageAbove(header)) : nil;
+    UIColor *canvas = host ? UIColor.clearColor : palette.canvas;
+    if (!fade && !backing && !canvas && !saved) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    paintHeaderLayers(fade, backing, palette, host);
+    if (canvas) {
+        for (CALayer *layer in header.layer.sublayers) {
+            if (layer == fade) continue;
+            if ([layer isKindOfClass:CAGradientLayer.class]) paintScrim(header, (id)layer, canvas);
+            else if ([layer.delegate isKindOfClass:objc_lookUpClass("_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView")])
+                paintScrimTree(header, layer, canvas);
+        }
+    } else if (saved) {
+        for (CAGradientLayer *layer in saved) {
+            NSArray *record = [saved objectForKey:layer];
+            if ([layer.colors isEqual:record.lastObject]) layer.colors = record.firstObject;
+        }
+        objc_setAssociatedObject(header, &kNativeFades, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [CATransaction commit];
+}
+
+static CAGradientLayer *libraryFade(UIView *header) {
+    CAGradientLayer *fade = objc_getAssociatedObject(header, &kFade);
+    if (!fade) {
+        fade = [CAGradientLayer layer];
+        fade.locations = @[@0, @0.53, @1];
+        [header.layer insertSublayer:fade atIndex:0];
+        objc_setAssociatedObject(header, &kFade, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGRLibraryRefreshHeaderLayers(header);
+    } else if (SGRThemeStyle) SGRLibraryRefreshHeaderLayers(header);
+    return fade;
+}
+
 static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *header, UIView *filters);
 static void raiseList(UIView *page, UIView *header) {
     UIView *content = SGRChildOfClass(page, NSClassFromString(@"_TtC21YourLibrary_CommonKit22YourLibraryContentView"));
@@ -493,16 +579,7 @@ static void raiseList(UIView *page, UIView *header) {
     for (UIView *v in filters ? @[filters, filters.subviews.firstObject ?: filters] : @[]) {
         SGRHoldClear(v);
     }
-    CAGradientLayer *fade = objc_getAssociatedObject(header, &kFade);
-    if (!fade) {
-        fade = [CAGradientLayer layer];
-        fade.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.90].CGColor,
-                        (id)[UIColor colorWithWhite:0 alpha:0.86].CGColor,
-                        (id)UIColor.clearColor.CGColor];
-        fade.locations = @[@0, @0.53, @1];
-        [header.layer insertSublayer:fade atIndex:0];
-        objc_setAssociatedObject(header, &kFade, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    CAGradientLayer *fade = libraryFade(header);
     CGRect band = header.bounds;
     if (filters) band.size.height = MIN(band.size.height, MAX(0, CGRectGetMinY(filters.frame)));
     if (!CGRectEqualToRect(band, fade.frame)) fade.frame = band;
@@ -521,27 +598,47 @@ static void raiseList(UIView *page, UIView *header) {
 }
 
 static void backRootChips(UIView *header, UIView *filters) {
+    if (SGRThemeStyle) SGRLibraryThemeFilters(filters);
     CALayer *backing = objc_getAssociatedObject(header, &kBackingKey);
     if (!filters || filters.hidden || objc_getAssociatedObject(filters, &kFoldedKey)) {
+        BOOL visible = backing && !backing.hidden;
         backing.hidden = YES;
+        if (visible || SGRThemeStyle) SGRLibraryRefreshHeaderLayers(header);
         return;
     }
+    BOOL created = !backing;
     if (!backing) {
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            [NSNotificationCenter.defaultCenter addObserverForName:SGBackgroundHostDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+                if (![note.object isKindOfClass:objc_lookUpClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView")]) return;
+                UIView *live = SGRLibraryRootHeaderIn(note.object);
+                if (live) SGRLibraryRefreshHeaderLayers(live);
+            }];
+        });
         backing = [CALayer layer];
-        backing.backgroundColor = UIColor.blackColor.CGColor;
         backing.zPosition = -1;
+        backing.masksToBounds = YES;
+        CALayer *divider = [CALayer layer];
+        [backing addSublayer:divider];
         [header.layer insertSublayer:backing atIndex:0];
         objc_setAssociatedObject(header, &kBackingKey, backing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGRect frame = header.bounds;
     frame.size.height = CGRectGetMaxY(SGFrameIn(filters, header)) - CGRectGetMinY(frame);
-    if (backing.hidden || !CGRectEqualToRect(backing.frame, frame)) {
+    CALayer *divider = backing.sublayers.firstObject;
+    CGFloat pixel = 1 / MAX(1, header.traitCollection.displayScale);
+    CGRect edge = CGRectMake(SGRSideMargin, frame.size.height - pixel, MAX(0, frame.size.width - 2 * SGRSideMargin), pixel);
+    BOOL changed = created || backing.hidden || !CGRectEqualToRect(backing.frame, frame) || !CGRectEqualToRect(divider.frame, edge);
+    if (changed) {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         backing.hidden = NO;
         backing.frame = frame;
+        divider.frame = edge;
         [CATransaction commit];
     }
+    if (changed || SGRThemeStyle || SGBackgroundForRoot(SGRLibraryPageAbove(header))) SGRLibraryRefreshHeaderLayers(header);
     SGRLibraryWatchFilterChanges(filters);
 }
 
@@ -606,6 +703,7 @@ static void reconcileChildPass(UIScrollView *list, UIView *page, UIView *header)
 }
 
 static void layoutRoot(UIView *page) {
+    if (SGRThemeStyle) SGRLibraryThemeList(SGRLibraryListIn(page));
     UIView *header = SGRLibraryRootHeaderIn(page);
     if (!header) return;
     // 9.2.0's stack sizes the header on a pass of its own, after the page's, so it is laid out first here: the
@@ -642,6 +740,7 @@ static void layoutRoot(UIView *page) {
 static void layoutFolder(UIView *page) {
     UIView *header = folderHeader(page);
     if (!header) return;
+    if (SGRThemeStyle) SGRLibraryThemeFilters(filterRow(header));
     [header layoutIfNeeded];
     SGRLibraryClearScrim(header);
     SGApplyPageWash(SGRLibraryListIn(page), header);
@@ -665,6 +764,9 @@ static void layoutFolder(UIView *page) {
 - (void)layoutSubviews {
     %orig;
     layoutRoot((UIView *)self);
+    UIView *page = (UIView *)self;
+    if ([NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbient])
+        SGRLayoutPageAmbient(page, page, SGRLibraryListIn(page));
 }
 %end
 
@@ -680,7 +782,11 @@ static void layoutFolder(UIView *page) {
     %orig;
     UIView *header = (UIView *)self;
     UIView *page = SGRLibraryPageAbove(header);
-    if (!page) return;
+    if (!page) {
+        if (SGRThemeStyle) SGRLibraryRefreshHeaderLayers(header);
+        return;
+    }
+    if (SGRThemeStyle) SGRLibraryThemeList(SGRLibraryListIn(page));
     NSArray<UIView *> *trailing = placeRoot(header);
     backRootChips(header, filterRow(header));
     reconcileChildPass(SGRLibraryListIn(page), page, header);
@@ -732,6 +838,7 @@ static void layoutFolder(UIView *page) {
 - (void)layoutSubviews {
     %orig;
     UIScrollView *list = (id)self;
+    if (SGRThemeStyle) SGRLibraryThemeList(list);
     UIView *page = list.superview.superview;
     if (!list.window || list.superview.frame.origin.y != 0 || objc_getAssociatedObject(list, &kRaising)) return;
     UIView *header = SGRLibraryRootHeaderIn(page);

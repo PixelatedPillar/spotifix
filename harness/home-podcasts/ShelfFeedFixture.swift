@@ -50,6 +50,25 @@ final class ShelfFeedGeneration: NSObject {
     fileprivate init(_ model: ContentSnapshot) { self.model = model }
 }
 
+@MainActor @objc(ShelfSwiftSource)
+final class ShelfSwiftSource: NSObject {
+    private let source: UICollectionViewDiffableDataSource<Int, Int>
+
+    @objc(initWithList:provider:)
+    init(list: UICollectionView, provider: @escaping (UICollectionView, IndexPath, NSNumber) -> UICollectionViewCell) {
+        source = UICollectionViewDiffableDataSource<Int, Int>(collectionView: list) { list, path, item in
+            provider(list, path, NSNumber(value: item))
+        }
+    }
+
+    @objc(apply:completion:)
+    func apply(_ generation: ShelfFeedGeneration, completion: @escaping () -> Void) {
+        source.apply(generation.model.dataSourceSnapshot, animatingDifferences: false, completion: completion)
+    }
+
+    @objc var numberOfItems: Int { source.snapshot().numberOfItems }
+}
+
 // Only Spotify's model is a fixture. HomeFeed's ivar traversal, Swift reflection, enum and heading
 // extraction are compiled unchanged into the executable, alongside UIKit's real diffable source.
 @objc(ShelfFeedFixture)

@@ -249,8 +249,14 @@ void harnessDeliverTranslations(void) {
     for (void (^deliver)(void) in pending.reverseObjectEnumerator) deliver();
 }
 NSUInteger harnessAutomaticTranslations;
+#if SG_CLOVER
+BOOL (^harnessMayTranslate)(void);
+#endif
 void SGRAutoTranslateWithoutView(NSString *track, NSArray<SGKaraokeLine *> *lines, BOOL (^mayContinue)(void), void (^loaded)(void)) {
     harnessAutomaticTranslations++;
+#if SG_CLOVER
+    harnessMayTranslate = mayContinue;
+#endif
     SGLyricsLoadTranslation(track, SGLyricsGeminiLanguage(), lines, mayContinue, loaded);
 }
 // The redesign's choice of pronunciation; off unless a check sets it.

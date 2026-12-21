@@ -134,8 +134,9 @@ static const NSInteger SGKaraokeMaxTimeMs = 86400000;
 @property (nonatomic, copy) NSArray<SGKaraokeWord *> *words;
 @property (nonatomic) NSInteger start, end;
 // The voice singing the line, named as the source names it ("v1", "v2"), nil when it names none.
-// SGKaraokeAlignVoices turns these into alignments; nothing else reads it.
 @property (nonatomic, copy) NSString *voice;
+// First appearance, independent of the side. Group numbers start at one; zero means a soloist.
+@property (nonatomic) NSUInteger voiceIndex, groupNumber;
 @property (nonatomic) SGKaraokeAlign align;
 // How finely the source timed it; the words of a line built here from timed words are timed.
 @property (nonatomic) SGKaraokeTiming timing;
@@ -179,6 +180,7 @@ NSInteger SGKaraokeSungEnd(SGKaraokeLine *line);
 NSInteger SGKaraokeLeadLine(NSArray<SGKaraokeLine *> *lines, NSInteger ms);
 // Past a line's end by this much, with the next line at least this far off, the lock screen lets the line go.
 static const NSInteger SGKaraokeBreakMs = 4000;
+static const NSInteger SGLyricsPageBreakMs = 3000;
 // The ms after `position` at which the lock screen's line can next change, -1 for never: where SGKaraokeLeadLine
 // or a break turns over (each line's start, SGKaraokeBreakMs before it, its sung end, and a ms past
 // SGKaraokeBreakMs after its end and its sung end), and the word starts of line `wordsOf`, -1 for none. Some are
@@ -187,9 +189,12 @@ NSInteger SGKaraokeMsToChange(NSArray<SGKaraokeLine *> *lines, NSInteger positio
 // Whether the text is written in a script that does not space its words, so the pieces of a line
 // are words in their own right rather than halves of one.
 BOOL SGKaraokeUnspacedScript(NSString *text);
-// Gives every line the alignment its voice earns: the voice heard first leads, the next one to be
-// named trails, and any after that lead again. A track naming one voice or none is left alone.
+BOOL SGKaraokeNeedsSpace(NSString *left, NSString *right);
+// Only for newly parsed clocks, before publication.
+BOOL SGKaraokeRepairClocks(NSArray<SGKaraokeLine *> *lines, NSInteger limitMs);
+// Named voices alternate sides in first-heard order; unnamed providers keep explicit alignment.
 void SGKaraokeAlignVoices(NSArray<SGKaraokeLine *> *lines);
+BOOL SGKaraokeIsBreak(NSString *text);
 
 // A color-lyrics body, protobuf or JSON, as lines: timed by the line where Spotify synced it, plain
 // (SGKaraokeTimingNone) where it did not; nil for a body with no lines.
@@ -202,6 +207,7 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesFromBody(NSData *body);
 @property (nonatomic) NSInteger start, end;
 @property (nonatomic) BOOL spaceBefore, spaceAfter;
 @end
+void SGKaraokeRestoreSpaces(NSArray<SGKaraokePiece *> *pieces, NSString *original);
 // A line timed by the word from its pieces. A piece with no space between it and the one before runs
 // on into that one's word ("wan", "ted" is "wanted"), sung until the later of the two ends; a piece of
 // an unspaced script is a word of its own, joined to the one before. The line ends at `end`, or at its

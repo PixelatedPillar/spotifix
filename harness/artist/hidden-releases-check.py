@@ -25,15 +25,17 @@ def main():
         device = stack.enter_context(simulator("create", "Artist hidden releases check",
                                               "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", runtime))
         run("xcrun", "simctl", "install", device, str(workspace / "ArtistHarness.app"))
-        result = subprocess.run([
-            "xcrun", "simctl", "launch", "--console", "--terminate-running-process", device, "com.vojta.artistharness",
-            "verify-hidden-releases", "-AppleLanguages", "(en)",
-            "-spotifyglass.redesign.artist.logo", "NO", "-spotifyglass.redesign.artist.motion", "NO"],
-            capture_output=True, text=True, timeout=120)
-        log = result.stdout + result.stderr
-        print(log, flush=True)
-        if result.returncode or "[harness] PASS artist hidden releases:" not in log or "[harness] FAIL" in log:
-            raise SystemExit(f"hidden releases check failed ({result.returncode})")
+        for mode in ("sections", "play", "hidden-releases", "discography"):
+            result = subprocess.run([
+                "xcrun", "simctl", "launch", "--console", "--terminate-running-process", device, "com.vojta.artistharness",
+                f"verify-{mode}", "-AppleLanguages", "(en)",
+                "-spotifyglass.redesign.artist.logo", "NO", "-spotifyglass.redesign.artist.motion", "NO"],
+                capture_output=True, text=True, timeout=120)
+            log = result.stdout + result.stderr
+            print(log, flush=True)
+            marker = f"[harness] PASS artist {mode.replace('-', ' ')}" + (" " if mode == "play" else ":")
+            if result.returncode or marker not in log or "[harness] FAIL" in log:
+                raise SystemExit(f"{mode} check failed ({result.returncode})")
 
 
 if __name__ == "__main__":

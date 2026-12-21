@@ -9,22 +9,46 @@
 //     ArtistField.x     the photo's field behind the whole page, the page kept clear on it, the tab strip
 //                       gone (the Music list is the page), the flags the screen forces
 //     ArtistHeader.x    the header: the photo full bleed dissolving into the field, and the Kit's
-//                       SGRHeaderInfo over it -- the name, the listeners, shuffle, a white Play and Follow
+//                       SGRHeaderInfo over it -- the name, the listeners, Info, Play and Follow
 //     ArtistSections.x  the sections the Music list carries that are not the artist's music: its videos, and
 //                       the Artist pick, the Release Countdown and About when asked
-//     ArtistFollow.x    whether the artist is followed, from Spotify's collection, for Follow's glyph
 //     ArtistSettings.m  the Artists page of Mod Settings: the switches below, and round Play's cut-out and its
 //                       accent fill (SGRKeyArtistCutOutPlay, SGRKeyAccentPlay in Kit/SGRHeaderInfo.h)
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI); the native look's do not then.
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Shared/AnimatedArtwork/SGArtworkSources.h"
+#import "Shared/ArtistProfile/SGArtistFollow.h"
+#import "Core/SGViewTree.h"
+#import "Redesigned/Theme/SGRTheme.h"
+#import "Redesigned/Kit/SGRAccent.h"
+
+static inline void SGRThemeArtistPopularRow(UIView *row) {
+    if (!SGRThemeStyle || !row.window) return;
+    SGRThemePalette *palette = SGRThemeForPage(@"detail");
+    if (palette.style != UIUserInterfaceStyleLight) return;
+    UIView *leading = SGFirstView(row, ^BOOL(UIView *view) {
+        return SGClassNamed(view.class, @"LeadingView") || [view.accessibilityIdentifier hasSuffix:@".LeadingView"];
+    });
+    UILabel *rank = (id)SGFirstView(leading, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && ((UILabel *)view).text.integerValue > 0;
+    });
+    if (!rank) return;
+    SGRThemeStyle(rank, palette.primary, nil);
+    UIView *title = SGFirstView(row, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqual:@"EncoreConsumerMobile.View.Granular.Title"] ||
+               SGClassIs(view.class, @"_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView");
+    });
+    SGForEachView(title, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class]) return;
+        UIColor *color = ((UILabel *)view).textColor;
+        SGRThemeStyle(view, SGRAccentIsToken(color) || color == palette.accent ? palette.accent : palette.primary, nil);
+    });
+}
 
 // Apple Music's logo in place of the artist's name (ArtistHeader.x); on until switched off.
 #define SGRKeyArtistLogo @"spotifyglass.redesign.artist.logo"
-// Motion is independent of the still-photo choice. On / off respectively.
-#define SGRKeyArtistMotion @"spotifyglass.redesign.artist.motion"
-#define SGRKeyArtistApplePhoto @"spotifyglass.redesign.artist.applePhoto"
 // What the redesign takes off the page, on until switched off: the videos in the Music list (ArtistSections.x)
 // and the Music / Video / Merch strip (ArtistField.x).
 #define SGRKeyArtistHideVideos @"spotifyglass.redesign.artist.hide.videos"
@@ -46,16 +70,14 @@ UIViewController *SGRArtistSettingsPage(void);
 UIView *SGRArtistPageOf(UIView *view);
 
 // ArtistField.x. The field belongs to the page `view` is on.
+@class SGRArtworkField;
+SGRArtworkField *SGRArtistField(UIView *view);
 //
 // The color the page's field is showing, SGRNeutralField() before one has been read.
 UIColor *SGRArtistFieldColor(UIView *view);
 // The artist's photo, for the page's field to take its color from. The same image again is a no-op.
 void SGRArtistSetArtwork(UIView *view, UIImage *image);
 
-// ArtistFollow.x. YES once Spotify's collection has said whether the user follows the page's artist, with
-// the answer; NO until then. The first call subscribes for the page's lifetime, and `changed` runs on the
-// main thread whenever the answer changes.
-BOOL SGRArtistFollowing(UIView *page, NSString *moreIdentifier, BOOL *following, void (^changed)(void));
 NSString *SGRArtistURI(UIView *page, NSString *moreIdentifier);
 // ArtistHeader.x. The artist of the page `page` (an SGRArtistPageOf), by SGRArtistURI from its header's ⋯, and the
 // name the header shows in `name` when asked; nil until the header has laid out on this page.

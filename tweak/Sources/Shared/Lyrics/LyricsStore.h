@@ -3,6 +3,10 @@
 #import <Foundation/Foundation.h>
 @class SGKaraokeLine, SGLyricsResult;
 
+static NSString *const SGLyricsCachePolicy = @"normalized-beats-coverage-catalog";
+static const NSTimeInterval SGLyricsRefreshSeconds = 30 * 24 * 60 * 60;
+static const NSTimeInterval SGLyricsWordRefreshSeconds = 90 * 24 * 60 * 60;
+
 // The codec preserves each translation's own language provenance, independently of preferences.
 NSDictionary *SGLyricsStoreEncode(NSArray<SGKaraokeLine *> *lines, NSString *credit);
 NSArray<SGKaraokeLine *> *SGLyricsStoreDecode(id record, NSString **credit);

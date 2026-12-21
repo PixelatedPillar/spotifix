@@ -24,6 +24,7 @@
 @property (nonatomic, copy) NSString *sampleStyleIdentifier;
 // Hides Spotify's own lyrics next to this view while it has lyrics to show, and brings them back when not.
 - (void)syncSiblings;
+@property (nonatomic) BOOL nativeLyricsFallback;
 // A retained but covered player page keeps its viewport, not its rendering clocks.
 @property (nonatomic) BOOL renderingSuspended;
 // Called as a finger starts to scroll the lines, for a host that hides its controls then.

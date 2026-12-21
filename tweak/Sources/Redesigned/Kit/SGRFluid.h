@@ -48,6 +48,8 @@ typedef NS_ENUM(NSInteger, SGRFluidActivity) {
 @property (nonatomic, copy) void (^backdropChanged)(NSTimeInterval duration);
 // The cover, blurred off the main thread and crossfaded in. Nil withdraws it, retaining the empty canvas.
 - (void)setArtwork:(UIImage *)image animated:(BOOL)animated;
+// Cancel any replacement while keeping the last presented cover on screen.
+- (void)retireArtwork;
 // Turning, or held still where it is. Off to begin with.
 @property (nonatomic) BOOL moving;
 @property (nonatomic) SGRFluidActivity activity;

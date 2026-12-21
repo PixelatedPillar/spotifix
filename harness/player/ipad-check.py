@@ -69,6 +69,8 @@ with tempfile.TemporaryDirectory(prefix="adaptive-player-") as temp:
     devices = [device for group in devices["devices"].values() for device in group]
     simulator = runpy.run_path(str(ROOT / "harness/sim-pool.py"))["simulator"]
     for model, prefix in [("iPad Pro 13-inch (M5)", "ipad"), ("iPhone 17 Pro", "iphone")]:
+        if os.environ.get("HARNESS_DEVICE_PHASE", prefix) != prefix:
+            continue
         source = next(device["udid"] for device in devices if device["name"] == model)
         with simulator("clone", f"Adaptive-{prefix}-{os.getpid()}", source) as udid:
             run("xcrun", "simctl", "install", udid, str(work / "player/PlayerHarness.app"))

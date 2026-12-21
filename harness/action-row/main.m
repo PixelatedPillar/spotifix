@@ -9,7 +9,7 @@
 //   words the label carries being the harness's own for each language (fixtureWord), not the lookup's;
 // - a row too narrow for the capsule with the usual gap puts a round Play in the capsule's place: swept a point at a
 //   time, the capsule shows both words whole down to where its buttons reach the page's sides, round from there on;
-// - add-to saved is a fixed 22pt accent disc with a dark check, drawn again in a new accent while it stays saved;
+// - add-to and shuffle use symbols, white while off and accent while on;
 // - the artist page's hold reads playing from the ivar, not the label.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -252,65 +252,32 @@ static void checkFitBoundary(UIWindow *window) {
           fixtureWord(NO), fixtureWord(YES), lastCapsule, slack, firstRound);
 }
 
-// The saved disc as drawn into the add button's glyph, read back: whether it is clear in the corner and just outside the
-// disc's edge, the color just inside that edge (copied out of the bitmap), and how many dark pixels the check has.
-typedef struct {
-    BOOL clear, edgeClear;
-    uint8_t edge[4];
-    NSUInteger dark;
-} SavedDisc;
-
-static SavedDisc readSavedDisc(SGRMirrorButton *add) {
+static void checkSymbol(SGRMirrorButton *button, UIColor *color) {
     UIImageView *glyph = nil;
-    for (UIView *v in add.subviews) if ([v isKindOfClass:UIImageView.class] && !v.hidden) glyph = (UIImageView *)v;
-    UIImage *image = glyph.image;
-    if (!image || image.isSymbolImage || !CGSizeEqualToSize(image.size, CGSizeMake(24, 24)) || !CGSizeEqualToSize(glyph.bounds.size, CGSizeMake(24, 24)))
-        HARNESS_FAIL(@"saved: the add button shows %@ (symbol %d) in %@, wanted the 24pt canvas with the 22pt disc", image, image.isSymbolImage, NSStringFromCGRect(glyph.frame));
-    CGFloat scale = image.scale;
-    size_t w = (size_t)(24 * scale), h = w;
-    uint8_t *pixels = calloc(w * h * 4, 1);
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(pixels, w, h, 8, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    CGContextDrawImage(context, CGRectMake(0, 0, w, h), image.CGImage);
-    uint8_t *(^at)(CGFloat, CGFloat) = ^uint8_t *(CGFloat x, CGFloat y) { return pixels + ((size_t)(y * scale) * w + (size_t)(x * scale)) * 4; };
-    SavedDisc disc = {.clear = at(0.5, 0.5)[3] == 0};
-    memcpy(disc.edge, at(2, 12), sizeof disc.edge);
-    for (CGFloat y = 7; y < 17; y += 0.5) for (CGFloat x = 7; x < 17; x += 0.5) { uint8_t *p = at(x, y); if (p[3] == 255 && p[0] < 40 && p[1] < 40 && p[2] < 40) disc.dark++; }
-    // Outside the disc: 0.5pt in from x = 1, the disc's edge, is still inside it; 0.5pt out of it is clear.
-    disc.edgeClear = at(0.4, 12)[3] < 128 && at(1.6, 12)[3] > 128;
-    CGContextRelease(context);
-    CGColorSpaceRelease(space);
-    free(pixels);
-    return disc;
+    for (UIView *v in button.subviews) if ([v isKindOfClass:UIImageView.class] && !v.hidden) glyph = (UIImageView *)v;
+    HARNESS_CHECK(glyph.image.isSymbolImage && [glyph.tintColor isEqual:color]);
 }
 
-// A 22pt disc in `rgb` (0xRRGGBB) with a dark check.
-static void checkSavedDisc(SGRMirrorButton *add, NSInteger rgb, NSString *shot) {
-    SavedDisc disc = readSavedDisc(add);
-    int want[] = {(int)(rgb >> 16) & 255, (int)(rgb >> 8) & 255, (int)rgb & 255};
-    BOOL color = disc.edge[3] == 255;
-    for (int i = 0; i < 3; i++) color = color && abs(disc.edge[i] - want[i]) <= 2;
-    if (!disc.clear || !color || !disc.dark || !disc.edgeClear)
-        HARNESS_FAIL(@"%@: corner clear %d, the edge %d %d %d, wanted %06lX, dark check pixels %lu, disc edge at 1pt %d", shot,
-                     disc.clear, disc.edge[0], disc.edge[1], disc.edge[2], (long)rgb, (unsigned long)disc.dark, disc.edgeClear);
-    NSLog(@"[harness] PASS %@: a 22pt %06lX disc with a dark check (%lu dark pixels)", shot, (long)rgb, (unsigned long)disc.dark);
-}
-
-// Saved in Spotify's green, then in another accent picked while it stays saved: the disc is drawn again in it.
 static void checkSaved(UIWindow *window) {
     SGRMirrorButton *add = mirrorsIn(sg_info).lastObject;
+    SGRMirrorButton *shuffle = mirrorsIn(sg_info).firstObject;
     harnessAccent = nil;
+    setShuffle(YES);
     setAddTo(1);
     feed();
-    checkSavedDisc(add, 0x1ED760, @"saved");
+    checkSymbol(shuffle, SGRAccent());
+    checkSymbol(add, SGRAccent());
     shoot(window, @"saved");
+    setShuffle(NO);
     harnessAccent = [UIColor colorWithRed:0xE9 / 255.0 green:0x1E / 255.0 blue:0x63 / 255.0 alpha:1];
     feed();
-    checkSavedDisc(add, 0xE91E63, @"saved-accent");
+    checkSymbol(shuffle, UIColor.whiteColor);
+    checkSymbol(add, harnessAccent);
     shoot(window, @"saved-accent");
     harnessAccent = nil;
     setAddTo(0);
     feed();
+    checkSymbol(add, UIColor.whiteColor);
 }
 
 // The artist page's hold reads whether Spotify is playing: from the button's own state, whatever its label says.
@@ -347,8 +314,9 @@ static void checkArtistFollow(UIWindow *window) {
     [sg_header addSubview:info];
     __block BOOL following = NO;
     info.trailingState = ^BOOL(BOOL *on) { *on = following; return YES; };
-    info.trailingOffSymbol = @"person.badge.plus";
-    info.trailingOnSymbol = @"person.fill.checkmark";
+    info.trailingOffSymbol = @"star";
+    info.trailingOnSymbol = @"star.fill";
+    info.artistControls = YES;
     UIControl *source = [UIControl new];
     [sg_shuffleHost addSubview:source];
     source.accessibilityLabel = @"Follow";
@@ -364,6 +332,7 @@ static void checkArtistFollow(UIWindow *window) {
         UITouch *touch = SGHarnessTouchDown(window, point);
         SGHarnessTouchUp(touch, point);
         HARNESS_CHECK(following == expected.boolValue);
+        checkSymbol(follow, following ? SGRAccent() : SGRSecondary());
         source.accessibilityLabel = following ? @"Following" : @"Follow";
         HARNESS_CHECK([follow.accessibilityLabel isEqual:source.accessibilityLabel]);
         HARNESS_CHECK(!!(follow.accessibilityTraits & UIAccessibilityTraitSelected) == following);

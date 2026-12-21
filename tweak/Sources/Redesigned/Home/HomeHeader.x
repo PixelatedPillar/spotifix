@@ -23,23 +23,27 @@
 #import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
+#import "Redesigned/Kit/SGRHeroVeil.h"
+#import "Redesigned/Kit/SGRStretchHero.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "SGRPageAmbient.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
 static const NSUInteger kTitleTries = 8;
 
-static char kTitleKey, kFocusFiltersKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
+static char kTitleKey, kCompactTitleKey, kFocusFiltersKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
 // The title row's pill: a glass capsule around the filter button and the avatar, 44pt tall, as the reference has
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
 static const CGFloat kPillHeight = 44, kPillButton = 44, kPillPad = 6;
-// The page's color behind the title (SGRHomeSetPageTint), fading to black over this height.
-static const CGFloat kTintHeight = 418;
+// The page's color behind the title, fading to black over this height.
+static const CGFloat kTintHeight = 480;
 
 // The Filter button, whose menu takes the pill's glass and the avatar beside it away while it is up, as an iOS 26
 // bar's group goes as one of its buttons' menus comes out of it (SGRGlassGroupMenuOpened).
@@ -1255,18 +1259,40 @@ static CGRect layoutPill(UIView *header, UIStackView *stack, UIView *face, CGRec
 
 #pragma mark - the page's color
 
-static UIColor *sg_pageTint;
+static char kListTintKey;
 static BOOL sg_followsPlayer;
 static __weak SGRHomeTintView *sg_tintView;
 
+@interface SGRHomePageTint ()
+@property (nonatomic, copy) NSString *filter;
+@end
+@implementation SGRHomePageTint
+- (void)setColor:(UIColor *)color {
+    if (color == _color || [color isEqual:_color]) return;
+    _color = color;
+    if (objc_getAssociatedObject(feedListIn(sg_tintView.superview), &kListTintKey) == self) paintTint(sg_tintView, YES);
+}
+@end
+
+SGRHomePageTint *SGRHomeTintForList(UICollectionView *list) {
+    if (!list) return nil;
+    SGRHomePageTint *binding = objc_getAssociatedObject(list, &kListTintKey);
+    if (!binding) {
+        binding = [SGRHomePageTint new];
+        objc_setAssociatedObject(list, &kListTintKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return binding;
+}
+
 static void paintTint(SGRHomeTintView *tint, BOOL animated) {
     CAGradientLayer *layer = (CAGradientLayer *)tint.layer;
-    UIColor *top = sg_pageTint ?: UIColor.blackColor;
+    UICollectionView *list = feedListIn(tint.superview);
+    UIColor *top = SGRHomeTintForList(list).color ?: UIColor.blackColor;
     UIColor *playing = sg_followsPlayer ? [SGRPalette playingColour] : nil;
     if (playing) top = playing;
     else if (legacyFeed() && tint.superview) {
         SGRHomeFridayPage *record = fridayPage(tint.superview, NO);
-        SGRHomeFridayArt *art = record.art;
+        SGRHomeFridayArt *art = record.art.list == list ? record.art : nil;
         UIStackView *stack = stackIn(record.holder.superview);
         UIColor *accent = nil;
         BOOL music = [selectedChip(stack, chips(stack), &accent).accessibilityIdentifier isEqual:@"home-feed-music-chip"];
@@ -1277,20 +1303,20 @@ static void paintTint(SGRHomeTintView *tint, BOOL animated) {
     // Hold the cover color behind the title and taper it to black across the first shelf.
     NSArray *colors = @[(id)top.CGColor, (id)[top colorWithAlphaComponent:0.73].CGColor,
                         (id)[top colorWithAlphaComponent:0.2].CGColor, (id)[top colorWithAlphaComponent:0].CGColor];
+    if (!animated || !tint.window) [layer removeAnimationForKey:@"colors"];
     if ([layer.colors isEqualToArray:colors]) return;
-    if (animated && tint.window) {
+    NSArray *visible = ((CAGradientLayer *)layer.presentationLayer).colors ?: layer.colors;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    layer.colors = colors;
+    if (animated && tint.window && visible.count == colors.count) {
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
-        fade.fromValue = layer.colors;
+        fade.fromValue = visible;
+        fade.toValue = colors;
         fade.duration = SGRCrossfade;
         [layer addAnimation:fade forKey:@"colors"];
     }
-    layer.colors = colors;
-}
-
-void SGRHomeSetPageTint(UIColor *color) {
-    if (color == sg_pageTint || [color isEqual:sg_pageTint]) return;
-    sg_pageTint = color;
-    if (sg_tintView) paintTint(sg_tintView, YES);
+    [CATransaction commit];
 }
 
 // The gradient at the back of the page's view (HomePageView, which holds the feed), the feed's own black cleared so
@@ -1310,10 +1336,9 @@ static void layoutTint(UIView *page) {
         objc_setAssociatedObject(page, &kTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (tint.superview != page) [page insertSubview:tint atIndex:0];
-    if (sg_tintView != tint || legacyFeed()) {
-        sg_tintView = tint;
-        paintTint(tint, NO);
-    }
+    BOOL retained = sg_tintView == tint;
+    sg_tintView = tint;
+    paintTint(tint, retained);
     CGRect frame = CGRectMake(0, 0, page.bounds.size.width, kTintHeight);
     if (!CGRectEqualToRect(tint.frame, frame)) tint.frame = frame;
     for (UIView *sub in page.subviews) {
@@ -1402,16 +1427,20 @@ static void fadeRing(UIView *glass, CGFloat alpha) {
 }
 
 static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift;
-static const CGFloat kFeedGap = 12;
+static const CGFloat kLegacyFeedGap = 12;
 
 static CGFloat feedAutoTopInset(UIScrollView *feed) {
     return MAX(0, feed.adjustedContentInset.top - feed.contentInset.top);
 }
 
 static void insetFeed(UIScrollView *feed) {
-    NSNumber *first = objc_getAssociatedObject(feed, &kFirstTop);
-    if (!first || objc_getAssociatedObject(feed, &kWritingInset)) return;
-    CGFloat extra = MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kFeedGap;
+    if (objc_getAssociatedObject(feed, &kWritingInset)) return;
+    CGFloat extra = SGRGrid;
+    if (SGBelowiOS26()) {
+        NSNumber *first = objc_getAssociatedObject(feed, &kFirstTop);
+        if (!first) return;
+        extra = MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap;
+    }
     UIEdgeInsets inset = feed.contentInset;
     NSNumber *written = objc_getAssociatedObject(feed, &kWrittenInset);
     CGFloat prior = written && fabs(written.doubleValue - inset.top) < 0.5 ?
@@ -1458,6 +1487,23 @@ static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {
     insetFeed(feed);
 }
 
+static __weak UIScrollView *sg_feed;
+static void shapeEdge(UIScrollView *feed);
+
+static void revealCompactTitle(UILabel *title) {
+    UILabel *compact = objc_getAssociatedObject(title.superview, &kCompactTitleKey);
+    if (!compact) return;
+    CGFloat alpha = SGEnabled(SGRKeyPageTitleWhenScrolled) ? SGRHeroVeilRamp(1 - title.alpha) : 0;
+    shapeEdge(alpha > 0 ? sg_feed : nil);
+    if (compact.alpha != alpha) [UIView performWithoutAnimation:^{ compact.alpha = alpha; }];
+    BOOL spoken = alpha >= 0.5;
+    if (compact.isAccessibilityElement != spoken) {
+        compact.isAccessibilityElement = spoken;
+        compact.accessibilityElementsHidden = !spoken;
+        title.isAccessibilityElement = !spoken;
+    }
+}
+
 static void followScroll(UIScrollView *scroll) {
     if (SGBelowiOS26()) insetFeed(scroll);
     UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
@@ -1470,6 +1516,7 @@ static void followScroll(UIScrollView *scroll) {
     BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds || (alpha > 0.5) != sg_glassShown;
     rise(title, up, alpha);
     if (SGRFocus()) riseFilters(sg_header, up, alpha);
+    revealCompactTitle(title);
     UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
     riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
     fadeRing(glass, alpha);
@@ -1519,11 +1566,17 @@ static BOOL keepTitle(void) {
 }
 
 static void shapeEdge(UIScrollView *feed) {
-    SGRHardTopEdge(feed);
     if (@available(iOS 26.0, *)) {
         UIView *header = sg_header;
         if (!header) return;
         UIScrollEdgeElementContainerInteraction *edge = objc_getAssociatedObject(header, &kEdgeKey);
+        if (!feed) {
+            if (edge) {
+                [header removeInteraction:edge];
+                objc_setAssociatedObject(header, &kEdgeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            return;
+        }
         if (!edge) {
             edge = [UIScrollEdgeElementContainerInteraction new];
             edge.edge = UIRectEdgeTop;
@@ -1543,8 +1596,8 @@ static void followFeed(UIScrollView *feed) {
         objc_setAssociatedObject(sg_feed, &kFollowerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     sg_feed = feed;
-    if (!feed) return;
-    if (keepTitle()) {
+    if (!feed || keepTitle()) {
+        if (feed) SGRHardTopEdge(feed);
         shapeEdge(feed);
         return;
     }
@@ -1580,6 +1633,20 @@ static void followFeed(UIScrollView *feed) {
 
 static void sendFilter(UIView *root, UIStackView *stack, UICollectionView *list) {
     NSDictionary *selection = list && followingChosen(stack) ? @{SGRHomeFollowingListKey: list} : nil;
+    if (list && stack) {
+        NSString *filter = selection ? @"home-feed-music-following-chip" : selectedChip(stack, chips(stack), NULL).accessibilityIdentifier ?: kDefaultChip;
+        SGRHomePageTint *binding = SGRHomeTintForList(list);
+        if (binding.filter && ![binding.filter isEqual:filter]) {
+            objc_setAssociatedObject(list, &kListTintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            binding = SGRHomeTintForList(list);
+            if (legacyFeed()) {
+                fridayPage(list.superview, NO).art = nil;
+                SGRHomeContentChanged(list);
+            }
+            if (list == feedListIn(sg_tintView.superview)) paintTint(sg_tintView, YES);
+        }
+        binding.filter = filter;
+    }
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeFilterResolved object:root userInfo:selection];
 }
 
@@ -1625,7 +1692,11 @@ static void reconcileHome(UIView *root) {
     if (root == sg_pageView && list != sg_feed) {
         followFeed(list);
     }
-    if (root == sg_pageView && SGBelowiOS26()) liftFeed(root, sg_header.superview, list);
+    if (root == sg_pageView && list) {
+        if (SGBelowiOS26()) liftFeed(root, sg_header.superview, list);
+        else if (SGRHomeLook()) insetFeed(list);
+        if (SGRHomeLook()) SGRLayoutFeedIndicator(list);
+    }
     SGRHomeGlassHolder *holder = holderIn(root);
     if (holder) {
         watchUnshown(holder, unshown);
@@ -1633,6 +1704,7 @@ static void reconcileHome(UIView *root) {
     }
     if (root == sg_pageView && SGRHomeLook() && [page.accessibilityIdentifier hasPrefix:@"HomePageView"] &&
         (!legacyFeed() || holder.page == page)) layoutTint(page);
+    if (root == sg_pageView) SGRLayoutPageAmbient(root, page, list);
 }
 
 static void layoutHeader(UIViewController *page);
@@ -1906,7 +1978,31 @@ static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *
     CGFloat width = MAX(0, trailing - SGRSideMargin);
     CGFloat height = ceil(title.font.lineHeight);
     place(title, CGRectMake(SGRHeaderX(safe, rtl, SGRSideMargin, width), round(CGRectGetMidY(untransformed(stack)) - height / 2), width, height));
-    if (SGRFocus() && SGRHomeLook()) title.hidden = placeFilters(header, stack, title, CGRectGetMidY(untransformed(stack)), width);
+    if (SGRFocus() && SGRHomeLook()) {
+        title.hidden = placeFilters(header, stack, title, CGRectGetMidY(untransformed(stack)), width);
+        return;
+    }
+    if (SGBelowiOS26() || !SGRHomeLook() || keepTitle()) return;
+    UILabel *compact = objc_getAssociatedObject(header, &kCompactTitleKey);
+    if (!compact) {
+        compact = [UILabel new];
+        compact.textAlignment = NSTextAlignmentCenter;
+        compact.userInteractionEnabled = NO;
+        compact.accessibilityTraits = UIAccessibilityTraitHeader;
+        compact.isAccessibilityElement = NO;
+        compact.accessibilityElementsHidden = YES;
+        compact.alpha = 0;
+        [header addSubview:compact];
+        objc_setAssociatedObject(header, &kCompactTitleKey, compact, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (![compact.text isEqual:title.text]) compact.text = title.text;
+    if (![compact.textColor isEqual:title.textColor]) compact.textColor = title.textColor;
+    UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
+        scaledFontForFont:[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]
+        maximumPointSize:title.font.pointSize compatibleWithTraitCollection:header.traitCollection];
+    if (![compact.font isEqual:font]) compact.font = font;
+    CGFloat compactWidth = MAX(0, safe.size.width - 2 * SGRSideMargin);
+    place(compact, CGRectMake(CGRectGetMidX(safe) - compactWidth / 2, title.center.y - height / 2, compactWidth, height));
 }
 
 static UIView *faceIn(UIStackView *stack) {
@@ -1999,6 +2095,7 @@ static void layoutHeader(UIViewController *page) {
     UIFont *font = SGCategoryCappedFont(UIFontTextStyleLargeTitle, SGRHomeLook() ? UIFontWeightHeavy : UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
     placeRow(header, stack, face, title);
+    revealCompactTitle(title);
     reconcileHome(view);
 
     static dispatch_once_t once;
@@ -2083,6 +2180,19 @@ void SGRHomeContentChanged(UIView *view) {
 }
 %end
 
+%group SGRHomeThemeAppearance
+%hook _TtC19Home_FunkisPageImpl20FunkisViewController
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    if (SGRThemeEnabled()) [((UIViewController *)self).viewIfLoaded setNeedsLayout];
+}
+%end
+%end
+
+void SGRInstallHomeThemeAppearance(void) {
+    %init(SGRHomeThemeAppearance);
+}
+
 %hook _TtC19Home_FunkisPageImpl20FunkisViewController
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -2100,6 +2210,13 @@ void SGRHomeContentChanged(UIView *view) {
 %ctor {
     if (!SGRedesignedUI()) return;
     sg_followsPlayer = SGHidden(SGRKeyHomePlayingColour) && SGRHomeLook();
+    if (SGRedesignAvailable() && SGRHomeLook() && !keepTitle()) {
+        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                revealCompactTitle(objc_getAssociatedObject(sg_header, &kTitleKey));
+            });
+        }];
+    }
     if (sg_followsPlayer) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (sg_tintView) paintTint(sg_tintView, YES);

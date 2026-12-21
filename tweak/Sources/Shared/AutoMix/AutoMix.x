@@ -5,6 +5,7 @@
 #import "Shared/WireGuard/SGWGABI.h"
 #import "AutoMix.h"
 #import "SGTransitionFactsInternal.h"
+#import "SGTransitionActivity.h"
 
 static BOOL sg_transitionAPI;
 
@@ -205,8 +206,18 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         SGTransitionSettingsRead(&s);
         id next = SGPlayerState().future.firstObject;
         SGTransitionFacts *facts = SGAutoMixCurrentTransition();
+        SGTransitionActivity *activity = SGAutoMixCurrentActivity();
+        NSMutableDictionary *details = [@{
+            @"phase": @[@"Idle", @"Crossfading", @"Mixing"][activity.phase],
+            @"generation": @(activity.generation), @"hasProgress": @(activity.hasProgress),
+            @"progress": activity.hasProgress ? @(activity.progress) : (id)NSNull.null,
+            @"fromURI": activity.fromURI ?: NSNull.null, @"fromUID": activity.fromUID ?: NSNull.null,
+            @"toURI": activity.toURI ?: NSNull.null, @"toUID": activity.toUID ?: NSNull.null,
+        } mutableCopy];
+        SGAutoMixAddActivityDiagnostics(details);
         result = @{
             @"localPlayback" : @(SGPlayerPlaybackIsLocal()),
+            @"activity" : details,
             @"transition" : facts ? @{
                 @"fromURI": facts.fromURI, @"fromUID": facts.fromUID ?: NSNull.null,
                 @"toURI": facts.toURI, @"toUID": facts.toUID ?: NSNull.null,
@@ -242,5 +253,8 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         SGLog(@"automix: transition preference API unavailable; Spotify's Automix and Crossfade cannot be turned off for the engine");
     }
     if (SGFlag(SGKeyAutoMix, NO)) startProbe();
-    dispatch_async(dispatch_get_main_queue(), ^{ SGAutoMixStartTransitionObserver(); });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGAutoMixStartTransitionObserver();
+        SGAutoMixStartActivity();
+    });
 }

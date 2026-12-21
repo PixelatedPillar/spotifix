@@ -43,6 +43,7 @@ static BOOL sg_pageOpen = NO;
 static __weak UIView *sg_overlayFadedView;
 static BOOL sg_twoColumns = NO;
 static BOOL sg_hideVideoSwitch = NO;
+static BOOL hideDislike, hideChat;
 static BOOL sg_menuAvailable = YES;
 static __weak UIView *sg_emptyStripHost;
 static __weak UIView *sg_showingCover;
@@ -76,6 +77,8 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
 }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 BOOL SGHidden(NSString *key) {
+    if ([key isEqual:SGRKeyPlayerHideDislike]) return hideDislike;
+    if ([key isEqual:SGRKeyPlayerHideAIChat]) return hideChat;
     if ([key isEqualToString:SGRKeyPlayerLyricLine]) return harnessLyricLineEnv();
     return NO;
 }
@@ -380,6 +383,7 @@ static void runChecks(void) {
     UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 393, 852)];
     window.rootViewController = [UIViewController new];
     window.traitOverrides.userInterfaceIdiom = UIUserInterfaceIdiomPhone;
+    window.traitOverrides.displayScale = 3;
     window.hidden = NO;
 
     _TtC19NowPlaying_ViewImpl24NowPlayingViewController *npv = [_TtC19NowPlaying_ViewImpl24NowPlayingViewController new];
@@ -476,6 +480,33 @@ static void runChecks(void) {
     check([[videoBtn valueForKey:@"symbolName"] isEqualToString:@"play.rectangle"],
           [NSString stringWithFormat:@"no video surface -> play.rectangle (got %@)", [videoBtn valueForKey:@"symbolName"]]);
     check(sg_emptyStripHost == npv.view, @"nothing else paints in FloatingElementsUnit -> cover fills strip");
+
+    UIButton *chat = [[UIButton alloc] initWithFrame:CGRectMake(160, 2, 32, 32)];
+    chat.accessibilityIdentifier = @"npv_agent_button";
+    UIButton *dislike = [[UIButton alloc] initWithFrame:CGRectMake(200, 2, 32, 32)];
+    dislike.accessibilityIdentifier = @"feedback_headunit_right_ban_button_accessibility_identifier";
+    [floating.view addSubview:chat];
+    [info.view addSubview:dislike];
+    [floating viewDidLayoutSubviews];
+    check(isRestoredFromMask(chat) && isRestoredFromMask(dislike), @"both context actions initially available");
+    void (^applyContext)(void) = ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerContextChangedNotification object:nil];
+    };
+    hideDislike = YES;
+    applyContext();
+    check(isSuppressedByMask(dislike) && isRestoredFromMask(chat), @"hiding Dislike leaves Chat active");
+    hideDislike = NO;
+    hideChat = YES;
+    applyContext();
+    check(isRestoredFromMask(dislike) && isSuppressedByMask(chat) && sg_emptyStripHost == npv.view,
+          @"hiding Chat returns Dislike and reclaims the floating area");
+    chat.accessibilityIdentifier = @"Components.UI.CloseChatButton";
+    [floating viewDidLayoutSubviews];
+    check(isRestoredFromMask(chat) && more.userInteractionEnabled, @"reused control and menu stay available");
+    hideChat = NO;
+    [chat removeFromSuperview];
+    [dislike removeFromSuperview];
+    applyContext();
 
     // Star OFF: addSlot alpha=0 holds more at trailing edge (PlayerMenu.m puts more at addSlot.frame after title layout).
     sg_starAdd = NO;
@@ -1863,16 +1894,15 @@ static void runChecks(void) {
     exit(failed ? 1 : 0);
 }
 
-@interface FloatingCheckApp : UIResponder <UIApplicationDelegate>
+@interface FloatingCheckApp : UIResponder <UIWindowSceneDelegate>
 @end
 @implementation FloatingCheckApp
 - (void)startChecks { runChecks(); }
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     [self performSelector:@selector(startChecks) withObject:nil afterDelay:0];
-    return YES;
 }
 @end
 
 int main(int argc, char *argv[]) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(FloatingCheckApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
 }

@@ -3,6 +3,14 @@
 #import "Home.h"
 #import "HomeSizing.h"
 #import "harness-fail.h"
+#import "Settings/SGModPage.h"
+#include "rows.inc"
+
+UIViewController *SGTopController(void) { return nil; }
+UIViewController *SGRHomeSettingsPage(void) { return nil; }
+void SGShowPage(UIViewController *owner, UIViewController *page) {}
+
+static NSArray *feed;
 
 void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void));
 void CheckRetainedHomeColour(void (^show)(BOOL second), void (^expect)(UIColor *));
@@ -16,9 +24,10 @@ void SGRedesignForceFlags(NSString *owner, NSDictionary *flags) {}
 @interface SGRHomeFeed : NSObject
 @end
 @implementation SGRHomeFeed
-+ (NSArray *)sectionsOf:(id)page items:(NSArray *)items generation:(id)generation {
-    return @[@[@"musicPreview"]];
++ (NSArray *)sectionsOf:(id)page items:(NSArray *)items generation:(id)generation awaitingGeneration:(BOOL *)pending {
+    return feed ?: @[@[@"musicPreview"]];
 }
++ (NSArray *)sectionsOf:(id)page { return feed; }
 @end
 
 @interface _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController : UIViewController <UICollectionViewDelegate>
@@ -90,6 +99,34 @@ static UICollectionView *addFeed(_TtC19Home_FunkisPageImpl20FunkisViewController
     return list;
 }
 
+#include "shortcuts.inc"
+
+static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
+    BOOL kept = [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyHomeKeepTitle];
+    BOOL modern = SGRedesignAvailable() && look;
+    BOOL inlineTitle = modern && !kept && ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.noTitle"];
+    UILabel *large = nil, *compact = nil;
+    for (UILabel *label in header.subviews) {
+        if (![label isKindOfClass:UILabel.class] || ![label.text isEqual:@"홈"]) continue;
+        if (label.textAlignment == NSTextAlignmentCenter) compact = label;
+        else large = label;
+    }
+    HARNESS_CHECK(large && large.alpha == 1 && large.isAccessibilityElement && !compact.alpha && !compact.isAccessibilityElement);
+    CGFloat rest = -list.adjustedContentInset.top;
+    HARNESS_CHECK(list.contentInset.top == (modern ? 8 : 0) && list.contentOffset.y == rest);
+    list.contentOffset = CGPointMake(0, rest + large.bounds.size.height / 2);
+    HARNESS_CHECK(large.alpha == (kept ? 1 : 0.5));
+    if (inlineTitle) HARNESS_CHECK(compact.alpha > 0 && compact.alpha < 1);
+    list.contentOffset = CGPointMake(0, rest + 283);
+    HARNESS_CHECK(large.alpha == (kept ? 1 : 0) && compact.alpha == (inlineTitle ? 1 : 0));
+    if (inlineTitle) {
+        HARNESS_CHECK(!compact.hidden && compact.center.x == 160 && compact.center.y == 32);
+        HARNESS_CHECK(!compact.userInteractionEnabled && compact.isAccessibilityElement && !large.isAccessibilityElement);
+    }
+    list.contentOffset = CGPointMake(0, rest);
+    HARNESS_CHECK(large.alpha == 1 && large.isAccessibilityElement && !compact.alpha && !compact.isAccessibilityElement);
+}
+
 static void check(UIWindow *window) {
     // The resized Recents cell may start with an old estimate, then report
     // either its resolved height or the taller horizontal viewport.
@@ -104,9 +141,16 @@ static void check(UIWindow *window) {
     HARNESS_CHECK(SGRHomeShelfHeight(351, 180, 235, 180) == 351);
     HARNESS_CHECK(SGRHomeShelfHeight(290, 310, 235, 310) == 310);
     HARNESS_CHECK(SGRHomeShelfHeight(290, 262, 0, 262) == 290);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeShelvesSeen];
     BOOL look = ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.lookOff"];
     _TtC19Home_FunkisPageImpl20FunkisViewController *home = [_TtC19Home_FunkisPageImpl20FunkisViewController new];
     window.rootViewController = home;
+    UIView *tab = [UIView new];
+    tab.accessibilityIdentifier = @"TabBar.Item.Home";
+    UILabel *name = [UILabel new];
+    name.text = @"홈";
+    [tab addSubview:name];
+    [home.view addSubview:tab];
     UIView *wrapper = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 64)];
     UIView *header = [[FollowingHeader alloc] initWithFrame:wrapper.bounds];
     UIControl *music = chip(@"home-feed-music-chip"), *following = chip(@"home-feed-music-following-chip");
@@ -154,6 +198,7 @@ static void check(UIWindow *window) {
     selectChip(music, YES);
     [home viewDidLayoutSubviews];
     expectRelease(look);
+    checkHeader(header, list, look);
 
     UICollectionViewCell *reuse = [[cellClass alloc] initWithFrame:CGRectMake(0, 0, 320, 84)];
     UIView *element = [UIView new];
@@ -192,7 +237,7 @@ static void check(UIWindow *window) {
         UIView *page = originalPage.view;
         page.accessibilityIdentifier = @"HomePageView-playing";
         [originalPage viewDidLayoutSubviews];
-        SGRHomeSetPageTint(UIColor.orangeColor);
+        SGRHomeTintForList(list).color = UIColor.orangeColor;
         void (^expectTint)(UIColor *) = ^(UIColor *color) {
             CAGradientLayer *gradient = (id)home->contentViewController.view.subviews.firstObject.layer;
             HARNESS_CHECK([gradient isKindOfClass:CAGradientLayer.class]);
@@ -212,6 +257,7 @@ static void check(UIWindow *window) {
             [home->contentViewController viewDidLayoutSubviews];
         }, expectTint);
     }
+    checkShortcuts(home, music, following);
     puts("PASS Following feed");
     exit(0);
 }

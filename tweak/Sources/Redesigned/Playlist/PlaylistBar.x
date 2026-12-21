@@ -41,7 +41,7 @@ static void dressBar(UIView *bar) {
         SGRPassView(NSClassFromString(name), ^(UIView *v) {
             static char key;
             UIView *toolbar = SGRFindByIdentifier(v, @"Components.Header.UI.Toolbar.Content", &key);
-            if (toolbar) SGRGlassIdentifiedControls(toolbar, @[@"Components.Header.UI.Toolbar.SearchField",
+            if (toolbar && !SGRPlaylistPageOf(toolbar)) SGRGlassIdentifiedControls(toolbar, @[@"Components.Header.UI.Toolbar.SearchField",
                                                                @"Components.Header.UI.Toolbar.ButtonContainer"]);
         });
     }

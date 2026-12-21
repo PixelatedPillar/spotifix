@@ -114,15 +114,16 @@ UIColor *SGRFieldColorFor(UIColor *color) {
 
 // The artwork squeezed into a small square, whatever its aspect, and the bottom rows of that averaged
 // by coverage. A bitmap context keeps its rows top to bottom, so the last rows are the bottom edge.
-static UIColor *edgeColorOf(CGImageRef image) {
+static UIColor *edgeColorOf(CGImageRef image, BOOL artistPhoto) {
     CGContextRef context = newBitmap(kSample, kSample);
     if (!context) return nil;
     CGContextSetInterpolationQuality(context, kCGInterpolationMedium);
     CGContextDrawImage(context, CGRectMake(0, 0, kSample, kSample), image);
     const uint8_t *px = CGBitmapContextGetData(context);
     double r = 0, g = 0, b = 0, coverage = 0;
+    size_t inset = artistPhoto ? kSample / 4 : 0;
     for (size_t y = kSample - kEdgeRows; px && y < kSample; y++) {
-        for (size_t x = 0; x < kSample; x++) {
+        for (size_t x = inset; x < kSample - inset; x++) {
             const uint8_t *p = px + (y * kSample + x) * 4;
             r += p[0], g += p[1], b += p[2], coverage += p[3];
         }
@@ -130,7 +131,16 @@ static UIColor *edgeColorOf(CGImageRef image) {
     CGContextRelease(context);
     // Premultiplied, so the sums over the summed alpha are the average of what is actually there.
     if (coverage < 1) return nil;
-    return [UIColor colorWithRed:r / coverage green:g / coverage blue:b / coverage alpha:1];
+    r /= coverage;
+    g /= coverage;
+    b /= coverage;
+    if (artistPhoto) {
+        // Absolute chroma, not saturation: even a nearly black shadow can have high saturation.
+        const CGFloat shadowCeiling = 0.28, mutedChroma = 0.10;
+        CGFloat high = MAX(r, MAX(g, b)), low = MIN(r, MIN(g, b));
+        if (high < shadowCeiling && high - low < mutedChroma) return SGRNeutralField();
+    }
+    return [UIColor colorWithRed:r green:g blue:b alpha:1];
 }
 
 #pragma mark - bitmaps
@@ -223,7 +233,7 @@ static BOOL dominantColorOf(CGImageRef image, CGFloat out[3]) {
 // Saturation lifted by `lift` up to `max`, in HSB on the encoded color; `linear` in and out in linear light.
 static void liftSaturation(CGFloat linear[3], CGFloat lift, CGFloat max) {
     CGFloat r = toEncoded(linear[0]), g = toEncoded(linear[1]), b = toEncoded(linear[2]), h = 0, s = 0, v = 0, a = 1;
-    [[UIColor colorWithRed:r green:g blue:b alpha:1] getHue:&h saturation:&s brightness:&v alpha:&a];
+    [SGRNonTokenRGB(r, g, b) getHue:&h saturation:&s brightness:&v alpha:&a];
     [[UIColor colorWithHue:h saturation:MIN(max, MAX(s, s * lift)) brightness:v alpha:1] getRed:&r green:&g blue:&b alpha:&a];
     linear[0] = toLinear(r), linear[1] = toLinear(g), linear[2] = toLinear(b);
 }
@@ -240,7 +250,7 @@ static UIColor *flowColorFor(const CGFloat linear[3], CGFloat ceiling) {
     CGFloat k = 1;
     if (luminance > ceiling) k = ceiling / luminance;
     else if (luminance > 0 && luminance < kFlowLuminanceMin) k = MIN(kFlowMaxLift, kFlowLuminanceMin / luminance);
-    return [UIColor colorWithRed:toEncoded(MIN(1, lr * k)) green:toEncoded(MIN(1, lg * k)) blue:toEncoded(MIN(1, lb * k)) alpha:1];
+    return SGRNonTokenRGB(toEncoded(MIN(1, lr * k)), toEncoded(MIN(1, lg * k)), toEncoded(MIN(1, lb * k)));
 }
 
 // The artwork's main color in each quarter, then over the whole of it: the field keeps the artwork's
@@ -305,7 +315,7 @@ static UIColor *tintOf(CGImageRef image, UIColor *surface, BOOL strong) {
     dispatch_async(paletteQueue(), ^{
         SGRPalette *palette = nil;
         CGImageRef cg = image.CGImage;
-        UIColor *edge = cg && CGImageGetWidth(cg) && CGImageGetHeight(cg) ? edgeColorOf(cg) : nil;
+        UIColor *edge = cg && CGImageGetWidth(cg) && CGImageGetHeight(cg) ? edgeColorOf(cg, request.artistPhoto) : nil;
         if (edge) {
             CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
             palette = [SGRPalette new];

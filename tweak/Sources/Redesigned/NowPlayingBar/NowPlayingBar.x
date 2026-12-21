@@ -32,10 +32,13 @@
 #import "Redesigned/Kit/SGRPress.h"
 #import "Settings/SGMarquee.h"
 #import "NowPlayingBar.h"
+#import "BarSwipe.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/BarVisualState.h"
+#import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
-#import "Redesigned/Navbar/TabBarGeometry.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Player/Player.h"
@@ -44,6 +47,7 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
@@ -62,7 +66,18 @@ static char kGlassKey, kStripGlassKey, kDimKey, kRoundedKey;
 static __weak UIView *sg_card;
 static CGRect sg_stripFrame;
 static __weak UIView *sg_cardGlass;
+static CGFloat sg_glassRadius;
+
+static void refreshMiniTint(void) {
+    UIView *pane = sg_cardGlass;
+    if (!pane) return;
+    NSInteger mode = SGInt(SGRKeyMiniTintMode, SGRMiniTintDefault);
+    UIColor *color = mode == SGRMiniTintCustom ? SGColorRGB(SGRMiniTintRGB()) :
+                     mode == SGRMiniTintArtwork ? SGRPalette.playingColour : nil;
+    SGRPlaceBarFilm(pane, SGRBarFilmColor(color), sg_glassRadius, NO);
+}
 static __weak UIView *sg_cardArtwork;
+static SGRBarSwipe *sg_swipe;
 // The view a music video plays in, masked to the cover's shape in its middle with these corners (maskVideoCover).
 static __weak UIView *sg_videoCover;
 static CGFloat sg_videoRadius;
@@ -105,6 +120,7 @@ static void pressCard(BOOL pressed, BOOL animated) {
 
 // The card at rest at once, pressed or springing back: the player grows from the card at rest.
 static void settleCard(void) {
+    [sg_swipe reset];
     UIView *host = sg_container.viewIfLoaded;
     if (!host || (!sg_cardPressed && ![host.layer animationForKey:@"sublayerTransform"])) return;
     pressCard(NO, NO);
@@ -186,11 +202,15 @@ static void watchCard(UIView *host, CGRect card, CGFloat radius) {
     }];
 }
 
+static CGFloat cardRadius(CGFloat height) {
+    return sg_capsule || (SGBelowiOS26() && sg_inline) ? height / 2 : MIN(kCardRadius, height / 2);
+}
+
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     settleCard();
     UIView *glass = sg_cardGlass;
     if (!glass.superview || !glass.window || !host) return CGRectNull;
-    if (radius) *radius = sg_capsule || (SGBelowiOS26() && sg_inline) ? glass.bounds.size.height / 2 : MIN(kCardRadius, glass.bounds.size.height / 2);
+    if (radius) *radius = cardRadius(glass.bounds.size.height);
     return [host convertRect:glass.bounds fromView:glass];
 }
 
@@ -248,7 +268,7 @@ static UIView *stripIn(UIView *root) {
 }
 
 static BOOL eachOutsideStrip(UIView *view, UIView *root, BOOL (^visit)(UIView *)) {
-    if (view != root && isStrip(view)) return NO;
+    if (view != root && (view == sg_swipe.preview || view == sg_swipe.metadataPreview || isStrip(view))) return NO;
     if (visit(view)) return YES;
     for (UIView *child in view.subviews) if (eachOutsideStrip(child, root, visit)) return YES;
     return NO;
@@ -440,6 +460,14 @@ static void restyleCardContent(UIView *card) {
         maskVideoCover(video, card.bounds.size.height);
         sg_cardArtwork = video;
     }
+}
+
+static CGRect progressFrame(CGRect frame, CGFloat stroke, CGFloat radius) {
+    const CGFloat clearance = 1;
+    // Use the chord at the lower edge of the stroke so neither end of the timeline is clipped.
+    CGFloat inset = radius - sqrt(clearance * (2 * radius - clearance));
+    return CGRectMake(CGRectGetMinX(frame) + inset, CGRectGetMaxY(frame) - clearance - stroke,
+                      CGRectGetWidth(frame) - 2 * inset, stroke);
 }
 
 static void placeUnnamedProgress(UIView *card, UIView *marker, CGFloat trim) {
@@ -655,7 +683,7 @@ static SGRBarNextButton *makeNextButton(void) {
     SGRBarNextButton *next = [SGRBarNextButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *glyph = [UIImageSymbolConfiguration configurationWithPointSize:kNextGlyphSize weight:UIImageSymbolWeightRegular];
     [next setImage:[UIImage systemImageNamed:@"forward.fill" withConfiguration:glyph] forState:UIControlStateNormal];
-    next.tintColor = SGRPrimary();
+    next.tintColor = SGRBarTextInk(NO);
     next.accessibilityIdentifier = kNextId;
     next.accessibilityLabel = SGL(@"settings.gestures.action.next", @"Next track");
     [next setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -808,7 +836,7 @@ static __weak SGRBarCapsuleButton *sg_shuffle, *sg_repeat;
 static SGRBarCapsuleButton *capsuleButton(NSString *symbol, NSString *title, NSString *identifier, void (^tap)(UIView *button)) {
     SGRBarCapsuleButton *button = [SGRBarCapsuleButton buttonWithType:UIButtonTypeSystem];
     button.symbol = symbol;
-    button.tintColor = SGRPrimary();
+    button.tintColor = SGRBarTextInk(NO);
     button.accessibilityIdentifier = identifier;
     button.accessibilityLabel = title;
     button.showsLargeContentViewer = YES;
@@ -843,12 +871,15 @@ static NSArray<SGRBarCapsuleButton *> *makeCapsuleButtons(void) {
 
 @class SGRBarText;
 static BOOL sg_barInactive;
+static BOOL sg_barEnteringForeground;
 static BOOL sg_barNeedsStyle;
 static NSHashTable *sg_barBackgroundedScenes;
+static NSHashTable *sg_barEnteringScenes;
 static NSHashTable<UIView *> *sg_dirtyPages;
 static NSHashTable<SGRBarText *> *sg_barTexts;
 static void styleNowPlayingBar(UIViewController *container);
 static void placeText(UIView *page);
+static void placeTexts(UIView *bar);
 
 static id barWindowScene(UIWindow *window) {
     return [window respondsToSelector:@selector(windowScene)] ? window.windowScene : nil;
@@ -866,6 +897,18 @@ static BOOL barIsActiveForView(UIView *view) {
     if (sg_barInactive || !SGRArtworkAppIsActive()) return NO;
     UIView *owner = view ?: (sgr_nowPlayingRoot ?: sg_container.viewIfLoaded);
     return !barSceneBackgrounded(owner);
+}
+
+// The line Spotify draws in the duration slot's view, in `bounds` (that view's, maybe its presentation's). The view can
+// be DurationViewController's element view, taller than its slider's track and wider by the track's insets: placing
+// the view itself left the line about 10 pt up the card and short of its round ends (issue #286).
+static CGRect drawnLine(UIView *track, CGRect bounds) {
+    UISlider *slider = (UISlider *)SGFirstView(track, ^BOOL(UIView *v) { return [v isKindOfClass:UISlider.class]; });
+    if (!slider) return bounds;
+    CGRect line = [track convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider], model = track.bounds;
+    return CGRectMake(CGRectGetMinX(bounds) + CGRectGetMinX(line) - CGRectGetMinX(model),
+                      CGRectGetMinY(bounds) + CGRectGetMinY(line) - CGRectGetMinY(model),
+                      CGRectGetWidth(bounds) - CGRectGetWidth(model) + CGRectGetWidth(line), CGRectGetHeight(line));
 }
 
 @interface SGRDurationFollower : NSObject
@@ -898,14 +941,15 @@ static BOOL barIsActiveForView(UIView *view) {
         t = t.presentationLayer;
     }
     CGRect frame = [d convertRect:g.bounds fromLayer:g];
-    CGFloat width = CGRectGetWidth(t.bounds), stroke = CGRectGetHeight(t.bounds);
+    CGRect bounds = t.bounds, line = drawnLine(track, bounds);
+    CGFloat width = CGRectGetWidth(line), stroke = CGRectGetHeight(line);
     if (!isfinite(CGRectGetMidX(frame)) || !isfinite(CGRectGetMaxY(frame)) || width <= 0 || stroke <= 0 ||
         CGRectGetHeight(frame) < 20 || CGRectGetWidth(frame) < 40) return NO;
-    const CGFloat clearance = 1;
-    CGFloat inset = MAX(8, SGRTabProgressInset(MIN(kCardRadius, CGRectGetHeight(frame)/2), clearance));
-    CGFloat visible = MIN(width, MAX(1, CGRectGetWidth(frame) - 2*inset));
-    CGAffineTransform transform = CGAffineTransformMake(visible/width, 0, 0, 1,
-        CGRectGetMidX(frame)-t.position.x, CGRectGetMaxY(frame)-clearance-stroke/2-t.position.y);
+    CGRect target = progressFrame(frame, stroke, cardRadius(frame.size.height));
+    CGFloat scale = target.size.width / width;
+    CGFloat dx = CGRectGetMidX(line) - CGRectGetMidX(bounds), dy = CGRectGetMidY(line) - CGRectGetMidY(bounds);
+    CGAffineTransform transform = CGAffineTransformMake(scale, 0, 0, 1,
+        CGRectGetMidX(target) - t.position.x - scale * dx, CGRectGetMidY(target) - t.position.y - dy);
     if (!CGAffineTransformEqualToTransform(track.transform, transform))
         [UIView performWithoutAnimation:^{ track.transform = transform; }];
     return YES;
@@ -966,10 +1010,10 @@ static void showPlayerOptions(void) {
     SPTPlayerState *state = SGPlayerState();
     SPTPlayerOptions *options = state.options;
     BOOL shuffling = options.shufflingContext, track = options.repeatingTrack, context = options.repeatingContext;
-    UIColor *lit = SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
+    UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
     BOOL playable = state.track != nil;
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
-    UIColor *shuffleTint = shuffling ? lit : SGRPrimary(), *repeatTint = track || context ? lit : SGRPrimary();
+    UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
     if (![shuffle.tintColor isEqual:shuffleTint]) shuffle.tintColor = shuffleTint;
     if (![repeat.tintColor isEqual:repeatTint]) repeat.tintColor = repeatTint;
     repeat.symbol = track ? kRepeatOneSymbol : kRepeatSymbol;
@@ -989,10 +1033,15 @@ static void showPlayerOptions(void) {
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     showPlayerOptions();
+    UIWindow *window = sg_cardArtwork.window;
+    BOOL visible = window && barIsActiveForView(sg_cardArtwork) && !SGRPlayerLandscapeCovers(window) &&
+        !CGRectContainsRect(SGRSettledPlayerRect(window), [sg_cardArtwork convertRect:sg_cardArtwork.bounds toView:window]);
+    [sg_swipe trackChanged:state.track visible:visible];
 }
 // Repeat is not among what a change is reported for: every report is looked at.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     showPlayerOptions();
+    [sg_swipe refreshArtwork];
 }
 @end
 
@@ -1004,7 +1053,7 @@ static void placeCapsuleButtons(UIView *bar, SGRBarButtons layout, BOOL capsule)
         for (UIView *button in buttons) [button removeFromSuperview];
         return;
     }
-    layout.play.tintColor = SGRPrimary();
+    layout.play.tintColor = SGRBarTextInk(NO);
     if (!buttons) {
         buttons = makeCapsuleButtons();
         objc_setAssociatedObject(bar, &kCapsuleKey, buttons, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1179,6 +1228,89 @@ static const CGFloat kRowLinesGap = 1, kRowLinesMargin = 6;
 - (void)updateScrolling;
 @end
 
+// UIKit displays the returning scene before activation. Only the text is needed
+// for that frame; keep scrolling, progress tracking and styling suspended.
+static void prepareBarTextForScene(id scene) {
+    UIView *bar = sgr_nowPlayingRoot;
+    if (bar && (!scene || barWindowScene(bar.window) == scene)) placeTexts(bar);
+    for (UIView *page in sg_dirtyPages.allObjects) {
+        if (!page.superview || (bar && [page isDescendantOfView:bar])) continue;
+        if (!scene || barWindowScene(page.window) == scene) placeText(page);
+    }
+}
+
+// TooltipAttachmentViewControllerImpl constrains its bottom to the anchor's top but copies the
+// ancestor transforms only at attachment. The bar can leave the inline row after that snapshot.
+static __weak UIView *sg_listeningBanner;
+static __weak UIView *sg_bannerHost;
+static CGFloat sg_originalBannerY, sg_placedBannerY;
+static __weak NSLayoutConstraint *sg_centeredArrow;
+
+static void releaseBannerHost(void) {
+    UIView *host = sg_bannerHost;
+    CGAffineTransform move = host.transform;
+    if (host && move.ty == sg_placedBannerY) {
+        move.ty = sg_originalBannerY;
+        host.transform = move;
+    }
+    sg_bannerHost = nil;
+    sg_centeredArrow.constant = 0;
+    sg_centeredArrow = nil;
+}
+
+static UIView *bannerAnchor(UIView *host) {
+    for (UIView *owner = host.superview; owner; owner = owner.superview) {
+        for (NSLayoutConstraint *constraint in owner.constraints) {
+            if (constraint.firstItem != host || constraint.firstAttribute != NSLayoutAttributeBottom ||
+                constraint.secondAttribute != NSLayoutAttributeTop || ![constraint.secondItem isKindOfClass:UIView.class]) continue;
+            UIView *anchor = constraint.secondItem;
+            if ([anchor isDescendantOfView:sgr_nowPlayingRoot]) return anchor;
+        }
+    }
+    return nil;
+}
+
+static void placeListeningBanner(void) {
+    UIView *tooltip = sg_listeningBanner;
+    UIView *host = tooltip.superview, *glass = sg_cardGlass;
+    if (sg_bannerHost && sg_bannerHost != host) releaseBannerHost();
+    if (!host.window || host.window != glass.window || !sgr_nowPlayingRoot || CGRectIsEmpty(glass.bounds)) return;
+    UIView *anchor = bannerAnchor(host);
+    if (!anchor) return;
+    // PassthroughView still bounds-checks its children. Move its hit region with the content.
+    CGRect card = [host.superview convertRect:glass.bounds fromView:glass];
+    CGAffineTransform move = host.transform;
+    if (!sg_bannerHost || move.ty != sg_placedBannerY) sg_originalBannerY = move.ty;
+    sg_bannerHost = host;
+    move.ty = CGRectGetMinY(card) - host.center.y - CGRectGetHeight(host.bounds) / 2;
+    sg_placedBannerY = move.ty;
+    if (!CGAffineTransformEqualToTransform(host.transform, move)) host.transform = move;
+
+    // A hidden stack item has no useful center. Point at the card instead.
+    BOOL hidden = NO;
+    for (UIView *v = anchor; v != sgr_nowPlayingRoot; v = v.superview) {
+        if (v.hidden) { hidden = YES; break; }
+    }
+    for (UIView *owner = host.superview; owner; owner = owner.superview) {
+        for (NSLayoutConstraint *arrow in owner.constraints) {
+            if (arrow.secondItem != anchor || arrow.firstAttribute != NSLayoutAttributeCenterX ||
+                arrow.secondAttribute != NSLayoutAttributeCenterX || ![arrow.firstItem isKindOfClass:UIView.class] ||
+                [arrow.firstItem superview] != tooltip) continue;
+            CGFloat offset = hidden ? CGRectGetMidX(card) - CGRectGetMidX([host.superview convertRect:anchor.bounds fromView:anchor]) : 0;
+            if (arrow.constant != offset) arrow.constant = offset;
+            sg_centeredArrow = hidden ? arrow : nil;
+            return;
+        }
+    }
+}
+
+void SGRBarTrackListeningBanner(UIView *tooltip, BOOL listening) {
+    if (!listening && tooltip != sg_listeningBanner) return;
+    if (sg_listeningBanner != tooltip || !listening) releaseBannerHost();
+    sg_listeningBanner = listening ? tooltip : nil;
+    if (listening) placeListeningBanner();
+}
+
 static void reconcileNowPlayingBarForScene(id scene) {
     showPlayerOptions();
     if (sg_barNeedsStyle) {
@@ -1191,6 +1323,7 @@ static void reconcileNowPlayingBarForScene(id scene) {
             }
         }
     }
+    placeListeningBanner();
     for (UIView *page in [sg_dirtyPages allObjects]) {
         if (scene && page.window && barWindowScene(page.window) != scene) continue;
         if (!barIsActiveForView(page)) continue;
@@ -1203,24 +1336,44 @@ static void ensureBarActivityObserver(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         sg_barBackgroundedScenes = [NSHashTable weakObjectsHashTable];
-        for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification]) {
+        sg_barEnteringScenes = [NSHashTable weakObjectsHashTable];
+        for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
+                                  UIApplicationWillEnterForegroundNotification, UIApplicationDidBecomeActiveNotification]) {
             [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
                 BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
                 sg_barInactive = !active;
+                sg_barEnteringForeground = [note.name isEqual:UIApplicationWillEnterForegroundNotification];
+                if (sg_barEnteringForeground) {
+                    prepareBarTextForScene(nil);
+                    return;
+                }
                 if (active) reconcileNowPlayingBarForScene(nil);
-                else [sg_durationFollower suspend];
+                else {
+                    [sg_durationFollower suspend];
+                    [sg_swipe reset];
+                }
                 for (SGRBarText *text in [sg_barTexts allObjects]) [text updateScrolling];
             }];
         }
-        for (NSString *name in @[UISceneWillDeactivateNotification, UISceneDidEnterBackgroundNotification, UISceneDidActivateNotification]) {
+        for (NSString *name in @[UISceneWillDeactivateNotification, UISceneDidEnterBackgroundNotification,
+                                  UISceneWillEnterForegroundNotification, UISceneDidActivateNotification]) {
             [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
                 id scene = note.object;
                 if (!scene) return;
+                if ([note.name isEqual:UISceneWillEnterForegroundNotification]) {
+                    [sg_barEnteringScenes addObject:scene];
+                    prepareBarTextForScene(scene);
+                    return;
+                }
+                [sg_barEnteringScenes removeObject:scene];
                 BOOL backgrounded = ![note.name isEqualToString:UISceneDidActivateNotification];
                 if (backgrounded) [sg_barBackgroundedScenes addObject:scene];
                 else [sg_barBackgroundedScenes removeObject:scene];
                 if (!backgrounded) reconcileNowPlayingBarForScene(scene);
-                else if (barWindowScene(sg_durationFollower.duration.window) == scene) [sg_durationFollower suspend];
+                else {
+                    if (barWindowScene(sg_durationFollower.duration.window) == scene) [sg_durationFollower suspend];
+                    if (barWindowScene(sg_cardArtwork.window) == scene) [sg_swipe reset];
+                }
                 for (SGRBarText *text in [sg_barTexts allObjects]) {
                     if (barWindowScene(text.window) == scene) [text updateScrolling];
                 }
@@ -1229,7 +1382,83 @@ static void ensureBarActivityObserver(void) {
     });
 }
 
-@implementation SGRBarText
+// Spotify restores alpha on activation. A transparent mask keeps the arranged views
+// measurable and leaves the unit's own swipe animation on both lines.
+@interface SGRBarSuppression : NSObject
+- (instancetype)initWithLayer:(CALayer *)layer deviceOwner:(CALayer *)owner;
+- (void)stop;
+@end
+
+static char kDeviceLayers, kNativeMask;
+@implementation SGRBarSuppression {
+    __weak CALayer *_line, *_owner;
+    CALayer *_blank, *_native;
+    NSHashTable<CALayer *> *_parents;
+}
+
+- (instancetype)initWithLayer:(CALayer *)line deviceOwner:(CALayer *)owner {
+    if (!(self = [super init])) return nil;
+    _line = line;
+    _blank = [CALayer layer];
+    [line addObserver:self forKeyPath:@"mask" options:NSKeyValueObservingOptionInitial context:&kNativeMask];
+    if (!owner) return self;
+    // The device line can leave the page together with its wrapper.
+    _owner = owner;
+    _parents = [NSHashTable weakObjectsHashTable];
+    for (CALayer *parent = line.superlayer; parent; parent = parent.superlayer) {
+        [_parents addObject:parent];
+        [parent addObserver:self forKeyPath:@"sublayers" options:0 context:&kDeviceLayers];
+        if (parent == owner) break;
+    }
+    return self;
+}
+
+static void setBarMask(CALayer *line, CALayer *mask) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    line.mask = mask;
+    [CATransaction commit];
+}
+
+- (void)stop {
+    CALayer *line = _line;
+    _line = nil;
+    [line removeObserver:self forKeyPath:@"mask" context:&kNativeMask];
+    for (CALayer *parent in _parents)
+        [parent removeObserver:self forKeyPath:@"sublayers" context:&kDeviceLayers];
+    _parents = nil;
+    if (line.mask == _blank) setBarMask(line, _native);
+}
+
+- (void)dealloc { [self stop]; }
+
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (context == &kNativeMask) {
+        CALayer *line = object;
+        if (line.mask == _blank) return;
+        _native = line.mask;
+        setBarMask(line, _blank);
+        return;
+    }
+    if (context != &kDeviceLayers) {
+        [super observeValueForKeyPath:path ofObject:object change:change context:context];
+        return;
+    }
+    CALayer *line = _line;
+    for (CALayer *parent = line.superlayer; parent; parent = parent.superlayer)
+        if (parent == _owner) return;
+    [self stop];
+    objc_setAssociatedObject(line, &kNativeMask, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+@end
+
+static BOOL isBarInfoUnit(UIView *view);
+static char kUnitLayers;
+
+@implementation SGRBarText {
+    __weak CALayer *_unit;
+    NSMapTable<CALayer *, SGRBarSuppression *> *_nativeLayers;
+}
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     ensureBarActivityObserver();
@@ -1238,12 +1467,9 @@ static void ensureBarActivityObserver(void) {
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     _title = [SGMarqueeLabel new];
-    _title.textColor = SGRPrimary();
+    _title.textColor = SGRBarTextInk(NO);
     _artists = [SGMarqueeLabel new];
-    // The artist sits over live artwork, where a normal secondary label can disappear.
-    _artists.textColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return [UIColor colorWithWhite:1 alpha:traits.accessibilityContrast == UIAccessibilityContrastHigh ? 0.96 : 0.80];
-    }];
+    _artists.textColor = SGRBarTextInk(YES);
     [self addSubview:_title];
     [self addSubview:_artists];
     __weak SGRBarText *weakSelf = self;
@@ -1251,6 +1477,37 @@ static void ensureBarActivityObserver(void) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateScrolling)
                                                name:SGRPlayerVisibilityDidChangeNotification object:nil];
     return self;
+}
+
+- (void)syncNativeLayers {
+    for (CALayer *layer in _nativeLayers.keyEnumerator.allObjects) {
+        if (_unit && layer.superlayer == _unit) continue;
+        [[_nativeLayers objectForKey:layer] stop];
+        [_nativeLayers removeObjectForKey:layer];
+    }
+    for (CALayer *layer in _unit.sublayers) {
+        if (layer == self.layer || ![layer.delegate isKindOfClass:UIView.class] || [_nativeLayers objectForKey:layer]) continue;
+        [_nativeLayers setObject:[[SGRBarSuppression alloc] initWithLayer:layer deviceOwner:nil] forKey:layer];
+    }
+}
+
+- (void)dealloc {
+    [_unit removeObserver:self forKeyPath:@"sublayers" context:&kUnitLayers];
+    for (SGRBarSuppression *suppression in _nativeLayers.objectEnumerator) [suppression stop];
+}
+
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    [_unit removeObserver:self forKeyPath:@"sublayers" context:&kUnitLayers];
+    _unit = isBarInfoUnit(self.superview) ? self.superview.layer : nil;
+    if (_unit && !_nativeLayers) _nativeLayers = [NSMapTable weakToStrongObjectsMapTable];
+    if (_nativeLayers) [self syncNativeLayers];
+    [_unit addObserver:self forKeyPath:@"sublayers" options:0 context:&kUnitLayers];
+}
+
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (context == &kUnitLayers) [self syncNativeLayers];
+    else [super observeValueForKeyPath:path ofObject:object change:change context:context];
 }
 
 - (void)updateScrolling {
@@ -1318,7 +1575,7 @@ static NSString *marqueeFamily(UILabel *label) {
     return (font ?: label.font).familyName;
 }
 
-// Not hidden or faded by Spotify between the view and the unit; the unit's own children are faded by this file.
+// The unit's direct children can be faded during a playback transition.
 static BOOL inSight(UIView *view, UIView *unit) {
     for (UIView *v = view; v && v != unit; v = v.superview) {
         if (v.hidden || (v.alpha < 0.01 && v.superview != unit)) return NO;
@@ -1431,25 +1688,73 @@ static NSString *stripInlineAttachments(NSString *text) {
     return clean;
 }
 
+static NSString *barTrackTitle(SPTPlayerTrack *track, NSString *title, SGRBarArtists mode, NSString *__strong *artists) {
+    id value = track.URI;
+    NSString *uri = [value isKindOfClass:NSURL.class] ? ((NSURL *)value).absoluteString : [value description];
+    NSString *trackID = [uri hasPrefix:@"spotify:track:"] ? [uri substringFromIndex:@"spotify:track:".length] : nil;
+    if (!trackID && ![uri hasPrefix:@"spotify:local:"]) return title;
+    NSString *artist = track.artistName, *translated = nil;
+    if (sg_showTitles) title = SGRShownTitle(trackID, title, artist, &translated);
+    if (mode == SGRBarArtistsMain && track == sg_knownState.track && artist.length &&
+        ([*artists isEqualToString:artist] || [*artists hasPrefix:[artist stringByAppendingString:@", "]]))
+        *artists = translated.length ? translated : artist;
+    else if (translated.length && ![translated isEqualToString:artist] && [*artists isEqualToString:artist])
+        *artists = translated;
+    return title;
+}
+
+static void placeBarChildren(UIView *root, UIView *owner) {
+    for (UIView *child in root.subviews) {
+        NSString *name = child.accessibilityIdentifier;
+        if ([name isEqualToString:kPageId]) placeText(child);
+        else if ([name isEqualToString:kDeviceLineId]) {
+            if (isBarInfoUnit(root) || objc_getAssociatedObject(child.layer, &kNativeMask)) continue;
+            SGRBarSuppression *suppression = [[SGRBarSuppression alloc] initWithLayer:child.layer deviceOwner:owner.layer];
+            objc_setAssociatedObject(child.layer, &kNativeMask, suppression, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else placeBarChildren(child, owner);
+    }
+}
+
+static void placeTexts(UIView *bar) {
+    if ([bar.accessibilityIdentifier isEqualToString:kPageId]) placeText(bar);
+    else placeBarChildren(bar, bar);
+}
+
+static void layoutBarText(SGRBarText *text, CGRect frame) {
+    if (!CGRectEqualToRect(text.frame, frame)) text.frame = frame;
+    [text layoutIfNeeded];
+}
+
 static void placeText(UIView *page) {
     ensureBarActivityObserver();
-    if (!barIsActiveForView(page)) {
+    BOOL active = barIsActiveForView(page);
+    BOOL foreground = active || sg_barEnteringForeground || [sg_barEnteringScenes containsObject:barWindowScene(page.window)];
+    // The cell lays itself out before its content view places Spotify's text.
+    if (foreground) [page layoutIfNeeded];
+    placeBarChildren(page, page);
+    if (!active) {
         if (!sg_dirtyPages) sg_dirtyPages = [NSHashTable weakObjectsHashTable];
         [sg_dirtyPages addObject:page];
-        return;
-    }
-    [sg_dirtyPages removeObject:page];
-    // The cell lays itself out before its content view places Spotify's text, so the text is placed first.
-    [page layoutIfNeeded];
+    } else [sg_dirtyPages removeObject:page];
+    SGRBarText *text = objc_getAssociatedObject(page, &kTextKey);
     UIView *unit = SGFirstView(page, ^BOOL(UIView *v) {
         return isBarInfoUnit(v);
     });
+    if (!unit) return;
+    // The overlay slides with the unit but centers on the page. A device-line
+    // change can move the unit even while metadata updates are suspended.
+    CGRect frame = CGRectMake(0, -SGFrameIn(unit, page).origin.y, unit.bounds.size.width, page.bounds.size.height);
+    if (!foreground && text.superview == unit && text.title.text.length) {
+        [UIView performWithoutAnimation:^{ layoutBarText(text, frame); }];
+        return;
+    }
+    // A replaced unit still needs the overlay and masks, even offscreen.
     // Spotify lays a page out two ways. With a device line under it, the unit's first marquee is "title • artists"
     // and a later one, hidden, holds the artists alone. Without one, the first is the title and the next one in
     // sight is the artists. A promotional line, held at no alpha, is never the artists.
     __block NSString *line = nil, *artists = nil, *shown = nil;
     __block UILabel *titleLabel = nil, *artistsLabel = nil;
-    if (unit) SGForEachView(unit, ^(UIView *v) {
+    void (^readMarquee)(UIView *) = ^(UIView *v) {
         if (![v.accessibilityIdentifier isEqualToString:@"Encore.MarqueeLabel"]) return;
         UILabel *label = marqueeLabel(v);
         NSString *text = stripInlineAttachments(label.text);
@@ -1464,30 +1769,22 @@ static void placeText(UIView *page) {
             shown = text;
             artistsLabel = label;
         }
-    });
-    if (!line.length) return;
-    NSString *title = line;
+    };
+    // A change in stacking order does not change the order of the two lines.
+    if ([unit isKindOfClass:UIStackView.class]) {
+        for (UIView *row in ((UIStackView *)unit).arrangedSubviews) SGForEachView(row, readMarquee);
+    } else SGForEachView(unit, readMarquee);
+    NSString *title = line ?: @"";
     SPTPlayerTrack *track = nil;
     SGRBarArtists mode = SGInt(SGRKeyBarArtists, SGRBarArtistsAll);
     BOOL needsTrack = sg_showTitles || mode == SGRBarArtistsMain;
-    NSString *known = knownTitleOf(line, needsTrack ? shown : nil, needsTrack ? &track : NULL);
-    if (known) {
+    NSString *known = foreground && line.length ? knownTitleOf(line, needsTrack ? shown : nil, needsTrack ? &track : NULL) : nil;
+    if (!line.length) {
+        artists = nil;
+    } else if (known) {
         title = known;
         artists = line.length > known.length ? [line substringFromIndex:known.length + kBullet.length] : shown;
-        if (track) {
-            id uri = track.URI;
-            NSString *text = [uri isKindOfClass:NSURL.class] ? ((NSURL *)uri).absoluteString : [uri description];
-            NSString *trackID = [text hasPrefix:@"spotify:track:"] ? [text substringFromIndex:@"spotify:track:".length] : nil;
-            if (trackID || [text hasPrefix:@"spotify:local:"]) {
-                NSString *artist = track.artistName, *translated = nil;
-                if (sg_showTitles) title = SGRShownTitle(trackID, known, artist, &translated);
-                if (mode == SGRBarArtistsMain && track == sg_knownState.track && artist.length &&
-                    ([artists isEqualToString:artist] || [artists hasPrefix:[artist stringByAppendingString:@", "]]))
-                    artists = translated.length ? translated : artist;
-                else if (translated.length && ![translated isEqualToString:artist] && [artists isEqualToString:artist])
-                    artists = translated;
-            }
-        }
+        if (track) title = barTrackTitle(track, known, mode, &artists);
     } else if (artists) {
         title = [line substringToIndex:line.length - artists.length - kBullet.length];
     } else {
@@ -1501,7 +1798,6 @@ static void placeText(UIView *page) {
     }
 
     if (mode == SGRBarArtistsNone) artists = nil;
-    SGRBarText *text = objc_getAssociatedObject(page, &kTextKey);
     BOOL made = !text;
     if (made) {
         text = [SGRBarText new];
@@ -1518,15 +1814,11 @@ static void placeText(UIView *page) {
         text.artistsFamily = artistsFamily;
         [text applyFonts];
     }
-    // Inside Spotify's unit, so the text moves and fades with it as Spotify slides a page's in and out: the page's
-    // height, which the card shows whole, and a line of text wide.
-    CGRect frame = CGRectMake(0, -SGFrameIn(unit, page).origin.y, unit.bounds.size.width, page.bounds.size.height);
     BOOL inRow = sg_inline != nil;
-    void (^place)(void) = ^{
+    [UIView performWithoutAnimation:^{
         if (text.superview != unit) [unit addSubview:text];
         else if (unit.subviews.lastObject != text) [unit bringSubviewToFront:text];
         BOOL inlineArtist = SGHidden(SGRKeyBarInlineArtist);
-        if (!CGRectEqualToRect(text.frame, frame)) text.frame = frame;
         if (![text.title.text isEqual:title] || ![text.artists.text isEqual:artists ?: @""] ||
             text.inRow != inRow || text.artistInRow != inlineArtist) {
             text.title.text = title;
@@ -1535,20 +1827,32 @@ static void placeText(UIView *page) {
             text.artistInRow = inlineArtist;
             [text setNeedsLayout];
         }
-        [text layoutIfNeeded];
-    };
-    // A new page's text is placed where it belongs, never grown from nothing inside the bar's animation.
-    if (made) [UIView performWithoutAnimation:place];
-    else place();
-    for (UIView *sub in unit.subviews) if (sub != text && sub.alpha > 0) sub.alpha = 0;
+        layoutBarText(text, frame);
+    }];
 }
 
-static void placeTexts(UIView *bar) {
-    SGForEachView(bar, ^(UIView *v) {
-        NSString *name = v.accessibilityIdentifier;
-        if ([name isEqualToString:kPageId]) placeText(v);
-        else if ([name isEqualToString:kDeviceLineId] && v.alpha > 0) v.alpha = 0;
+UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pageX) {
+    SGRBarText *source = (id)SGFirstView(pager, ^BOOL(UIView *view) {
+        return [view isKindOfClass:SGRBarText.class] && CGRectContainsPoint([view convertRect:view.bounds toView:pager],
+            CGPointMake(pageX + pager.bounds.size.width / 2, CGRectGetMidY(pager.bounds)));
     });
+    NSString *title = track.trackTitle;
+    if (!title.length) return nil;
+    SGRBarArtists mode = SGInt(SGRKeyBarArtists, SGRBarArtistsAll);
+    NSString *artist = track.artistName, *artists = artist;
+    title = barTrackTitle(track, title, mode, &artists);
+    if (mode == SGRBarArtistsNone) artists = @"";
+    else if ([source.title.text isEqual:title] && artist.length &&
+             [source.artists.text hasPrefix:[artist stringByAppendingString:@", "]]) artists = source.artists.text;
+    SGRBarText *text = [SGRBarText new];
+    text.titleFamily = source.titleFamily;
+    text.artistsFamily = source.artistsFamily;
+    [text applyFonts];
+    text.title.text = title;
+    text.artists.text = artists ?: @"";
+    text.inRow = sg_inline != nil;
+    text.artistInRow = SGHidden(SGRKeyBarInlineArtist);
+    return text;
 }
 
 // In the minimized tab bar's row (TabBar.x): the bar narrowed to the slot by its edges, so Spotify's content
@@ -1556,6 +1860,19 @@ static void placeTexts(UIView *bar) {
 // layout leaves alone. Outside a Jam only: its strip has no room in the row. Above the bar the card takes the
 // expanded glass row's edges (SGRTabBarGlassRow) the same way, as the Music app's mini player stands as wide as its
 // tab bar, and Spotify's own edges where there is no row (a regular width) or its edges cannot be set (right to left).
+CGFloat SGRNowPlayingInlineHeight(UIWindow *window) {
+    UIView *view = sg_container.viewIfLoaded;
+    UIView *bar = sg_container.childViewControllers.firstObject.viewIfLoaded;
+    if (!window || view.window != window || !bar || bar.superview != view || sg_capsule || !barIsActiveForView(view)) return 0;
+    UIView *strip = stripIn(bar);
+    BOOL jam = strip && !strip.hidden && strip.alpha >= 0.01 && strip.window && strip.bounds.size.height >= 1;
+    if (jam) return 0;
+    CGFloat left, right;
+    if (!bar.translatesAutoresizingMaskIntoConstraints &&
+        (view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft || !spotifyEdges(bar, &left, &right))) return 0;
+    return bar.bounds.size.height;
+}
+
 static CGFloat placeInline(UIViewController *container, SGRBarButtons layout, UIView *strip) {
     UIView *view = container.view;
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
@@ -1674,17 +1991,16 @@ static void styleNowPlayingBar(UIViewController *container) {
         if (pane) [pane removeFromSuperview];
         return;
     }
-    if (!barIsActiveForView(container.viewIfLoaded)) {
-        sg_container = container;
-        sg_barNeedsStyle = YES;
-        return;
-    }
     UIViewController *barVC = container.childViewControllers.firstObject;
     UIView *bar = barVC.viewIfLoaded ?: container.view;
     sg_container = container;
     if (!sgr_nowPlayingPainted) sgr_nowPlayingPainted = [NSHashTable weakObjectsHashTable];
     sgr_nowPlayingRoot = bar;
-
+    if (!barIsActiveForView(container.viewIfLoaded)) {
+        sg_barNeedsStyle = YES;
+        if (bar) placeTexts(bar);
+        return;
+    }
     // What is painted now, before it goes clear; SGRRepaint.x adds what Spotify paints later. Its size is
     // judged when the card is chosen: in a Jam the card can still be unsized here (harness/tabbar).
     SGForEachView(bar, ^(UIView *v) {
@@ -1736,7 +2052,7 @@ static void styleNowPlayingBar(UIViewController *container) {
         if (stripAbove) frame.origin.y += cut;
     }
     frame.size.height = MIN(frame.size.height, 80);
-    if (frame.size.height < 30 || frame.size.width < 100) return;
+    if (frame.size.height < 30 || frame.size.width < SGRBarMinimumWidthPt) return;
 
     BOOL legacy = SGBelowiOS26();
     BOOL compact = legacy && !capsule && sg_inline;
@@ -1751,7 +2067,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (!legacy && (duration.bounds.size.height <= 3 || !duration.subviews.count ||
                     duration.subviews.firstObject.bounds.size.height > 4)) duration = nil;
     BOOL roundCard = capsule || compact;
-    CGFloat radius = roundCard ? frame.size.height / 2 : MIN(kCardRadius, frame.size.height / 2);
+    CGFloat radius = cardRadius(frame.size.height);
     if (card) {
         roundView(card, radius);
         restyleCardContent(card);
@@ -1759,6 +2075,9 @@ static void styleNowPlayingBar(UIViewController *container) {
         if (duration) sg_progress = nil;
         else placeUnnamedProgress(card, marker, trim);
     }
+    Class pagerClass = NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView");
+    UIScrollView *pager = (id)SGFirstView(card, ^BOOL(UIView *v) { return [v isKindOfClass:pagerClass]; });
+    [sg_swipe followPager:pager artwork:sg_cardArtwork];
 
     UIView *previousGlass = objc_getAssociatedObject(container.view, &kGlassKey);
     UIView *glass = SGGlassFor(container.view, &kGlassKey);
@@ -1769,11 +2088,14 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     sg_cardGlass = glass;
     glass.frame = frame;
+    placeListeningBanner();
     SGShapeGlass(glass, radius, roundCard);
     if (fresh) addBarShade((UIVisualEffectView *)glass);
     if (duration && !sg_durationFollower) sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:duration glass:glass];
     SGRDarkenLegacyBarGlass(glass);
+    sg_glassRadius = radius;
+    refreshMiniTint();
     placeStripGlass(container.view, strip, frame, stripAbove);
     watchCard(container.view, frame, radius);
 
@@ -1794,10 +2116,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     %orig;
     UIViewController *container = (UIViewController *)self, *child = container.childViewControllers.firstObject;
     if (!barIsActiveForView(container.viewIfLoaded)) {
-        if (!container.isViewLoaded || !SGRBarInSheet(container.view)) {
-            sg_container = container;
-            sg_barNeedsStyle = YES;
-        }
+        styleNowPlayingBar(container);
         return;
     }
     if (child.viewIfLoaded.superview == container.view && [child isKindOfClass:NSClassFromString(@"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController")]) {
@@ -1892,6 +2211,22 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    sg_swipe = [SGRBarSwipe new];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPageThemeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        for (SGRBarText *text in sg_barTexts.allObjects) {
+            text.title.textColor = SGRBarTextInk(NO);
+            text.artists.textColor = SGRBarTextInk(YES);
+        }
+        showPlayerOptions();
+        refreshMiniTint();
+    }];
+    for (NSString *name in @[SGRKeyMiniTintMode, SGRPlayingColourDidChangeNotification,
+                             UIAccessibilityReduceTransparencyStatusDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *note) { refreshMiniTint(); }];
+    }
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) { settleCard(); }];
     Class duration = NSClassFromString(@"NowPlaying_BarImpl.DurationViewController");
     if (duration) {
         %init(SGRBarDuration, _TtC18NowPlaying_BarImpl22DurationViewController = duration);

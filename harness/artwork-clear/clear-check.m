@@ -23,6 +23,7 @@ dispatch_block_t SGSpotifyMetadataRequestAllowConstrained(NSString *path, NSData
 #pragma mark - stubs for what the production files take from the rest of the mod
 
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
+NSDictionary *SGAlbumLogoRevisions(NSError **error) { return @{}; }
 NSString *SGL(NSString *key, NSString *english) { return english; }
 @implementation SGModRow
 @end
@@ -327,7 +328,7 @@ static ArtistResult artistRun(NSString *artist, void (^whileAsked)(void)) {
     __block ArtistResult result;
     __block BOOL finished = NO;
     NSUInteger before = sessions.count;
-    SGMotionArtistArtwork(artist, artistTitles(), 64, YES, YES, ^(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
+    SGMotionArtistArtwork(nil, artist, artistTitles(), NO, 64, YES, YES, ^(UIImage *photo, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
         if (outcome == SGMotionArtistArtworkPartial) return;
         result = (ArtistResult){outcome, photo != nil, file != nil};
         finished = YES;

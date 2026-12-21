@@ -82,9 +82,11 @@ typedef NS_ENUM(NSInteger, SGRFieldShaderMode) {
 @property (nonatomic, readonly) UIColor *resolvedColor;
 
 // The color from the artwork's main color rather than its bottom edge (SGRPaletteRequest's mainColor): a
-// playlist, artist page or album card. Changing this rereads the retained image, so an open album can
+// playlist or album card. Changing this rereads the retained image, so an open album can
 // switch between its card and a full-screen cover dissolving into the bottom edge.
 @property (nonatomic) BOOL mainColor;
+// Sample the foot of a portrait instead. Set before the first artwork.
+@property (nonatomic) BOOL artistPhoto;
 
 // A color Spotify already has for the page (the player's background color, the album's wash), made fit
 // to be a field and shown until the first artwork has been read; ignored after that.
@@ -101,6 +103,8 @@ typedef NS_ENUM(NSInteger, SGRFieldShaderMode) {
 // as the last call is a no-op, and a result that lands after a newer call is dropped. nil keeps
 // what the field shows.
 - (void)setArtwork:(UIImage *)image identity:(NSString *)identity animated:(BOOL)animated;
+// Invalidate outstanding reads without removing the rendered backdrop.
+- (void)retireArtwork;
 // Withdraw a revoked source immediately, including its rendered layers and outstanding palette.
 - (void)clearArtwork;
 

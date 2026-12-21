@@ -9,8 +9,18 @@
 #import "Settings/SGPlaybackHeader.h"
 #import "Shared/Player/PlaybackLog.h"
 #import "AutoMix.h"
+#import "AutoMixPreview.h"
 #import "AutoMixMark.h"
 #import "SGAutoMixPairs.h"
+
+static SGModRow *playerOption(NSString *title, NSString *key) {
+    SGModRow *row = SGOptionRow(title, nil, key);
+    row.visible = ^BOOL { return SGFlag(SGKeyAutoMix, NO); };
+    row.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
+    };
+    return row;
+}
 
 static NSString *pairCount(void) {
     NSUInteger count = SGAutoMixPairCount();
@@ -27,6 +37,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
     toggle.changed = ^(BOOL on) {
         SGAutoMixApply(on);
         [header refresh];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
     };
     // A single-color silhouette for small tiles and a pair of records for the header.
     SGWithTile(toggle, @"arrow.triangle.merge", UIColor.systemIndigoColor);
@@ -47,6 +58,12 @@ UIViewController *SGAutoMixSettingsPage(void) {
     tempo.waitsOn = SGKeyAutoMix;
     tempo.changed = ^(BOOL on) { SGAutoMixEngineSettingsChanged(); };
     SGWithTile(tempo, @"metronome.fill", UIColor.systemIndigoColor);
+
+    NSArray<SGModRow *> *player = @[
+        playerOption(SGL(@"settings.automix.showprogress.title", @"Transitions in the progress bar"), SGKeyAutoMixShowProgress),
+        playerOption(SGL(@"settings.automix.showqueue.title", @"Transitions in the queue"), SGKeyAutoMixShowQueue),
+        playerOption(SGL(@"settings.automix.artwork.title", @"Artwork moves with the mix"), SGKeyAutoMixArtwork),
+    ];
 
     SGModRow *pairs = SGStatActionRow(SGL(@"settings.automix.pairs", @"Saved transitions"), SGL(@"settings.automix.pairs_hint", @"Set from AutoMix transition in the player's ⋯ menu."), ^NSString * { return pairCount(); }, ^{
         NSUInteger count = SGAutoMixPairCount();
@@ -83,6 +100,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
         SGNotedSection(nil, @[toggle], nil),
         SGNotedSection(SGL(@"settings.automix.transition", @"Transition"), @[length], nil),
         SGNotedSection(nil, @[tempo], blend),
+        SGNotedSection(nil, player, SGL(@"settings.automix.player.footer", @"In both players, the bar glows and shows the transition type as songs blend. The redesigned player also marks transitions in the queue and previews crossfades on the bar and cover.")),
         SGNotedSection(SGL(@"settings.automix.your_transitions", @"Your transitions"), @[pairs], yours),
         SGNotedSection(nil, @[log, playback], nil),
     ] footer:nil];

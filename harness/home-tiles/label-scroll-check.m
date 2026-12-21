@@ -2,6 +2,10 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Theme/SGRTheme.h"
+atomic_bool SGRThemeActive;
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
+void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 #import "../harness-fail.h"
 #import "../album/motion-player-double.h"
 

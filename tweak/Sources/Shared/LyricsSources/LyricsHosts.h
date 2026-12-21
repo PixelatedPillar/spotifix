@@ -4,6 +4,7 @@
 // the routing caller. Remote-supplied URLs do not extend these allowlists.
 FOUNDATION_EXPORT NSSet<NSString *> *SGLyricsProviderHosts(void);
 FOUNDATION_EXPORT NSArray<NSString *> *SGLyricsPlusHosts(void);
+NSArray<NSString *> *SGLyricsHostsForProvider(NSString *key);
 FOUNDATION_EXPORT NSSet<NSString *> *SGLyricsBlockedProviderHosts(void);
 BOOL SGLyricsProviderURLAllowed(NSURL *url);
 void SGLyricsMarkRequest(NSMutableURLRequest *request);

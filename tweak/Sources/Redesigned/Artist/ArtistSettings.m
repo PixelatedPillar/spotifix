@@ -13,6 +13,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Artist.h"
 #import "ArtistHiddenReleases.h"
+#import "Shared/SongStats/PopularSettings.inc"
 
 // The releases hidden from an artist's page (ArtistSections.x), by artist and title; swiped to show one again.
 @interface SGRHiddenReleasesPage : SGPage
@@ -198,7 +199,9 @@ static void showCutOut(UIView *play, UIColor *fill) {
 // the ⋯.
 static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names) {
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.artist.preview.a11y", @"Preview of an artist")];
-    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kPhoto, @"livephoto", @"person.badge.plus");
+    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kPhoto, @"livephoto", @"info", SGArtistFollowSymbol(NO, NO));
+    UIView *trailing = previewPlay(header.part).superview.subviews.lastObject;
+    UIImageView *follow = (UIImageView *)trailing.subviews.lastObject;
 
     NSMutableArray<UIView *> *tabViews = [NSMutableArray array];
     for (NSUInteger i = 0; i < kTabs; i++) {
@@ -235,9 +238,9 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
     card.state = ^id<NSObject> {
         NSMutableDictionary *state = [NSMutableDictionary dictionary];
         state[SGRKeyArtistLogo] = @(SGEnabled(SGRKeyArtistLogo));
-        // As ArtistHeader.x asks: the switch, and Apple Music among the animated artwork's sources.
-        state[SGRKeyArtistMotion] = @(SGEnabled(SGRKeyArtistMotion) && SGMotionAppleMusicOn());
-        state[SGRKeyArtistApplePhoto] = @(SGHidden(SGRKeyArtistApplePhoto));
+        NSArray *sources = SGArtistSourceOrder();
+        state[SGRKeyArtistMotion] = @(SGEnabled(SGRKeyArtistMotion));
+        state[SGRKeyArtistApplePhoto] = @([sources.firstObject isEqual:SGArtworkApple]);
         state[SGRKeyArtistHideVideos] = @(SGEnabled(SGRKeyArtistHideVideos));
         state[SGRKeyArtistHideTabs] = @(SGEnabled(SGRKeyArtistHideTabs));
         state[SGRKeyArtistHidePick] = @(SGHidden(SGRKeyArtistHidePick));
@@ -246,6 +249,7 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
         // As SGRHeaderInfo.m asks: cut out only round.
         state[SGRKeyArtistCutOutPlay] = @(SGFlag(SGRKeyArtistRoundPlay, NO) && SGFlag(SGRKeyArtistCutOutPlay, NO));
         state[SGRKeyAccentPlay] = @(SGFlag(SGRKeyAccentPlay, NO));
+        state[SGKeyArtistFollowHeart] = @(SGFlag(SGKeyArtistFollowHeart, NO));
         return state;
     };
     card.apply = ^(SGRPagePreview *preview, NSDictionary *state) {
@@ -256,16 +260,19 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
         UIView *play = previewPlay(header.part);
         UIColor *fill = !on(SGRKeyArtistCutOutPlay) ? nil : on(SGRKeyAccentPlay) ? SGRAccent() : UIColor.whiteColor;
         BOOL cutShown = cutIn(play) != nil;
-        if (header.showsLogo != logo || header.badge.alpha != motion || header.cover != photo || cutShown != (fill != nil)) {
+        NSString *symbol = SGArtistFollowSymbol(on(SGKeyArtistFollowHeart), NO);
+        UIImage *icon = [UIImage systemImageNamed:symbol withConfiguration:follow.image.configuration];
+        if (header.showsLogo != logo || header.badge.alpha != motion || header.cover != photo || cutShown != (fill != nil) || ![follow.image isEqual:icon]) {
             [preview revealPart:header.part];
         }
+        follow.image = icon;
         header.showsLogo = logo;
         header.badge.alpha = motion;
         header.cover = photo;
         showCutOut(play, fill);
         NSMutableArray<NSString *> *headerNames = [NSMutableArray array];
         if (logo) [headerNames addObject:SGL(@"settings.artist.preview.logos", @"Artist logos")];
-        for (NSString *key in @[SGRKeyArtistMotion, SGRKeyArtistApplePhoto, SGRKeyArtistCutOutPlay]) if (on(key)) [headerNames addObject:names[key]];
+        for (NSString *key in @[SGRKeyArtistMotion, SGRKeyArtistApplePhoto, SGRKeyArtistCutOutPlay, SGKeyArtistFollowHeart]) if (on(key)) [headerNames addObject:names[key]];
         header.part.accessibilityLabel = SGRPreviewList(headerNames);
         [preview setPart:tabs shown:!on(SGRKeyArtistHideTabs)];
         [preview setPart:countdown shown:!on(SGRKeyArtistHideCountdown)];
@@ -317,7 +324,6 @@ UIViewController *SGRArtistSettingsPage(void) {
     NSArray<SGModRow *> *appleMusic = @[
         SGSwitchRow(SGL(@"settings.artist.logos.title", @"Use Apple Music logos"), SGL(@"settings.artist.logos.subtitle", @"Touch and hold an artist’s name or logo to choose your own."), SGRKeyArtistLogo),
         SGSwitchRow(SGL(@"settings.artist.motion.title", @"Animated artist artwork"), nil, SGRKeyArtistMotion),
-        SGOptionRow(SGL(@"settings.artist.apple_photo.title", @"Apple Music artist photo"), nil, SGRKeyArtistApplePhoto),
     ];
     NSArray<SGModRow *> *hide = @[
         SGSwitchRow(SGL(@"settings.artist.hide.videos.title", @"Videos"), SGL(@"settings.artist.hide.videos.subtitle", @"In the Music list, and in the Video tab"), SGRKeyArtistHideVideos),
@@ -336,6 +342,7 @@ UIViewController *SGRArtistSettingsPage(void) {
     accentPlay.waitsOn = SGRKeyArtistCutOutPlay;
     accentPlay.visible = ^BOOL { return SGFlag(SGRKeyArtistRoundPlay, NO) && SGFlag(SGRKeyArtistCutOutPlay, NO); };
     NSArray<SGModRow *> *play = @[roundPlay, cutOut, accentPlay];
+    SGModRow *follow = SGOptionRow(SGL(@"settings.artist.follow_heart.title", @"Heart icon for Follow"), nil, SGKeyArtistFollowHeart);
     NSMutableArray<SGModRow *> *header = [NSMutableArray array];
     BOOL bundled = SGFanartProjectKey() != nil;
     NSString *logoTitle = SGL(@"settings.artist.fanart.title", @"Fanart.tv logos");
@@ -355,13 +362,17 @@ UIViewController *SGRArtistSettingsPage(void) {
     }
     [header addObjectsFromArray:@[
         keyRow,
+        SGSearchIdentified(SGArtistSourcesRow(), SGKeyArtistPhotoSources),
         SGOptionRow(SGL(@"settings.artist.adaptive_photo.title", @"Picture-aware photo"),
             SGL(@"settings.artist.adaptive_photo.subtitle", @"Picks the page colour from the photo, leaving faces out"), SGRKeyArtistAdaptivePhoto),
         SGOptionRow(SGL(@"settings.artist.listeners_in_about.title", @"Monthly listeners in About"),
             SGL(@"settings.artist.listeners_in_about.subtitle", @"Spotify’s About shows the count. Hide About to keep it under the artist’s name."), SGRKeyArtistListenersInAbout),
+        follow,
     ]];
     // The card names what it shows by the rows' own titles, by their keys.
     NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
+    names[follow.key] = follow.title;
+    names[SGRKeyArtistApplePhoto] = SGL(@"settings.artist.apple_photo.title", @"Apple Music artist photo");
     for (NSArray<SGModRow *> *rows in @[appleMusic, play, hide]) for (SGModRow *row in rows) names[row.key] = row.title;
     SGModRow *hiddenReleases = SGPageRow(SGL(@"settings.artist.hidden_releases.title", @"Hidden releases"),
                                          ^UIViewController *{ return [SGRHiddenReleasesPage new]; });
@@ -377,6 +388,7 @@ UIViewController *SGRArtistSettingsPage(void) {
         SGNotedSection(SGL(@"settings.artist.play.header", @"Play"), play,
                        SGL(@"settings.artist.cut_out_play.footer", @"The triangle is cut out of the button.")),
         SGSection(SGL(@"settings.artist.header.header", @"Header"), header),
+        SGPopularSettings(),
         SGNotedSection(SGL(@"settings.artist.hide_on_page.header", @"Hide on an artist's page"), hide,
                        SGL(@"settings.artist.hide_on_page.footer", @"Videos and the tabs start hidden; switch one off to show it. The rest start shown.")),
         SGNotedSection(SGL(@"settings.artist.releases.header", @"Releases"), @[hiddenReleases],

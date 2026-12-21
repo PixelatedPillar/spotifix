@@ -21,9 +21,6 @@
 // Refresh cell paint the base surface over the field, where the black made bands of them (device,
 // trees/continuous/2.txt 2026-09-20). So the paint comes off every cell of the page, the Kit's way, and
 // only the row below is a row.
-// The optional recommendation switch collapses that component instead. Spotify 9.1.90 mounts
-// ListExtenderHeaderElement, ListExtenderTrackElement and ListExtenderRefreshElement in the
-// cell's ElementContentView; ordinary playlist tracks belong to a different module.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -35,71 +32,10 @@
 // Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
 static const CGFloat kHairline = 0.5, kHairlineGap = 12;
 
-static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey, kToolbarKey;
+static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey, kToolbarKey, kTitleKey;
 
 // Whether the curation pills close up (SGRKeyPlaylistHideCuration), read at launch.
 static BOOL sg_hideCuration;
-// Refreshed when a playlist opens, before its cells lay out; reopening also clears cached heights.
-static BOOL sg_hideRecommendations;
-
-static char kRecommendationHeightKey, kRecommendationStateKey, kRecommendationPreferenceKey;
-
-@interface SGRPlaylistRecommendationState : NSObject
-@property (nonatomic, weak) UIView *content;
-@property (nonatomic) UIViewAutoresizing autoresizing;
-@property (nonatomic) CGFloat height;
-@property (nonatomic) BOOL hidden, clipped, accessibilityHidden, interactive;
-@end
-@implementation SGRPlaylistRecommendationState
-@end
-
-static BOOL isRecommendation(UICollectionViewCell *cell) {
-    return SGClassNamed(object_getClass(cell.contentView), @"44ListUXPlatformConsumers_PlaylistExtenderImpl");
-}
-
-static void restoreRecommendation(UICollectionViewCell *cell) {
-    SGRPlaylistRecommendationState *state = objc_getAssociatedObject(cell, &kRecommendationStateKey);
-    if (!state) return;
-    CGRect frame = cell.frame;
-    frame.size.height = state.height;
-    cell.frame = frame;
-    if (cell.contentView == state.content) SGRRestoreCell(cell, &kRecommendationHeightKey);
-    else objc_setAssociatedObject(cell, &kRecommendationHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    state.content.hidden = state.hidden;
-    state.content.autoresizingMask = state.autoresizing;
-    cell.clipsToBounds = state.clipped;
-    cell.accessibilityElementsHidden = state.accessibilityHidden;
-    cell.userInteractionEnabled = state.interactive;
-    objc_setAssociatedObject(cell, &kRecommendationStateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
-static void collapseRecommendation(UICollectionViewCell *cell, CGFloat naturalHeight) {
-    SGRPlaylistRecommendationState *state = objc_getAssociatedObject(cell, &kRecommendationStateKey);
-    if (state && state.content != cell.contentView) {
-        restoreRecommendation(cell);
-        state = nil;
-    }
-    if (!state) {
-        state = [SGRPlaylistRecommendationState new];
-        state.content = cell.contentView;
-        state.hidden = cell.contentView.hidden;
-        state.autoresizing = cell.contentView.autoresizingMask;
-        state.height = cell.bounds.size.height;
-        state.clipped = cell.clipsToBounds;
-        state.accessibilityHidden = cell.accessibilityElementsHidden;
-        state.interactive = cell.userInteractionEnabled;
-        objc_setAssociatedObject(cell, &kRecommendationStateKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    SGRCollapseCell(cell, naturalHeight, &kRecommendationHeightKey);
-    cell.userInteractionEnabled = NO;
-    // ListLayout leaves a zero-sized, hidden prefetched cell at its old frame even after fitting.
-    // Keep the cell itself collapsed as well as its layout attributes; its content keeps its natural height.
-    CGRect frame = cell.frame;
-    if (frame.size.height != 0) {
-        frame.size.height = 0;
-        cell.frame = frame;
-    }
-}
 
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
@@ -112,10 +48,10 @@ static void applyHairline(UIView *row, CGFloat leading, BOOL rtl) {
     CALayer *line = objc_getAssociatedObject(row, &kLineKey);
     if (!line) {
         line = [CALayer layer];
-        line.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
         line.zPosition = 1;
         objc_setAssociatedObject(row, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    line.backgroundColor = SGRHairline().CGColor;
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
     CGFloat width = MAX(0, bounds.size.width - leading - SGRSideMargin);
@@ -140,8 +76,63 @@ static UIView *rowIn(UIView *cell) {
     return SGRFindByIdentifier(cell, @"Encore.ListRow", &kRowKey) ?: SGRFindByIdentifier(cell, @"Track.Row", &kTrackRowKey);
 }
 
+@interface SGRPlaylistTextFit : NSObject
+@property(nonatomic, weak) UILabel *label;
+@property(nonatomic) CGRect original, fitted;
+@end
+@implementation SGRPlaylistTextFit
+@end
+
+static char kTitleFit, kSubtitleFit;
+
+static void restoreFit(UIView *cell, const void *key) {
+    SGRPlaylistTextFit *fit = objc_getAssociatedObject(cell, key);
+    if (!fit) return;
+    if (CGRectEqualToRect(fit.label.frame, fit.fitted)) fit.label.frame = fit.original;
+    objc_setAssociatedObject(cell, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void fitLine(UIView *cell, const void *key, UIView *row, UIView *line, CGFloat leading, CGFloat end, BOOL rtl) {
+    UILabel *label = (id)SGFirstView(line, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return NO;
+        for (UIView *p = v; p && p != row; p = p.superview)
+            if ([p.accessibilityIdentifier isEqual:@"Components.UI.ExplicitIcon"] ||
+                [p.accessibilityIdentifier isEqual:@"Components.UI.19andOverIcon"]) return NO;
+        return YES;
+    });
+    if (!label || !CGAffineTransformIsIdentity(label.transform)) return;
+    if (label.numberOfLines == 1 && label.lineBreakMode != NSLineBreakByTruncatingTail)
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+    if (key == &kSubtitleFit && ![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
+    CGRect box = [label convertRect:label.bounds toView:row];
+    CGFloat width = row.bounds.size.width;
+    CGFloat start = rtl ? width - CGRectGetMaxX(box) : CGRectGetMinX(box);
+    CGFloat stop = start + box.size.width;
+    for (NSString *identifier in @[@"Components.UI.ExplicitIcon", @"Components.UI.19andOverIcon", @"Components.UI.PlayIndicator"]) {
+        UIView *mark = SGRFindByIdentifier(row, identifier, NULL);
+        if (!mark || !SGRVisibleThroughRow(mark, row)) continue;
+        CGRect badge = [mark convertRect:mark.bounds toView:row];
+        if (CGRectGetMaxY(badge) <= CGRectGetMinY(box) || CGRectGetMinY(badge) >= CGRectGetMaxY(box)) continue;
+        CGFloat edge = rtl ? width - CGRectGetMaxX(badge) : CGRectGetMinX(badge);
+        if (edge < (start + stop) / 2) leading = MAX(leading, edge + badge.size.width + SGRGrid / 2);
+        else end = MIN(end, edge - SGRGrid / 2);
+    }
+    CGFloat from = MAX(start, leading), to = MIN(stop, end);
+    if ((from == start && to == stop) || to <= from) return;
+    box.origin.x = rtl ? width - to : from;
+    box.size.width = to - from;
+    SGRPlaylistTextFit *fit = [SGRPlaylistTextFit new];
+    fit.label = label;
+    fit.original = label.frame;
+    label.frame = [row convertRect:box toView:label.superview];
+    fit.fitted = label.frame;
+    objc_setAssociatedObject(cell, key, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // YES when the cell holds a track row.
 static BOOL applyRow(UIView *cell) {
+    restoreFit(cell, &kTitleFit);
+    restoreFit(cell, &kSubtitleFit);
     clearSurface(cell);
     UIView *row = rowIn(cell);
     // The Music app's highlight under the finger (SGRPress.h), on the rows only: not the pills or a heading.
@@ -165,11 +156,16 @@ static BOOL applyRow(UIView *cell) {
     }
 
     UIView *subtitle = SGRFindByIdentifier(row, @"Track.Row.Content.Subtitle", &kSubtitleKey);
-    SGForEachView(subtitle, ^(UIView *v) {
-        if (![v isKindOfClass:UILabel.class]) return;
-        UILabel *label = (UILabel *)v;
-        if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
-    });
+    UIView *title = SGRFindByIdentifier(row, @"Track.Row.Content.Title", &kTitleKey);
+    UIView *menu = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", NULL);
+    CGFloat end = row.bounds.size.width - SGRSideMargin;
+    if (menu && SGRVisibleThroughRow(menu, row)) {
+        CGRect frame = [menu convertRect:menu.bounds toView:row];
+        end = (rtl ? row.bounds.size.width - CGRectGetMaxX(frame) : CGRectGetMinX(frame)) - SGRGrid;
+    }
+    if (!art) leading = SGRSideMargin;
+    fitLine(cell, &kTitleFit, row, title, leading, end, rtl);
+    fitLine(cell, &kSubtitleFit, row, subtitle, leading, end, rtl);
 
     // Match the Library in Focus. Native row height, artwork hit areas, playing
     // ink and the explicit/availability badges continue to belong to Spotify.
@@ -178,8 +174,8 @@ static BOOL applyRow(UIView *cell) {
 }
 
 static void updateBars(UIView *cell, UIView *row) {
-    static char titleKey, labelKey, barsKey;
-    UIView *title = SGRFindByIdentifier(row, @"Track.Row.Content.Title", &titleKey);
+    static char labelKey, barsKey;
+    UIView *title = SGRFindByIdentifier(row, @"Track.Row.Content.Title", &kTitleKey);
     if (!title) row = nil;
     if ([SGRExtraCovers() watch:cell]) {
         UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
@@ -205,12 +201,6 @@ static void updateBars(UIView *cell, UIView *row) {
 - (void)layoutSubviews {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    if (sg_hideRecommendations && isRecommendation(cell)) {
-        NSNumber *natural = objc_getAssociatedObject(cell, &kRecommendationHeightKey);
-        collapseRecommendation(cell, natural ? natural.doubleValue : cell.contentView.bounds.size.height);
-    } else if (objc_getAssociatedObject(cell, &kRecommendationStateKey)) {
-        restoreRecommendation(cell);
-    }
     if (!SGRPlaylistHeaderOf(cell)) { SGRFieldForgetTrack(cell); SGRForgetBarsRow(cell, SGRBarsPlaylist); return; }
     UIView *track = [cell.accessibilityIdentifier isEqual:@"Playlist.ItemCell"] ?
         SGRFindByIdentifier(cell, @"Encore.ListRow", &kRowKey) : nil;
@@ -221,15 +211,7 @@ static void updateBars(UIView *cell, UIView *row) {
 }
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
-    UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    BOOL hideRecommendation = sg_hideRecommendations && isRecommendation(cell);
-    if (!hideRecommendation && objc_getAssociatedObject(cell, &kRecommendationStateKey)) restoreRecommendation(cell);
     UICollectionViewLayoutAttributes *result = %orig;
-    if (hideRecommendation) {
-        collapseRecommendation(cell, result.size.height);
-        result.size = CGSizeMake(result.size.width, 0);
-        return result;
-    }
     if (!sg_hideCuration || !SGRFindByIdentifier((UIView *)self, SGRPlaylistCurationIdentifier, &kToolbarKey)) return result;
     result.size = CGSizeMake(result.size.width, 0);
     ((UIView *)self).clipsToBounds = YES;
@@ -243,31 +225,123 @@ static void updateBars(UIView *cell, UIView *row) {
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    restoreFit((UIView *)self, &kTitleFit);
+    restoreFit((UIView *)self, &kSubtitleFit);
     SGRFieldForgetTrack((UIView *)self);
     [SGRExtraCovers() forget:(UIView *)self];
     SGRForgetBarsRow((UIView *)self, SGRBarsPlaylist);
-    restoreRecommendation((UICollectionViewCell *)self);
     %orig;
-}
-%end
-
-%hook _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
-- (void)viewWillAppear:(BOOL)animated {
-    BOOL hidden = SGFlag(SGRKeyPlaylistHideRecommendations, NO);
-    sg_hideRecommendations = hidden;
-    %orig;
-    UIView *page = ((UIViewController *)self).viewIfLoaded;
-    NSNumber *previous = objc_getAssociatedObject(self, &kRecommendationPreferenceKey);
-    objc_setAssociatedObject(self, &kRecommendationPreferenceKey, @(hidden), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (previous && previous.boolValue != hidden) {
-        // ListLayout caches self-sizing heights; reopening must discard the collapsed measurements too.
-        UICollectionView *list = (UICollectionView *)SGRFindByIdentifier(page, SGRPlaylistListIdentifier, NULL);
-        [list reloadData];
-    }
 }
 %end
 
 #pragma mark - Spotify's chip row
+
+#import "Redesigned/Kit/SGRRestyle.h"
+#import "Core/SGPrefs.h"
+#import "Shared/LikedSongs/LikedSearch.h"
+
+static char kFindPull;
+static const CGFloat kFindStartTolerance = 8, kFindPullDistance = 80;
+
+@interface SGRFindPull : NSObject
+@property(nonatomic, weak) UIScrollView *list;
+@property(nonatomic, weak) UIView *field;
+@property(nonatomic) CGFloat start, maximumPull;
+@property(nonatomic) BOOL armed;
+@end
+
+static BOOL findAvailable(UIScrollView *list) {
+    UIWindow *window = list.window;
+    return window && SGEnabled(SGKeyLikedPullSearch) && !SGFirstView(window, ^BOOL(UIView *view) {
+        if ([view.accessibilityIdentifier isEqual:@"PL.SearchViewController.SearchBar"]) return YES;
+        return [view conformsToProtocol:@protocol(UITextInput)] &&
+            (view.isFirstResponder || [(id<UITextInput>)view markedTextRange] != nil);
+    });
+}
+
+@implementation SGRFindPull
+- (void)pan:(UIPanGestureRecognizer *)pan {
+    // FTP moves the list's recognizer onto a plain ancestor so header drags scroll too.
+    UIScrollView *list = _list;
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        CGFloat rest = SGRPlaylistRestingOffset(list);
+        _start = list.contentOffset.y;
+        _armed = _field && isfinite(rest) && _start <= rest + kFindStartTolerance &&
+            _start >= -list.adjustedContentInset.top - kFindStartTolerance && findAvailable(list);
+        _start = MIN(_start, rest);
+        _maximumPull = 0;
+        return;
+    }
+    if (!_armed) return;
+    _maximumPull = MAX(_maximumPull, _start - list.contentOffset.y);
+    if (pan.state == UIGestureRecognizerStateChanged) return;
+    _armed = NO;
+    if (pan.state != UIGestureRecognizerStateEnded || _maximumPull < kFindPullDistance) return;
+    UIView *field = _field;
+    UIWindow *window = list.window;
+    if (!window || field.window != window || !findAvailable(list)) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *owner = (id)SGRPlaylistPageOf(list).nextResponder;
+        if (self.field != field || list.window != window || field.window != window ||
+            ![owner isKindOfClass:UIViewController.class] || owner.presentedViewController ||
+            owner.transitionCoordinator || !findAvailable(list)) return;
+        // Encore can decline toolbar editing while handing focus to FTPSearchViewController.
+        if ([field isKindOfClass:UITextField.class]) {
+            if (((UITextField *)field).enabled) [field becomeFirstResponder];
+        } else SGRActivate(field);
+    });
+}
+@end
+
+void SGRPlaylistBindFind(UIScrollView *list, UIView *field) {
+    if (![list.accessibilityIdentifier isEqual:SGRPlaylistListIdentifier]) return;
+    SGRFindPull *pull = objc_getAssociatedObject(list, &kFindPull);
+    if (!pull && field) {
+        pull = [SGRFindPull new];
+        pull.list = list;
+        objc_setAssociatedObject(list, &kFindPull, pull, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [list.panGestureRecognizer addTarget:pull action:@selector(pan:)];
+    }
+    if (pull.field != field) {
+        pull.armed = NO;
+        pull.field = field;
+    }
+}
+
+@protocol SGRPlaylistHeaderContent <NSObject>
+@property(nonatomic, readonly) CGPoint snapOffset;
+@end
+
+@protocol SGRPlaylistHeaderMetrics <NSObject>
+@property(nonatomic, readonly) id<SGRPlaylistHeaderContent> contentViewController;
+@property(nonatomic, readonly) CGFloat minimumHeight;
+@end
+
+static id<SGRPlaylistHeaderMetrics> scrollHeader(UIScrollView *list) {
+    static char headerKey;
+    UIView *header = SGFindRemembered(list.superview, &headerKey, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqual:@"PL.Header"];
+    });
+    return (id)header.nextResponder;
+}
+
+%group PlaylistFindSnap
+%hook SGRPlaylistScrollController
+- (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)velocity targetContentOffset:(CGPoint *)target {
+    CGFloat proposed = target ? target->y : NAN;
+    %orig;
+    if (!target || target->y == proposed || ![scroll.accessibilityIdentifier isEqual:SGRPlaylistListIdentifier]) return;
+    // FTP rounds a release inside Find to either end of the accessory. Keep UIKit's
+    // projected stop there, leaving overscroll and other delegate adjustments alone.
+    id<SGRPlaylistHeaderMetrics> header = scrollHeader(scroll);
+    if (![header respondsToSelector:@selector(contentViewController)]) return;
+    id<SGRPlaylistHeaderContent> content = header.contentViewController;
+    if (![content respondsToSelector:@selector(snapOffset)]) return;
+    CGFloat top = -scroll.contentInset.top, rest = content.snapOffset.y;
+    if (proposed > top && proposed < rest && (target->y == top || target->y == rest)) target->y = proposed;
+}
+%end
+%end
 
 // Spotify 9.2.0 gives the playlists it makes itself (the mixes, the charts) a row of chips over the first track --
 // Video, Duplicate, Sort, Select (ListUXPlatformConsumers_DefaultToolbarImpl's DefaultToolbarElement: a view of the
@@ -277,11 +351,13 @@ static void updateBars(UIView *cell, UIView *row) {
 // kChipFade of scroll past where it was held and takes no touch, and comes back as the list brings its place back.
 // Duplicate and Select are nowhere else, so the row itself stays whatever Hide the curation pills says.
 static const CGFloat kChipFade = 24;
+// FTP places the free toolbar 8pt below content zero, the pinned one 4pt below
+// the collapsed header. Its sibling frame may still belong to the previous offset.
+static const CGFloat kChipPinInset = 8 - 4;
 static char kChipRowKey, kChipFadedKey;
 
 @interface SGRWeakChipRow : NSObject
 @property (nonatomic, weak) UIView *view;
-@property (nonatomic) CGFloat y, place, rest;
 @end
 @implementation SGRWeakChipRow
 @end
@@ -302,57 +378,43 @@ static void followChipRow(UIScrollView *list) {
                 objc_setAssociatedObject(list, &kChipRowKey, cached, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
             cached.view = row;
-            cached.rest = CGRectGetMinY(row.frame) + list.contentOffset.y;
         } else if (cached) {
             objc_setAssociatedObject(list, &kChipRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
     if (!row) return;
-    // Where the row is in the list's content. While it moves with the list that stays the same, and is its place;
-    // held, the row stands still and the difference is how far the list has gone on.
-    CGFloat y = CGRectGetMinY(row.frame), place = y + list.contentOffset.y;
-    // A jump across the pin moves the row up by less than the list scrolled.
-    if (y > cached.y || place < cached.rest || (y < cached.y && place == cached.place)) cached.rest = place;
-    cached.y = y;
-    cached.place = place;
-    CGFloat past = place - cached.rest;
+    id<SGRPlaylistHeaderMetrics> header = scrollHeader(list);
+    if (![header respondsToSelector:@selector(minimumHeight)]) return;
+    CGFloat past = list.contentOffset.y + header.minimumHeight - kChipPinInset;
     CGFloat alpha = past <= 0 ? 1 : MAX(0, 1 - past / kChipFade);
     // Spotify's own alpha is left alone until the row has been faded here.
     BOOL faded = objc_getAssociatedObject(row, &kChipFadedKey) != nil;
     if (alpha >= 1 && !faded) return;
-    if (fabs(row.alpha - alpha) > 0.001) row.alpha = alpha;
+    if (row.alpha != alpha) row.alpha = alpha;
     row.userInteractionEnabled = alpha >= 1;
     row.accessibilityElementsHidden = alpha <= 0;
     if (faded != (alpha < 1)) objc_setAssociatedObject(row, &kChipFadedKey, alpha < 1 ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// The playlist's own list class, so no other scroll view pays for this.
+// Both playlist list classes report dragging, deceleration and programmatic
+// scrolling here, regardless of which content-offset setter UIKit uses.
 %group PlaylistChips
-%hook SGRPlaylistChipList
-- (void)setContentOffset:(CGPoint)offset {
+%hook SGRPlaylistCollectionDelegate
+- (void)scrollViewDidScroll:(UIScrollView *)list {
     %orig;
-    followChipRow((UIScrollView *)self);
-}
-%end
-%end
-
-%group PlaylistLegacyChips
-%hook SGRPlaylistLegacyChipList
-- (void)setContentOffset:(CGPoint)offset {
-    %orig;
-    followChipRow((UIScrollView *)self);
+    if ([list.accessibilityIdentifier isEqual:SGRPlaylistListIdentifier]) followChipRow(list);
 }
 %end
 %end
 
 static void installChipRow(void) {
-    Class list = SGRPlaylistListClass();
-    if (list) {
-        %init(PlaylistChips, SGRPlaylistChipList = list);
+    Class controller = NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController");
+    if ([controller instancesRespondToSelector:@selector(scrollViewWillEndDragging:withVelocity:targetContentOffset:)]) {
+        %init(PlaylistFindSnap, SGRPlaylistScrollController = controller);
     }
-    Class legacy = SGRPlaylistLegacyListClass();
-    if (legacy && legacy != list) {
-        %init(PlaylistLegacyChips, SGRPlaylistLegacyChipList = legacy);
+    Class delegate = NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPCollectionViewDelegate");
+    if ([delegate instancesRespondToSelector:@selector(scrollViewDidScroll:)]) {
+        %init(PlaylistChips, SGRPlaylistCollectionDelegate = delegate);
     }
 }
 
@@ -372,6 +434,8 @@ static void installChipRow(void) {
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    restoreFit((UIView *)self, &kTitleFit);
+    restoreFit((UIView *)self, &kSubtitleFit);
     SGRFieldForgetTrack((UIView *)self);
     [SGRExtraCovers() forget:(UIView *)self];
     SGRForgetBarsRow((UIView *)self, SGRBarsPlaylist);
@@ -382,7 +446,6 @@ static void installChipRow(void) {
 %ctor {
     if (!SGRedesignedUI()) return;
     sg_hideCuration = SGEnabled(SGRKeyPlaylistHideCuration);
-    sg_hideRecommendations = SGFlag(SGRKeyPlaylistHideRecommendations, NO);
     installChipRow();
     %init;
     SGRequireClasses(@[@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell", @"SPTEncoreSwipeableTableViewCell"]);

@@ -187,8 +187,7 @@ static void search(SGLyricsQuery *query, BOOL byArtist, void (^done)(SGLyricsRes
                 if (!SGLyricsDecimalID(field(song, @"lyricsId"))) continue;
                 if (![@[@"1", @"2", @"3"] containsObject:field(song, @"availableLyricsType") ?: @""]) continue;
                 if (!rank) {
-                    if (!timed || !SGLyricsOtherScriptCredit(credit, lead) || !SGLyricsMatchKey(title).length ||
-                        ![SGLyricsMatchKey(title) isEqual:SGLyricsMatchKey(query.title)]) continue;
+                    if (!timed || !SGLyricsOtherScriptCredit(credit, lead) || !SGLyricsSameTitle(title, query.title)) continue;
                     [otherCredits addObject:SGLyricsMatchKey(credit)];
                 }
                 [(rank ? matches : otherScript) addObject:@{@"song": song, @"rank": @(rank), @"distance": @(distance)}];

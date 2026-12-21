@@ -228,7 +228,13 @@ static void watchPinnedHold(UIView *page,BOOL freeze) {
             heldField=nil;
             HARNESS_CHECK(sg_holdPassed);
             dispatch_block_t action=sg_afterHold;sg_afterHold=nil;
-            if(action)dispatch_async(dispatch_get_main_queue(),action);
+            // Invalidation releases the handler, so let it return before tearing it down.
+            CFRetain(obs);
+            dispatch_async(dispatch_get_main_queue(),^{
+                CFRunLoopObserverInvalidate(obs);
+                CFRelease(obs);
+                if(action)action();
+            });
             return;
         }
         frames++;
@@ -402,9 +408,13 @@ static void verifyAlbumActions(UIView *root) {
 @interface MockRetrievalListStructuredDataView : UIView @end
 @implementation MockRetrievalListStructuredDataView @end
 
+static NSArray<NSString *> *barsVariants;
+static NSUInteger barsVariant;
+
 @interface SGAlbumQueuePage : NSObject @end
 @implementation SGAlbumQueuePage
 + (NSString *)albumURI:(id)controller {
+    if (barsVariants) return [NSString stringWithFormat:@"spotify:album:%022lu", (unsigned long)barsVariant + 1];
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     return ([args containsObject:@"ordinal-layout"] || [args containsObject:@"verify-loaded-credit-hidden-ordinals"])
         ? @"spotify:album:0000000000000000000001" : nil;
@@ -792,6 +802,34 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
         [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRKeyCoverBeside];
     layoutPrepare();
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"bars-batch"])
+        barsVariants = @[@"normal", @"duplicate-uri", @"two-digits emoji-title", @"indented-title", @"no-index"];
+    return [self mountAlbum];
+}
+
+- (void)finishBars {
+    NSLog(@"[harness] PASS album playing bars %@", barsVariants[barsVariant] ?: @"");
+    if (barsVariant + 1 >= barsVariants.count) exit(0);
+    afterPinnedHold(^{
+        self.window.rootViewController = nil;
+        self->_baseCard = self->_greyCard = nil;
+        sg_holdChecked = sg_holdPassed = NO;
+        extern UIColor *harnessPageAccent;
+        harnessPageAccent = nil;
+        SGRFixturePlayingTrack(nil);
+        barsVariant++;
+        [self mountAlbum];
+    });
+}
+
+- (BOOL)mountAlbum {
+    extern NSArray<NSString *> *barsFixtureArguments;
+    NSArray *fixture = NSProcessInfo.processInfo.arguments;
+    if (barsVariants) {
+        fixture = [fixture arrayByAddingObjectsFromArray:[barsVariants[barsVariant] componentsSeparatedByString:@" "]];
+        barsFixtureArguments = fixture;
+    }
+    if ([fixture containsObject:@"playing-bars"]) self.window.traitOverrides.displayScale = 3;
     CGFloat W = self.window.bounds.size.width, H = self.window.bounds.size.height;
     CGFloat fixtureWidth = [NSUserDefaults.standardUserDefaults doubleForKey:@"header-width"];
     if (fixtureWidth > 0) W = fixtureWidth;
@@ -976,7 +1014,7 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
             constrainedTitle.alpha = .5625;
             UIView *signal = barsSignal(row, YES);
             signal.frame = place(signal.frame);
-            if ([NSProcessInfo.processInfo.arguments containsObject:@"indented-title"]) indentTitle(constrainedTitle, YES);
+            if ([fixture containsObject:@"indented-title"]) indentTitle(constrainedTitle, YES);
         }
         if ([NSProcessInfo.processInfo.arguments containsObject:@"ordinal-layout"]) {
             UIView *owner = constrainedTitle.superview;
@@ -1017,8 +1055,8 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
         BOOL numbers = SGFlag(SGRKeyAlbumTrackNumbers, NO);
         BOOL coldOrdinal = [NSProcessInfo.processInfo.arguments containsObject:@"cold-ordinal"];
         // `no-index`: the album's numbers asked for and never answered, as while they load or when they cannot be read.
-        BOOL noIndex = [NSProcessInfo.processInfo.arguments containsObject:@"no-index"];
-        BOOL resolved = numbers && !noIndex && ![NSProcessInfo.processInfo.arguments containsObject:@"duplicate-uri"];
+        BOOL noIndex = [fixture containsObject:@"no-index"];
+        BOOL resolved = numbers && !noIndex && ![fixture containsObject:@"duplicate-uri"];
         // An emoji-only title beside the worded ones, the playing row's own with `emoji-title`; with `two-digits` the
         // first row is track 1 of an album whose playing track is 10.
         // Spotify sets an emoji-only title in the emoji face it draws it in, so the label's font is that face, not the
@@ -1030,12 +1068,12 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
             HARNESS_CHECK([label.font.fontName isEqual:@"AppleColorEmoji"]);
         };
         emojiTitle((UILabel *)byIdentifier(trackCells[3], @"EncoreConsumerMobile.View.Granular.Title-internal"));
-        if ([NSProcessInfo.processInfo.arguments containsObject:@"emoji-title"]) emojiTitle(title);
-        if ([NSProcessInfo.processInfo.arguments containsObject:@"two-digits"])
+        if ([fixture containsObject:@"emoji-title"]) emojiTitle(title);
+        if ([fixture containsObject:@"two-digits"])
             byIdentifier(trackCells[0], @"Components.UI.ContextMenuButton-5673WA8EEUSPx1ir26lhGW").accessibilityIdentifier =
                 @"Components.UI.ContextMenuButton-0000000000000000000001";
         SGRFixturePlayingTrack(@"spotify:track:5673WA8EEUSPx1ir26lhGW");
-        BOOL indented = [NSProcessInfo.processInfo.arguments containsObject:@"indented-title"];
+        BOOL indented = [fixture containsObject:@"indented-title"];
         // Spotify's indicator shown or taken away, with `indented-title` the title's room for it too.
         void (^indicate)(BOOL) = ^(BOOL shown) {
             if (indented) indentTitle(title, shown);
@@ -1053,7 +1091,7 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
             if (numbers) {
                 columnHolds(@"Spotify's indicator playing");
                 HARNESS_CHECK(fabs(CGRectGetMidX([wrapper convertRect:wrapper.bounds toView:row]) - CGRectGetMidX(ordinalIn(row).frame)) <= .5);
-                if ([NSProcessInfo.processInfo.arguments containsObject:@"two-digits"])
+                if ([fixture containsObject:@"two-digits"])
                     HARNESS_CHECK([numberShown(trackCells[0].contentView.subviews.firstObject.subviews.firstObject).text isEqual:@"1"]);
             } else for (UICollectionViewCell *other in trackCells) {
                 UIView *otherRow = other.contentView.subviews.firstObject.subviews.firstObject;
@@ -1068,7 +1106,7 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
             if (resolved) {
                 UILabel *number = ordinalIn(row);
                 HARNESS_CHECK(number.text.length && [number.textColor isEqual:SGRSecondary()] && number.alpha == .5625);
-                if ([NSProcessInfo.processInfo.arguments containsObject:@"two-digits"]) HARNESS_CHECK([number.text isEqual:@"10"]);
+                if ([fixture containsObject:@"two-digits"]) HARNESS_CHECK([number.text isEqual:@"10"]);
                 CGFloat gap = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ?
                     CGRectGetMinX(number.frame) - textLeadIn(title, row) : textLeadIn(title, row) - CGRectGetMaxX(number.frame);
                 HARNESS_CHECK(fabs(gap - 6) < .1);
@@ -1145,7 +1183,7 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
                 [trackCells[3] prepareForReuse];
                 HARNESS_CHECK(CGAffineTransformIsIdentity(artists.transform) && !ordinalIn(artists.superview));
                 barsToggle(NO);
-                void (^finish)(void) = ^{ NSLog(@"[harness] PASS album playing bars"); exit(0); };
+                void (^finish)(void) = ^{ [self finishBars]; };
                 if (coldOrdinal) {
                     UICollectionViewCell *next = trackCells[1];
                     UIView *nextRow = byIdentifier(next, @"Components.UI.RetrievalRowElementUI");

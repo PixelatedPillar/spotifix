@@ -959,11 +959,19 @@ BOOL SGPlayerSetDemandWatcher(SGPlayerOutputWatcher watcher, BOOL on) {
 
 #pragma mark - Spotify's clock
 
+// The accepted speed can differ from the realized multiplier, and the route can change between reads.
+static _Thread_local SPTPlayerState *__unsafe_unretained sg_nativeSpeedState;
+double SGPlayerNativePlaybackSpeed(SPTPlayerState *state) {
+    SPTPlayerState *previous = sg_nativeSpeedState;
+    sg_nativeSpeedState = state;
+    @try { return state.playbackSpeed; }
+    @finally { sg_nativeSpeedState = previous; }
+}
 
 %hook SPTPlayerState
 - (double)playbackSpeed {
     double speed = %orig;
-    if (atomic_load(&sg_remoteClock)) return speed;
+    if (self == sg_nativeSpeedState || atomic_load(&sg_remoteClock)) return speed;
     float ours = loadFloat(&sg_speedBits);
     return ours > 0 && ours != 1 ? speed * ours : speed;
 }

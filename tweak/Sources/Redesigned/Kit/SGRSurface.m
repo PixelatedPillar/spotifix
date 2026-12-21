@@ -1,5 +1,6 @@
 #import "SGRSurface.h"
 #import "Core/SGPowerMode.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Core/SGCore.h"
 #import <objc/message.h>
 
@@ -7,6 +8,8 @@ static char kPlate, kPane;
 
 @interface SGRSurfacePlate : UIView
 @property CGFloat radius;
+@property (nonatomic, strong) UIVisualEffectView *themedPane;
+@property (nonatomic, strong) SGRThemePalette *palette;
 @end
 @implementation SGRSurfacePlate
 - (instancetype)init {
@@ -19,6 +22,8 @@ static char kPlate, kPane;
         name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(transparencyChanged:)
         name:SGOptimizedModeDidChange object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(transparencyChanged:)
+        name:SGPageThemeDidChange object:nil];
     return self;
 }
 - (void)transparencyChanged:(NSNotification *)notification {
@@ -28,6 +33,31 @@ static char kPlate, kPane;
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
 - (void)layoutSubviews {
     [super layoutSubviews];
+    SGRThemePalette *palette = SGRThemeForView ? SGRThemeForView(self) : nil;
+    if (palette) {
+        if (!self.themedPane) {
+            UIView *stock = objc_getAssociatedObject(self, &kPane);
+            [stock removeFromSuperview];
+            objc_setAssociatedObject(self, &kPane, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            self.themedPane = [UIVisualEffectView new];
+            [self addSubview:self.themedPane];
+        }
+        BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
+        if (palette != self.palette || solid != (self.themedPane.effect == nil)) {
+            self.palette = palette;
+            self.superview.overrideUserInterfaceStyle = self.overrideUserInterfaceStyle = palette.style;
+            self.backgroundColor = solid ? palette.glass : UIColor.clearColor;
+            SGRThemeGlass(self.themedPane, palette);
+        }
+        self.themedPane.frame = self.bounds;
+        return;
+    }
+    if (self.themedPane) {
+        [self.themedPane removeFromSuperview];
+        self.themedPane = nil;
+        self.palette = nil;
+        self.superview.overrideUserInterfaceStyle = self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    }
     UIView *pane = SGGlassFor(self, &kPane);
     if (!CGRectEqualToRect(pane.frame, self.bounds)) pane.frame = self.bounds;
     SGShapeGlass(pane, self.radius, NO);
@@ -57,7 +87,8 @@ void SGRSurfaceIn(UIView *card, CGFloat radius) {
     }
     if (plate.radius != radius) { plate.radius = radius; [plate setNeedsLayout]; }
     if (![card.backgroundColor isEqual:UIColor.clearColor]) card.backgroundColor = UIColor.clearColor;
-    if (card.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) card.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    UIUserInterfaceStyle style = SGRThemeForView ? SGRThemeForView(card).style : UIUserInterfaceStyleDark;
+    if (card.overrideUserInterfaceStyle != style) card.overrideUserInterfaceStyle = style;
     if (card.layer.cornerRadius != radius) card.layer.cornerRadius = radius;
     if (![card.layer.cornerCurve isEqual:kCACornerCurveContinuous]) card.layer.cornerCurve = kCACornerCurveContinuous;
     if (!card.clipsToBounds) card.clipsToBounds = YES;
@@ -183,11 +214,13 @@ static char kInk;
 
 void SGRSurfaceForeground(UIView *view) {
     if (SGIsGlassSurface(view) || [view isKindOfClass:SGRSurfacePlate.class]) return;
+    SGRThemePalette *theme = SGRThemeForView ? SGRThemeForView(view) : nil;
     if ([view isKindOfClass:UILabel.class]) {
         UILabel *label = (UILabel *)view;
         CGFloat white, alpha;
-        if ([label.textColor getWhite:&white alpha:&alpha] && white < 0.3) label.textColor = [UIColor colorWithWhite:1 alpha:alpha];
-    } else if (![view isKindOfClass:UIImageView.class] && ![view isKindOfClass:UIControl.class]) {
+        if (theme && [label.textColor getWhite:&white alpha:&alpha]) label.textColor = theme.primary;
+        else if ([label.textColor getWhite:&white alpha:&alpha] && white < 0.3) label.textColor = [UIColor colorWithWhite:1 alpha:alpha];
+    } else if (!theme && ![view isKindOfClass:UIImageView.class] && ![view isKindOfClass:UIControl.class]) {
         if (SGIsLightColor(view.layer.backgroundColor)) view.backgroundColor = UIColor.clearColor;
         if (!view.subviews.count) {
             const char *image = class_getImageName(object_getClass(view));

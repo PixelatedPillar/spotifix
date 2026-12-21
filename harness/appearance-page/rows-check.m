@@ -5,6 +5,11 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRMotionPolicy.h"
+#import "Redesigned/Theme/SGRTheme.h"
+SGRThemePalette *(*SGRThemeForView)(UIView *);
+UIViewController *SGRThemeSettingsPage(void) { return nil; }
+#import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "../harness-fail.h"
 
@@ -22,6 +27,9 @@
 @end
 NSArray *SGAppFontRows(void) { return @[]; }
 SGModRow *SGAppIconRow(void) { return nil; }
+SGModRow *SGAppBackgroundRow(void) { return [SGModRow new]; }
+UIViewController *SGRArtworkManager(void) { return nil; }
+NSString *SGArtworkCount(void) { return @"0"; }
 SGModRow *SGPlanLabelRow(void) { return [SGModRow new]; }
 SGModRow *SGSearchKeywords(SGModRow *row, NSString *keywords) { row.searchKeywords = keywords; return row; }
 UIViewController *SGRMenuSettingsPage(NSString *layoutKey, NSString *title) { return nil; }
@@ -50,6 +58,7 @@ BOOL SGRReduceMotion(void) { return NO; }
 BOOL SGRedesignedUI(void) { return redesignRunning; }
 BOOL SGRedesignedUIStored(void) { return redesignRunning; }
 UIColor *SGRSolidGlassFill(void) { return UIColor.clearColor; }
+UIColor *SGRFlatControlFill(void) { return UIColor.clearColor; }
 UIColor *SGRAccent(void) { return UIColor.cyanColor; }
 void SGSetInt(NSString *key, NSInteger value) { values[key] = @(value); }
 void SGSetEnabled(NSString *key, BOOL on) { values[key] = @(on); }
@@ -188,7 +197,15 @@ int main(void) {
         expect([SGAccentRecentAdding(@[], 0x37F200, 0x1ED760) isEqual:@[@0x37F200]], @"native history owns its colors");
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
-        expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Pages & badges"]], @"redesigned look groups");
+        expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Motion & haptics", @"Theme", @"Pages & badges"]], @"redesigned look groups");
+        SGModRow *timing = named([redesignSections[3] rows], @"Motion");
+        SGModRow *feedback = named([redesignSections[3] rows], @"Haptic feedback");
+        expect([timing.searchIdentifier isEqual:SGRKeyMotionMode] && [feedback.searchIdentifier isEqual:SGRKeyHapticPolicy],
+               @"motion and feedback have distinct search destinations");
+        expect([timing.value() isEqual:@"Standard"] && [feedback.value() isEqual:@"Standard"], @"stock choices");
+        timing.chosen(1);
+        feedback.chosen(2);
+        expect([timing.value() isEqual:@"Snappy"] && [feedback.value() isEqual:@"Off"], @"choices take effect independently");
         NSArray *menus = [redesignSections[2] rows];
         expect([[menus valueForKey:@"title"] isEqual:@[@"Player menu", @"Track menu", @"Album menu", @"Playlist menu", @"Show menu icons"]],
                @"Redesign menu editors share the icon switch");
@@ -251,6 +268,16 @@ int main(void) {
         }
         [NSNotificationCenter.defaultCenter removeObserver:token];
         expect([observed isEqual:@[@NO,@YES]], @"playing track notifications immediately expose the saved off and on states");
+        SGModRow *buttons = named([redesignSections.lastObject rows], @"Header action buttons");
+        expect(!named(native, buttons.title) && [buttons.menu isEqual:@[@"Glass", @"Flat"]] && [buttons.value() isEqual:@"Glass"],
+               @"redesigned header buttons default to Glass");
+        [observed removeAllObjects];
+        token = [NSNotificationCenter.defaultCenter addObserverForName:SGRHeaderButtonsDidChangeNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) { [observed addObject:buttons.value()]; }];
+        buttons.chosen(1);
+        buttons.chosen(0);
+        [NSNotificationCenter.defaultCenter removeObserver:token];
+        expect([observed isEqual:@[@"Flat", @"Glass"]], @"visible headers can read the new style immediately");
         expect([mode.menu isEqual:@[@"Picked", @"Automatic"]], @"exact automatic choices");
         expect([mode.value() isEqualToString:@"Picked"], @"Picked is the default");
         mode.chosen(1);

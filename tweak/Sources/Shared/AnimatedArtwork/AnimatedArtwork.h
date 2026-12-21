@@ -3,6 +3,7 @@
 // SGMotionCatalog.m looks covers and logos up in Apple Music's catalog. SGMotionStore.m keeps every video
 // as a local file, the form the system's lock screen takes.
 #import <UIKit/UIKit.h>
+#import "SGArtworkSources.h"
 
 // What the lock screen fills the screen with, stored as the index of SGLockArtwork. It took over from the
 // Moving artwork switch, whose key is moved onto it once: on is Moving artwork, off is Off.
@@ -74,7 +75,6 @@ void SGMotionSongsWithISRC(NSString *isrc, void (^done)(NSArray *songs));
 
 // Where moving artwork comes from (MotionSources.m): the keys that are on, in the order they are asked,
 // Spotify's Canvas then Apple Music's animated cover unless the user changed it.
-#define SGKeyMotionSources @"spotifyglass.motion.sources"
 NSArray<NSString *> *SGMotionSourceOrder(void);
 BOOL SGMotionAppleMusicOn(void);
 // The redesign moves a track's canvas.* metadata keys under this prefix, so Spotify's player makes no Canvas cell.
@@ -159,6 +159,7 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
 // The row that opens the ordered list, for the Player page and the lock screen's.
 @class SGModRow;
 SGModRow *SGMotionSourcesRow(void);
+SGModRow *SGArtistSourcesRow(void);
 
 // Any remote video (a Canvas) as a local file, or nil. Main queue.
 // Retain the returned URL while consuming it: the store excludes retained handoffs from eviction.

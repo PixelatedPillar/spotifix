@@ -19,6 +19,9 @@ static NSString *drawable(NSArray<NSString *> *names);
 static NSString *portSymbol(NSString *port) {
     if (bluetoothPort(port)) return @"hifispeaker.fill";
     if ([port isEqual:AVAudioSessionPortHeadphones]) return @"headphones";
+    if ([port isEqual:AVAudioSessionPortBuiltInSpeaker])
+        return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"ipad" : @"iphone";
+    if ([port isEqual:AVAudioSessionPortBuiltInReceiver]) return @"iphone";
     // CarPlay's own glyph, which the system's route lookup also gives: the quick answer matches it, so a tap shows no car.
     if ([port isEqual:AVAudioSessionPortCarAudio]) return drawable(@[@"carplay", @"car.fill"]) ?: @"car.fill";
     if ([port isEqual:AVAudioSessionPortHDMI] || [port isEqual:AVAudioSessionPortDisplayPort]) return @"tv";

@@ -13,19 +13,31 @@ device=$(python3 "$here/../sim-pool.py" create "RetrineDropdown-$$" com.apple.Co
 xcrun simctl install "$device" "$work/build/SystemMenuHarness.app"
 python3 - "$device" "$here/../sim-launch.py" <<'PY'
 import subprocess, sys
-for args in (["beside"], ["star"], ["player-late-header"], ["player-late-header-pick"], ["player-late-header-close"],
-             ["player-presenter"], ["delayed-menu-pick"], ["delayed-menu-close"], ["pinned-groups"], ["pinned-icons"], ["create"], ["layout-open"], *(
-    ["-harness.below26", "YES", "-spotifyglass.redesign.untested", "YES", scenario]
-    for scenario in ("legacy-create", "legacy-create-deferred", "legacy-create-replace", "legacy-create-naming",
-                     "legacy-create-direct-naming", "legacy-create-direct-wrapped-naming", "legacy-create-direct-hold",
-                     "legacy-create-direct-interrupt", "legacy-create-self-dismiss", "legacy-replace", "cover-repeat",
-                     "legacy-reopen-album", "legacy-reopen-late", "legacy-reopen-player")
-), ["pinned-icons"]):
-    result = subprocess.run([sys.executable, sys.argv[2], "--timeout", "45", sys.argv[1],
-                             "com.retrine.systemmenuharness", *args], stdout=subprocess.PIPE,
+legacy = ["-harness.below26", "YES", "-spotifyglass.redesign.untested", "YES"]
+for flags, cases in (
+    # Quick actions before a header arrives must not inherit live player rows.
+    ([], ["beside"]),
+    ([], ["star"]),
+    # Close releases the request without ever supplying rows.
+    ([], ["player-late-header-close", "player-late-header-pick", "player-late-header"]),
+    ([], ["delayed-menu-pick", "delayed-menu-close", "player-presenter"]),
+    ([], ["create", "layout-open"]),
+    (legacy, ["legacy-create", "legacy-create-deferred", "legacy-create-replace", "legacy-create-naming"]),
+    (legacy, ["legacy-create-direct-interrupt", "legacy-create-direct-hold", "legacy-create-direct-naming",
+              "legacy-create-direct-wrapped-naming"]),
+    (legacy, ["legacy-create-self-dismiss"]),
+    (legacy, ["legacy-replace"]),
+    (legacy, ["legacy-reopen-album", "legacy-reopen-late", "legacy-reopen-player", "cover-repeat"]),
+    ([], ["pinned-groups"]),
+    ([], ["pinned-icons"]),
+):
+    result = subprocess.run([sys.executable, sys.argv[2], "--timeout", str(45 * len(cases)), sys.argv[1],
+                             "com.retrine.systemmenuharness", *flags, ",".join(cases)], stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
     log = result.stdout
-    if result.returncode or "[harness] FAIL" in log or "[harness] done" not in log:
-        sys.exit(f"{args[-1]}: app status {result.returncode}\n{log}")
-    print("PASS", args[-1])
+    done = [line.split("[harness] done ")[1] for line in log.splitlines() if "[harness] done " in line]
+    if result.returncode or "[harness] FAIL" in log or done != cases:
+        sys.exit(f"{cases}: app status {result.returncode}\n{log}")
+    for case in cases:
+        print("PASS", case, flush=True)
 PY

@@ -12,6 +12,7 @@
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/SpotifyMetadata/SGScopedHeaders.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Player/PlayerState.h"
@@ -267,7 +268,13 @@ static void lookupReady(NSString *track) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLookupReadyNotification object:track];
 }
 
-static void captureHeaders(NSURLSession *session, NSURLRequest *request) {
+NSNotificationName const SGScopedHeadersDidChange = @"SGScopedHeadersDidChange";
+static SGAccountScope *headerAccount;
+SGAccountScope *SGSpclientHeaderAccount(void) {
+    return SGSpclientCurrentHeaders() ? headerAccount : nil;
+}
+
+static void captureHeaders(NSURLSession *session, NSURLRequest *request, SGAccountScope *scope) {
     NSMutableDictionary<NSString *, NSString *> *all = [NSMutableDictionary dictionary];
     [session.configuration.HTTPAdditionalHeaders enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL *stop) {
         if ([key isKindOfClass:NSString.class] && [value isKindOfClass:NSString.class]) all[[key lowercaseString]] = value;
@@ -282,13 +289,19 @@ static void captureHeaders(NSURLSession *session, NSURLRequest *request) {
         if (all[name]) headers[name] = all[name];
     }
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (scope != SGAccountScope.current) return;
         // A late chunk of a pre-401 task must not displace the renewed headers.
         NSString *old = sg_spclientHeaders[@"authorization"];
         BOOL refused = [headers[@"authorization"] isEqual:sg_refusedAuthorization];
         BOOL oldRefused = [old isEqual:sg_refusedAuthorization];
         if (refused && old && !oldRefused) return;
         BOOL ready = !refused && (!old || oldRefused);
+        BOOL changed = ![old isEqual:headers[@"authorization"]];
+        BOOL newScope = headerAccount != scope;
+        headerAccount = scope;
         sg_spclientHeaders = headers;
+        if ((newScope || changed) && !refused && scope)
+            [NSNotificationCenter.defaultCenter postNotificationName:SGScopedHeadersDidChange object:scope];
         NSArray *waiting = sg_headersWaiting;
         sg_headersWaiting = nil;
         for (void (^waiter)(NSDictionary<NSString *, NSString *> *) in waiting) waiter(headers);
@@ -299,6 +312,16 @@ static void captureHeaders(NSURLSession *session, NSURLRequest *request) {
 static BOOL canCapture(NSURLRequest *request) {
     NSURL *url = request.URL;
     return [url.scheme.lowercaseString isEqualToString:@"https"] && isSpclientHost(url.host);
+}
+
+static char requestScopeKey;
+SGAccountScope *SGSpclientRequestScope(NSURLRequest *request) {
+    return canCapture(request) ? SGAccountScope.current : nil;
+}
+
+NSURLSessionDataTask *SGSpclientBindTask(NSURLSessionDataTask *task, SGAccountScope *scope) {
+    if (task && scope) objc_setAssociatedObject(task, &requestScopeKey, scope, OBJC_ASSOCIATION_RETAIN);
+    return task;
 }
 
 static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
@@ -317,7 +340,7 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
             if (old == now || [old isEqual:now]) return;
         }
         objc_setAssociatedObject(task, &revisionKey, request, OBJC_ASSOCIATION_COPY_NONATOMIC);
-        captureHeaders(session, request);
+        captureHeaders(session, request, objc_getAssociatedObject(task, &requestScopeKey));
     }
 }
 
@@ -545,6 +568,7 @@ static void installLines(NSString *track, NSArray<SGKaraokeLine *> *lines, BOOL 
     }
     // Provider decoding can finish after a target change. Never mutate a source's cached
     // result or the old snapshot a layout worker is still measuring.
+    if (!fromStore && !hasChoice(track)) lines = SGLyricsMergeTiming(sg_lyrics[track], lines);
     lines = SGLyricsProviderTranslationsForLanguage(lines, SGLyricsTranslationLanguage());
     [sg_sourceRetries removeObjectForKey:track];
     SGOfflineRead *read = sg_storeRequests[track];
@@ -1523,10 +1547,10 @@ static BOOL mayLoadAhead(void) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged:) name:NSUserDefaultsDidChangeNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pipChanged:) name:SGLyricsPiPDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(consumerChanged:) name:SGLyricsPiPDidChangeNotification object:nil];
     return self;
 }
-- (void)pipChanged:(NSNotification *)note {
+- (void)consumerChanged:(NSNotification *)note {
     dispatch_block_t handle = ^{
         if (!SGLyricsBackgroundNeeded()) sg_backgroundDemand = nil;
         SGLyricsOwnersChanged();
@@ -1747,14 +1771,7 @@ void SGLyricsPrefetch(NSString *track) {
 %end
 %end
 
-%ctor {
-    // The sources that search by name learn the name from the player, so the player is caught
-    // whenever one is on, not only for the redesign's lyrics and the lock screen.
-    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
-        && !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) {
-        %init(SGSpclientHeadersOnly);
-        return;
-    }
+static void startKeeper(void) {
     sg_seenTracks = [NSMutableDictionary dictionary];
     sg_lyrics = [NSMutableDictionary dictionary];
     sg_requestMarks = [NSMutableDictionary dictionary];
@@ -1787,6 +1804,17 @@ void SGLyricsPrefetch(NSString *track) {
     // which also follows Control Center, a call or Siri without the background.
     sg_trackWatcher = [SGKaraokeTrackWatcher new];
     SGAddPlayerStateObserver(sg_trackWatcher);
+}
+
+%ctor {
+    // The sources that search by name learn the name from the player, so the player is caught
+    // whenever one is on, not only for the redesign's lyrics and the lock screen.
+    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
+        && !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) {
+        %init(SGSpclientHeadersOnly);
+        return;
+    }
+    startKeeper();
     %init;
     SGLog(@"%@", @"karaoke: on");
     SGRequireClasses(@[

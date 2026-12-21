@@ -34,7 +34,8 @@
     CGFloat _portionWidth;                   // the width they were measured for
     BOOL _shown;
     UILabel *_translationLabel;
-    NSString *_translation;      // the line being sung's translation, nil for none
+    NSString *_translation;      // secondary row, including a reading when enabled
+    BOOL _readingOnly, _hasReadings;
     BOOL _translationShown;      // it is under the line: there is one and the room holds both
     // The kept lines the saved translations were last read onto, and in which language.
     NSArray<SGKaraokeLine *> *_restored;
@@ -85,6 +86,7 @@
     }
     // The menu's translation switch, or the Text sizes page's translation look.
     [center addObserver:self selector:@selector(lyricsTextChanged) name:SGRLyricsTextDidChangeNotification object:nil];
+    [NSClassFromString(@"SGRPlayerReadings") observe:self selector:@selector(readingsChanged)];
     [center addObserver:self selector:@selector(sizeChanged) name:sizeChanged object:nil];
     SGAddPlayerStateObserver(self);
     return self;
@@ -95,7 +97,7 @@
 }
 
 - (void)styleTranslation {
-    SGRLyricsTextLook look = SGRLyricsTextLookOf(SGRLyricsTextTranslation);
+    SGRLyricsTextLook look = SGRLyricsTextLookOf(_readingOnly ? SGRLyricsTextPronunciation : SGRLyricsTextTranslation);
     _translationLabel.font = [UIFont systemFontOfSize:round([self font].pointSize * 0.8) weight:SGRLyricsTextFontWeight(look.weight)];
     // PlayerTitle.x gives the artist this same color, including under Increase Contrast.
     UIColor *dim = SGRSecondary();
@@ -107,6 +109,11 @@
 }
 
 // Changing translation settings immediately updates the reserved rows.
+- (void)readingsChanged {
+    _hasReadings = NO;
+    [self lyricsTextChanged];
+}
+
 - (void)lyricsTextChanged {
     _restored = nil;
     if (!SGViewForegroundActive(self)) {
@@ -165,7 +172,7 @@
     // the same row budget applies, with no additional cover floor to subtract.
     CGFloat bottom = MIN(CGRectGetMaxY(_room), _chipTop) - SGRGrid;
     CGFloat row = ceil([self font].lineHeight);
-    CGFloat tr = SGFlag(SGRKeyLyricsTranslation, NO) ? [self translationHeight] : 0;
+    CGFloat tr = SGFlag(SGRKeyLyricsTranslation, NO) || _hasReadings ? [self translationHeight] : 0;
     CGFloat floor = ceil(_normalSide * 2 / 3);
     CGFloat available = bottom - CGRectGetMinY(_room) - (_overClip ? 0 : SGRGrid + floor);
     NSInteger rows = SGRPlayerCompactRows(available, row, &tr);
@@ -437,6 +444,7 @@
     NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
     if (lines != _source) {
         _source = lines;
+        _hasReadings = NO;
         _ordered = lines ? SGKaraokeInTimeOrder(lines) : nil;
         _timed = lines && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
     }
@@ -501,7 +509,19 @@
     if (translations && _source) [self restoreTranslations];
     if (line) {
         NSString *translation = SGRPlayerLineTranslation(line, translations);
-        if (translation != _translation && ![translation isEqualToString:_translation]) [self showTranslation:translation];
+        BOOL generated = SGFlag(SGKeyLyricsRomanised, NO);
+        BOOL enabled = generated || SGFlag(SGRKeyLyricsPronunciation, NO);
+        SGKaraokeLine *prepared = generated && !line.pronunciation ?
+            [NSClassFromString(@"SGRPlayerReadings") readingIn:_ordered index:_index] : nil;
+        NSString *reading = SGRPlayerLineReading(line, prepared, enabled);
+        if (!enabled || reading) _hasReadings = reading != nil;
+        BOOL readingOnly = reading && !translation;
+        if (_readingOnly != readingOnly) {
+            _readingOnly = readingOnly;
+            [self styleTranslation];
+        }
+        NSString *subtitle = SGRPlayerLineSubtitle(translation, reading, [self textWidth], _translationLabel.font);
+        if (subtitle != _translation && ![subtitle isEqualToString:_translation]) [self showTranslation:subtitle];
     }
     // Spotify's own preview can come up with no pass of a view this file hooks (its cover cell unhidden as the song
     // changes), so every update looks again: while the line takes its place it is hidden again, else the line stands

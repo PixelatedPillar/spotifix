@@ -15,8 +15,8 @@ static inline NSArray<SGPBField *> *SGTrackMessage(NSArray<SGPBField *> *fields,
     return field ? SGPBParse(field.payload) : nil;
 }
 
-static inline NSString *SGSpotifyVisitTracks(NSData *reply, NSSet<NSString *> *wanted,
-                                             BOOL (^visit)(NSString *, NSArray<SGPBField *> *)) {
+static inline NSString *SGSpotifyVisitEntities(NSData *reply, NSSet<NSString *> *wanted,
+        uint64_t extension, NSString *type, BOOL (^visit)(NSString *, NSArray<SGPBField *> *)) {
     enum { kReplyArrays = 2, kArrayHeader = 1, kArrayKind = 2, kArrayData = 3, kArrayStatus = 1 };
     enum { kDataHeader = 1, kDataURI = 2, kDataAny = 3, kDataStatus = 1, kAnyType = 1, kAnyValue = 2 };
     NSArray *root = SGPBParse(reply);
@@ -25,7 +25,7 @@ static inline NSString *SGSpotifyVisitTracks(NSData *reply, NSSet<NSString *> *w
     for (SGPBField *arrayField in SGTrackFields(root, kReplyArrays, 2)) {
         NSArray<SGPBField *> *array = SGPBParse(arrayField.payload);
         SGPBField *kind = SGTrackFields(array, kArrayKind, 0).firstObject;
-        if (kind && kind.varint != SGSpotifyTrackV4) continue;
+        if (kind && kind.varint != extension) continue;
         SGPBField *status = SGTrackFields(SGTrackMessage(array, kArrayHeader), kArrayStatus, 0).firstObject;
         if (status && status.varint != 200) {
             failure = [NSString stringWithFormat:@"provider status=%llu", (unsigned long long)status.varint];
@@ -41,16 +41,22 @@ static inline NSString *SGSpotifyVisitTracks(NSData *reply, NSSet<NSString *> *w
                 continue;
             }
             NSArray<SGPBField *> *any = SGTrackMessage(data, kDataAny);
-            if (![SGPBText(SGTrackFields(any, kAnyType, 2).firstObject) isEqualToString:@"type.googleapis.com/spotify.metadata.Track"]) {
-                failure = @"non-Track payload";
+            if (![SGPBText(SGTrackFields(any, kAnyType, 2).firstObject) isEqualToString:
+                    [@"type.googleapis.com/spotify.metadata." stringByAppendingString:type]]) {
+                failure = [NSString stringWithFormat:@"non-%@ payload", type];
                 continue;
             }
-            NSArray *track = SGTrackMessage(any, kAnyValue);
-            if (!track) failure = @"malformed Track";
-            else if (visit(uri, track)) return failure;
+            NSArray *entity = SGTrackMessage(any, kAnyValue);
+            if (!entity) failure = [NSString stringWithFormat:@"malformed %@", type];
+            else if (visit(uri, entity)) return failure;
         }
     }
     return failure;
+}
+
+static inline NSString *SGSpotifyVisitTracks(NSData *reply, NSSet<NSString *> *wanted,
+                                             BOOL (^visit)(NSString *, NSArray<SGPBField *> *)) {
+    return SGSpotifyVisitEntities(reply, wanted, SGSpotifyTrackV4, @"Track", visit);
 }
 
 static inline NSArray<SGPBField *> *SGSpotifyTrackInReply(NSData *reply, NSString *trackURI) {

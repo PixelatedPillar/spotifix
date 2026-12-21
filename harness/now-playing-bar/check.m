@@ -14,6 +14,7 @@
 
 @interface SPTPlayerTrack ()
 @property (nonatomic, readwrite) id URI;
+@property (nonatomic, readwrite) NSDictionary<NSString *, NSString *> *metadata;
 @property (nonatomic, readwrite) NSString *trackTitle;
 @property (nonatomic, readwrite) NSString *artistName;
 @end
@@ -87,9 +88,24 @@ __attribute__((constructor(101))) static void sgr_harnessTitleSettings(void) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsTranslateTitles];
 }
 
-#define SGRedesignedUI() YES
+static BOOL reducedTransparency;
+static UIImage *playingCover;
+static NSString *coverOwner;
+static NSHashTable *stateObservers;
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
+    if (!stateObservers) stateObservers = [NSHashTable weakObjectsHashTable];
+    [stateObservers addObject:observer];
+}
+NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
+UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
+    if (uri) *uri = coverOwner;
+    if (identity) *identity = playingCover ? coverOwner : nil;
+    return playingCover;
+}
+
+#define UIAccessibilityIsReduceTransparencyEnabled() reducedTransparency
 #include "NowPlayingBar.gen.m"
-#undef SGRedesignedUI
+#undef UIAccessibilityIsReduceTransparencyEnabled
 #include "../shared/bar-title-notifications.inc"
 
 // The player owns the title policy; give its neighbour a distinct answer for the bar to draw, and the track of
@@ -156,6 +172,7 @@ static void shoot(UIView *view, CGRect rect, NSString *name) {
 }
 
 #include "capsule-check.inc"
+#include "interaction-check.inc"
 
 static void expect(NSString *name, UIView *page, NSString *title, NSString *artists) {
     placeText(page);
@@ -420,6 +437,183 @@ static void checkMarqueeFonts(void) {
     [page removeFromSuperview];
 }
 
+static CALayer *opaqueGradient(UIView *row) {
+    CAGradientLayer *gradient = [CAGradientLayer layer];
+    gradient.frame = row.bounds;
+    gradient.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.whiteColor.CGColor];
+    return gradient;
+}
+
+static void checkForegroundText(void) {
+    UIWindow *window = [(id)UIApplication.sharedApplication.delegate window];
+    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 200, 40)];
+    page.accessibilityIdentifier = kPageId;
+    page.traitOverrides.displayScale = 1;
+    [window.rootViewController.view addSubview:page];
+    UIStackView *unit = [[UIStackView alloc] initWithFrame:CGRectMake(8, 2, 192, 36)];
+    unit.accessibilityIdentifier = kUnitId;
+    unit.axis = UILayoutConstraintAxisVertical;
+    unit.distribution = UIStackViewDistributionFillEqually;
+    [page addSubview:unit];
+    UIView *title = addMarquee(unit, @"Often", NO);
+    UILabel *copy = [[UILabel alloc] initWithFrame:CGRectMake(80, 0, 100, 18)];
+    copy.text = @"Often";
+    [title addSubview:copy];
+    UIView *artist = [UIView new];
+    addMarquee(artist, @"The Weeknd", NO);
+    [unit addArrangedSubview:title];
+    [unit addArrangedSubview:artist];
+    title.backgroundColor = artist.backgroundColor = UIColor.redColor;
+    UIView *device = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8, 40)];
+    device.accessibilityIdentifier = kDeviceLineId;
+    device.backgroundColor = UIColor.redColor;
+    CALayer *original = [CALayer layer];
+    original.frame = device.bounds;
+    original.backgroundColor = UIColor.blackColor.CGColor;
+    device.layer.mask = original;
+    [page addSubview:device];
+    placeTexts(page);
+    SGRBarText *text = objc_getAssociatedObject(page, &kTextKey);
+    void (^checkPixels)(BOOL) = ^(BOOL expectInk) {
+        BarPixel pixels[40][200] = {0};
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef context = CGBitmapContextCreate(pixels, 200, 40, 8, sizeof(pixels[0]), space,
+                                                    kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        [page.layer renderInContext:context];
+        CGContextRelease(context);
+        CGColorSpaceRelease(space);
+        BOOL upper = NO, lower = NO;
+        for (int y = 0; y < 40; y++) for (int x = 0; x < 200; x++) {
+            BarPixel p = pixels[y][x];
+            if (p.r == 255 && p.g == 0) HARNESS_FAIL(@"Native bar visible at %d,%d", x, y);
+            if (p.a && y < 20) upper = YES;
+            if (p.a && y >= 20) lower = YES;
+        }
+        HARNESS_CHECK(upper == expectInk && lower == expectInk);
+    };
+    void (^onlyOverlay)(void) = ^{
+        checkPixels(YES);
+        if (unit.superview) {
+            HARNESS_CHECK(title.frame.size.height == 18 && artist.frame.origin.y == 18 && artist.frame.size.height == 18);
+            HARNESS_CHECK(copy.superview == title && !copy.hidden && copy.alpha == 1);
+        }
+    };
+    void (^resetNativeMasks)(void) = ^{
+        for (UIView *line in @[title, artist, device]) {
+            line.layer.mask = nil;
+            onlyOverlay();
+            line.layer.mask = opaqueGradient(line);
+            onlyOverlay();
+            line.layer.mask = nil;
+            onlyOverlay();
+            HARNESS_CHECK(!line.hidden && line.alpha == 1);
+        }
+    };
+    resetNativeMasks();
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    // Spotify repositions the same stack by one line before the switcher captures the page.
+    unit.frame = CGRectOffset(unit.frame, 0, 18);
+    placeText(page);
+    onlyOverlay();
+    [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    unit.frame = CGRectOffset(unit.frame, 0, -18);
+    placeText(page);
+    onlyOverlay();
+    title.alpha = artist.alpha = device.alpha = 0;
+    [UIView animateWithDuration:0.25 animations:^{
+        title.alpha = artist.alpha = device.alpha = 1;
+        resetNativeMasks();
+        UIView *late = [[UIView alloc] initWithFrame:unit.bounds];
+        late.accessibilityIdentifier = kDeviceLineId;
+        late.backgroundColor = UIColor.redColor;
+        [unit addSubview:late];
+        [unit bringSubviewToFront:title];
+        placeText(page);
+        late.layer.mask = opaqueGradient(late);
+        late.layer.mask = nil;
+        onlyOverlay();
+        [late removeFromSuperview];
+        HARNESS_CHECK(barPixel(late).r == 255);
+        CALayer *latest = opaqueGradient(device);
+        device.layer.mask = latest;
+        onlyOverlay();
+        [device removeFromSuperview];
+        HARNESS_CHECK(device.layer.mask == latest);
+        device.layer.mask = original;
+        HARNESS_CHECK(device.layer.mask == original);
+        UIView *wrapper = [[UIView alloc] initWithFrame:device.frame];
+        UIView *replacement = [[UIView alloc] initWithFrame:wrapper.bounds];
+        replacement.accessibilityIdentifier = kDeviceLineId;
+        replacement.backgroundColor = UIColor.redColor;
+        [wrapper addSubview:replacement];
+        [page addSubview:wrapper];
+        ((UILabel *)title.subviews.firstObject).text = @"Starboy";
+        placeText(page);
+        onlyOverlay();
+        [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        replacement.layer.mask = opaqueGradient(replacement);
+        replacement.layer.mask = nil;
+        onlyOverlay();
+        [wrapper removeFromSuperview];
+        HARNESS_CHECK(!replacement.layer.mask);
+        replacement.layer.mask = latest;
+        HARNESS_CHECK(replacement.layer.mask == latest);
+    }];
+    HARNESS_CHECK([text.title.text isEqual:@"Starboy"] && [text.artists.text isEqual:@"The Weeknd"]);
+    UIView *savedRoot = sgr_nowPlayingRoot;
+    sgr_nowPlayingRoot = page;
+    SPTPlayerState *savedState = sg_state;
+    sg_state = [SPTPlayerState new];
+    sg_state.track = makeTrack(@"Often", @"The Weeknd");
+    [center postNotificationName:UISceneDidEnterBackgroundNotification object:window.windowScene];
+    CALayer *artistMask = opaqueGradient(artist);
+    artist.layer.mask = artistMask;
+    [artist removeFromSuperview];
+    HARNESS_CHECK(artist.layer.mask == artistMask);
+    artist.layer.mask = nil;
+    HARNESS_CHECK(!artist.layer.mask);
+    UIView *newArtist = addMarquee(unit, @"The Weeknd", NO);
+    newArtist.backgroundColor = UIColor.redColor;
+    [unit addArrangedSubview:newArtist];
+    newArtist.layer.mask = opaqueGradient(newArtist);
+    checkPixels(YES);
+    [unit removeFromSuperview];
+    UIView *fresh = makePage(@"", nil, NO, @"The Weeknd").subviews.firstObject;
+    fresh.frame = unit.frame;
+    for (UIView *line in fresh.subviews) line.backgroundColor = UIColor.redColor;
+    [page addSubview:fresh];
+    NSUInteger reads = sg_titleReads;
+    placeText(page);
+    checkPixels(NO);
+    HARNESS_CHECK(!title.layer.mask);
+    CALayer *recycled = opaqueGradient(title);
+    title.layer.mask = recycled;
+    HARNESS_CHECK(title.layer.mask == recycled);
+    ((UILabel *)fresh.subviews[0].subviews.firstObject).text = @"Often";
+    placeText(page);
+    HARNESS_CHECK(sg_titleReads == reads && text.title.scrollingPaused);
+    onlyOverlay();
+    // Spotify may rebuild the page after its last layout, before the first return frame.
+    [text removeFromSuperview];
+    ((UILabel *)fresh.subviews[0].subviews.firstObject).text = @"Reminder";
+    [center postNotificationName:UISceneWillEnterForegroundNotification object:window.windowScene];
+    onlyOverlay();
+    HARNESS_CHECK([text.title.text isEqual:@"Reminder"] && [text.artists.text isEqual:@"The Weeknd"]);
+    HARNESS_CHECK(text.title.scrollingPaused && text.title.subviews.firstObject.layer.speed == 0);
+    UIView *nextPage = makePage(@"Often", nil, NO, @"The Weeknd");
+    [window.rootViewController.view addSubview:nextPage];
+    placeText(nextPage);
+    SGRBarText *next = objc_getAssociatedObject(nextPage, &kTextKey);
+    HARNESS_CHECK(next.window == window && [next.title.text isEqual:@"Often"] && next.title.scrollingPaused);
+    [center postNotificationName:UISceneDidActivateNotification object:window.windowScene];
+    HARNESS_CHECK(!next.title.scrollingPaused && !text.title.scrollingPaused);
+    [nextPage removeFromSuperview];
+    sg_state = savedState;
+    sgr_nowPlayingRoot = savedRoot;
+    [page removeFromSuperview];
+}
+
 static void checkInlineArtist(void) {
     UIWindow *window = [(id)UIApplication.sharedApplication.delegate window];
     UIView *host = window.rootViewController.view;
@@ -666,8 +860,164 @@ static void checkConnectButton(void) {
     sg_checks++;
 }
 
+@interface SGHarnessBannerPassthrough : UIView
+@end
+@implementation SGHarnessBannerPassthrough
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit == self ? nil : hit;
+}
+@end
+
+@interface SGHarnessTooltip : NSObject
++ (UIViewController *)hostWithTitle:(NSString *)title;
+@end
+
+static void checkListeningBanner(BOOL nested) {
+    UIWindow *window = [(id)UIApplication.sharedApplication.delegate window];
+    UIView *root = [[UIView alloc] initWithFrame:window.bounds];
+    root.traitOverrides.displayScale = 1;
+    [window addSubview:root];
+    UIView *glass = [[UIView alloc] initWithFrame:CGRectMake(16, 300, 320, 56)];
+    UIView *anchor = [[SGHarnessConnectButtonView alloc] initWithFrame:CGRectMake(220, 6, 44, 44)];
+    [root addSubview:glass];
+    [glass addSubview:anchor];
+    UIView *presenter = root;
+    if (nested) {
+        presenter = [[SGHarnessBannerPassthrough alloc] initWithFrame:CGRectMake(0, 32, 352, 400)];
+        [root addSubview:presenter];
+    }
+    UIView *host = [SGHarnessBannerPassthrough new];
+    host.translatesAutoresizingMaskIntoConstraints = NO;
+    [presenter addSubview:host];
+    UIView *tooltip = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 352, 48)];
+    [host addSubview:tooltip];
+    __attribute__((objc_precise_lifetime)) UIViewController *content = nested ? [SGHarnessTooltip hostWithTitle:@"Listening on iPhone"] : nil;
+    UILabel *label = nested ? nil : [UILabel new];
+    label.text = @"Listening on iPhone";
+    [tooltip addSubview:content.view ?: label];
+    UIButton *change = [[UIButton alloc] initWithFrame:CGRectMake(260, 0, 80, 40)];
+    [change setTitle:@"Change" forState:UIControlStateNormal];
+    [tooltip addSubview:change];
+    UIView *arrow = [UIView new];
+    arrow.translatesAutoresizingMaskIntoConstraints = NO;
+    [tooltip addSubview:arrow];
+    [NSLayoutConstraint activateConstraints:@[
+        [host.bottomAnchor constraintEqualToAnchor:anchor.topAnchor],
+        [host.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
+        [host.widthAnchor constraintEqualToConstant:352],
+        [host.heightAnchor constraintEqualToConstant:48],
+        [arrow.centerXAnchor constraintEqualToAnchor:anchor.centerXAnchor],
+        [arrow.bottomAnchor constraintEqualToAnchor:tooltip.bottomAnchor],
+        [arrow.widthAnchor constraintEqualToConstant:12],
+        [arrow.heightAnchor constraintEqualToConstant:6],
+    ]];
+    glass.transform = CGAffineTransformMakeTranslation(0, 64);
+    host.transform = CGAffineTransformMakeTranslation(0, 56);
+    [root layoutIfNeeded];
+    UIView *savedGlass = sg_cardGlass, *savedRoot = sgr_nowPlayingRoot;
+    sg_cardGlass = glass;
+    sgr_nowPlayingRoot = glass;
+    NSArray *formats = @[@[@"Listening on ", @""]];
+    unset(SGHideListeningBanner);
+    SGRBarTrackListeningBanner(tooltip, SGApplyListeningBanner(tooltip, formats));
+    HARNESS_CHECK(!tooltip.hidden && CGRectGetMaxY([arrow convertRect:arrow.bounds toView:root]) == 364);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
+    glass.transform = CGAffineTransformIdentity;
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    CGRect tip = [arrow convertRect:arrow.bounds toView:root];
+    HARNESS_CHECK(CGRectGetMaxY(tip) == 300 && CGRectGetMidX(tip) == 258);
+    CGPoint visibleChange = CGPointMake(300, 272), player = CGPointMake(300, 334);
+    HARNESS_CHECK([root hitTest:visibleChange withEvent:nil] == change);
+    HARNESS_CHECK([root hitTest:player withEvent:nil] == glass);
+    anchor.hidden = YES;
+    SGRBarTrackListeningBanner(tooltip, SGApplyListeningBanner(tooltip, formats));
+    [root layoutIfNeeded];
+    HARNESS_CHECK(CGRectGetMidX([arrow convertRect:arrow.bounds toView:root]) == 176 && !tooltip.hidden);
+    SGSetEnabled(SGHideListeningBanner, YES);
+    SGApplyListeningBanner(tooltip, formats);
+    HARNESS_CHECK(tooltip.hidden);
+    HARNESS_CHECK([root hitTest:player withEvent:nil] == glass);
+    HARNESS_CHECK([root hitTest:visibleChange withEvent:nil] == root);
+    SGSetEnabled(SGHideListeningBanner, NO);
+    SGApplyListeningBanner(tooltip, formats);
+    HARNESS_CHECK(!tooltip.hidden);
+    SGSetEnabled(SGHideListeningBanner, YES);
+    label.text = @"Watch on TV?";
+    if (nested) {
+        [content.view removeFromSuperview];
+        content = [SGHarnessTooltip hostWithTitle:@"Watch on TV?"];
+        [tooltip addSubview:content.view];
+    }
+    SGRBarTrackListeningBanner(tooltip, SGApplyListeningBanner(tooltip, formats));
+    [root layoutIfNeeded];
+    tip = [arrow convertRect:arrow.bounds toView:root];
+    HARNESS_CHECK(!tooltip.hidden && CGRectGetMaxY(tip) == 362 && CGRectGetMidX(tip) == 258);
+    unset(SGHideListeningBanner);
+    sg_cardGlass = savedGlass;
+    sgr_nowPlayingRoot = savedRoot;
+    [root removeFromSuperview];
+    sg_checks += 10;
+}
+
 static void checkDurationTracking(UIWindow *window) {
     UIView *host = window.rootViewController.view;
+    UIViewController *container = [UIViewController new];
+    container.view.frame = CGRectMake(21, 10, 348, 56);
+    container.view.traitOverrides.displayScale = 3;
+    [host addSubview:container.view];
+    UIView *card = [[UIView alloc] initWithFrame:container.view.bounds];
+    card.backgroundColor = UIColor.grayColor;
+    [container.view addSubview:card];
+    UIView *duration = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 332, 2)];
+    duration.accessibilityIdentifier = @"now-playing-bar-duration";
+    UIView *line = [[UIView alloc] initWithFrame:duration.bounds];
+    [duration addSubview:line];
+    [card addSubview:duration];
+    styleNowPlayingBar(container);
+    CGRect visible = [line convertRect:line.bounds toView:card];
+    HARNESS_CHECK(card.layer.cornerRadius == 24 && fabs(CGRectGetMinX(visible) - 17.144) < 0.001 &&
+                  fabs(CGRectGetMaxX(visible) - 330.856) < 0.001 && CGRectGetMaxY(visible) == 55);
+    for (NSNumber *height in @[@76, @48]) {
+        CGFloat h = height.doubleValue, radius = h / 2;
+        sg_capsule = h == 76;
+        sg_inline = sg_capsule ? nil : container.view;
+        card.frame = CGRectMake(0, 0, 352, h);
+        card.layer.cornerRadius = radius;
+        duration.frame = CGRectMake(8, h - 2, 336, 2);
+        line.bounds = duration.bounds;
+        line.center = CGPointMake(168, 1);
+        SGRDurationFollower *follower = [SGRDurationFollower new];
+        [follower follow:duration glass:card];
+        visible = [line convertRect:line.bounds toView:card];
+        HARNESS_CHECK(CGRectGetHeight(visible) == 2 && CGRectGetWidth(visible) >= 276 &&
+                      CGRectGetMaxY(visible) == h - 1);
+        CGFloat y = CGRectGetMaxY(visible) - radius;
+        HARNESS_CHECK(fabs(hypot(CGRectGetMinX(visible) - radius, y) - radius) < 0.001 &&
+                      fabs(hypot(CGRectGetMaxX(visible) - (352 - radius), y) - radius) < 0.001);
+    }
+    sg_capsule = NO;
+    sg_inline = nil;
+    // A duration slot holding Spotify's element view: taller than the slider's track, which UIKit insets in the slider.
+    [line removeFromSuperview];
+    duration.frame = CGRectMake(8, 18, 336, 30);
+    UIView *element = [[UIView alloc] initWithFrame:duration.bounds];
+    UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(4, 5, 328, 20)];
+    [element addSubview:slider];
+    [duration addSubview:element];
+    [[SGRDurationFollower new] follow:duration glass:card];
+    CGRect drawn = [card convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider];
+    HARNESS_CHECK(card.bounds.size.height == 48 && fabs(CGRectGetMinX(drawn) - 17.144) < 0.001 &&
+                  fabs(CGRectGetMaxX(drawn) - 334.856) < 0.001 && fabs(CGRectGetMaxY(drawn) - 47) < 0.001);
+    [duration removeFromSuperview];
+    UIView *stripe = [[UIView alloc] initWithFrame:CGRectMake(8, 46, 336, 2)];
+    [card addSubview:stripe];
+    styleNowPlayingBar(container);
+    HARNESS_CHECK(fabs(CGRectGetMinX(stripe.frame) - 17.144) < 0.001 &&
+                  fabs(CGRectGetMaxX(stripe.frame) - 334.856) < 0.001 && CGRectGetMaxY(stripe.frame) == 47);
+    [container.view removeFromSuperview];
+    sg_durationFollower = nil;
     UIView *pane = [[UIView alloc] initWithFrame:CGRectMake(20, 10, 200, 48)];
     UIView *slot = [[UIView alloc] initWithFrame:host.bounds];
     UIView *track = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 2)];
@@ -677,7 +1027,7 @@ static void checkDurationTracking(UIWindow *window) {
     sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:slot glass:pane];
     HARNESS_CHECK(CGRectGetMaxY(track.frame) == 57 && CGRectGetMidX(track.frame) == 120);
-    HARNESS_CHECK(fabs(hypot(CGRectGetMinX(track.frame) - 44, CGRectGetMaxY(track.frame) - 34) - 24) < 0.001);
+    HARNESS_CHECK(fabs(CGRectGetMinX(track.frame) - 37.144) < 0.001 && fabs(CGRectGetMaxX(track.frame) - 202.856) < 0.001);
     pane.center = CGPointMake(140, 34);
     [sg_durationFollower follow:slot glass:pane];
     CAFrameRateRange range = sg_durationFollower.link.preferredFrameRateRange;
@@ -1152,11 +1502,16 @@ static void runDisabled(void) {
     checkInlineArtist();
     checkTextSize();
     checkMarqueeFonts();
+    checkForegroundText();
     checkPagedMarquee(NO);
     checkPagedMarquee(YES);
+    checkBarTransitions();
+    checkSwipes();
     checkNextButton();
     checkConnectButton();
     checkBarWash();
+    checkListeningBanner(NO);
+    checkListeningBanner(YES);
     checkArtworkShape();
     checkDurationTracking(UIApplication.sharedApplication.delegate.window);
     checkVideoCover(UIApplication.sharedApplication.delegate.window);
@@ -1165,9 +1520,11 @@ static void runDisabled(void) {
     checkCapsuleBesideSplitTab();
 
     checkPlatterInvalidation(^{
-        printf("[harness] now-playing-bar: %lu checks passed\n", (unsigned long)sg_checks);
-        fflush(stdout);
-        exit(0);
+        checkArtworkTint(^{
+            printf("[harness] now-playing-bar: %lu checks passed\n", (unsigned long)sg_checks);
+            fflush(stdout);
+            exit(0);
+        });
     });
 }
 
@@ -1199,6 +1556,7 @@ static void runDisabled(void) {
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
+        [NSUserDefaults.standardUserDefaults registerDefaults:@{@"ApplePersistenceIgnoreState": @YES}];
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(NowPlayingBarApp.class));
     }
 }

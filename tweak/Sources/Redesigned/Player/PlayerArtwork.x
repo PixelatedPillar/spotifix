@@ -28,6 +28,7 @@
 #import "PlayerCoverCD.h"
 #import "PlayerCoverSlot.h"
 #import "PlayerMix.h"
+#import "PlayerTrackMotion.h"
 #import "PlayerLyricLine.h"
 
 // The Music app's paused cover: 590 px wide on screen where its playing one is 809 px (and Retrine's at 0.71 was 574 px),
@@ -614,21 +615,15 @@ void SGRPlayerRefreshCoverSpin(void) {
 void SGRPlayerCoverStyleChanged(void) {
     if (!coverActive()) { sg_styleDeferred = YES; return; }
     sg_styleDeferred = NO;
-    static id visibility, motion;
+    static id visibility;
     BOOL enabled = SGFlag(SGRKeyPlayerCoverCD, NO);
     if (sg_lease && enabled != sg_cdEnabled) SGRPlayerMixStageLostCover();
     sg_cdEnabled = enabled;
     if (sg_cdEnabled && !visibility) {
         visibility = [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerVisibilityDidChangeNotification object:nil queue:nil
             usingBlock:^(NSNotification *note) { SGRPlayerRefreshCoverSpin(); }];
-        motion = [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil
-            usingBlock:^(NSNotification *note) {
-                dispatch_async(dispatch_get_main_queue(), ^{ if (sg_cdEnabled) scaleEveryCover(YES); });
-            }];
     } else if (!sg_cdEnabled && visibility) {
         [NSNotificationCenter.defaultCenter removeObserver:visibility];
-        [NSNotificationCenter.defaultCenter removeObserver:motion];
-        motion = nil;
         visibility = nil;
         for (UIImageView *host in sg_prints) SGAlbumCoverObserveOverlay(host, nil);
         sg_prints = nil;
@@ -651,6 +646,20 @@ void SGRPlayerCoverStyleChanged(void) {
 static BOOL liveReceipt(SGRMixPage *page);
 static SGRMixPage *cellReceipt(UICollectionViewCell *cell);
 
+static NSString *pendingTrackMotion;
+
+void SGRPlayerCancelTrackMotion(void) {
+    pendingTrackMotion = nil;
+    SGRTrackMotion(nil, nil);
+}
+
+static void showTrackMotion(SGRMixPage *page, UIScrollView *pager) {
+    if (!pendingTrackMotion || ![page.configuration.uri isEqual:pendingTrackMotion] || !centeredCell(page.cell, pager)) return;
+    pendingTrackMotion = nil;
+    if (sg_lease || sg_coverKeptHidden || SGRPlayerIsTransitioning() || SGRPlayerPagerMoving(pager) || SGRPlayerMotionShowing()) return;
+    SGRTrackMotion(page.cover.superview, SGRPlayerTrackMetadata());
+}
+
 static BOOL publishReceipt(SGRMixPage *receipt) {
     if (!coverActive() || !receipt || !receipt.bitmap.window || !liveReceipt(receipt)) return NO;
     UIScrollView *pager = coverPagerOf(receipt.cell);
@@ -658,6 +667,7 @@ static BOOL publishReceipt(SGRMixPage *receipt) {
     NSString *playing = SGURIString(SGPlayerState().track.URI);
     if (!playing || ![receipt.configuration.uri isEqualToString:playing]) return NO;
     SGRSetNowPlayingVerifiedArtwork(receipt.image, receipt.configuration.uri, receipt.writtenURL, SGRArtworkQualityHigh);
+    showTrackMotion(receipt, pager);
     return YES;
 }
 
@@ -676,6 +686,7 @@ static BOOL publishVerifiedNativeCover(UIScrollView *preferredPager) {
         if (!receipt || ![receipt.configuration.uri isEqualToString:playing]) continue;
         if (centeredCell(cell, pager)) {
             SGRSetNowPlayingVerifiedArtwork(receipt.image, receipt.configuration.uri, receipt.writtenURL, SGRArtworkQualityHigh);
+            showTrackMotion(receipt, pager);
             return YES;
         }
         if (!fallback) fallback = receipt;
@@ -689,6 +700,7 @@ static void bindPlayerHost(void) {
     if (!coverActive()) return;
     UIScrollView *list = (UIScrollView *)SGRPlayerCoverList();
     UIScrollView *pager = list ?: coverPagerOf(settledHost);
+    if (SGRPlayerPagerMoving(pager)) SGRPlayerCancelTrackMotion();
     if (pager.dragging || pager.decelerating) return;
     publishVerifiedNativeCover(pager);
     if (sg_cdEnabled && SGRPlayerPagerMoving(pager)) return;
@@ -713,6 +725,7 @@ static void bindPlayerHost(void) {
 
 %hook _TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView
 - (void)setContentOffset:(CGPoint)offset animated:(BOOL)animated {
+    if (animated && [settledHost isDescendantOfView:(UIView *)self]) SGRPlayerCancelTrackMotion();
     %orig;
     SGRPlayerRefreshCoverSpin();
 }
@@ -742,6 +755,42 @@ CGFloat SGRPlayerCoverScale(void) {
     SPTPlayerState *state = SGPlayerState();
     if (!state.isPaused) return 1;
     return SGRReduceMotion() ? 1 : kPausedScale;
+}
+
+static BOOL ordinaryOpening(void) {
+    return !sg_cdEnabled && !SGRPlayerPageOpen() && !SGRPlayerCoverHidden() && !SGRPlayerNativeVideoShowing();
+}
+
+CGRect SGRPlayerOpeningCoverIn(UIView *host) {
+    if (!ordinaryOpening()) return CGRectNull;
+    CGFloat side = fullCoverSide(host) * SGRPlayerCoverScale();
+    return CGRectMake(CGRectGetMidX(host.bounds) - side / 2, SGRPlayerPlayingSlotY(host) - side / 2, side, side);
+}
+
+// A laid-out slot may still show Encore's note. Keep the picture in the slot, not in the
+// transition container, until the bitmap arrives. Never write it into Spotify's image view.
+static __weak UIImageView *sg_landedCover;
+
+static BOOL needsOpeningPicture(UIView *tilt) {
+    UIView *slot = coverIn(tilt);
+    return ordinaryOpening() && coverCellOf(tilt) && !SGRPlayerMotionOwnsSlot(slot) &&
+        !nativeHostIn(tilt).image.CGImage;
+}
+
+void SGRPlayerLandOpeningCover(UIView *host) {
+    UIView *tilt = showingTilt();
+    UIView *slot = coverIn(tilt);
+    if (![slot isDescendantOfView:host] || !needsOpeningPicture(tilt)) return;
+    UIImage *image = SGRCurrentTrackArtwork(NULL);
+    if (!image) return;
+    [sg_landedCover removeFromSuperview];
+    UIImageView *picture = [[UIImageView alloc] initWithFrame:slot.bounds];
+    SGAlbumCoverMarkOwnedImageView(picture);
+    picture.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    picture.contentMode = UIViewContentModeScaleAspectFill;
+    picture.image = image;
+    [slot addSubview:picture];
+    sg_landedCover = picture;
 }
 
 CGRect SGRPlayerArtworkAreaIn(UIView *host) {
@@ -790,6 +839,7 @@ void SGRPlayerSetCoverHidden(BOOL hidden) {
     if (sg_coverKeptHidden == hidden) return;
     sg_coverKeptHidden = hidden;
     if (hidden) {
+        SGRPlayerCancelTrackMotion();
         sg_morphPager = sg_lease.pager ?: coverPagerOf(showingTilt()) ?: coverPagerOf(settledHost);
         sg_morphAlphas = [NSMapTable weakToStrongObjectsMapTable];
         for (UIView *tilt in playerTilts()) {
@@ -1038,6 +1088,7 @@ SGRArtworkLease *SGRPlayerAcquireArtwork(SGRMixPage *page, UIView *stage) {
     SGRPlayerCoverCDView *cd = cdIn(page.cover.superview);
     if (sg_cdEnabled && !cd.artwork) return nil;
     SGRArtworkLease *lease = [SGRArtworkLease new];
+    SGRPlayerCancelTrackMotion();
     sg_lease = lease;
     lease.originalCover = page.cover;
     lease.pager = pager;
@@ -1338,6 +1389,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     %orig;
     if (((UIView *)self).window) [(UIView *)self setNeedsLayout];
     else {
+        if (sg_landedCover.superview.superview == (UIView *)self) [sg_landedCover removeFromSuperview];
         followTilt((UIView *)self, nil);
         if ([settledHost isDescendantOfView:(UIView *)self]) {
             SGAlbumCoverBindHost(settledHost, nil, nil);
@@ -1420,6 +1472,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
                                                && cell.bounds.size.height > cell.bounds.size.width ? cell : nil);
     if (sg_coverKeptHidden && !sg_morphPager) sg_morphPager = coverPagerOf(showingTilt());
     UIImageView *native = nativeHostIn(tilt);
+    if (sg_landedCover.superview == cover && !needsOpeningPicture(tilt)) [sg_landedCover removeFromSuperview];
     if (native != settledHost) SGAlbumCoverBindHost(native, nil, nil);
     bindPlayerHost();
     // The cover fills the tilt view (01.txt:37), lifted to the Music app's top; bounds and center, unlike a frame, hold
@@ -1488,8 +1541,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
         return;
     }
     // The same value an animation in flight is heading to, so a layout pass never cuts one short.
-    if (sg_cdEnabled) applyCoverAppearance(tilt, SGRPlayerCoverScale());
-    else scaleCover(tilt, SGRPlayerCoverScale());
+    applyCoverAppearance(tilt, SGRPlayerCoverScale());
     SGRPageGeometry *geometry = objc_getAssociatedObject(cell, &kPageGeometry);
     if (!geometry) {
         geometry = [SGRPageGeometry new];
@@ -1602,6 +1654,7 @@ UIView *SGRPlayerEncoreSlot(UIView *proxy, BOOL *ordinary) {
 }
 
 void SGRPlayerCoverRolesChanged(void) {
+    if (sg_landedCover && !needsOpeningPicture(sg_landedCover.superview.superview)) [sg_landedCover removeFromSuperview];
     for (UIView *tilt in sg_tilts) SGRPlayerRefreshCoverSlot(coverIn(tilt), nil);
 }
 
@@ -1684,6 +1737,8 @@ static void checkSlotSelection(UIView *parent) {
         SGRPlayerMixCoverLaidOut();
     }
     if (NSThread.isMainThread && coverActive()) SGRPlayerCoverSourceDelivered(self);
+    if (NSThread.isMainThread && sg_landedCover && image.CGImage && self == nativeHostIn(sg_landedCover.superview.superview))
+        [sg_landedCover removeFromSuperview];
     if (NSThread.isMainThread && self == settledHost) bindPlayerHost();
     if (!sg_cdEnabled) return;
     if (NSThread.isMainThread) syncPrint([sg_prints objectForKey:self], self);
@@ -1710,32 +1765,46 @@ static void checkSlotSelection(UIView *parent) {
 %end
 
 @implementation SGRPlayerArtworkWatcher {
-    NSInteger _paused;
+    NSString *_track;
 }
 
 - (instancetype)init {
     if (!(self = [super init])) return nil;
-    _paused = -1;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChanged:) name:SGOptimizedModeDidChange object:nil];
     return self;
 }
 
 - (void)motionChanged:(NSNotification *)note {
     if (coverActive()) scaleEveryCover(NO);
-    else _paused = -1;  // Reapply the paused appearance when Control Center closes.
 }
 
-- (void)playerStateDidReport:(SPTPlayerState *)state { bindPlayerHost(); SGRPlayerRefreshCoverSpin(); }
-- (void)playerStateDidChange:(SPTPlayerState *)state {
+- (void)playerStateDidReport:(SPTPlayerState *)state {
     if (!coverActive()) return;
     bindPlayerHost();
     SGRPlayerRefreshCoverSpin();
-    NSInteger paused = state.isPaused ? 1 : 0;
-    if (paused == _paused) return;
-    _paused = paused;
-    scaleEveryCover(YES);
-    static NSUInteger logged;
-    if (logged++ < 3) SGLog(@"redesign player: state paused=%d loading=%d, %lu covers scaled", state.isPaused, state.isLoading, (unsigned long)sg_tilts.count);
+    // A report can precede the first cell or follow a native transform reset without
+    // changing playback identity. Compare the model target, not the last reported flag.
+    CGFloat scale = SGRPlayerCoverScale(), alpha = restingAlpha();
+    for (UIView *tilt in sg_tilts) {
+        UIView *cover = coverIn(tilt);
+        NSNumber *held = [sg_morphAlphas objectForKey:cover];
+        if (cover && (cover.transform.a != scale || (held ? held.doubleValue : cover.alpha) != alpha)) {
+            scaleEveryCover(YES);
+            break;
+        }
+    }
+}
+
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    NSString *uri = SGURIString(state.track.URI);
+    if (![uri isEqual:_track]) {
+        [sg_landedCover removeFromSuperview];
+        SGRPlayerCancelTrackMotion();
+        if (_track && coverActive() && !sg_lease && !sg_coverKeptHidden && !SGRPlayerIsTransitioning() &&
+            SGRPlayerTrackMetadata().window && !SGRPlayerPagerMoving(coverPagerOf(settledHost))) pendingTrackMotion = uri;
+        _track = [uri copy];
+    }
+    [self playerStateDidReport:state];
 }
 
 @end
@@ -1751,12 +1820,17 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
     sg_placeholderTilts = [NSHashTable weakObjectsHashTable];
     sg_covers = [NSMapTable weakToWeakObjectsMapTable];
     sg_artworkWatcher = [SGRPlayerArtworkWatcher new];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{ scaleEveryCover(YES); });
+        }];
     for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, SGRNowPlayingArtworkWillResumeNotification, UIApplicationDidBecomeActiveNotification])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             BOOL foregrounding = [note.name isEqual:SGRNowPlayingArtworkWillResumeNotification];
             BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
             sg_artworkForegrounding = foregrounding && sg_artworkInactive;
             if (!foregrounding && !active) {
+                SGRPlayerCancelTrackMotion();
                 sg_artworkInactive = YES;
                 return;
             }

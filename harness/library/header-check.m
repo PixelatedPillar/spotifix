@@ -21,6 +21,8 @@ void SGRSearchCloseGap(UICollectionView *list) {}
 @implementation _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView @end
 @interface _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView : UIView @end
 @implementation _TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView @end
+@interface _TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView : UIView @end
+@implementation _TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView @end
 @interface _TtC22YourLibrary_FolderImpl10FolderView : Page @end
 @implementation _TtC22YourLibrary_FolderImpl10FolderView @end
 @interface _TtC22YourLibrary_FolderImpl16FolderHeaderView : UIView @end
@@ -88,6 +90,13 @@ static void library(UIEdgeInsets insets, BOOL rtl) {
     UIView *header = [[_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView alloc] initWithFrame:CGRectMake(0, 0, 390, 142)];
     header.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
     [page addSubview:header];
+    header.traitOverrides.displayScale = 2;
+    UIView *filters = [[_TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView alloc]
+        initWithFrame:CGRectMake(0, 95, 390, 47)];
+    [header addSubview:filters];
+    UIButton *category = [[UIButton alloc] initWithFrame:CGRectMake(rtl ? 278 : 16, 4, 96, 38)];
+    category.accessibilityLabel = @"Albums";
+    [filters addSubview:category];
     UIView *row = [[UIView alloc] initWithFrame:CGRectMake(8, 47, 378, 48)];
     row.semanticContentAttribute = rtl ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeForceRightToLeft;
     [header addSubview:row];
@@ -102,7 +111,29 @@ static void library(UIEdgeInsets insets, BOOL rtl) {
     [page setNeedsLayout];
     [page layoutIfNeeded];
     expectLibrary(page, header, @[download, search, plus, face], rtl);
+    CALayer *band = nil;
+    for (CALayer *layer in header.layer.sublayers)
+        if (layer.zPosition < 0 && layer.sublayers.count) band = layer;
+    HARNESS_CHECK(band && CGRectEqualToRect(band.sublayers.lastObject.frame, CGRectMake(16, 141.5, 358, 0.5)));
+    CGPoint tap = [filters convertPoint:category.center toView:header];
+    HARNESS_CHECK([header hitTest:tap withEvent:nil] == category && [category.accessibilityLabel isEqual:@"Albums"]);
+    filters.hidden = YES;
+    [page layoutSubviews];
+    HARNESS_CHECK(band.hidden);
+    filters.hidden = NO;
+    [page layoutSubviews];
+    HARNESS_CHECK(!band.hidden);
     if (SGRLibraryCompact()) {
+        UICollectionView *chips = [[UICollectionView alloc] initWithFrame:filters.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+        chips.accessibilityIdentifier = @"Layout.CollectionView";
+        [filters insertSubview:chips atIndex:0];
+        button(page, @"YourLibraryContent.sort", 0);
+        button(page, @"YourLibraryContent.gridToggle", 120);
+        [page layoutSubviews];
+        HARNESS_CHECK(band.hidden && filters.accessibilityElementsHidden && [header hitTest:tap withEvent:nil] != category);
+        [chips removeFromSuperview];
+        [page layoutSubviews];
+        HARNESS_CHECK(!band.hidden && !filters.accessibilityElementsHidden && [header hitTest:tap withEvent:nil] == category);
         face.bounds = CGRectMake(0, 0, 48, 40);
         [row layoutIfNeeded];
         CGRect menu = SGRLibraryMenuButton(header).frame;

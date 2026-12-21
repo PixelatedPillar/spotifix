@@ -74,6 +74,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
+sh "$HERE/../catalyst-scene.sh" "$APP" FloatingCheckApp
 codesign -f -s - "$APP" >/dev/null 2>&1
 for line in 0 1; do
     sh "$HERE/../launch-catalyst.sh" "$APP" "floating-pills checks (lyricLine=$line): .* right -- PASS" --env "HARNESS_LYRIC_LINE=$line"
