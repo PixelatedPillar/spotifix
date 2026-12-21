@@ -43,6 +43,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
+sh "$HERE/../catalyst-scene.sh" "$APP" ChaptersCheckApp
 codesign -f -s - "$APP" >/dev/null 2>&1
 sh "$HERE/../launch-catalyst.sh" "$APP" 'chapters-menu checks: .* right -- PASS' \
     --env "RETRINE_BUNDLE=$ROOT/tweak/layout/Library/Application Support/Retrine.bundle"

@@ -113,7 +113,7 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
         control.selectedSegmentTintColor = SGGreen();
         // Capped, so the segments leave the flag's name its room at the accessibility sizes.
         UIFont *font = SGCappedFont(SGSubtitleFont(), 15);
-        [control setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: font} forState:UIControlStateNormal];
+        [control setTitleTextAttributes:@{NSForegroundColorAttributeName: SGPagePrimary(), NSFontAttributeName: font} forState:UIControlStateNormal];
         [control setTitleTextAttributes:@{NSForegroundColorAttributeName: SGOnAccent(), NSFontAttributeName: font} forState:UIControlStateSelected];
         control.tag = path.row;
         [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];

@@ -197,6 +197,14 @@ static NSInteger hex(NSString *text) {
     self.nav = [[UINavigationController alloc] initWithRootViewController:[self appearancePage]];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
+    if ([args containsObject:@"add-songs"] || [args containsObject:@"header-back"]) {
+        extern void HarnessAddSongs(UIView *, BOOL);
+        HarnessAddSongs(self.nav.view, NO);
+        if ([args containsObject:@"add-songs"]) {
+            puts("PASS Add songs row reuse and glass");
+            exit(0);
+        }
+    }
     if ([args containsObject:@"header-back"]) {
         extern void HarnessCheckBackButton(UIView *);
         HarnessCheckBackButton(self.nav.view);

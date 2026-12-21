@@ -27,6 +27,8 @@
 #import "NowPlaying.h"
 #import "Native/Appearance/Appearance.h"
 #import "Shared/Player/AudioQuality.h"
+#import "Shared/AutoMix/SGTransitionGlow.h"
+#import "VideoCover.inc"
 
 static const CGFloat kButtonMin = 36, kButtonMax = 48;
 static const CGFloat kArtRadius = 12;
@@ -158,6 +160,7 @@ static UIView *backdropIn(UIView *plane) {
 %hook _TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView
 - (void)layoutSubviews {
     %orig;
+    placeNativeVideo((UIScrollView *)self, backdropOn ? kArtRadius : 0);
     if (!backdropOn) return;
     BOOL missing = NO;
     UIImage *cover = coverInFront((UIScrollView *)self, &missing);
@@ -231,10 +234,20 @@ static UIFont *timeFont(void) {
     return font;
 }
 
+static void placeDuration(UIView *host) {
+    if (!host) return;
+    SGAudioQualityPlaceBadge(host);
+    static char sliderKey;
+    UISlider *slider = (UISlider *)SGFindRemembered(host, &sliderKey, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UISlider.class] && [view.accessibilityIdentifier isEqual:@"SPTNowPlayingSliderV2"];
+    });
+    if (slider) SGTransitionGlowPlace(slider, nil, slider.minimumTrackTintColor ?: UIColor.whiteColor);
+}
+
 %hook _TtC20NowPlaying_ModesImpl19DurationElementUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    SGAudioQualityPlaceBadge(((UIViewController *)self).viewIfLoaded);
+    placeDuration(((UIViewController *)self).viewIfLoaded);
     UIView *host = backdropOn ? ((UIViewController *)self).viewIfLoaded : nil;
     if (!host) return;
     SGForEachView(host, ^(UIView *view) {
@@ -249,7 +262,7 @@ static UIFont *timeFont(void) {
 %hook _TtC32ReinventFree_ReinventFreeNpvImpl20DurationElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    SGAudioQualityPlaceBadge(((UIViewController *)self).viewIfLoaded);
+    placeDuration(((UIViewController *)self).viewIfLoaded);
 }
 %end
 

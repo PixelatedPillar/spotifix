@@ -37,7 +37,7 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
     NSArray *past = keepHistory ? _past : statePast(state);
     BOOL dj = djOwnsQueue(state);
     SGDJPlayableSnapshot *snapshot = dj ? SGDJQueuePlayableSnapshot() : nil;
-    NSArray *next = dj ? snapshot.tracks : (_optimisticMove ? _tracks : SGPlayerUpcomingTracks(state, kMaxRows));
+    NSArray *next = dj ? snapshot.tracks : (_optimisticMove || _pendingMove ? _tracks : SGPlayerUpcomingTracks(state, kMaxRows));
     [self showTracks:next past:past current:state.track dj:snapshot];
 }
 
@@ -101,9 +101,10 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
 
 - (void)takeState:(SPTPlayerState *)state {
     BOOL dj = djOwnsQueue(state);
-    if (state != SGPlayerState()) return;
+    if (state != SGPlayerState() || _reordering) return;
     id source = SGPublishedPlayer();
     if (dj != _djOwned || _reportPlayer != source) {
+        _pendingMove = nil;
         _reportPlayer = source;
         _djOwned = dj;
         ++_fetchGeneration;
@@ -118,6 +119,8 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
         return;
     }
     NSArray *key = reportKey(state);
+    if (_pendingMove && (![_reportedKey[0][0] isEqual:key[0][0]] || ![_reportedKey[1] isEqual:key[1]] ||
+                         ![_reportedKey[2] isEqual:key[2]])) _pendingMove = nil;
     BOOL sameReport = [_reportedKey isEqual:key];
     BOOL needsSync = _needsSync;
     _needsSync = NO;
@@ -130,6 +133,11 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
             [self updateHistoryVisibility];
         }
         return;
+    }
+    if (_pendingMove && _snapshot) {
+        // Keep UIKit's drop in view until the new revision provides a write base.
+        NSArray *preview = _pendingMove(_snapshot);
+        if (preview) _tracks = queueTracks(preview, kMaxRows, NO);
     }
     _reportedKey = key;
     _snapshot = nil;

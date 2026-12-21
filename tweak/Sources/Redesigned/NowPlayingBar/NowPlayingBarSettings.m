@@ -5,6 +5,7 @@
 #import "Core/SGFlagForce.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/BarTint.h"
 #import "NowPlayingBar.h"
 
 BOOL SGRBarAddHidden(void) {
@@ -23,6 +24,22 @@ __attribute__((constructor)) static void registerAddForcer(void) {
 }
 
 NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
+    NSArray *modes = @[SGL(@"menu.default", @"Default"), SGL(@"settings.player.follows_cover.title", @"Follow the cover"),
+                       SGL(@"menu.custom", @"Custom")];
+    SGModRow *tint = SGChoiceRow(SGRBarTintTitle(), nil, SGRKeyMiniTintMode, modes, SGRMiniTintDefault);
+    tint.chosen = ^(NSInteger mode) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyMiniTintMode object:nil];
+    };
+    SGModRow *color = SGStatActionRow(modes[SGRMiniTintCustom], nil, ^NSString *{
+        return [NSString stringWithFormat:@"#%06lX", (long)SGRMiniTintRGB()];
+    }, ^{
+        SGPickColor(SGRBarTintTitle(), SGRMiniTintRGB(), ^(NSInteger rgb) {
+            SGSetInt(SGRKeyMiniTint, rgb);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyMiniTintMode object:nil];
+        });
+    });
+    color.swatch = ^UIColor *{ return SGColorRGB(SGRMiniTintRGB()); };
+    color.visible = ^BOOL { return SGInt(SGRKeyMiniTintMode, SGRMiniTintDefault) == SGRMiniTintCustom; };
     // The tab bar reads the switch as each scroll goes; a bar minimized when it goes off grows back at once.
     SGModRow *minimize = SGSwitchRow(SGL(@"settings.nowplayingbar.minimize.title", @"Minimize while scrolling"), SGL(@"settings.nowplayingbar.minimize.subtitle", @"Between two tabs as a page scrolls down"), SGRKeyNavbarMinimize);
     minimize.defaultOn = !SGRFocus();
@@ -68,7 +85,10 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         artists,
         next,
         shape,
-        device, like,
+        tint, color,
+        device,
+        SGShownRow(SGL(@"settings.nowplayingbar.listening_banner.title", @"“Listening on” banner"), nil, SGHideListeningBanner),
+        like,
     ]];
     return rows;
 }

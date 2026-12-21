@@ -9,6 +9,7 @@
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Headers/SPTPlayer.h"
 #import "AIServicesInternal.h"
+#import "TranslationMemo.h"
 #import "CredentialSettings.h"
 
 // Pin the default; a saved model remains the user's choice.
@@ -89,7 +90,7 @@ NSString *SGLyricsKeyChangedProblem(void) {
     return SGL(@"settings.translation.error.keychanged", @"The API key changed while this was translating. Try again.");
 }
 
-static NSMutableDictionary<NSString *, NSDictionary *> *sg_done;   // per launch, by track and language; source texts must still match
+static SGTranslationMemo sg_done;
 static NSNumber *sg_keyAvailable;
 static NSString *storedKey(void) {
     NSMutableDictionary *query = [keyQuery() mutableCopy];
@@ -108,7 +109,7 @@ static NSString *storedKey(void) {
 static BOOL storeKey(NSString *key) {
     SGLyricsCredentialChanged(SGLyricsAIGemini);
     sg_keyAvailable = nil;
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     OSStatus status = SGStoreDeviceKey(keyQuery(), key);
     if (status != errSecSuccess) SGLog(@"gemini: the key could not be kept (%d)", (int)status);
     return status == errSecSuccess;
@@ -265,7 +266,7 @@ static void sendToGemini(NSURLRequest *request, NSURLRequest *plain, NSUInteger 
 BOOL SGGeminiForgetKey(void) {
     SGLyricsCredentialChanged(SGLyricsAIGemini);
     sg_keyAvailable = nil;
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     OSStatus status = SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
                                                                 (__bridge id)kSecAttrService: kService});
     if (status != errSecSuccess && status != errSecItemNotFound) SGLog(@"gemini: the keys could not be cleared (%d)", (int)status);
@@ -287,18 +288,14 @@ void SGGeminiTranslateLyrics(NSString *trackID, NSArray *lines, NSString *langua
         done(nil, SGL(@"settings.translation.error.nokey", @"Add a Gemini API key in Lyrics › Translation & AI first."));
         return;
     }
-    if (!sg_done) sg_done = [NSMutableDictionary dictionary];
     NSString *instruction = SGLyricsTranslationInstructionForLanguage(format, languageTag);
     NSString *memo = [NSString stringWithFormat:@"%@|%@|%ld|%@|%@", trackID, languageTag, (long)format, geminiThinkingLevel(), instruction];
     NSArray<NSString *> *texts = SGLyricsAITexts(lines);
     NSString *prompt = texts ? SGLyricsTranslationPromptForFormat(texts, languageTag, format) : nil;
     if (!prompt) { done(nil, SGL(@"settings.translation.error.unreadable", @"Gemini's answer could not be read. Try again.")); return; }
     NSString *model = SGGeminiModel();
-    NSDictionary *cached = trackID ? sg_done[memo] : nil;
-    if ([cached[@"texts"] isEqual:texts] && [cached[@"model"] isEqual:model]) {
-        done(cached[@"answer"], nil);
-        return;
-    }
+    NSArray *cached = SGTranslationMemoRead(&sg_done, trackID ? memo : nil, texts, model, nil);
+    if (cached) { done(cached, nil); return; }
     if (![[texts componentsJoinedByString:@""] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) { done(texts, nil); return; }
     NSUInteger generation = SGLyricsCredentialGeneration(SGLyricsAIGemini);
     SGLyricsTranslateAIRows(texts, format, ^(NSArray *rows, void (^receive)(NSArray *, NSString *)) {
@@ -325,8 +322,7 @@ void SGGeminiTranslateLyrics(NSString *trackID, NSArray *lines, NSString *langua
     }, ^(NSArray *translations, NSString *problem) {
             if (generation != SGLyricsCredentialGeneration(SGLyricsAIGemini)) { done(nil, SGLyricsKeyChangedProblem()); return; }
             if (translations && !problem && trackID) {
-                if (sg_done.count >= 32) [sg_done removeAllObjects];
-                sg_done[memo] = @{@"texts": texts, @"model": model, @"answer": translations};
+                SGTranslationMemoSave(&sg_done, memo, @{@"texts": texts, @"model": model, @"translations": translations});
             }
             done(translations, problem);
     });

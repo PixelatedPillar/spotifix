@@ -17,10 +17,11 @@ static const CGFloat kGlowReach = kGlowRadius * 4;
 static const double kBreakCollapse = 0.5;
 
 // Which of a line's texts are shown and how big, from the Lyrics page's order of the three and the
-// lyrics menu's switches: the first shown is set at the lyrics' own size, and the next two keep the
-// sizes of their places whatever is hidden above them, so a translation stays the smallest with the
-// pronunciation off. A song is laid out and measured by one of these, so a change of it is a new one.
+// lyrics menu's switches: the first shown is set at the lyrics' own size. A translation alone
+// under the lyrics gets more room than one under a pronunciation.
+@class SGRThemePalette;
 @interface SGRKaraokeStyle : NSObject
+@property (nonatomic, strong) SGRThemePalette *playerPalette;
 @property (nonatomic) SGRLyricsDrawingStyle drawingStyle;
 @property (nonatomic, readonly) NSArray<NSNumber *> *order;   // SGRLyricsText, largest first, shown ones only
 @property (nonatomic, readonly) UIFont *lyrics, *pronunciation, *translation;   // nil for a text not shown
@@ -29,6 +30,11 @@ static const double kBreakCollapse = 0.5;
 @property (nonatomic) BOOL hangul, hiragana;
 // Filled on the layout worker before publication; source words are immutable and shared by snapshots.
 @property (nonatomic, copy) NSDictionary<NSArray *, SGLyricsPreparedExtras *> *extras;
+@property (nonatomic) BOOL highlightRhymes;
+@property (nonatomic) BOOL study;
+@property (nonatomic) BOOL duet;
+@property (nonatomic, copy) NSDictionary<NSArray *, NSValue *> *rhymeRanges;
+@property (nonatomic, copy) NSArray<NSNumber *> *lyricBaselines;
 // How bright the pronunciation's waiting words and a romanized line are, waiting and sung, and the same for the
 // translation and a cultural note: the usual ones times the Text sizes page's brightness, never above white.
 @property (nonatomic, readonly) CGFloat spokenDim, spokenLit, translationDim, translationLit, noteDim, noteLit;
@@ -64,6 +70,8 @@ static const double kBreakCollapse = 0.5;
 
 @interface SGRKaraokeLineView : UIView
 @property (nonatomic, readonly) SGKaraokeLine *line;
+@property (nonatomic, readonly) CGRect lyricBounds;
+- (CGFloat)displayedBaseline:(CGFloat)baseline projecting:(CGRect)rect frame:(CGRect *)frame;
 // Laid against the right edge: a line written right to left, or a second voice's written left to
 // right. A backing row keeps to the edge of the line it hangs under, whatever script each is in.
 @property (nonatomic, readonly) BOOL right;
@@ -75,6 +83,11 @@ static const double kBreakCollapse = 0.5;
 @property (nonatomic, copy) BOOL (^shareText)(void);
 @property (nonatomic, copy) BOOL (^shareCard)(void);
 @property (nonatomic, copy) BOOL (^editText)(void);
+@property (nonatomic, copy) BOOL (^studyText)(void);
+- (NSUInteger)sourceOffsetAt:(CGPoint)point;
+@property (nonatomic, readonly) CGFloat studyRowHeight;
+- (void)showStudyRowAt:(double)ms;
+- (void)restoreStudyRows:(CGFloat)trim;
 // Source identity captured when this row was built, so editing never re-indexes into a newer sheet.
 @property (nonatomic, copy) NSString *sourceTrack;
 @property (nonatomic, copy) NSString *correctionKey;
@@ -90,6 +103,8 @@ static const double kBreakCollapse = 0.5;
 - (double)nextMotionAt:(double)ms;
 - (CGFloat)backingShiftForReveal:(BOOL)revealed room:(CGFloat)room;
 - (void)setBackingRevealed:(BOOL)revealed room:(CGFloat)room;
+- (void)transitionFromRow:(SGRKaraokeLineView *)old displacement:(CGFloat)dy baselineChange:(CGFloat)change;
+- (void)finishRestyle;
 // Every word lit and left so, for lyrics with no timing: nothing is sung, so nothing is dim.
 - (void)showPlain;
 - (void)markMeaning:(NSArray<SGLyricsMeaning *> *)meanings;
@@ -99,11 +114,11 @@ static const double kBreakCollapse = 0.5;
 
 // Three dots in place of the lines through an instrumental break, the way Apple Music keeps a long
 // pause from reading as lyrics gone missing: they come in as the break begins, breathe while it
-// lasts, fill one after another over its length and swell and go as the next line comes up.
+// lasts, then mark three beats before the next line comes up.
 //
 // All of it is one Core Animation timeline the length of the break, on a layer whose clock is laid
-// against the song's: set once as the break opens and again only when the song jumps, stops or
-// starts, so the frames in between cost the page nothing. The view itself is moved by the page like
+// against the song's: autonomous at 1x, otherwise sampled at the exact song time.
+// The view itself is moved by the page like
 // a line, so the clock is a layer inside it, where a stopped clock cannot stop that move too.
 @interface SGRKaraokeBreakView : UIView
 @property (nonatomic) BOOL right;         // against the right edge, where the line after it is
@@ -111,6 +126,7 @@ static const double kBreakCollapse = 0.5;
 // A word beside the dots naming the break (Intro, Interlude, Outro), nil for none. It comes and goes with them.
 @property (nonatomic, copy) NSString *label;
 - (instancetype)initWithFont:(UIFont *)font;
+- (void)setInk:(UIColor *)ink;
 - (void)playFrom:(NSInteger)start to:(NSInteger)end;
 - (void)showTime:(double)ms running:(BOOL)running at:(CFTimeInterval)shown;
 @end

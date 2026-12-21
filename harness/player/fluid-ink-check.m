@@ -64,14 +64,15 @@ static void compare(const uint8_t *rgba, const uint8_t *bgra, NSUInteger rowByte
            NSStringFromCGRect(crop).UTF8String, worst);
 }
 
-@interface FluidInkApp : UIResponder <UIApplicationDelegate>
+@interface FluidInkApp : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
 
 @implementation FluidInkApp
-- (void)applicationDidBecomeActive:(UIApplication *)application {
+- (void)sceneDidBecomeActive:(UIScene *)scene {
     if (self.window) return;
-    self.window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.frame = CGRectMake(0, 0, 390, 844);
     self.window.rootViewController = [UIViewController new];
     [self.window makeKeyAndVisible];
     SGRFluidGPULayer *gpu = [SGRFluidGPULayer layer];
@@ -115,5 +116,5 @@ static void compare(const uint8_t *rgba, const uint8_t *bgra, NSUInteger rowByte
 @end
 
 int main(int argc, char **argv) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(FluidInkApp.class)); }
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
 }

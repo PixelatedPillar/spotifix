@@ -6,6 +6,7 @@
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
+#import "Shared/SpotifyMetadata/SGScopedHeaders.h"
 #import "Headers/SPTPlayer.h"
 #import <objc/message.h>
 #import <os/lock.h>
@@ -755,11 +756,13 @@ static NSDictionary *forcedTrackMetadata(SPTPlayerTrack *trackObject, NSDictiona
 
 %end
 
+static BOOL rewriteLyricsRequests;
 %group SGLyricsRequests
 
 %hook NSURLSession
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
-    return %orig(lyricsRequestFor(request));
+    SGAccountScope *scope = SGSpclientRequestScope(request);
+    return SGSpclientBindTask(%orig(rewriteLyricsRequests ? lyricsRequestFor(request) : request), scope);
 }
 %end
 
@@ -769,7 +772,8 @@ static NSDictionary *forcedTrackMetadata(SPTPlayerTrack *trackObject, NSDictiona
 
 %hook __NSURLSessionLocal
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
-    return %orig(lyricsRequestFor(request));
+    SGAccountScope *scope = SGSpclientRequestScope(request);
+    return SGSpclientBindTask(%orig(rewriteLyricsRequests ? lyricsRequestFor(request) : request), scope);
 }
 %end
 
@@ -777,13 +781,7 @@ static NSDictionary *forcedTrackMetadata(SPTPlayerTrack *trackObject, NSDictiona
 
 %ctor {
     SGLyricsMigrateLegacyKeys();
-    if (!SGLyricsEnabled()) return;
-    %init(SGLyricsReplies);
-    BOOL everyTrack = sg_everyTrack = SGEnabled(SGKeyLyricsAllTracks);
-    installEveryTrackObservers();
-    if (everyTrack) {
-        %init(SGLyricsEveryTrack);
-    }
+    rewriteLyricsRequests = SGLyricsEnabled();
     {
         // The generator gives a class that only inherits the method an override of its own, which would
         // put a second hook in front of NSURLSession's.
@@ -793,6 +791,13 @@ static NSDictionary *forcedTrackMetadata(SPTPlayerTrack *trackObject, NSDictiona
         BOOL hookLocal = own && method_getImplementation(own) != method_getImplementation(class_getInstanceMethod(NSURLSession.class, selector));
         %init(SGLyricsRequests);
         if (hookLocal) %init(SGLyricsLocalSession);
+    }
+    if (!rewriteLyricsRequests) return;
+    %init(SGLyricsReplies);
+    BOOL everyTrack = sg_everyTrack = SGEnabled(SGKeyLyricsAllTracks);
+    installEveryTrackObservers();
+    if (everyTrack) {
+        %init(SGLyricsEveryTrack);
     }
     SGLog(@"lyrics: sources %@, every track %@", [SGLyricsOrder() componentsJoinedByString:@", "], everyTrack ? @"on" : @"off");
     SGRequireClasses(@[@"SPTPlayerTrack", @"SPTDataLoaderService", @"_TtC26Connectivity_HttpClientKit20HttpClientURLSession"]);

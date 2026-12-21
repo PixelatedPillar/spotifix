@@ -14,6 +14,7 @@
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Redesigned/Theme/SGRTheme.h"
 
 // Below this a card's picture is a glyph or a placeholder, not a cover.
 static const CGFloat kCoverMinWidth = 80;
@@ -127,6 +128,21 @@ static NSArray *shortcutItems(NSArray *items, CGRect rect, CGRect band, BOOL rtl
     return result;
 }
 
+static BOOL isHomeCardLabel(UIView *label);
+
+static void themeShelfLabels(UIView *card) {
+    if (!SGRThemeStyle || !card.window) return;
+    SGRThemePalette *palette = SGRThemeForPage(@"home");
+    __block BOOL first = YES;
+    SGForEachView(card, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class] || !isHomeCardLabel(view)) return;
+        for (UIView *parent = view.superview; parent && parent != card; parent = parent.superview)
+            if ([parent isKindOfClass:UIImageView.class] && ((UIImageView *)parent).image) return;
+        SGRThemeStyle(view, first ? palette.primary : palette.secondary, nil);
+        first = NO;
+    });
+}
+
 static void style(UIView *button) {
     NSString *identifier = button.accessibilityIdentifier;
     // Spotify reuses a button across kinds (a tile's became a shelf card on the phone, 2026-10-11): what the other
@@ -146,7 +162,10 @@ static void style(UIView *button) {
         SGRHomeContentChanged(button);
         settle(button);
         SGRHomeUnstyleTile(button);
-        if (!SGRHomeStyleLargeCard(button)) roundCover(button);
+        if (!SGRHomeStyleLargeCard(button)) {
+            roundCover(button);
+            if (SGRThemeEnabled()) themeShelfLabels(button);
+        }
         return;
     }
     static Class dj;
@@ -200,6 +219,7 @@ static void relayoutButtonAround(UIView *label) {
     if (![button isKindOfClass:backing]) return;
     NSString *identifier = button.accessibilityIdentifier;
     if (![identifier isEqualToString:@"Shortcut.Card.Home"] && ![identifier isEqualToString:@"Components.UI.HomeCard"]) return;
+    if (SGRThemeEnabled()) themeShelfLabels(button);
     [button setNeedsLayout];
     SGRHomeContentChanged(button);
 }

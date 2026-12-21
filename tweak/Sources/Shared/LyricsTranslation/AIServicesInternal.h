@@ -9,7 +9,7 @@ typedef void (^SGLyricsTranslated)(NSArray<NSString *> *, NSString *);
 static inline void SGTranslationSend(SGTranslationTransport transport, NSURLRequest *request, BOOL retryServer,
                                      BOOL (^allowed)(void), SGTranslationReply done) {
     if (transport) transport(request, allowed, done);
-    else SGLyricsTranslationSendRequest(request, retryServer, allowed, done);
+    else SGLyricsTranslationSendRequest(request, retryServer, allowed, nil, done);
 }
 NSUInteger SGDeepLCredentialGeneration(void);
 void SGGoogleTranslateLyrics(NSString *, NSArray *, NSString *, SGTranslationTransport, SGLyricsTranslated);
@@ -125,7 +125,9 @@ NSURLRequest *SGClaudeModelsPageRequest(NSString *afterID, NSString **problem);
 NSURLRequest *SGOpenAIModelsRequest(NSString **problem);
 // The OpenAI-compatible base URL's /models, under the same rules as SGOpenAICompletionURL; else nil.
 NSURL *SGOpenAIModelsURL(NSString *base);
-// A model list reply read: @{@"id", optional @"name"} each, deduplicated, at most 2000. Gemini's keeps only
+// A model list reply read: id, optional name and provider capabilities, deduplicated, at most 2000. Gemini's keeps only
 // models that generate content, without the "models/" prefix; OpenAI-compatible lists are sorted by ID.
 // Nil for a reply that is not a list.
-NSArray<NSDictionary<NSString *, NSString *> *> *SGLyricsAIModelsIn(SGLyricsAI service, id root);
+NSArray<NSDictionary<NSString *, id> *> *SGLyricsAIModelsIn(SGLyricsAI service, id root);
+typedef NS_ENUM(NSInteger, SGModelFit) { SGModelUnknown, SGModelText, SGModelReasoning, SGModelUnsuitable };
+SGModelFit SGLyricsModelFit(NSDictionary *model);

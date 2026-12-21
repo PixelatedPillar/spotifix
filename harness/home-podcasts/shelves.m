@@ -155,6 +155,13 @@ static void djReuse(void) {
     HARNESS_CHECK(page.view == list);
 }
 
+typedef UICollectionViewCell *(^ShelfProvider)(UICollectionView *, NSIndexPath *, id);
+@interface ShelfSwiftSource : NSObject
+- (instancetype)initWithList:(UICollectionView *)list provider:(ShelfProvider)provider;
+- (void)apply:(id)generation completion:(dispatch_block_t)completion;
+@property (readonly) NSInteger numberOfItems;
+@end
+
 @interface ShelfFeedFixture : NSObject
 + (NSObject *)renderer;
 + (BOOL)rejectsScalarRenderer;
@@ -206,6 +213,7 @@ static void observeStoreState(id self, SEL command, id state) {
 @interface Home_EvoPageImplShelvesController : _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController <UICollectionViewDataSource>
 @property UICollectionView *list;
 @property UICollectionViewDiffableDataSource *source;
+@property ShelfSwiftSource *swiftSource;
 @property ShelfSourceWithoutTransaction *bareSource;
 @property NSObject *collectionViewRenderer;
 @property dispatch_queue_t applyQueue;
@@ -220,11 +228,12 @@ static void observeStoreState(id self, SEL command, id state) {
     [super viewDidLoad];
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRHomeShelfHideKey(@"Hidden shelf")];
     SGPrefsChanged();
+    __weak typeof(self) weakSelf = self;
     UICollectionViewCompositionalLayout *layout = [[ShelfLayout alloc]
         initWithSectionProvider:^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
             NSCollectionLayoutSize *size = [NSCollectionLayoutSize
                 sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
-                heightDimension:[NSCollectionLayoutDimension estimatedDimension:200]];
+                heightDimension:[NSCollectionLayoutDimension estimatedDimension:weakSelf.phase == 2 ? 500 : 200]];
             NSCollectionLayoutItem *item = [NSCollectionLayoutItem itemWithLayoutSize:size];
             NSCollectionLayoutSection *made = [NSCollectionLayoutSection sectionWithGroup:
                 [NSCollectionLayoutGroup verticalGroupWithLayoutSize:size subitems:@[item]]];
@@ -237,6 +246,7 @@ static void observeStoreState(id self, SEL command, id state) {
     self.unavailableCase = [NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] isEqualToString:@"unavailable"];
     self.applyQueue = dispatch_queue_create("home-shelves-snapshots", DISPATCH_QUEUE_SERIAL);
     self.list = [[ShelvesList alloc] initWithFrame:CGRectMake(0, 0, 400, 800) collectionViewLayout:layout];
+    self.list.traitOverrides.displayScale = 3;
     self.list.delegate = (id<UICollectionViewDelegate>)self;
     [self.list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"shelf"];
     if ([NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] isEqual:@"no-transaction"]) {
@@ -247,18 +257,19 @@ static void observeStoreState(id self, SEL command, id state) {
         [self.view addSubview:self.list];
         return;
     }
-    __weak typeof(self) weakSelf = self;
-    self.source = [[UICollectionViewDiffableDataSource alloc] initWithCollectionView:self.list
-        cellProvider:^UICollectionViewCell *(UICollectionView *list, NSIndexPath *path, id identifier) {
-            typeof(self) self = weakSelf;
-            provisions++;
-            // Disabled previews must never ask DataElement for its unready data.
-            HARNESS_CHECK(self.phase != 1 && self.phase != 4);
-            _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"shelf" forIndexPath:path];
-            cell.heading.text = self.unavailableCase || self.phase == 3 || (self.phase == 2 && [identifier integerValue] % 2)
-                ? @"Visible shelf" : @"Hidden shelf";
-            return cell;
-        }];
+    ShelfProvider provider = ^UICollectionViewCell *(UICollectionView *list, NSIndexPath *path, id identifier) {
+        typeof(self) self = weakSelf;
+        provisions++;
+        // Disabled previews must never ask DataElement for its unready data.
+        HARNESS_CHECK(self.phase != 1 && self.phase != 4);
+        _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"shelf" forIndexPath:path];
+        cell.heading.text = self.unavailableCase || self.phase == 3 || (self.phase == 2 && [identifier integerValue] % 2)
+            ? @"Visible shelf" : @"Hidden shelf";
+        return cell;
+    };
+    if ([NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] isEqual:@"trailing"])
+        self.swiftSource = [[ShelfSwiftSource alloc] initWithList:self.list provider:provider];
+    else self.source = [[UICollectionViewDiffableDataSource alloc] initWithCollectionView:self.list cellProvider:provider];
     [self.view addSubview:self.list];
 }
 - (void)viewDidAppear:(BOOL)animated {
@@ -351,7 +362,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     [list removeFromSuperview];
     NSString *key = SGRHomeShelfHideKey(@"Hidden shelf");
     SGSetEnabled(key, NO);
-    SGRHomeShelvesChanged(nil);
+    SGRHomeRefreshShelves(nil);
     HARNESS_CHECK(stateForList(list).dirty && ![stateForList(list).dropped containsIndex:0]);
     [host addSubview:list];
     waitUntil(^BOOL{
@@ -359,7 +370,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         return [list.collectionViewLayout layoutAttributesForItemAtIndexPath:first].size.height == 200;
     }, @"a measured shelf to return on the retained filter");
     SGSetEnabled(key, YES);
-    SGRHomeShelvesChanged(list);
+    SGRHomeRefreshShelves(list);
     waitUntil(^BOOL{
         [list layoutIfNeeded];
         return [list.collectionViewLayout layoutAttributesForItemAtIndexPath:next].frame.origin.y == 24;
@@ -473,18 +484,23 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     NSDiffableDataSourceSnapshot *snapshot = [self.generation snapshot];
     NSLog(@"[harness] submitting phase %lu generation %@ snapshot %p", (unsigned long)self.phase,
         [[(NSObject *)[snapshot impl] state] generationID], [[(NSObject *)[snapshot impl] state] dataSourceSnapshot]);
+    dispatch_block_t completion = ^{
+        HARNESS_CHECK(NSThread.isMainThread);
+        // Deferred refits can need a display tick and main-queue work after this completion returns.
+        if (self.phase == 2)
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [self settle:0]; });
+        else [self settle:24];
+    };
+    if (self.swiftSource) {
+        [self.swiftSource apply:self.generation completion:completion];
+        return;
+    }
     id sourceImpl = [self.source impl];
     id snapshotImpl = [snapshot impl];
     dispatch_async(self.applyQueue, ^{
         // Exercise the entry the tweak hooks directly: callers are allowed to submit off-main.
         [sourceImpl applyDifferencesFromSnapshot:snapshotImpl animatingDifferences:
-            [NSProcessInfo.processInfo.environment[@"SG_SHELF_ANIMATED"] boolValue] completion:^{
-            HARNESS_CHECK(NSThread.isMainThread);
-            // Deferred refits can need a display tick and main-queue work after this completion returns.
-            if (self.phase == 2)
-                CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [self settle:0]; });
-            else [self settle:24];
-        }];
+            [NSProcessInfo.processInfo.environment[@"SG_SHELF_ANIMATED"] boolValue] completion:completion];
     });
 }
 - (void)settle:(NSUInteger)passes {
@@ -494,17 +510,17 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         return;
     }
     if (self.phase == 2) {
-        // With no model, in-view shelves are classified by measured cells. Odd identifiers
-        // occupy even sections after reversal; the shelves between them must close.
+        // Odd identifiers occupy even sections after reversal. Six visible shelves
+        // include 24 points of spacing each; hidden shelves must cost nothing even offscreen.
         waitUntil(^BOOL{
             [self.list layoutIfNeeded];
-            for (NSInteger section = 0; section < 7; section++) {
+            for (NSInteger section = 0; section < 12; section++) {
                 NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:section];
                 UICollectionViewLayoutAttributes *attributes = [self.list.collectionViewLayout layoutAttributesForItemAtIndexPath:path];
                 if (!attributes || attributes.frame.size.height != (section % 2 ? 0 : 200)) return NO;
             }
             return YES;
-        }, @"the reordered viewport to self-size");
+        }, @"the reordered feed to collapse offscreen hidden shelves");
     }
     HARNESS_CHECK(self.list.numberOfSections == 12);
     NSIndexPath *banner = nil, *shelf = nil, *inner = nil;
@@ -512,7 +528,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     HARNESS_CHECK(!shelf && !inner);
     HARNESS_CHECK([banner isEqual:[NSIndexPath indexPathForItem:0 inSection:1]] == (self.phase == 3));
     NSInteger itemsPerSection = self.phase == 4 ? 2 : 1;
-    HARNESS_CHECK(self.source.snapshot.numberOfItems == 12 * itemsPerSection);
+    HARNESS_CHECK((self.swiftSource ? self.swiftSource.numberOfItems : self.source.snapshot.numberOfItems) == 12 * itemsPerSection);
     for (NSInteger section = 0; section < 12; section++) {
         HARNESS_CHECK([self.list numberOfItemsInSection:section] == itemsPerSection);
         for (NSInteger item = 0; item < itemsPerSection; item++) {
@@ -536,7 +552,12 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         exit(0);
     }
     if (self.phase == 2) {
-        HARNESS_CHECK(self.list.collectionViewLayout.collectionViewContentSize.height > 0);
+        for (NSNumber *offset in @[@0, @224, @448, @544, @448, @224, @0]) {
+            self.list.contentOffset = CGPointMake(0, offset.doubleValue);
+            if (offset.integerValue == 544) [self.list.collectionViewLayout invalidateLayout];
+            [self.list layoutIfNeeded];
+            HARNESS_CHECK(self.list.contentSize.height == 1344);
+        }
         HARNESS_CHECK([self.list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]] != nil);
         // With real item attributes UIKit may retain a measured, zero-height shelf as a prepared cell.
         HARNESS_CHECK(![self.list.indexPathsForVisibleItems containsObject:[NSIndexPath indexPathForItem:0 inSection:1]]);
@@ -563,7 +584,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
             NSIndexSet *classified = stateForList(self.list).modelSections;
             for (NSNumber *hide in @[@YES, @NO]) {
                 SGSetEnabled(key, hide.boolValue);
-                SGRHomeShelvesChanged(self.list);
+                SGRHomeRefreshShelves(self.list);
                 waitUntil(^BOOL{
                     [self.list layoutIfNeeded];
                     // The first three sections are banners, not shelves.
@@ -594,6 +615,24 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     }
     NSLog(@"[harness] PASS %@", self.phase == 0 ? @"all hidden shelves preserve the snapshot and settle without visible cells"
                                                : @"committed hidden previews are not constructed");
+    if (!self.phase) {
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [self checkDuplicateShelves]; });
+        return;
+    }
+    self.phase++;
+    [self applyPhase];
+}
+- (void)checkDuplicateShelves {
+    SGRHomeSetShelfShown(nil, YES);
+    waitUntil(^BOOL{
+        [self.list layoutIfNeeded];
+        return self.list.visibleCells.count && self.list.contentSize.height == 2688;
+    }, @"restore every duplicate from a fully collapsed feed");
+    SGRHomeSetShelfShown(@"Hidden shelf", NO);
+    waitUntil(^BOOL{
+        [self.list layoutIfNeeded];
+        return !self.list.visibleCells.count && self.list.contentSize.height == 0;
+    }, @"hide every duplicate without a new snapshot");
     self.phase++;
     [self applyPhase];
 }

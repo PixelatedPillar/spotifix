@@ -305,6 +305,10 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return tra
 NSInteger SGKaraokePositionMs(void) { return g_positionMs; }
 NSInteger SGKaraokeDelayMs(void) { return 0; }
 BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
+static BOOL sourceActive;
+BOOL SGKaraokeLookupEnded(NSString *trackID) { return SGKaraokeLinesForTrack(trackID) != nil; }
+BOOL SGLyricsPlaybackRequestsActive(void) { return sourceActive; }
+NSNotificationName const SGLyricsPlaybackRequestsDidIdleNotification = @"harness.lyrics.idle";
 BOOL SGLyricsLoadFailed(NSString *trackID) { return NO; }
 void SGLyricsRetry(NSString *trackID) {}
 void SGKaraokeSeek(NSInteger ms) { g_positionMs = ms; }
@@ -708,7 +712,7 @@ static UIView *buildPlayerHierarchy(GateHostView *host, UIView **outCover) {
 
 #pragma mark - Tests
 
-static void runLyricLineOffChecks(void) {
+static void runLyricLineOffChecks(UIWindowScene *scene) {
         installSpies();
         g_linesByTrack = [NSMutableDictionary dictionary];
         g_artByTrack = [NSMutableDictionary dictionary];
@@ -717,7 +721,8 @@ static void runLyricLineOffChecks(void) {
         GateMockScene *sceneB = [GateMockScene new];
         sceneB.name = @"sceneB";
         sceneB.activationState = UISceneActivationStateForegroundActive;
-        GateSceneWindow *windowB = [[GateSceneWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+        GateSceneWindow *windowB = [[GateSceneWindow alloc] initWithWindowScene:scene];
+        windowB.frame = CGRectMake(0, 0, 390, 844);
         windowB.mockScene = sceneB;
         HARNESS_CHECK(windowB.traitCollection.displayScale == 3.0);
 
@@ -757,10 +762,10 @@ static void runLyricLineOffChecks(void) {
         exit(0);
 }
 
-static void runSceneGateChecks(void) {
+static void runSceneGateChecks(UIWindowScene *scene) {
         if (getenv("SG_GATE_LINE_OFF")) {
             g_lyricLineOffMode = YES;
-            runLyricLineOffChecks();
+            runLyricLineOffChecks(scene);
             return;
         }
         installSpies();
@@ -776,9 +781,11 @@ static void runSceneGateChecks(void) {
         sceneB.name = @"sceneB";
         sceneB.activationState = UISceneActivationStateForegroundActive;
 
-        GateSceneWindow *windowA = [[GateSceneWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+        GateSceneWindow *windowA = [[GateSceneWindow alloc] initWithWindowScene:scene];
+        windowA.frame = CGRectMake(0, 0, 390, 844);
         windowA.mockScene = sceneA;
-        GateSceneWindow *windowB = [[GateSceneWindow alloc] initWithFrame:CGRectMake(0, 0, 700, 844)];
+        GateSceneWindow *windowB = [[GateSceneWindow alloc] initWithWindowScene:scene];
+        windowB.frame = CGRectMake(0, 0, 700, 844);
         windowB.mockScene = sceneB;
         HARNESS_CHECK(windowA.traitCollection.displayScale == 3.0);
         HARNESS_CHECK(windowB.traitCollection.displayScale == 3.0);
@@ -1145,6 +1152,23 @@ static void runSceneGateChecks(void) {
         HARNESS_CHECK(g_setOpenCalls == 0 && sg_gate_isLyricsOpen() == YES);
         HarnessAdvanceClock(2 * NSEC_PER_SEC);
         HARNESS_CHECK(g_setOpenCalls == 1 && g_lastSetOpen == NO && sg_gate_isLyricsOpen() == NO);
+        sg_gate_setLyricsState(YES, NO, hostB, &thumbViewB);
+        sourceActive = YES;
+        publishTrackWithoutLyrics(@"spotify:track:slow");
+        HarnessAdvanceClock(5 * NSEC_PER_SEC);
+        HARNESS_CHECK(sg_gate_isLyricsOpen() && !SGRPlayerLyricsNone());
+        publishTrack(@"spotify:track:slow", @"Late lines", nil, art1);
+        sourceActive = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsPlaybackRequestsDidIdleNotification object:nil];
+        HARNESS_CHECK(sg_gate_isLyricsOpen() && SGRPlayerLyricsAvailable());
+        sourceActive = YES;
+        publishTrackWithoutLyrics(@"spotify:track:slow-miss");
+        HarnessAdvanceClock(5 * NSEC_PER_SEC);
+        HARNESS_CHECK(sg_gate_isLyricsOpen());
+        sourceActive = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsPlaybackRequestsDidIdleNotification object:nil];
+        HARNESS_CHECK(!sg_gate_isLyricsOpen() && SGRPlayerLyricsNone());
+        puts("lyrics: native requests still loading after grace keep split eligibility until lines or a miss");
         HarnessStopClock();
 
         puts("lyrics scene gate: multi-scene isolation, B1 karaoke restyle/size, B2 no-lyrics grace/close, B3 karaoke reattach/transition passed");
@@ -1152,18 +1176,23 @@ static void runSceneGateChecks(void) {
         exit(0);
 }
 
-@interface SceneGateApp : UIResponder <UIApplicationDelegate> @end
+@interface SceneGateApp : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, weak) UIWindowScene *scene;
+@end
 @implementation SceneGateApp
-- (void)applicationDidBecomeActive:(UIApplication *)application {
-    static BOOL ran = NO;
-    if (ran) return;
-    ran = YES;
-    runSceneGateChecks();
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(startChecks:)
+                                              name:UIApplicationDidBecomeActiveNotification object:nil];
+    self.scene = (UIWindowScene *)scene;
+}
+- (void)startChecks:(NSNotification *)note {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:note.name object:nil];
+    runSceneGateChecks(self.scene);
 }
 @end
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        return UIApplicationMain(argc, argv, nil, NSStringFromClass(SceneGateApp.class));
+        return UIApplicationMain(argc, argv, nil, nil);
     }
 }

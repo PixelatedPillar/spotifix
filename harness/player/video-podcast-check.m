@@ -48,7 +48,11 @@ extern void vp_scrubLook(UISlider *slider, BOOL on);
 @interface _TtC20NowPlaying_ModesImpl19DurationElementUnit : UIViewController @end
 @implementation _TtC20NowPlaying_ModesImpl19DurationElementUnit @end
 @interface _TtCO17NowPlaying_ECMKit11ProgressBar6Slider : UISlider @end
-@implementation _TtCO17NowPlaying_ECMKit11ProgressBar6Slider @end
+@implementation _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
+- (CGRect)thumbRectForBounds:(CGRect)bounds trackRect:(CGRect)track value:(float)value {
+    return CGRectMake(value * (bounds.size.width - 48), CGRectGetMidY(bounds) - 24, 48, 48);
+}
+@end
 @interface _TtCO17NowPlaying_ECMKit11ProgressBar9AudioView : UIView @end
 @implementation _TtCO17NowPlaying_ECMKit11ProgressBar9AudioView @end
 @interface SPTEncoreLabel : UIView @end
@@ -144,6 +148,10 @@ void SGRPlayerStackWithoutVolume(UIView *player, BOOL without);
 CGRect SGRPlayerNormalCover(UIView *host, UIView *tilt, CGFloat maxSide);
 void SGRPlayerEmptyStripIn(UIView *host);
 BOOL vp_testCoverCellIsNil(UIView *tilt);
+CGRect SGRPlayerOpeningCoverIn(UIView *host);
+static __weak SPTVideoSurfaceImpl *vp_nativeSurface;
+BOOL SGRPlayerNativeVideoShowing(void) { return vp_nativeSurface.isAttached; }
+void vp_reportPaused(BOOL paused);
 #define SGLog(...) ((void)0)
 
 #import "vp-margins.inc"
@@ -313,7 +321,12 @@ int main(void) {
         HARNESS_CHECK(CGAffineTransformIsIdentity(segmentWrapper.transform));
 
         vp_scrubLook(chapterSlider, YES);
-        HARNESS_CHECK(fabs(takeLabel.transform.ty - 10.3) <= 0.01);
+        CGRect track = [chapterSlider trackRectForBounds:chapterSlider.bounds];
+        CGRect thumb = [chapterSlider thumbRectForBounds:chapterSlider.bounds trackRect:track value:chapterSlider.value];
+        CGFloat bottom = CGRectGetMaxY([chapterSlider convertRect:CGRectUnion(track, thumb) toView:durationUnit.view]);
+        for (UIView *label in @[takeLabel, remainingLabel, segmentTitle])
+            HARNESS_CHECK(CGRectGetMinY([label convertRect:label.bounds toView:durationUnit.view]) >= bottom);
+        CGFloat scrubDrop = takeLabel.transform.ty;
         HARNESS_CHECK(fabs(remainingLabel.transform.ty - takeLabel.transform.ty) <= 0.01);
         HARNESS_CHECK(fabs(segmentTitle.transform.ty - takeLabel.transform.ty) <= 0.01);
 
@@ -342,14 +355,14 @@ int main(void) {
 
         // Deferred layout: scrub end clears scrub state while deferring label transform writes to duration host layout.
         vp_scrubLook(chapterSlider, YES);
-        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - 10.3) <= 0.01);
+        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - scrubDrop) <= 0.01);
         vp_deferLayout = YES;
         vp_lastDeferredView = nil;
         NSUInteger animBeforeDeferred = vp_animateCount;
         vp_scrubLook(chapterSlider, NO);
         HARNESS_CHECK(vp_animateCount == animBeforeDeferred);
         HARNESS_CHECK(vp_lastDeferredView == durationUnit.view);
-        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - 10.3) <= 0.01);
+        HARNESS_CHECK(fabs(lateSegmentTitle.transform.ty - scrubDrop) <= 0.01);
         vp_deferLayout = NO;
         [durationUnit viewDidLayoutSubviews];
         HARNESS_CHECK(fabs(takeLabel.transform.ty - 7.3) <= 0.01);
@@ -504,6 +517,21 @@ int main(void) {
         [audioTilt layoutIfNeeded];
         CGRect rendered = [audioCover convertRect:audioCover.bounds toView:vp_screen];
         HARNESS_CHECK(CGRectEqualToRect(rendered, CGRectMake(24, 80, 342, 342)));
+        vp_reportPaused(YES);
+        HARNESS_CHECK(fabs(audioCover.frame.size.width - 249.66) < 0.01 && audioCover.alpha == 1);
+        audioCover.transform = CGAffineTransformIdentity;
+        vp_reportPaused(YES);
+        HARNESS_CHECK(fabs(audioCover.transform.a - 0.73) < 0.001);
+        vp_reduceMotion = YES;
+        [audioTilt setNeedsLayout];
+        [audioTilt layoutIfNeeded];
+        HARNESS_CHECK(audioCover.transform.a == 1 && audioCover.alpha == 0.75);
+        vp_reduceMotion = NO;
+        [audioTilt setNeedsLayout];
+        [audioTilt layoutIfNeeded];
+        HARNESS_CHECK(fabs(audioCover.transform.a - 0.73) < 0.001 && audioCover.alpha == 1);
+        vp_reportPaused(NO);
+        HARNESS_CHECK(CGRectEqualToRect([audioCover convertRect:audioCover.bounds toView:vp_screen], rendered));
         CGFloat audioCenter = CGRectGetMidY(rendered);
         vp_previewShown = YES;
         [audioTilt setNeedsLayout];
@@ -527,16 +555,19 @@ int main(void) {
             [[_TtC28NowPlaying_ContentLayersImpl23HorizontalVideoCellImpl alloc] initWithFrame:pager.bounds];
         [pager addSubview:videoCell];
         SPTVideoSurfaceImpl *surface = [[SPTVideoSurfaceImpl alloc] initWithFrame:videoCell.bounds];
+        vp_nativeSurface = surface;
         surface.isAttached = NO;
         [videoCell addSubview:surface];
         [player insertSubview:videoLayer atIndex:0];
         // Late attach on mounted surface triggers hook automatically.
+        HARNESS_CHECK(!CGRectIsNull(SGRPlayerOpeningCoverIn(player)));
         UIControl *videoControl = [[UIControl alloc] initWithFrame:CGRectMake(0, videoLayer.bounds.size.height - 44, 44, 44)];
         [videoLayer addSubview:videoControl];
         SGRPlayerLowerRow(footer);
         drainQueue();
         surface.isAttached = YES;
         drainQueue();
+        HARNESS_CHECK(CGRectIsNull(SGRPlayerOpeningCoverIn(player)));
         HARNESS_CHECK(fabs(CGRectGetMidY([surface convertRect:surface.bounds toView:vp_screen]) - audioCenter) <= 0.5);
         CGRect inlineFrame = [surface convertRect:surface.bounds toView:vp_screen];
         HARNESS_CHECK(CGRectEqualToRect(inlineFrame, [pager convertRect:pager.bounds toView:vp_screen]));

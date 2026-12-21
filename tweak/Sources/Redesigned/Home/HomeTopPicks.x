@@ -26,6 +26,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #import "HomeArtwork.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "HomeSizing.h"
 #import "HomeCaptions.inc"
 #import "Redesigned/Kit/SGRFocus.h"
@@ -460,7 +461,7 @@ static void topLost(UICollectionView *list) {
     positions.topFeed = nil;
     sg_blocksKnown = NO;
     sg_largeShelf = nil;
-    SGRHomeSetPageTint(nil);
+    SGRHomeTintForList(list).color = nil;
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     for (UICollectionViewCell *cell in list.visibleCells) {
@@ -479,8 +480,10 @@ static void dropLarge(UICollectionView *shelf) {
     objc_setAssociatedObject(shelf.collectionViewLayout, &kMinimumKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(shelf.collectionViewLayout, &kGrowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     updateTitle(shelf);
-    if (sg_largeShelf == shelf) sg_largeShelf = nil;
-    SGRHomeSetPageTint(nil);
+    if (sg_largeShelf == shelf) {
+        sg_largeShelf = nil;
+        SGRHomeTintForList(SGRHomeShelfList(shelf)).color = nil;
+    }
     [shelf.collectionViewLayout invalidateLayout];
     __weak UICollectionView *weakShelf = shelf;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakShelf reloadData]; });
@@ -706,7 +709,7 @@ void SGRHomePinShelf(UICollectionView *list, NSString *identity) {
     sg_feed = nil;
     topLost(list);
     topFromFeed(list);
-    SGRHomeShelvesChanged(list);
+    SGRHomeRefreshShelves(list);
 }
 
 void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidden) {
@@ -715,7 +718,7 @@ void SGRHomeSetShelfHidden(UICollectionView *list, NSString *identity, BOOL hidd
     SGSetEnabled(SGRHomeShelfHideKey(identity), hidden);
     if (hidden && [identity isEqualToString:SGRHomeTopPicksFrom()])
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
-    SGRHomeShelvesChanged(list);
+    SGRHomeRefreshShelves(list);
     if (SGEnabled(SGRKeyHomeTopPicks)) {
         sg_pinRevision++;
         sg_feed = nil;
@@ -786,7 +789,15 @@ UIMenu *SGRHomeOptionsMenu(UICollectionView *list) {
 
 #pragma mark - the large card
 
-static char kPartsKey, kCoverKey, kShownKey;
+static char kPartsKey, kCoverKey;
+
+@interface SGRHomeCardSample : NSObject
+@property (nonatomic, strong) UIImage *image;
+@property (nonatomic, strong) UIColor *color;
+@property (nonatomic, strong) SGRHomePageTint *page;
+@end
+@implementation SGRHomeCardSample
+@end
 
 @interface SGRLargeCardParts : NSObject
 @property (nonatomic, strong) UIView *surface;
@@ -795,6 +806,8 @@ static char kPartsKey, kCoverKey, kShownKey;
 @property (nonatomic, strong) CAGradientLayer *shade;
 @property (nonatomic, strong) CALayer *stackMask;
 @property (nonatomic, strong) UILabel *lead, *second, *eyebrow;
+@property (nonatomic, strong) SGRHomeCardSample *sample;
+@property (nonatomic) BOOL themed;
 @property (nonatomic, strong) CAGradientLayer *record;
 @property (nonatomic, strong) CAShapeLayer *grooves;
 @property (nonatomic, copy) NSArray<UILabel *> *theirs;   // Spotify's labels made transparent, to bring back
@@ -838,10 +851,10 @@ static void restore(UIView *card, SGRLargeCardParts *parts) {
     [parts.eyebrow removeFromSuperview];
     for (UILabel *label in parts.theirs) label.alpha = 1;
     objc_setAssociatedObject(card, &kPartsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
+    if (parts.themed) return;
     color = color ?: SGRElevated(UIColor.blackColor);
     if ([parts.surface.backgroundColor isEqual:color]) return;
     if (!animated || !parts.surface.window) {
@@ -851,40 +864,61 @@ static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
     SGRAnimate(SGRMotionFade, ^{ parts.surface.backgroundColor = color; }, nil);
 }
 
-// The first card of the large shelf: the page takes its color.
-static BOOL isFirstCard(UIView *card) {
+void SGRHomeResetLargeCard(UIView *card) {
+    SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
+    if (!parts.themed) return;
+    parts.themed = NO;
+    parts.lead.textColor = SGRPrimary();
+    parts.eyebrow.textColor = parts.second.textColor = SGRSecondary();
+    setColor(parts, parts.sample.color, NO);
+}
+
+static SGRHomePageTint *pageForFirstCard(UIView *card) {
     UIView *cell = card;
     while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) cell = cell.superview;
     UICollectionView *shelf = sg_largeShelf;
-    if (!cell || !shelf || ![cell isDescendantOfView:shelf]) return NO;
+    if (!cell || !shelf || ![cell isDescendantOfView:shelf]) return nil;
     NSIndexPath *path = [shelf indexPathForCell:(UICollectionViewCell *)cell];
-    return path && path.item == 0;
+    if (!path || path.item != 0) return nil;
+    UIView *list = shelf.superview;
+    while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+    return SGRHomeTintForList((UICollectionView *)list);
 }
 
 static void tintCard(UIView *card, UIImageView *cover) {
     SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
     UIImage *image = cover.image;
     if (!parts) return;
-    if (!SGEnabled(SGRKeyHomeTopPicksColour)) {
-        objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRHomePageTint *page = pageForFirstCard(card);
+    if (!image || !SGEnabled(SGRKeyHomeTopPicksColour)) {
+        parts.sample = nil;
         setColor(parts, nil, NO);
-        if (isFirstCard(card)) SGRHomeSetPageTint(nil);
+        page.color = nil;
         return;
     }
-    // A cover Spotify is loading again (back on Home) has no image for a moment: the colors stay until it comes,
-    // rather than the card and the page going black between.
-    if (!image) return;
-    if (objc_getAssociatedObject(card, &kShownKey) == image) return;
-    objc_setAssociatedObject(card, &kShownKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRHomeCardSample *sample = parts.sample;
+    if (sample.image == image) {
+        // A cell can be styled before it has an index path. Once bound, the sample never follows a filter change.
+        if (!sample.page) sample.page = page;
+        if (page == sample.page) page.color = sample.color;
+        return;
+    }
+    sample = [SGRHomeCardSample new];
+    sample.image = image;
+    sample.page = page;
+    parts.sample = sample;
+    page.color = nil;
+    setColor(parts, nil, NO);
     __weak UIView *weakCard = card;
     // Top picks is the Home look's, whose cards take the strong tint.
     SGRHomeTintForCover(image, YES, ^(UIColor *color) {
         UIView *strongCard = weakCard;
         // A card reused for another cover in the meantime has asked for that one.
-        if (!strongCard || objc_getAssociatedObject(strongCard, &kShownKey) != image) return;
         SGRLargeCardParts *now = objc_getAssociatedObject(strongCard, &kPartsKey);
-        if (now) setColor(now, color, YES);
-        if (isFirstCard(strongCard)) SGRHomeSetPageTint(color);
+        if (now.sample != sample || now.cover.image != image || ![now.source isDescendantOfView:strongCard]) return;
+        sample.color = color;
+        setColor(now, color, YES);
+        if (sample.page && sample.page == pageForFirstCard(strongCard)) sample.page.color = color;
     });
 }
 
@@ -1145,6 +1179,14 @@ static BOOL styleLargeCard(UIView *card) {
     if (parts.lead.superview != card) [card addSubview:parts.lead];
     if (parts.second.superview != card) [card addSubview:parts.second];
 
+    if (SGRThemeStyle) {
+        SGRThemePalette *palette = SGRThemeForPage(@"home");
+        parts.themed = YES;
+        SGRThemeStyle(parts.surface, nil, palette.card);
+        SGRThemeStyle(parts.lead, palette.primary, nil);
+        SGRThemeStyle(parts.second, palette.secondary, nil);
+        if (parts.eyebrow) SGRThemeStyle(parts.eyebrow, palette.secondary, nil);
+    } else if (parts.themed) SGRHomeResetLargeCard(card);
     if (parts.record) {
         layoutSleeve(card, parts);
         tintCard(card, parts.cover);
@@ -1162,7 +1204,7 @@ static BOOL styleLargeCard(UIView *card) {
         // Keep one-line and two-line captions on the same first baseline. Single-line
         // artist summaries already have the mix name printed on the cover.
         if (!second.length) leadHeight = MIN(leadHeight, ceil([parts.lead sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height));
-        parts.lead.textColor = second.length ? SGRPrimary() : [UIColor colorWithWhite:0.80 alpha:1];
+        if (!parts.themed) parts.lead.textColor = second.length ? SGRPrimary() : [UIColor colorWithWhite:0.80 alpha:1];
     }
     CGFloat y = top + (stack ? MIN(8, MAX(0, available - leadHeight - detail)) : floor(MAX(0, available - leadHeight - detail) / 2));
     CGRect leadFrame = CGRectMake(x, y, width, leadHeight);

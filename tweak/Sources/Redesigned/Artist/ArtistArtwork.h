@@ -1,8 +1,11 @@
 #import <UIKit/UIKit.h>
 
-// Loaded release rows, identified by their controls and dated subtitle, never
-// by localized section headings. The request below retains their evidence.
-NSArray<NSString *> *SGRArtistReleaseTitles(UIView *root);
+@protocol SGRArtistReleaseTitles
+- (NSArray<NSString *> *)sgr_releaseTitles;
+@end
+
+// Collect mounted tracks and releases separately; the catalog checks different relationships.
+void SGRArtistCollectTitles(UIView *root, NSMutableArray<NSString *> *releases, NSMutableArray<NSString *> *tracks);
 // The title a release row under `row` shows, nil for none.
 NSString *SGRArtistRowTitle(UIView *row);
 
@@ -12,16 +15,18 @@ NSString *SGRArtistRowTitle(UIView *row);
 // Cheap preflight before the header walks release rows. Missing identity never
 // authorizes a presentation change. In-flight requests still collect evidence;
 // only a completed current identity needs no scan.
-- (BOOL)needsReleaseEvidenceForIdentity:(NSString *)identity;
+- (BOOL)needsEvidenceForIdentity:(NSString *)identity;
 // Deliver a result retained across a transient missing identity, without a scan
 // or another asset attempt. A different identity never consumes that result.
 - (void)applyPendingResultForIdentity:(NSString *)identity apply:(void (^)(UIImage *, NSURL *))apply;
-- (void)updateIdentity:(NSString *)identity name:(NSString *)name titles:(NSArray<NSString *> *)titles
+- (void)updateIdentity:(NSString *)identity name:(NSString *)name titles:(NSArray<NSString *> *)titles tracks:(NSArray<NSString *> *)tracks
                  photo:(BOOL)photo motion:(BOOL)motion
        currentIdentity:(NSString *(^)(void))currentIdentity
                  apply:(void (^)(UIImage *, NSURL *))apply;
 @end
 
 @interface SGRArtistMotionView : UIView
+@property (nonatomic, copy) dispatch_block_t posterChanged;
+@property (nonatomic, readonly) UIImage *visiblePoster;
 - (void)showFile:(NSURL *)file;
 @end

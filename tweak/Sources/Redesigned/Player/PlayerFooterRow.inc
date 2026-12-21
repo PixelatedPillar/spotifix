@@ -61,7 +61,8 @@ static const struct { NSUInteger product; const char *name; } kModelChoices[] = 
 };
 
 static AVAudioSessionPortDescription *eligibleModelOutput(void) {
-    if (!routeActive() || !SGEnabled(SGRKeyPlayerMusicIcons) || SGRConnectIsPlayingRemotely()) return nil;
+    if (!routeActive() || !SGEnabled(SGRKeyPlayerMusicIcons) || !SGEnabled(SGRKeyPlayerDeviceSymbols) ||
+        SGRConnectIsPlayingRemotely()) return nil;
     AVAudioSessionPortDescription *device = AVAudioSession.sharedInstance.currentRoute.outputs.firstObject;
     NSString *uid = device.UID;
     if (!bluetoothPort(device.portType) || !uid.length || SGRAppleProductSymbolForUID(uid) || ![sg_portID isEqual:uid] ||

@@ -42,10 +42,9 @@ static double trackLength(id value) {
 static NSString *songFor(id root, NSString *wantedTitle, NSString *wantedArtist, NSInteger wantedSeconds) {
     id list = SGLyricsField(root, @"list");
     if (![list isKindOfClass:NSArray.class] || [list count] > 100) return nil;
-    NSString *titleKey = SGLyricsMatchKey(wantedTitle);
     for (id song in list) {
         NSString *title = SGLyricsString(SGLyricsField(song, @"track_title"), 1024);
-        if (![SGLyricsMatchKey(title) isEqualToString:titleKey]) continue;
+        if (!SGLyricsSameTitle(wantedTitle, title)) continue;
         double length = trackLength(SGLyricsField(song, @"len"));
         if (length > 0 && wantedSeconds > 0 && fabs(length - wantedSeconds) > 4) continue;
         id artists = SGLyricsField(song, @"artists");

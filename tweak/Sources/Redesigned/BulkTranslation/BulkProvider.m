@@ -20,25 +20,33 @@ void SGRBulkTranslate(SGRBulkSession *session, NSArray<SGKaraokeLine *> *copies,
         if (!allowed()) { [session settingsChanged]; return; }
         [session send:request translating:YES done:receive];
     };
+    __block BOOL took = NO;
+    SGRAutoTranslated progress = ^(NSArray *partial, NSString *problem) {
+        if ([session settingsCurrent] && partial.count == copies.count && SGRTakeTranslations(partial, copies)) took = YES;
+    };
     SGLyricsTranslated complete = ^(NSArray *answer, NSString *error) {
         if (![session settingsCurrent]) return;
         if ([error isEqual:SGLyricsKeyChangedProblem()]) { [session settingsChanged]; return; }
-        if (SGRTranslationFailureOf(error) == SGRAutoTranslationFailureAuthentication) {
-            [session stop:error];
-            return;
-        }
-        if ([error isEqual:@"retrine.translation.languagesMissing"]) {
-            [session stop:SGL(@"settings.translation.download.message", @"Download the song's language and your translation language in Settings > Apps > Translate > Languages, then try again.")];
-            return;
-        }
-        if (error || answer.count != copies.count || !SGRTakeTranslations(answer, copies)) { done(NO); return; }
+        NSString *fatal = nil;
+        if (!session.message && SGRTranslationFailureOf(error) == SGRAutoTranslationFailureAuthentication) fatal = error;
+        if ([error isEqual:@"retrine.translation.languagesMissing"])
+            fatal = SGL(@"settings.translation.download.message", @"Download the song's language and your translation language in Settings > Apps > Translate > Languages, then try again.");
+        BOOL aligned = answer.count == copies.count;
+        if (aligned && SGRTakeTranslations(answer, copies)) took = YES;
+        void (^finish)(BOOL) = ^(BOOL success) {
+            if (fatal) [session stop:fatal];
+            else done(success);
+        };
+        if (!took) { finish(NO); return; }
+        BOOL completeSong = aligned && !error;
+        for (SGKaraokeLine *line in copies) if (!line.translation.length) completeSong = NO;
         SGLyricsSaveTranslationWithCompletion(track, language, copies, ^(BOOL durable, NSError *failure) {
             if (!session.active) return;
             if (!durable) {
                 [session stop:SGL(@"bulk.storage", @"Could not save the translation. Check free space and retry unsaved results in Saved Translations.")];
                 return;
             }
-            done(YES);
+            finish(completeSong);
         });
         SGRTranslationChanged(track, language, kTranslationLines);
     };
@@ -50,7 +58,7 @@ void SGRBulkTranslate(SGRBulkSession *session, NSArray<SGKaraokeLine *> *copies,
         case SGRAutoTranslatorClaude: SGClaudeTranslateLyrics(nil, copies, language, SGLyricsReplyIndexed, transport, complete); break;
         case SGRAutoTranslatorOpenAI: SGOpenAITranslateLyrics(nil, copies, language, SGLyricsReplyIndexed, transport, complete); break;
         default:
-            SGRTranslateUsing(session.provider, copies, track, language, YES, ^(NSArray *partial, NSString *problem) {}, complete);
+            SGRTranslateUsing(session.provider, copies, track, language, YES, progress, complete);
             break;
     }
 }

@@ -1,6 +1,9 @@
 #import "Core/SGCore.h"
+#import "Shared/AppBackground/SGAppBackgroundSettings.h"
 #import "Core/SGOptionalWork.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/ArtworkManager/SGArtworkItems.h"
+#import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Shared/AppIcon/AppIcon.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/PlanLabel/PlanLabel.h"
@@ -14,10 +17,12 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/QueueToast.h"
 #import "Shared/Player/SongMenu.h"
 #import "Shared/Player/AudioQuality.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/SongStats/SongStats.h"
 #import "Native/Appearance/Appearance.h"
 #import "Native/Navbar/Navbar.h"
 #import "Native/NowPlayingBar/NowPlayingBar.h"
@@ -156,6 +161,7 @@ UIViewController *SGAppearancePage(void) {
     NSString *pagesHeader = SGL(@"settings.appearance.pages.header", @"Pages & badges");
     SGModRow *planLabel = SGPlanLabelRow();
     SGModSection *pagesSection = nil;
+    [sections insertObject:SGSection(nil, @[SGAppBackgroundRow()]) atIndex:0];
     for (SGModSection *section in sections)
         if ([section.title isEqualToString:pagesHeader]) { pagesSection = section; break; }
     if (planLabel && pagesSection) pagesSection.rows = [pagesSection.rows arrayByAddingObject:planLabel];
@@ -173,14 +179,20 @@ UIViewController *SGNavbarPage(void) {
 UIViewController *SGSearchLibrarySettingsPage(void) {
     NSString *title = SGL(@"settings.main.search_library.title", @"Search & Library");
     NSString *search = SGL(@"settings.search_tab.title", @"Search");
+    SGModSection *streams = SGSection(SGL(@"settings.streams.show", @"Show Spotify stream counts"), @[
+        SGOptionRow(SGL(@"settings.search_tab.results.header", @"Search results"), nil, SGKeySearchStreams),
+        SGOptionRow(SGL(@"settings.tabbar.tab.liked_songs", @"Liked Songs"), nil, SGKeyLikedStreams),
+        SGOptionRow(SGL(@"settings.streams.artist_liked", @"Liked Songs by artist"), nil, SGKeyArtistLikedStreams),
+    ]);
     if (SGRedesignedUIStored()) {
         SGModSection *library = SGRLibrarySection();
         return SGRPairedPreviewPage(title, SGRSearchPreview(), SGRLibraryPreview(), @[search, library.title], SGRestartNote,
-                                    [SGRSearchSections() arrayByAddingObject:library]);
+                                    [SGRSearchSections() arrayByAddingObjectsFromArray:@[library, streams]]);
     }
     return [[SGModPage alloc] initWithTitle:title intro:SGRestartNote sections:@[
         SGSection(search, @[SGOptionRow(SGL(@"settings.privacy.hide_search_carousel.title", @"Hide the video carousel in Search"), nil, SGKeyHideSearchVideos)]),
         SGNativeLibrarySection(),
+        streams,
     ] footer:nil];
 }
 
@@ -227,6 +239,7 @@ static UIViewController *lyricsPage(void) {
                 backing,
                 SGRLyricsHideRow(),
                 SGRLyricsKeepMicRow(),
+                SGRLyricsBehindMicRow(),
                 SGSwitchRow(SGL(@"settings.lyrics.landscape.title", @"Landscape lyrics"), SGL(@"settings.lyrics.landscape.subtitle", @"Turn the phone with the lyrics open"), SGRKeyLyricsLandscape)],
                 SGL(@"settings.lyrics.pronunciation.alphabet.footer", @"Hangul reads Japanese and Chinese offline, replacing the Japanese reading choice. Other languages keep their usual readings. Applies at once."))];
     } else {
@@ -273,6 +286,26 @@ UIViewController *SGPlaybackSettingsPage(void) {
     ] footer:nil];
 }
 
+static SGModSection *queueToastSection(void) {
+    NSString *heading = SGL(@"settings.player.queue_toast.title", @"“Added to Queue” notification");
+    NSString *standard = SGL(@"menu.default", @"Default");
+    NSArray *styles = @[standard, SGL(@"settings.player.queue_toast.compact", @"Compact"), SGL(@"common.off", @"Off")];
+    SGModRow *style = SGChoiceRow(heading, nil, SGKeyQueueToastStyle, styles, SGQueueToastDefault);
+    SGSearchKeywords(style, [styles componentsJoinedByString:@" "]);
+    NSMutableArray *times = [NSMutableArray arrayWithObject:standard];
+    for (NSInteger seconds = 1; seconds <= SGQueueToastMaxSeconds; seconds++) {
+        [times addObject:[NSString stringWithFormat:SGL(@"settings.player.queue_toast.seconds", @"%ld s"), (long)seconds]];
+    }
+    SGModRow *duration = SGChoiceRow(SGL(@"settings.player.queue_toast.duration", @"Display duration"), nil, SGKeyQueueToastSeconds, times, 0);
+    SGModRow *swipe = SGOptionRow(SGL(@"settings.player.queue_toast.swipe", @"Swipe down to dismiss"), nil, SGKeyQueueToastSwipe);
+    SGSearchIdentified(style, SGKeyQueueToastStyle);
+    SGSearchIdentified(duration, SGKeyQueueToastSeconds);
+    SGSearchKeywords(duration, heading);
+    SGSearchKeywords(swipe, heading);
+    return SGNotedSection(nil, @[style, duration, swipe],
+        SGL(@"settings.player.queue_toast.footer", @"Applies to the next queue confirmation. Other notifications stay unchanged."));
+}
+
 UIViewController *SGPlayerSettingsPage(void) {
     BOOL native = !SGRedesignedUIStored();
     SGModRow *remember = SGSwitchRow(SGL(@"settings.player.remember_speed.title", @"Remember speed & pitch"),
@@ -291,6 +324,7 @@ UIViewController *SGPlayerSettingsPage(void) {
         ])];
         [sections addObjectsFromArray:SGNativePlayerScreenSections()];
     }
+    [sections addObject:queueToastSection()];
     // Switch to video is the same chip of Spotify's player under either look: a row here, and in the redesign one of the
     // Buttons chips with its Shuffle and Repeat (the native look's are in its Hide on the player section, with their own keys).
     if (!native) [sections addObject:SGRPlayerButtonsSection()];

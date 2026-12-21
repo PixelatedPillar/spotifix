@@ -11,6 +11,7 @@ BOOL harnessSolidGlass;
 #define SGRReduceTransparency systemReduceTransparency
 #define SGRAccent tokenAccent
 #import "Redesigned/Kit/SGRTokens.m"
+UIViewController *SGRThemeSettingsPage(void) { return nil; }
 #undef SGRAccent
 #undef SGRReduceTransparency
 BOOL SGRReduceTransparency(void) { return harnessSolidGlass || systemReduceTransparency(); }

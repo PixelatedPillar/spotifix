@@ -15,6 +15,10 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/album-faces-more.XXXXXX")
 UDID=
 trap 'if [ -n "$UDID" ]; then python3 "$HERE/../sim-pool.py" release "$UDID"; fi; rm -rf "$WORK"' EXIT
 SHOTS=${SHOTS:-}
+if [ "${HARNESS_DEVICE_PHASE:-}" = ipad ]; then
+    python3 "$HERE/beside-check.py" --screenshots "${SHOTS:-$WORK/ipad}"
+    exit
+fi
 
 SOURCE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"] == "iPhone 17 Pro"))')
 UDID=$(python3 "$HERE/../sim-pool.py" clone "AlbumFacesMore-$$" "$SOURCE")

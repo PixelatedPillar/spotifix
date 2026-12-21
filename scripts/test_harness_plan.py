@@ -22,6 +22,70 @@ planner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(planner)
 
 
+def setUpModule():
+    env = patch.dict(os.environ, VITRINE_BUILD_LEASE_BIN=os.devnull, VITRINE_BUILD_LEASE_HELD="0")
+    env.start()
+    unittest.addModuleCleanup(env.stop)
+
+
+class BuildLease(unittest.TestCase):
+    def test_slots_for_selected_harnesses(self):
+        with patch.dict(os.environ, OPT_IN="1", OPT_OUT="0"):
+            for entry, slots in [
+                ({"simulator": True}, 2), ({"simulator": "OPT_IN"}, 2), ({"simulator": "OPT_OUT"}, 1),
+                ({"kind": "simulator"}, 2), ({"tier": "sim"}, 2), ({"kind": "catalyst"}, 1),
+            ]:
+                with self.subTest(entry=entry):
+                    self.assertEqual(planner.build_lease_slots([{}, entry]), slots)
+        self.assertEqual(planner.build_lease_slots([{}, {}, {}]), 2)
+
+    def test_wraps_entire_selection_with_original_cli(self):
+        with TemporaryDirectory() as home:
+            lease = Path(home) / ".local/bin/vitrine-build-lease"
+            lease.parent.mkdir(parents=True)
+            lease.touch(mode=0o700)
+            for held, names, slots, summary in [
+                ("0", "DJ queue,dj-queue,Flag catalog", "1", "DJ queue +1"),
+                ("0", "Tab organizer backup", "2", "Tab organizer backup"),
+                ("1", "DJ queue,Flag catalog,Fluid clips", "2", "DJ queue +2"),
+            ]:
+                argv = ["run", "--shard", "1/2", "--fail-fast", "-j3", "--names", names]
+                with self.subTest(names=names), patch.dict(os.environ, HOME=home,
+                                                           VITRINE_BUILD_LEASE_BIN=str(lease) if held == "1" else "",
+                                                           VITRINE_BUILD_LEASE_HELD=held), \
+                        patch.object(planner, "run_harness", side_effect=AssertionError("unleased harness")), \
+                        patch.object(os, "execve", side_effect=SystemExit) as execute, self.assertRaises(SystemExit):
+                    planner.main(argv)
+                command = execute.call_args.args[1]
+                self.assertEqual(command[:4], [str(lease), "run", "--slots", slots])
+                self.assertEqual(command[command.index("--name") + 1], "harness-plan:" + summary)
+                if held == "1":
+                    self.assertGreater(float(command[command.index("--timeout") + 1]), 0)
+                else:
+                    self.assertNotIn("--timeout", command)
+                self.assertEqual(command[command.index("--") + 1:], [sys.executable, planner.__file__, *argv])
+
+    def test_held_slots_and_missing_binary_respect_jobs(self):
+        entries = [dict(name=n, dir=n, run=n, weight=1) for n in ("A", "B")]
+        with TemporaryDirectory() as home:
+            for held, flags, parallel in [("0", [], True), ("1", [], False), ("1", ["--jobs", "2"], True),
+                                          ("2", [], True)]:
+                lease = sys.executable if held != "0" else str(Path(home) / "missing")
+                modes = set()
+
+                def run(command, **kwargs):
+                    modes.add(kwargs.get("output") is not None)
+                    return 0
+
+                with self.subTest(held=held, flags=flags), patch.object(planner, "HARNESSES", entries), \
+                        patch.dict(os.environ, HOME=home, GITHUB_STEP_SUMMARY="", VITRINE_BUILD_LEASE_BIN=lease,
+                                   VITRINE_BUILD_LEASE_HELD=held), patch.object(planner, "DEFAULT_JOBS", 2), \
+                        patch.object(os, "execve", side_effect=AssertionError("unexpected lease")), \
+                        patch.object(planner, "run_harness", run), redirect_stdout(io.StringIO()):
+                    self.assertEqual(planner.main(["run", *flags, "--names", "A,B"]), 0)
+                    self.assertEqual(modes, {parallel})
+
+
 class CrashDiagnostics(unittest.TestCase):
     def test_late_report_watch_is_bounded_and_only_for_possible_crashes(self):
         for name, status, publish, expect_report in [
@@ -121,19 +185,42 @@ class BuildInputSelection(unittest.TestCase):
             paths = ["tweak/Sources/Core/SGPrefs.h"]
             full, _, _ = planner.plan(self.index, paths, False)
             fast, matrix, _ = planner.plan(self.index, paths, False, tier="fast")
-        deferred = {"Tab organizer backup", "Head gestures", "Sing model-free"}
+        deferred = {"Tab organizer backup", "Head gestures"}
         self.assertTrue(deferred <= {h["name"] for h in full})
         names = {h["name"] for h in fast}
-        self.assertTrue({"Player title notification", "Flag catalog"} <= names)
+        self.assertTrue({"Player title notification", "Flag catalog", "Sing model-free"} <= names)
         self.assertTrue(deferred.isdisjoint(names))
         self.assertFalse(any(shard["simulator"] for shard in matrix))
 
-    def test_fast_defers_even_direct_sing_changes(self):
+    def test_fast_covers_direct_sing_changes(self):
         paths = ["tweak/Sources/Shared/Sing/SGSingEngine.m"]
         full, _, _ = planner.plan(self.index, paths, False, tier="full")
         fast, _, _ = planner.plan(self.index, paths, False, tier="fast")
         self.assertIn("Sing model-free", [h["name"] for h in full])
-        self.assertNotIn("Sing model-free", [h["name"] for h in fast])
+        self.assertIn("Sing model-free", [h["name"] for h in fast])
+
+    def test_certification_excludes_only_weekly_subset(self):
+        full, _, _ = planner.plan(self.index, [], True, tier="full")
+        weekly, _, _ = planner.plan(self.index, [], True, tier="weekly")
+        self.assertCountEqual([h["name"] for h in weekly], [h["name"] for h in planner.HARNESSES])
+        self.assertCountEqual([h["name"] for h in weekly if h not in full], [
+            "Header decoder suspension", "Legacy sheet menus", "Legacy tab bar", "Player background sheet",
+            "Artist logo editor", "Page playing bars", "Local cover election", "Page zoom",
+        ])
+
+    def test_tier_manifest_matches_selected_matrix(self):
+        registered = 146
+        for tier, count in (("full", 138), ("weekly", registered)):
+            with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
+                    patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
+                path = Path(tmp) / "output"
+                self.assertEqual(planner.main(["plan", "--all", "--tier", tier, "--github-output", str(path)]), 0)
+                lines = path.read_text().splitlines()
+                manifest = {"tier": tier, "scope": "all", "selected": count, "eligible": count, "registered": registered}
+                self.assertEqual(json.loads(next(s[10:] for s in out.getvalue().splitlines() if s.startswith("manifest: "))), manifest)
+                self.assertEqual(json.loads(next(s[9:] for s in lines if s.startswith("manifest="))), manifest)
+                shards = json.loads(lines[lines.index("matrix<<HARNESS_MATRIX") + 1])["include"]
+                self.assertEqual(len({name for shard in shards for name in shard["harnesses"].split(",")}), count)
 
     def test_bulk_translation_session_and_page_layout_select_host_check(self):
         for source in ("Redesigned/BulkTranslation/BulkSession.m", "Redesigned/BulkTranslation/BulkTracks.m",
@@ -203,6 +290,8 @@ class BuildInputSelection(unittest.TestCase):
     def test_clover_host_checks_cover_rust_and_native_inputs(self):
         for path in ("vendor/clover-wgsl/src/lib.rs", "vendor/clover-wgsl/Cargo.lock",
                      "tweak/CloverShaders/Fonts/bungee/OFL.txt",
+                     "harness/shader-port/card-cues.c", "harness/shader-port/fixtures/cards/solid.json",
+                     "tweak/Sources/Shared/ShaderPort/SGPortCardDrawing.m",
                      "tweak/Sources/Shared/ShaderPort/SGPortRenderer.m", "tweak/Sources/Shared/ShaderPort/Draft.m"):
             with self.subTest(path=path):
                 self.assertIn("Clover shaders", planner.selected_for(path, self.index))
@@ -363,9 +452,18 @@ fi
             self.assertEqual(planner.main(["run", "--names", *names]), 0)
         lines = out.getvalue().splitlines()
         order = [line.split(":")[0][4:] for line in lines if ": PASS (" in line]
-        self.assertEqual(order, ["Player lyrics layout", "Legacy tab bar", "Legacy sheet menus", "Player settings",
-                                 "Player CD cover", "Tab organizer editor"])
+        self.assertEqual(order, ["Legacy tab bar", "Legacy sheet menus", "Player settings", "Player CD cover",
+                                 "Player lyrics layout", "Tab organizer editor"])
+        phases = [line.split("HARNESS_DEVICE_PHASE=")[1].split(";")[0] for line in lines if "HARNESS_DEVICE_PHASE=" in line]
+        self.assertEqual(phases, ["iphone", "iphone", "ipad", "ipad"])
         self.assertEqual([line.split(" | ")[0][2:] for line in lines if "| PASS |" in line], names)
+
+    def test_mixed_failure_is_not_overwritten_by_second_phase(self):
+        out = io.StringIO()
+        with patch.object(planner, "run_harness", side_effect=[1, 0]), \
+                patch.object(planner, "print_new_crashes"), redirect_stdout(out):
+            self.assertEqual(planner.main(["run", "--names", "Tab organizer editor"]), 1)
+        self.assertEqual(out.getvalue().count("| Tab organizer editor | FAIL |"), 1)
 
     def test_resolved_profiles_share_boot_across_runtime_selectors(self):
         phone = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
@@ -554,12 +652,16 @@ class AppBuildCache(unittest.TestCase):
             ("harness/player/build.sh", "PlayerHarness.app", "OUT", {"PLAYER_MAIN": "/nonexistent-main.m"}),
             ("harness/player/build.sh", "PlayerHarness.app", "OUT", {"SG_DRIVER": "0"}),
             ("harness/album/build.sh", "AlbumHarness.app", "HARNESS_BUILD_DIR", {"HARNESS_SRC": "/nonexistent-src"}),
+            ("harness/playlist/build.sh", "PlaylistHarness.app", "HARNESS_BUILD_DIR", {"HARNESS_SRC": "/nonexistent-src"}),
+            ("harness/tabbar/build.sh", "TabBarHarness.app", "OUT", {"SRC": "/nonexistent-src"}),
+            ("harness/tabbar/build.sh", "TabBarHarness.app", "OUT", {"HARNESS_COMPOSED": "1"}),
+            ("harness/tabbar/build.sh", "TabBarHarness.app", "OUT", {"HARNESS_LEGACY": "1"}),
             ("harness/artist/build.sh", "ArtistHarness.app", "HARNESS_BUILD_DIR", {"HARNESS_HEADER_SOURCE": "/nonexistent.x"}),
         ]
         for script, app_name, out_var, override_env in cases:
             with self.subTest(script=script, override=override_env), TemporaryDirectory() as tmp:
                 cache = Path(tmp) / "cache"
-                cached_app = cache / app_name
+                cached_app = cache / ("TabBarHarness-0-0.app" if app_name == "TabBarHarness.app" else app_name)
                 cached_app.mkdir(parents=True)
                 (cached_app / "marker.txt").write_text("cached-binary")
                 out_dir = Path(tmp) / "out"
@@ -659,13 +761,22 @@ class ParallelExecution(unittest.TestCase):
         beta_row = text.index("| Beta | FAIL |")
         self.assertLess(alpha_row, beta_row)
 
+    def test_longest_ready_host_runs_first(self):
+        entries = [dict(name=name, run=name, dir="same", weight=weight)
+                   for name, weight in (("Short", 1), ("Long", 10), ("Medium", 5))]
+        with patch.object(planner, "HARNESSES", entries), patch.object(planner, "run_harness", return_value=0), \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(planner.main(["run", "-j", "2", "--names", "Short,Long,Medium"]), 0)
+        self.assertEqual([line.split(":")[0][4:] for line in out.getvalue().splitlines() if ": PASS (" in line],
+                         ["Long", "Medium", "Short"])
+
     def test_parallel_host_harnesses_never_overlap_shared_locks(self):
         # Same directory (dir-same) and cross-directory shared preference domain (prefs + update -> prefs-check).
         entries = [
             {"name": "Same1", "dir": "same-dir", "run": "same1"},
             {"name": "Same2", "dir": "same-dir", "run": "same2"},
-            {"name": "PrefA", "dir": "prefs", "run": "prefa"},
-            {"name": "PrefB", "dir": "update", "run": "prefb"},
+            {"name": "PrefA", "dir": "prefs", "run": "sh harness/prefs/check.sh"},
+            {"name": "PrefB", "dir": "update", "run": "sh harness/update/offline-check.sh"},
         ]
         lock = threading.Lock()
         active_by_cmd = set()
@@ -692,9 +803,9 @@ class ParallelExecution(unittest.TestCase):
                 rc = planner.cmd_run(SimpleNamespace(names=["Same1,Same2,PrefA,PrefB"], shard="unit", jobs=4))
         self.assertEqual(rc, 0)
         self.assertNotIn(("same1", "same2"), overlaps)
-        self.assertNotIn(("prefa", "prefb"), overlaps)
+        self.assertNotIn(("sh harness/prefs/check.sh", "sh harness/update/offline-check.sh"), overlaps)
         # Non-conflicting pairs (same-dir vs prefs/update) should overlap.
-        self.assertTrue(any(pair[0].startswith("pref") and pair[1].startswith("same") for pair in overlaps))
+        self.assertTrue(any(pair[0].startswith("same") and pair[1].startswith("sh harness/") for pair in overlaps))
 
     def test_simulator_harnesses_never_overlap_host_or_each_other(self):
         entries = [
@@ -788,8 +899,8 @@ class ParallelExecution(unittest.TestCase):
             ),
         ]
         entries = [
-            {"name": "CrashA", "dir": "crash-a", "run": "sh harness/crash-a/build.sh && harness/crash-a/build/crash-a-bin"},
-            {"name": "FailB", "dir": "fail-b", "run": "sh harness/fail-b/build.sh && harness/fail-b/build/fail-b-bin"},
+            {"name": "CrashA", "dir": "crash-a", "run": "harness/crash-a/build/crash-a-bin"},
+            {"name": "FailB", "dir": "fail-b", "run": "harness/fail-b/build/fail-b-bin"},
         ]
         for label, filename, payload, proc_name, expect_under_crasha in cases:
             with self.subTest(case=label), TemporaryDirectory() as tmp:
@@ -888,8 +999,8 @@ class ParallelExecution(unittest.TestCase):
 
     def test_parallel_host_crash_without_birthtime_survives_coarse_mtime_lag(self):
         entries = [
-            {"name": "CrashA", "dir": "crash-a", "run": "sh harness/crash-a/build.sh && harness/crash-a/build/crash-a-bin"},
-            {"name": "FailB", "dir": "fail-b", "run": "sh harness/fail-b/build.sh && harness/fail-b/build/fail-b-bin"},
+            {"name": "CrashA", "dir": "crash-a", "run": "harness/crash-a/build/crash-a-bin"},
+            {"name": "FailB", "dir": "fail-b", "run": "harness/fail-b/build/fail-b-bin"},
         ]
         with TemporaryDirectory() as tmp:
             reports = Path(tmp) / "Library/Logs/DiagnosticReports"
@@ -1032,6 +1143,16 @@ class GlobalSelection(unittest.TestCase):
 
 
 class PreferenceLockCoverage(unittest.TestCase):
+    def test_bare_check_isolated_from_bundled_and_distinct_outputs(self):
+        def locks(name):
+            return set(planner.harness_lock_resources(planner.find_harness(name, planner.HARNESSES)))
+        for name in ("Local file Find Info", "Ad block hubs", "Player repeat transitions", "Update offline"):
+            self.assertIn("prefs-check", locks(name), name)
+        self.assertTrue(locks("Queue playing bars").isdisjoint(locks("Lyrics state and concurrent walk")))
+        self.assertNotIn("prefs-check", locks("Queue playing bars"))
+        self.assertNotIn("prefs-check", locks("Lyrics state and concurrent walk"))
+        self.assertIn("prefs-state-check", locks("Lyrics state and concurrent walk") & locks("Moving artwork"))
+
     def test_repository_scripts_satisfy_preference_lock_audit(self):
         planner.check_preference_lock_coverage()
 

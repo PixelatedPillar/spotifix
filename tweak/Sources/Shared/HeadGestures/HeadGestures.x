@@ -193,8 +193,7 @@ BOOL SGRemoveLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL)) {
     return YES;
 }
 
-BOOL SGLikePlayingTrack(void) {
-    NSString *uri = SGURIString(SGPlayerState().track.URI);
+BOOL SGLikeTrackURI(NSString *uri) {
     id platform = sg_platform;
     // Only a track: an episode is saved another way, and an ad is nothing to save.
     if (![uri hasPrefix:@"spotify:track:"] || !platform) {
@@ -207,6 +206,10 @@ BOOL SGLikePlayingTrack(void) {
         SGLog(@"head gestures: liked %@", uri);
     }];
     return YES;
+}
+
+BOOL SGLikePlayingTrack(void) {
+    return SGLikeTrackURI(SGURIString(SGPlayerState().track.URI));
 }
 
 // Whether it was sent: the player answers later, if at all.
@@ -467,6 +470,10 @@ void SGHeadGesturesRecord(double seconds, void (^done)(NSData *motion)) {
 
 static void endTry(NSUInteger ticket, SGHeadGesture gesture, BOOL heard) {
     if (!sg_trying || ticket != sg_ticket) return;
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) {
+        SGHeadGesturesStopListening();
+        return;
+    }
     void (^done)(SGHeadGesture, BOOL) = sg_tryDone;
     sg_trying = NO;
     sg_tryDone = nil;
@@ -476,6 +483,7 @@ static void endTry(NSUInteger ticket, SGHeadGesture gesture, BOOL heard) {
 }
 
 void SGHeadGesturesTry(double seconds, void (^done)(SGHeadGesture gesture, BOOL heard)) {
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     SGHeadGesturesStopListening();
     sg_trying = YES;
     sg_tryDone = [done copy];

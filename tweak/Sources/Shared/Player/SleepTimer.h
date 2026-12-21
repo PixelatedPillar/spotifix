@@ -42,6 +42,8 @@ BOOL SGSleepTimerIsFading(void);
 // Whether a sleep timer has the gain now: the mod's own is set, or Spotify's is fading the sound or holding it down
 // for its pause (SpotifySleepTimer.m). The DJ's voice leaves the gain alone while it does.
 BOOL SGSleepTimerHoldsGain(void);
+// Changes on every set, extension, cancellation or expiry.
+NSUInteger SGSleepTimerRevision(void);
 // The end of an SGSleepTimerAtTime timer, nil for the others.
 NSDate *SGSleepTimerEnd(void);
 

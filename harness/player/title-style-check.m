@@ -73,6 +73,8 @@ static CGFloat heightFor(NSString *text, UIFont *font) {
 
 // Spotify's Encore marquee as the trees show it: a clipping view drawing through a UILabel sized to its text, at the
 // leading end while the text fits.
+@interface HeaderCoverArtTiltView : UIView @end
+@implementation HeaderCoverArtTiltView @end
 @interface MarqueeMock : UIView
 @property (nonatomic, strong) UILabel *label;
 @end
@@ -296,6 +298,29 @@ static void slideRow(Row r, CGFloat slide) {
     settle();
 }
 
+static void checkTrailingFade(Row r, BOOL rtl) {
+    CALayer *mask = r.title.layer.mask;
+    HARNESS_CHECK(mask && CGRectEqualToRect(mask.frame, r.title.bounds));
+    size_t width = lround(mask.bounds.size.width * 3);
+    HARNESS_CHECK(width > 30);
+    uint8_t *pixels = calloc(width, 4);
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(pixels, width, 1, 8, width * 4, rgb,
+                                            kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    HARNESS_CHECK(ctx);
+    CGContextScaleCTM(ctx, 3, 3);
+    CGContextTranslateCTM(ctx, 0, -CGRectGetMidY(mask.bounds));
+    [mask renderInContext:ctx];
+    int start = pixels[(rtl ? width - 1 : 0) * 4 + 3];
+    int edge = pixels[(rtl ? 0 : width - 1) * 4 + 3];
+    int middle = pixels[(rtl ? 14 : width - 15) * 4 + 3];
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(rgb);
+    free(pixels);
+    check(start == 255 && edge < 15 && middle > edge && middle < start,
+          @"overflow fades only at the trailing edge before the controls");
+}
+
 // Whether all of `view` is drawn: no view or mask over it up to the window cuts any of it.
 static BOOL shownWhole(UIView *view) {
     for (UIView *v = view.superview; v; v = v.superview) {
@@ -309,6 +334,28 @@ static BOOL shownWhole(UIView *view) {
 static void runRow(UIWindow *window) {
     drawn = SGAppFontSystem;
     lyricsOpen = NO;
+    Row cold = buildRow(window, @"Whiplash", NO, RowBare, @"Metallica");
+    cold.row.frame = CGRectMake(32, 8, 288, 48);
+    cold.thumb.hidden = NO;
+    UIView *tilt = [[HeaderCoverArtTiltView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
+    tilt.hidden = YES;
+    [cold.thumb addSubview:tilt];
+    cold.ageHolder.hidden = NO;
+    [cold.row layoutIfNeeded];
+    SGRShownTitleWatch(cold.unit);
+    CGRect first = [cold.title convertRect:cold.title.bounds toView:cold.unit];
+    CGRect markFrame = inRow(cold, drawnMark(cold));
+    check(first.origin.x == 32 && first.size.width == 288 && markFrame.size.width > 0 &&
+          CGRectGetMinX(inRow(cold, cold.artist)) == 0, @"hidden header cover leaves the first title and artist flush");
+    cold.thumb.hidden = YES;
+    SGRShownTitleWatch(cold.unit);
+    check(CGRectEqualToRect(first, [cold.title convertRect:cold.title.bounds toView:cold.unit]) &&
+          CGRectEqualToRect(markFrame, inRow(cold, drawnMark(cold))), @"collapsing the header after a drag does not move the mark or title");
+    cold.thumb.hidden = NO;
+    tilt.hidden = NO;
+    SGRShownTitleWatch(cold.unit);
+    check(CGRectGetMinX(inRow(cold, cold.title)) == 60, @"visible episode cover takes its width and gap again");
+    [cold.unit removeFromSuperview];
     // A plain song with a short title: the title's view reaches the ⋯, over Spotify's X and the add button's gap.
     Row r = buildRow(window, @"Whiplash - Remastered", NO, RowAddSlot, @"Metallica");
     CGRect addSlot = inRow(r, r.addSlot);
@@ -457,6 +504,20 @@ static void runRow(UIWindow *window) {
     r.ageHolder.hidden = YES;
     settle();
     check(fabs(CGRectGetMaxX(inRow(r, r.title)) - CGRectGetMinX(r.more.frame)) < 0.5, @"a long title with no mark reaches the ⋯");
+    checkTrailingFade(r, NO);
+    for (NSUInteger page = 0; page < 3; page++) {
+        slideRow(r, kLyricsSlide);
+        HARNESS_CHECK(fabs(CGRectGetMaxX(inRow(r, r.title)) - stop) < 0.5);
+        checkTrailingFade(r, NO);
+    }
+    slideRow(r, 0);
+    checkTrailingFade(r, NO);
+    NSString *longText = r.title.label.text;
+    r.title.label.text = @"Short";
+    settle();
+    HARNESS_CHECK(!r.title.layer.mask);
+    r.title.label.text = longText;
+    settle();
 
     // The row starting 24 pt in rather than 32 (after an episode or an ad turns into a song): the title still reaches
     // the ⋯ and the mark stays after it, short of the ⋯.
@@ -500,6 +561,7 @@ static void runRow(UIWindow *window) {
     settle();
     mark = drawnMark(r);
     slideRow(r, kLyricsSlide);
+    checkTrailingFade(r, YES);
     markInRow = inRow(r, mark);
     marqueeInRow = inRow(r, r.title);
     stop = CGRectGetMaxX(r.more.frame) + 12;
@@ -737,6 +799,7 @@ static void runStar(UIWindow *window) {
 }
 
 static void run(UIWindow *window) {
+    window.traitOverrides.displayScale = 3;
     NSString *titleText = @"밤양갱", *artistText = @"비비 (BIBI)";
     UIFont *spotifyTitle = [UIFont fontWithName:@"Georgia-Bold" size:24], *spotifyArtist = [UIFont fontWithName:@"Georgia" size:16];
     UIView *unit = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 402, 120)];

@@ -352,10 +352,6 @@ static void searchInStorefront(NSString *storefront, NSString *type, NSString *t
     askCatalog(address, [NSString stringWithFormat:@"results/%@/data", type], renew, done);
 }
 
-static void search(NSString *type, NSString *term, NSString *extend, BOOL renew, void (^done)(NSArray *found, BOOL answered)) {
-    searchInStorefront(@"us", type, term, extend, renew, done);
-}
-
 // Runs `look` once per key and launch. `look` calls `answer` exactly once; `keep` is NO for a failure
 // worth asking again.
 static void lookUpWithStatus(NSString *key, void (^done)(id value, BOOL definitive), void (^look)(void (^answer)(id value, BOOL keep))) {
@@ -426,9 +422,9 @@ void SGMotionAlbumNotes(NSString *artist, NSString *album, NSDictionary *edition
     albumRecordsInStorefront(storefront, artist, album, ^(NSArray *records) {
         if (generation != sg_generation || !records) { done(nil); return; }
         BOOL conclusiveMiss = NO;
-        NSDictionary *notes = albumNotesIn(records, artist, album, edition, &conclusiveMiss);
-        if (notes || !conclusiveMiss || [storefront isEqualToString:@"us"]) {
-            done(notes);
+        NSDictionary *metadata = albumMetadataIn(records, artist, album, edition, &conclusiveMiss);
+        if (metadata || !conclusiveMiss || [storefront isEqualToString:@"us"]) {
+            done(metadata);
             return;
         }
         albumRecordsInStorefront(@"us", artist, album, ^(NSArray *usRecords) {

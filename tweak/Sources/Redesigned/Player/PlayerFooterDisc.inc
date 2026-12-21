@@ -142,7 +142,7 @@ static void markActive(SGRGlyphButton *button, UIView *drawn, BOOL on, BOOL anim
     }
     if (on) {
         BOOL contrast = SGRIncreaseContrast();
-        UIColor *fill = contrast ? UIColor.whiteColor : SGRInkPlainColor(button, SGRFocus() ? 0.86 : kFooterInkAdd, kFooterInkAdd);
+        UIColor *fill = contrast && !SGRThemeEnabled() ? UIColor.whiteColor : SGRInkPlainColor(button, kFooterInkAdd, kFooterInkAdd);
         if (![disc.backgroundColor isEqual:fill]) disc.backgroundColor = fill;
         CALayer *mask = disc.layer.mask;
         if (mask && CGAffineTransformIsIdentity(drawn.transform)) {
@@ -184,7 +184,7 @@ static void markActive(SGRGlyphButton *button, UIView *drawn, BOOL on, BOOL anim
                 // A crossfade still running from the last change would otherwise end on the picture it started for.
                 [mask removeAnimationForKey:@"contents"];
                 mask.contents = contents;
-                // Under Increase Contrast the disc is whole and the glyph itself is black on it.
+                // Under Increase Contrast the disc is whole and the glyph itself provides the contrast.
                 mask.backgroundColor = contrast ? UIColor.blackColor.CGColor : nil;
                 mask.cornerRadius = contrast ? (SGRFocus() ? 9 : kActiveDisc / 2) : 0;
                 if (newSymbol && animated && disc.alpha > 0.5 && !SGRReduceMotion()) {
@@ -203,12 +203,13 @@ static void markActive(SGRGlyphButton *button, UIView *drawn, BOOL on, BOOL anim
     else disc.alpha = alpha;
 }
 
-// The glyph's color while its disc shows: clear, the mask's hole being the glyph; black on the disc under Increase
-// Contrast, as the Music app draws it. The rest ink otherwise. Changed with a crossfade when animated, as the disc fades.
+// The mask's hole is the glyph except under Increase Contrast, where the canvas contrasts with the solid disc.
 static void tintFooterGlyph(SGRGlyphButton *button, BOOL on, BOOL animated) {
-    UIColor *tint = on ? (SGRIncreaseContrast() ? UIColor.blackColor : UIColor.clearColor) : footerRest(button);
+    BOOL solid = on && SGRIncreaseContrast();
+    UIColor *tint = solid ? (SGRThemeForPage(@"player").canvas ?: UIColor.blackColor) : on ? UIColor.clearColor : footerRest(button);
     if ([button.glyph.tintColor isEqual:tint]) return;
     void (^paint)(void) = ^{
+        if (SGRThemeStyle) SGRThemeStyle(button.glyph, tint, nil);
         button.glyph.tintColor = tint;
         paintEncore(button);
     };

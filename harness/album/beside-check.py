@@ -52,7 +52,8 @@ def main():
                              capture_output=True).stdout)["devices"]
     devices = [d for runtime in devices.values() for d in runtime]
     sources = {name: next(d["udid"] for d in devices if d["name"] == name)
-               for name in ("iPad Pro 13-inch (M5)", "iPhone 17 Pro")}
+               for phase, name in (("ipad", "iPad Pro 13-inch (M5)"), ("iphone", "iPhone 17 Pro"))
+               if os.environ.get("HARNESS_DEVICE_PHASE", phase) == phase}
     simulator = runpy.run_path(str(ROOT / "harness/sim-pool.py"))["simulator"]
     with tempfile.TemporaryDirectory(prefix="header-beside-") as temporary:
         work = Path(temporary)

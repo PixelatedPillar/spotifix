@@ -1,4 +1,5 @@
 #import "Redesigned/Kit/SGRStretchHero.h"
+#import "detail-transition.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import "Core/SGPrefs.h"
 #import <objc/runtime.h>
@@ -20,6 +21,12 @@
 @end
 @implementation FixtureShowController
 - (NSURL *)spt_pageURI { return [NSURL URLWithString:@"spotify:show:1234567890"]; }
+@end
+
+@interface FixtureAlbumController : UIViewController
+@end
+@implementation FixtureAlbumController
+- (NSURL *)spt_pageURI { return [NSURL URLWithString:fixtureURI]; }
 @end
 
 static UIImage *bottomBandedStaticCover(void) {
@@ -228,12 +235,30 @@ static void checkLandscapeEdgesVisible(SGRStretchHero *hero, CGFloat heroHeight,
                      label, (long)bottomY, heroHeight, bottom[0], bottom[1], bottom[2]);
 }
 
+// The artwork's alpha down the middle at 1x, top to bottom, smooth as dissolve-profile.h has it: no step, and no crease
+// where the dissolve begins nor at the hero's foot. Returns the band, 390pt wide.
+static NSData *checkDissolveSmooth(SGRStretchHero *hero, NSString *label) {
+    CGFloat h = hero.bounds.size.height;
+    size_t high = (size_t)lround(h);
+    NSData *band = pixels(390, high, 1, ^(CGContextRef c) { [hero.content.layer renderInContext:c]; });
+    const uint8_t *px = band.bytes;
+    NSMutableData *levels = [NSMutableData dataWithLength:high * sizeof(double)];
+    double *alpha = levels.mutableBytes;
+    for (size_t row = 0; row < high; row++) alpha[row] = px[4 * (390 * row + 195) + 3];
+    DissolveProfile m;
+    NSString *defect = dissolveDefect(alpha, high, 1, &m);
+    if (defect) HARNESS_FAIL(@"%@: the dissolve of a %.0fpt hero %@", label, h, defect);
+    if (fabs(m.total) < kDissolveCreaseLevels) HARNESS_FAIL(@"%@: the %.0fpt hero's alpha changes %.0f levels, no dissolve", label, h, m.total);
+    NSLog(@"[harness] %@ dissolve, %.0fpt hero: steepest %.1f levels a row, turn %.0f%%", label, h, m.steepest, 100 * m.crease);
+    return band;
+}
+
 static void checkDissolve(SGRStretchHero *hero, UIView *name, UIView *firstRow) {
     CGFloat h = hero.bounds.size.height;
     HARNESS_CHECK(CGRectGetMaxY(name.frame) < h && CGRectGetMinY(name.frame) > h / 2);
     HARNESS_CHECK(firstRow.frame.origin.y + 2 * 64 < 696);
-    // Only the artwork dissolves. The adaptive title scrim above it can remain visible at the bottom.
-    NSData *band = pixels(390, (size_t)lround(h), 1, ^(CGContextRef c) { [hero.content.layer renderInContext:c]; });
+    // The artwork dissolves, and the adaptive title scrim on it with it.
+    NSData *band = checkDissolveSmooth(hero, @"page");
     const uint8_t *px = band.bytes;
     int upper = px[4 * (390 * (NSInteger)(h * 0.75) + 195) + 3];
     int lower = px[4 * (390 * (NSInteger)(h * 0.9) + 195) + 3];
@@ -352,6 +377,7 @@ static void checkTallStill(UIWindow *window) {
         }
         const uint8_t *signature = px + (390 * 360 + 195) * 4;
         HARNESS_CHECK(signature[0] > 200 && signature[1] < 30 && signature[2] < 30);
+        checkDissolveSmooth(hero, @"tall still");
         CGFloat r, g, b, a, red, green, blue;
         [background getRed:&red green:&green blue:&blue alpha:&a];
         HARNESS_CHECK([fieldColorOf(page) getRed:&r green:&g blue:&b alpha:&a]);
@@ -396,6 +422,9 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
 
     if (window) {
         AlbumPageFixture f = makeAlbumPageFixture(bottomBandedStaticCover());
+        __attribute__((objc_precise_lifetime)) FixtureAlbumController *owner = [FixtureAlbumController new];
+        owner.view = f.page;
+        f.page.traitOverrides.displayScale = 3;
         [window addSubview:f.page];
         layoutAlbumFixture(f); layoutAlbumFixture(f);
         SGRHeaderInfo *info = nil;
@@ -431,6 +460,8 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
                       play.frame.origin.y == basePlay && f.firstRow.frame.origin.y == baseRow);
 
         // 3. Controls hit-testing and scroll (+200 -> 0) stay responsive and restore cleanly.
+        HARNESS_CHECK(info.compactTitle);
+        checkDetailTransition(f.page, info, nil, ^(CGFloat d) { f.scroll.contentOffset = CGPointMake(0, d); });
         CGPoint playInPage = [f.page convertPoint:CGPointMake(CGRectGetMidX(play.bounds), CGRectGetMidY(play.bounds)) fromView:play];
         UIView *hitAtRest = [f.page hitTest:playInPage withEvent:nil];
         HARNESS_CHECK(hitAtRest && [hitAtRest isDescendantOfView:play]);
@@ -713,6 +744,10 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         __attribute__((objc_precise_lifetime)) FixtureShowController *showOwner = [FixtureShowController new];
         showOwner.view = show.page;
         layoutAlbumFixture(show); layoutAlbumFixture(show);
+        SGRHeaderInfo *showInfo = nil;
+        SGRStretchHero *showHero = nil;
+        findHeaderOverlays(show.header, &showInfo, &showHero);
+        HARNESS_CHECK(showInfo.showActions && !showInfo.compactTitle);
         HARNESS_CHECK(fabs(show.header.bounds.size.height - 474) <= 0.5 && fabs(show.firstRow.frame.origin.y - 504) <= 0.5);
     }
 
@@ -1101,15 +1136,30 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
 - (UIEdgeInsets)safeAreaInsets { return UIEdgeInsetsMake(48, 0, 34, 0); }
 @end
 
-@interface TallPageHost : UIResponder <UIApplicationDelegate>
+#import "countdown-check.h"
+
+@interface TallPageHost : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
 @end
 @implementation TallPageHost
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    UIWindow *window = [[NotchedWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    window.frame = CGRectMake(0, 0, 390, 844);
+    window.rootViewController = [UIViewController new];
+    self.window = window;
+    [window makeKeyAndVisible];
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"countdown"]) {
+        HarnessWhen(@"foreground album", ^BOOL {
+            return scene.activationState == UISceneActivationStateForegroundActive &&
+                   UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+        }, ^{
+            checkCountdown(window);
+            exit(0);
+        });
+        return;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *window = [[NotchedWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
-        window.hidden = NO;
         checkTallPage(window, NO);
     });
-    return YES;
 }
 @end

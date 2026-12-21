@@ -16,6 +16,11 @@
 #import <objc/runtime.h>
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
+#import "Redesigned/Theme/SGRTheme.h"
+atomic_bool SGRThemeActive;
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
+SGRThemePalette *(*SGRThemeForView)(UIView *);
+void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 #import "Core/SGGlass.h"
 #import "../tabbar/touch.h"
 #import "Shared/ContextMenu/SGRContextMenuRows.h"
@@ -29,6 +34,9 @@
 // The album footer is exercised by harness/album-queue and the Spotify simulator test. These
 // player-menu fixtures do not provide an album page or the shared album footer.
 void SGAlbumQueueInstall(UIViewController *menu) {}
+void SGArtistProfileInstall(UIViewController *menu) {}
+void SGFolderMenuInstall(UIViewController *menu) {}
+UIView *SGFolderMenuSource(UIViewController *menu) { return nil; }
 
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Fonts/Fonts.h"
@@ -79,10 +87,10 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
 @end
 #import "deferred-provider.h"
 
-static NSString *scenario(void) {
-    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
-    return arguments.count > 1 ? arguments.lastObject : @"rows";
-}
+static NSArray<NSString *> *scenarios;
+static NSUInteger scenarioIndex;
+static NSString *scenario(void) { return scenarios[scenarioIndex]; }
+static void resetMenuPrefs(void);
 
 static BOOL is(NSString *run) {
     return [scenario() isEqualToString:run];
@@ -237,6 +245,10 @@ dispatch_block_t SGRPlayerBackgroundPresentation(UIView *anchor, BOOL (^current)
 @property (nonatomic, readwrite) id URI;
 @end
 @implementation SPTPlayerTrack
+@end
+@interface SGSongMenuModel : NSObject @end
+@implementation SGSongMenuModel
++ (id)model:(id)sheet { return nil; }
 @end
 @interface SPTPlayerState ()
 @property (nonatomic, readwrite) SPTPlayerTrack *track;
@@ -426,6 +438,7 @@ static SGHarnessPlayer *sg_player;
 @property (nonatomic, strong) UIStackView *titleRow;
 @property (nonatomic, strong) UIView *secondTitle;
 @property (nonatomic) NSUInteger arrowTaps, addTaps, banTaps, frontDowns, frontUps, frontCancels;
+@property (nonatomic) BOOL started;
 @property (nonatomic, weak) UINavigationController *sheet;
 @property (nonatomic, weak) UIViewController *sleepSheet;
 @property (nonatomic, weak) UIViewController *createSheet;
@@ -1165,9 +1178,8 @@ static void pick(NSString *title) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    static BOOL started;
-    if (started) return;
-    started = YES;
+    if (self.started) return;
+    self.started = YES;
     HarnessWhen(@"active player window ready for a finger", ^BOOL {
                     UIWindow *window = self.view.window;
                     return window.isKeyWindow && window.windowScene.activationState == UISceneActivationStateForegroundActive && !self.transitionCoordinator;
@@ -1265,6 +1277,36 @@ static BOOL noIcons(UIMenuElement *item) {
     return (id)self.sheet.viewControllers.firstObject;
 }
 
+- (void)finishScenario {
+    NSLog(@"[harness] done %@", scenario());
+    if (scenarioIndex + 1 == scenarios.count) exit(0);
+    UIWindow *window = self.view.window;
+    SGRDropdownInterrupt(window);
+    dispatch_block_t next = ^{
+        HarnessWhen(@"previous menu and hidden sheets dismissed", ^BOOL {
+            return !openMenu() && !SGRDropdownSource(window) && !self.presentedViewController &&
+                   !self.createSheet.viewIfLoaded.window && self.sheetGone;
+        }, ^{
+            window.rootViewController = nil;
+            [sg_elements removeAllObjects];
+            resetMenuPrefs();
+            sg_pinnedMore = sg_groupOpened = sg_groupClosed = HarnessFocus = nil;
+            sg_nameField = nil;
+            sg_state = nil;
+            sg_selected = sg_selectedRowID = sg_created = nil;
+            sg_marked = sg_selectionCount = sg_spotifyTaps = sg_creates = sg_createRequests = 0;
+            sg_inPlaylist = sg_hideGrayed = sg_sheetHeld = sg_rowsHeld = sg_rowsNever = NO;
+            sg_sheetAskedAt = sg_rowsGivenAt = sg_sheetCompletedAt = sg_rowsAfter = 0;
+            scenarioIndex++;
+            sg_player = [SGHarnessPlayer new];
+            window.rootViewController = sg_player;
+            [window makeKeyAndVisible];
+        });
+    };
+    if (self.presentedViewController) [self dismissViewControllerAnimated:NO completion:next];
+    else next();
+}
+
 - (void)run:(NSString *)run {
     if ([run isEqual:@"background"]) {
         sg_rowsHeld = sg_rowsNever = YES;
@@ -1317,8 +1359,7 @@ static BOOL noIcons(UIMenuElement *item) {
         return;
     }
     void (^finish)(void) = ^{
-        NSLog(@"[harness] done");
-        exit(0);
+        dispatch_async(dispatch_get_main_queue(), ^{ [self finishScenario]; });
     };
     if ([run isEqual:@"cover-repeat"]) {
         UIView *art = [[UIView alloc] initWithFrame:CGRectMake(0, 120, 180, 180)];
@@ -2493,14 +2534,14 @@ static BOOL noIcons(UIMenuElement *item) {
     if (is(@"normalize")) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSArray *all = @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"blockSong",
-                         @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"];
+                         @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource"];
         for (id corrupt in @[@"not a dictionary", @{@"main": @1, @"more": @{}}]) {
             [defaults setObject:corrupt forKey:SGRKeyPlayerMenuLayout];
             check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[], @"hidden":@[]}], @"malformed layout restores default order");
         }
         [defaults setObject:@{@"main":@[@"queue", @17, @"invalid", @"queue"], @"more":@[@"queue", @"sound", @"sound", @{}]} forKey:SGRKeyPlayerMenuLayout];
         check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"blockSong",
-             @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"background", @"lyricsSource"], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
+             @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource"], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
         exit(0);
     }
     if (is(@"lyrics-hold")) {
@@ -2561,8 +2602,7 @@ static BOOL noIcons(UIMenuElement *item) {
 }
 @end
 
-// Before every %ctor, so the redesign's gate reads on; and no rows stored from an earlier run.
-__attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
+static void resetMenuPrefs(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults setBool:YES forKey:@"spotifyglass.redesign"];
     [defaults removeObjectForKey:SGRKeyMenuIcons];
@@ -2570,6 +2610,12 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     for (NSString *key in defaults.dictionaryRepresentation.allKeys) {
         if ([key hasPrefix:@"spotifyglass.redesign.player.menuRows"]) [defaults removeObjectForKey:key];
     }
+}
+
+__attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
+    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+    scenarios = arguments.count > 1 ? [arguments.lastObject componentsSeparatedByString:@","] : @[@"rows"];
+    resetMenuPrefs();
     sg_elements = [NSMutableDictionary dictionary];
     Method make = class_getClassMethod(UIAction.class, @selector(actionWithTitle:image:identifier:handler:));
     sg_actionWithTitle = method_setImplementation(make, (IMP)recordAction);

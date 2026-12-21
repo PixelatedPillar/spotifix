@@ -4,12 +4,13 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
-#import "AIServicesInternal.h"
+#import "TranslationBatches.h"
+#import "TranslationMemo.h"
 #import "CredentialSettings.h"
 
 // Stable Keychain service for existing keys, including deletion.
 static NSString *const kService = @"Vitrine.DeepL", *const kAccount = @"api-key";
-static NSMutableDictionary *sg_done;
+static SGTranslationMemo sg_done;
 
 #pragma mark - replies and batches
 
@@ -59,10 +60,70 @@ NSArray<NSArray<NSNumber *> *> *SGLyricsTranslationBatches(NSArray<NSString *> *
     return [batches copy];
 }
 
-NSArray<NSString *> *SGDeepLTranslationsIn(id root, NSUInteger count) {
-    if (![root isKindOfClass:NSDictionary.class] || count > 50) return nil;
+@implementation SGTranslationBatchJob {
+    NSUInteger _next, _size;
+    NSString *_gap;
+}
+- (void)finish:(NSArray *)translated error:(NSString *)problem {
+    SGLyricsTranslated done = self.done;
+    self.done = nil;
+    if (done) done(translated, problem);
+}
+- (void)fail:(NSString *)problem {
+    // Protected originals alone are not a successful translation.
+    [self finish:_size ? [self.out copy] : nil error:problem];
+}
+- (NSArray<NSNumber *> *)nextBatchJoiningLines:(BOOL)joined {
+    if (_next == self.batches.count) {
+        if (_gap) [self fail:_gap];
+        else [self finish:[self.out copy] error:nil];
+        return nil;
+    }
+    NSArray<NSNumber *> *indices = self.batches[_next];
+    if (joined && indices.count > 1) {
+        // An embedded separator is unambiguous only when its source row travels alone.
+        for (NSUInteger i = 0; i < indices.count; i++) {
+            NSString *text = self.texts[indices[i].unsignedIntegerValue];
+            if ([text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location == NSNotFound) continue;
+            NSUInteger count = i ? i : 1;
+            self.batches[_next] = [indices subarrayWithRange:NSMakeRange(count, indices.count - count)];
+            return [indices subarrayWithRange:NSMakeRange(0, count)];
+        }
+    }
+    _next++;
+    return indices;
+}
+- (BOOL)take:(NSArray<NSString *> *)rows indices:(NSArray<NSNumber *> *)indices unreadable:(NSString *)problem {
+    if (!rows) { [self fail:problem]; return NO; }
+    if (rows.count != indices.count) {
+        // A count mismatch leaves every position in this batch ambiguous, but no other batch.
+        if (indices.count == 1) _gap = problem;
+        else {
+            NSUInteger half = indices.count / 2;
+            [self.batches insertObject:[indices subarrayWithRange:NSMakeRange(half, indices.count - half)] atIndex:_next];
+            [self.batches insertObject:[indices subarrayWithRange:NSMakeRange(0, half)] atIndex:_next];
+        }
+        return YES;
+    }
+    const NSUInteger maxOutputUTF16Units = 256000;
+    for (NSUInteger i = 0; i < indices.count; i++) {
+        NSString *row = rows[i];
+        if (row.length > maxOutputUTF16Units - _size) { [self fail:problem]; return NO; }
+        if (![row stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) {
+            _gap = problem;
+            continue;
+        }
+        _size += row.length;
+        self.out[indices[i].unsignedIntegerValue] = row;
+    }
+    return YES;
+}
+@end
+
+static NSArray<NSString *> *deepLRows(id root) {
+    if (![root isKindOfClass:NSDictionary.class]) return nil;
     id translations = root[@"translations"];
-    if (![translations isKindOfClass:NSArray.class] || [translations count] != count) return nil;
+    if (![translations isKindOfClass:NSArray.class]) return nil;
     NSMutableArray *out = [NSMutableArray array];
     NSUInteger size = 0;
     for (id entry in translations) {
@@ -73,6 +134,12 @@ NSArray<NSString *> *SGDeepLTranslationsIn(id root, NSUInteger count) {
         [out addObject:text];
     }
     return [out copy];
+}
+
+NSArray<NSString *> *SGDeepLTranslationsIn(id root, NSUInteger count) {
+    if (count > 50) return nil;
+    NSArray *rows = deepLRows(root);
+    return rows.count == count ? rows : nil;
 }
 
 #pragma mark - bounded requests
@@ -128,6 +195,7 @@ NSURLSessionDataTask *SGLyricsTranslationSendOnceUpTo(NSURLRequest *request, NSU
 }
 
 static void sendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)(void), NSUInteger attempt,
+                        void (^started)(NSURLSessionDataTask *),
                         void (^finished)(NSData *, NSInteger, NSError *)) {
     if (allowed && !allowed()) {
         finished(nil, 0, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
@@ -141,7 +209,7 @@ static void sendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)
             double delay = (double)(1 << attempt) * (0.75 + arc4random_uniform(500) / 1000.0);
             SGLog(@"translation: %ld, asking again in %.1f s", (long)status, delay);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                sendRequest(request, retryServer, allowed, attempt + 1, finished);
+                sendRequest(request, retryServer, allowed, attempt + 1, started, finished);
             });
             return;
         }
@@ -153,12 +221,15 @@ static void sendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)
     // A Gemini job's chosen timeout (30–300 s) bounds the whole job; every other caller asks for 60 s or less.
     config.timeoutIntervalForResource = MAX(60, request.timeoutInterval);
     NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:receiver delegateQueue:NSOperationQueue.mainQueue];
-    [[session dataTaskWithRequest:request] resume];
+    NSURLSessionDataTask *task = [session dataTaskWithRequest:request];
+    if (started) started(task);
+    [task resume];
 }
 
 void SGLyricsTranslationSendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)(void),
+                                   void (^started)(NSURLSessionDataTask *),
                                    void (^finished)(NSData *, NSInteger, NSError *)) {
-    sendRequest(request, retryServer, allowed, 0, finished);
+    sendRequest(request, retryServer, allowed, 0, started, finished);
 }
 
 #pragma mark - the key
@@ -191,7 +262,7 @@ static NSString *storedKey(void) {
 static BOOL storeKey(NSString *key) {
     sg_credentialGeneration++;
     sg_keyAvailable = nil;
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     OSStatus status = SGStoreDeviceKey(keyQuery(), key);
     if (status != errSecSuccess) SGLog(@"deepl: the key could not be kept (%d)", (int)status);
     return status == errSecSuccess;
@@ -201,7 +272,7 @@ BOOL SGDeepLKeySet(void) { return sg_keyAvailable ? sg_keyAvailable.boolValue : 
 BOOL SGDeepLForgetKey(void) {
     sg_credentialGeneration++;
     sg_keyAvailable = nil;
-    [sg_done removeAllObjects];
+    SGTranslationMemoClear(&sg_done);
     OSStatus status = SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
                                                                 (__bridge id)kSecAttrService: kService});
     if (status != errSecSuccess && status != errSecItemNotFound) SGLog(@"deepl: the keys could not be cleared (%d)", (int)status);
@@ -214,21 +285,16 @@ static NSString *unreadable(void) {
     return SGL(@"settings.translation.deepl.error.unreadable", @"DeepL's answer could not be read. Try again.");
 }
 
-@interface SGDeepLTranslation : NSObject
-@property (nonatomic, copy) SGTranslationTransport transport;
-@property (nonatomic, copy) NSString *key, *target;
-@property (nonatomic, copy) NSArray<NSString *> *texts;
-@property (nonatomic, copy) NSArray<NSArray<NSNumber *> *> *batches;
-@property (nonatomic, strong) NSMutableArray<NSString *> *out;
-@property (nonatomic) NSUInteger next, size, generation;
-@property (nonatomic, copy) void (^done)(NSArray<NSString *> *, NSString *);
+@interface SGDeepLTranslation : SGTranslationBatchJob
+@property (nonatomic, copy) NSString *key;
+@property (nonatomic) NSUInteger generation;
 - (void)advance;
 @end
 
 @implementation SGDeepLTranslation
 - (void)advance {
-    if (self.next == self.batches.count) { self.done([self.out copy], nil); return; }
-    NSArray<NSNumber *> *indices = self.batches[self.next++];
+    NSArray<NSNumber *> *indices = [self nextBatchJoiningLines:NO];
+    if (!indices) return;
     NSMutableArray *texts = [NSMutableArray array];
     for (NSNumber *index in indices) [texts addObject:self.texts[index.unsignedIntegerValue]];
     NSString *endpoint = [self.key hasSuffix:@":fx"] ? @"https://api-free.deepl.com/v2/translate" : @"https://api.deepl.com/v2/translate";
@@ -238,9 +304,9 @@ static NSString *unreadable(void) {
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     [request setValue:[@"DeepL-Auth-Key " stringByAppendingString:self.key] forHTTPHeaderField:@"Authorization"];
     request.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{@"text": texts, @"target_lang": self.target} options:0 error:nil];
-    if (!request.HTTPBody || request.HTTPBody.length > 128 * 1024) { self.done(nil, unreadable()); return; }
+    if (!request.HTTPBody || request.HTTPBody.length > 128 * 1024) { [self fail:unreadable()]; return; }
     SGTranslationSend(self.transport, request, NO, ^BOOL { return self.generation == sg_credentialGeneration; }, ^(NSData *data, NSInteger status, NSError *error) {
-        if (self.generation != sg_credentialGeneration) { self.done(nil, SGLyricsKeyChangedProblem()); return; }
+        if (self.generation != sg_credentialGeneration) { [self finish:nil error:SGLyricsKeyChangedProblem()]; return; }
         NSString *problem = nil;
         NSArray *translated = nil;
         if (error) problem = SGL(@"settings.translation.deepl.error.unreachable", @"DeepL could not be reached.");
@@ -250,17 +316,11 @@ static NSString *unreadable(void) {
         else if (status != 200) problem = [NSString stringWithFormat:SGL(@"settings.translation.deepl.error.status", @"DeepL did not translate the song (%ld)."), (long)status];
         else {
             id root = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            translated = SGDeepLTranslationsIn(root, indices.count);
-            if (!translated) problem = unreadable();
+            translated = deepLRows(root);
         }
         SGLog(@"deepl: %lu lines, status %ld, %@", (unsigned long)indices.count, (long)status, translated ? @"translated" : @"failed");
-        if (problem) { self.done(nil, problem); return; }
-        for (NSUInteger i = 0; i < indices.count; i++) {
-            self.size += [translated[i] length];
-            if (self.size > 256000) { self.done(nil, unreadable()); return; }
-            self.out[indices[i].unsignedIntegerValue] = translated[i];
-        }
-        [self advance];
+        if (problem) { [self fail:problem]; return; }
+        if ([self take:translated indices:indices unreadable:unreadable()]) [self advance];
     });
 }
 @end
@@ -274,12 +334,10 @@ static void startDeepL(NSString *key, NSString *target, NSArray<NSString *> *tex
     SGDeepLTranslation *job = [SGDeepLTranslation new];
     job.transport = transport;
     job.generation = sg_credentialGeneration;   // the key was read in this ask, on main
-    job.key = key; job.target = target; job.texts = texts; job.out = out; job.batches = batches;
+    job.key = key; job.target = target; job.texts = texts; job.out = out; job.batches = [batches mutableCopy];
     job.done = ^(NSArray *translated, NSString *problem) {
-        if (translated && memo) {
-            if (!sg_done) sg_done = [NSMutableDictionary dictionary];
-            if (sg_done.count >= 32) [sg_done removeAllObjects];
-            sg_done[memo] = @{@"texts": [texts copy], @"translations": translated};
+        if (translated && !problem && memo) {
+            SGTranslationMemoSave(&sg_done, memo, @{@"texts": [texts copy], @"translations": translated});
         }
         done(translated, problem);
     };
@@ -304,8 +362,8 @@ void SGDeepLTranslateLyrics(NSString *trackID, NSArray *lines, NSString *languag
         NSArray *batches = SGLyricsTranslationBatches(texts, 50, 16000);
         if (!batches) { done(nil, SGL(@"settings.translation.deepl.error.toolong", @"The song is too long to send to DeepL.")); return; }
         NSString *memo = trackID ? [NSString stringWithFormat:@"%@|%@", trackID, languageTag] : nil;
-        NSDictionary *cached = memo ? sg_done[memo] : nil;
-        if ([cached[@"texts"] isEqual:texts]) { done(cached[@"translations"], nil); return; }
+        NSArray *cached = SGTranslationMemoRead(&sg_done, memo, texts, nil, nil);
+        if (cached) { done(cached, nil); return; }
         startDeepL(key, target, texts, batches, memo, transport, done);
     });
 }

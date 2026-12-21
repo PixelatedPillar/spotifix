@@ -1,10 +1,12 @@
 #import "SGPageStyle.h"
+#import "SGPageTheme.h"
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Core/SGCore.h"
 #import "Core/SGBrand.h"
 #import <objc/runtime.h>
 
 static UIFont *sg_spotifyFont;
+id<SGPageTheme> SGPageColors;
 
 void SGOfferRestart(NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.redesign.restart.alert.title", @"Restart Spotify")
@@ -16,7 +18,7 @@ void SGOfferRestart(NSString *message) {
 }
 
 // The dark appearance's secondary label, fixed rather than dynamic so a view that is not set dark reads it too.
-UIColor *SGGrey(void) { return [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
+UIColor *SGGrey(void) { return SGPageColors.secondary ?: [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
 
 // Spotify's typeface at the sizes of its own lists, asked for by name so the app font of Shared/Fonts follows,
 // and the system font before Spotify has registered it. Grown with Dynamic Type through the accessibility
@@ -202,7 +204,7 @@ UIFont *SGSpotifyListFont(void) { return sg_spotifyFont ?: [UIFont systemFontOfS
 UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weight, CGFloat box) {
     UIImage *image = [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:weight]];
     UIImageView *view = [[UIImageView alloc] initWithImage:image];
-    view.tintColor = UIColor.whiteColor;
+    view.tintColor = SGPagePrimary();
     view.contentMode = UIViewContentModeCenter;
     view.frame = CGRectMake(0, 0, box, box);
     return view;
@@ -226,7 +228,8 @@ UIView *SGNote(NSString *text) {
 // loop forever.
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom) {
     UILabel *label = wrapper.subviews.firstObject;
-    label.font = SGTitleFont();
+    label.textColor = SGGrey();
+    label.font = SGSubtitleFont();
     CGFloat inset = table.layoutMargins.left;
     CGFloat width = MAX(1, table.bounds.size.width - inset - table.layoutMargins.right);
     CGFloat height = ceil([label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
@@ -346,7 +349,7 @@ static UIColor *lookAccent(void) {
     return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1];
 }
 
-UIColor *SGGreen(void) { return lookAccent() ?: [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; }
+UIColor *SGGreen(void) { return SGPageColors.accent ?: lookAccent() ?: [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; }
 // Relative sRGB luminance, shared by filled controls and small marks on the dark cards.
 static CGFloat luminance(UIColor *color) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
@@ -361,24 +364,27 @@ UIColor *SGOnAccent(void) {
 }
 
 UIColor *SGAccentMark(void) {
+    if (SGPageColors) return SGPageColors.accent;
     CGFloat contrast = (luminance(SGGreen()) + 0.05) / (luminance(SGCardBackground()) + 0.05);
     return contrast >= (UIAccessibilityDarkerSystemColorsEnabled() ? 4.5 : 3) ? SGGreen() : UIColor.whiteColor;
 }
 
-// Text needs 4.5:1 where a mark needs 3: an accent too dark for words on the card gives way to the brand's lilac
-// (7.0 on the card), and that to white under Increase Contrast.
+// The accent may be darker than the card on a light theme.
 UIColor *SGAccentText(void) {
-    CGFloat contrast = (luminance(SGGreen()) + 0.05) / (luminance(SGCardBackground()) + 0.05);
-    if (contrast >= 4.5) return SGGreen();
-    return SGBrandAccentText();
+    CGFloat ink = luminance(SGGreen()) + 0.05, card = luminance(SGCardBackground()) + 0.05;
+    if (MAX(ink, card) / MIN(ink, card) >= 4.5) return SGGreen();
+    return SGPageColors.primary ?: SGBrandAccentText();
 }
 
-UIColor *SGQuietText(void) { return [UIColor colorWithWhite:1 alpha:0.72]; }
+UIColor *SGQuietText(void) { return SGPageColors.secondary ?: [UIColor colorWithWhite:1 alpha:0.72]; }
 
 // The dark appearance's system red, and its grouped background and the cards on it, whichever look runs.
-UIColor *SGRed(void) { return [UIColor colorWithRed:0xFF / 255.0 green:0x45 / 255.0 blue:0x3A / 255.0 alpha:1]; }
-UIColor *SGPageBackground(void) { return UIColor.blackColor; }
-UIColor *SGCardBackground(void) { return [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0 blue:0x1E / 255.0 alpha:1]; }
+UIColor *SGRed(void) {
+    if (SGPageColors.style == UIUserInterfaceStyleLight) return [UIColor colorWithRed:0.64 green:0.03 blue:0.06 alpha:1];
+    return [UIColor colorWithRed:0xFF / 255.0 green:0x45 / 255.0 blue:0x3A / 255.0 alpha:1];
+}
+UIColor *SGPageBackground(void) { return SGPageColors.canvas ?: UIColor.blackColor; }
+UIColor *SGCardBackground(void) { return SGPageColors.card ?: [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0 blue:0x1E / 255.0 alpha:1]; }
 
 // Shared icon geometry keeps search, feature pages and separators on the same text column.
 static const CGFloat kTileGap = 12;
@@ -478,7 +484,7 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     content.secondaryText = subtitle;
     content.textProperties.font = SGStatusFont();
     content.textProperties.numberOfLines = 0;
-    content.textProperties.color = color ?: UIColor.whiteColor;
+    content.textProperties.color = color ?: SGPagePrimary();
     content.secondaryTextProperties.font = SGTitleFont();
     content.secondaryTextProperties.numberOfLines = 0;
     content.secondaryTextProperties.color = SGGrey();
@@ -486,7 +492,7 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(13, 16, 13, 16);
     if (symbolName) {
         content.image = [UIImage systemImageNamed:symbolName withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular]];
-        content.imageProperties.tintColor = color ?: UIColor.whiteColor;
+        content.imageProperties.tintColor = content.textProperties.color;
         content.imageToTextPadding = 13;
     }
     cell.contentConfiguration = content;

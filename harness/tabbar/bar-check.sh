@@ -36,6 +36,7 @@ run "PASS all symbols" symbols
 run "PASS hold on Home only" symbols hold
 run "PASS hold on Home only" symbols hold rtl
 run "PASS single-tab minimization" audit
+# Each new card needs a cold glass-row cache even when the row width is unchanged.
 run "PASS all edges" none edges three
 run "PASS all edges" none edges one
 run "PASS all edges" none edges
@@ -67,6 +68,8 @@ run "PASS launch with four visible glyphs" launch unlabeled
 run "PASS Search replaced during glyph drawing" launch reentrant
 run "PASS detached and replaced stock bars" launch replace-bar
 run "PASS composed organizer" organizer
+run "PASS custom Search" organizer preset
+run "PASS custom Search" organizer preset split
 run "PASS live titles and editor observation" observation
 run "PASS renamed Korean Search" organizer korean
 run "PASS renamed Korean Search" organizer korean find

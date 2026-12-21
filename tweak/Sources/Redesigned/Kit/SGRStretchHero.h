@@ -2,13 +2,16 @@
 // Rest-sized artwork is zoomed as one surface, so pulling never changes a bitmap renderer's inputs.
 #import <UIKit/UIKit.h>
 
-extern const CGFloat SGRStretchHeroDissolve;
+#import "SGRHeroVeil.h"
 // PCFF's container mirrors the overlay's offsets without using its own adjusted top inset.
 // Follow the scrolling owner, not that mirrored container.
 UIScrollView *SGRStretchHeroScrollAbove(UIView *view);
 CGRect SGRPageIndicatorFrame(UIView *indicator, CGRect frame);
+void SGRLayoutFeedIndicator(UIScrollView *feed);
 
+@class SGRHeaderInfo;
 @interface SGRStretchHero : UIView
+@property (nonatomic, weak) SGRHeaderInfo *statusInfo;
 @property (nonatomic, readonly) UIView *content;
 @property (nonatomic, readonly) CAGradientLayer *scrim;
 @property (nonatomic) CGFloat restHeight;
@@ -21,7 +24,5 @@ CGRect SGRPageIndicatorFrame(UIView *indicator, CGRect frame);
 @property (nonatomic) BOOL stretchesContent;
 @property (nonatomic) BOOL dissolves;
 @property (nonatomic) CGFloat dissolveHeight;
-// Ease both ends of a long blend into the page. Short cover fades retain their original stops.
-- (void)useSoftDissolve;
 - (void)sgr_place;
 @end

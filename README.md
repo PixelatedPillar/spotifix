@@ -19,8 +19,9 @@ You can keep Spotify’s familiar player or switch to Liquid Glass on iOS 26. **
 work independently in either layout. The disc in settings lights up on the left for Echo
 and on the right for AutoMix.
 
-This version uses [Retrine 1.0.2](https://github.com/oneulddu/Retrine/releases/tag/v1.0.2)
-with its port of [Pixie 1.5](https://github.com/Glongq/Vitrine-Pixie/releases/tag/vitrine-b22-pixie-v1.5-spotify-9.2.4).
+The app is based on [Retrine 1.0.4 beta 2](https://github.com/oneulddu/Retrine/releases/tag/v1.0.4-beta.2).
+The optional [Pixie 1.5](https://github.com/Glongq/Vitrine-Pixie/releases/tag/vitrine-b22-pixie-v1.5-spotify-9.2.4)
+component is unchanged from the Retrine 1.0.2 base.
 Pixie reports that Offline Backup can hang on Spotify 9.2.8. See [Pixie compatibility](docs/pixie.md) before enabling it.
 
 You’ll need your own decrypted Spotify IPA and a way to sign it. You can build without a Mac or a
@@ -353,7 +354,8 @@ French or Russian and restart Spotify. Some screens still contain English text.
 | --- | --- |
 | Spotify **9.2.2** | The previous Spotifix reference version. Pixie still includes its profile. |
 | Spotify **9.1.90**, **9.2.0**, **9.2.4** | Also supported by the upstream base. |
-| Spotify **9.2.6** | The default for Retrine 1.0.2 and Pixie builds. Spotifix’s DJ and AutoMix still need device testing on this version. |
+| Spotify **9.2.6** | The default for Spotifix builds. Spotifix’s DJ and AutoMix still need device testing on this version. |
+| Spotify **9.2.10** | Included in the updated app UI version list. Untested on device. Pixie support is unchanged. |
 | iOS **16.1+** | Spotify’s familiar layout. Live Activity requires iOS 17+ and app extensions. |
 | iOS **26+** | Liquid Glass redesign. |
 

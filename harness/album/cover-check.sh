@@ -55,6 +55,8 @@ PLIST
     clip=""
     baseline=0
     if [ "$dir" = "$OUT/baseline/hero" ]; then baseline=1; fi
+    countdown=""
+    if [ "$baseline" = 0 ]; then countdown="$SRC/Redesigned/Album/AlbumCountdown.m"; fi
     if [ -f "$SRC/Redesigned/Kit/SGRHeaderClip.m" ]; then clip="$SRC/Redesigned/Kit/SGRHeaderClip.m"; fi
     menu=""
     if [ -f "$SRC/Redesigned/Album/AlbumCoverMenu.m" ]; then
@@ -66,28 +68,31 @@ PLIST
         python3 "$HERE/cover-mutation.py" "$dir/gen/AlbumHeader.m" seams "$baseline"
     fi
     $CC -DSGR_COVER_BASELINE="$baseline" -I"$SRC" -I"$SRC/Redesigned/Album" -I"$SRC/Redesigned/Kit" -I"$dir/gen" \
-        "$HERE/cover-hero-check.m" "$HERE/stubs.m" "$dir"/gen/*.m $cover $clip $menu \
+        "$HERE/cover-hero-check.m" "$HERE/stubs.m" "$dir"/gen/*.m $cover $clip $menu $countdown \
         "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$HERE/../shared/bars-player.m" \
         "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m "$SRC"/Core/SGFileHash.m \
         "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$HERE/../page-style-with-presenter-stubs.m" \
         "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRPalette.m "$field" "$SRC"/Redesigned/Kit/SGRFlow.m \
         "$SRC"/Redesigned/Kit/SGRFluid.m "$SRC"/Redesigned/Kit/SGRFluidGPU.m "$SRC"/Shared/AnimatedArtwork/SGMotionCatalog.m "$SRC"/Shared/Lyrics/LyricsLanguage.m -framework NaturalLanguage -Wl,-dead_strip \
         "$SRC"/Shared/AnimatedArtwork/SGMotionStore.m "$SRC"/Shared/AnimatedArtwork/SGMotionTicket.m \
-        "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRGlyph.m "$SRC"/Redesigned/Kit/SGRRestyle.m \
+        "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRGlyph.m "$SRC"/Redesigned/Kit/SGRRestyle.m "$SRC"/Redesigned/Kit/SGRPass.m \
         "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$SRC"/Redesigned/Kit/SGRHeaderInfo.m "$SRC"/Redesigned/Kit/SGRHeroVeil.m "$SRC"/Redesigned/Kit/SGRStretchHero.m \
         "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Album/AlbumCredits.m "$SRC"/Shared/Fonts/FontLibrary.m "$SRC"/Core/SGLocalize.m \
         "$SRC"/Redesigned/Album/AlbumPlays.m "$SRC"/Redesigned/Album/AlbumPlaysText.m "$SRC"/Redesigned/Album/AlbumSpotifyCounts.m \
+        "$SRC"/Shared/SpotifyMetadata/SGSpotifyCounts.m \
         "$SRC"/Redesigned/Kit/SGRCoverViewer.m "$SRC"/Shared/ListeningStats/SGPlayLog.m \
         "$SRC"/Redesigned/Album/AlbumNotes.m "$SRC"/Shared/AnimatedArtwork/SGMotionClip.m "$SRC"/Shared/AdBlock/Protobuf.m \
         "$SRC"/Redesigned/Album/AlbumPlaysPlace.m "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m \
         $FRAMEWORKS -framework Metal -framework Symbols -framework CoreText -framework AVFoundation -framework CoreMedia -framework CoreVideo \
         -o "$dir/CoverHero.app/Contents/MacOS/cover-hero-check"
+    sh "$HERE/../catalyst-scene.sh" "$dir/CoverHero.app" TallPageHost
     codesign -f -s - "$dir/CoverHero.app"
 }
 
 hero "$OUT/hero"
 export SGR_COVER_ROOT="$OUT/data"
 HERO_BIN="$OUT/hero/CoverHero.app/Contents/MacOS/cover-hero-check"
+"$HERO_BIN" countdown -spotifyglass.redesign.album.motion NO -spotifyglass.language 1
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.hero.scrollVeil YES
 "$HERO_BIN" tall-window -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO
@@ -103,6 +108,9 @@ HERO_BIN="$OUT/hero/CoverHero.app/Contents/MacOS/cover-hero-check"
 "$HERO_BIN" tall-page -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.adaptiveCover YES -spotifyglass.redesign.hero.scrollVeil YES
 SGR_COVER_ROOT="$OUT/verified" "$HERO_BIN" motion-verified
 "$HERO_BIN" on -spotifyglass.redesign.album.adaptiveCover YES
+"$HERO_BIN" dissolve
+"$HERO_BIN" dissolve -spotifyglass.redesign.album.adaptiveCover YES
+"$HERO_BIN" pulled -spotifyglass.redesign.album.adaptiveCover YES
 "$HERO_BIN" swap -spotifyglass.redesign.album.adaptiveCover YES
 "$HERO_BIN" still-swap -spotifyglass.redesign.album.adaptiveCover YES
 "$HERO_BIN" cache-reuse -spotifyglass.redesign.album.adaptiveCover YES

@@ -92,12 +92,20 @@ BOOL SGRObserveImage(UIImageView *view, void (^changed)(UIImageView *view)) {
 
 // Apple Music's artist artwork: the request's completion, answered by the harness.
 static void (^appleDone)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome);
-void SGMotionArtistArtwork(NSString *name, NSArray *titles, CGFloat pixels, BOOL photo, BOOL motion,
+extern void (^ArtistPosterReply)(UIImage *);
+extern UIImage *ArtistOpeningPoster;
+static BOOL requestedPhoto, requestedMotion;
+BOOL SGMotionArtistHasMatch(NSString *pageID, NSString *artist) { return ArtistOpeningPoster != nil; }
+void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BOOL tracks, CGFloat pixels, BOOL photo, BOOL motion,
                           void (^done)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome)) {
+    if (tracks) HARNESS_FAIL(@"dated photo fixture rows were treated as popular tracks");
     appleDone = done;
+    requestedPhoto = photo;
+    requestedMotion = motion;
 }
 
 #import "../harness-wait.h"
+#import "../album/detail-transition.h"
 
 #pragma mark - the page
 
@@ -109,6 +117,7 @@ typedef struct {
 static Page makePage(UIImage *photo) {
     Page p;
     p.page = [[_TtC32CreativeWorkPlatform_TemplateKit12TemplateView alloc] initWithFrame:CGRectMake(0, 0, kWidth, kPageHeight)];
+    p.page.traitOverrides.displayScale = kShotScale;
     p.page.accessibilityIdentifier = @"creator-page";
     [p.page layoutIfNeeded];
     HARNESS_CHECK([p.page.subviews.firstObject isKindOfClass:SGRArtworkField.class]);
@@ -189,7 +198,7 @@ static UIImage *fixtureNamed(NSString *name) {
 // SGRPalette's colour for the photo, as the page's field would take it without the read.
 static UIColor *paletteColour(UIImage *photo) {
     __block UIColor *colour = nil;
-    [SGRPalette paletteForImage:photo request:(SGRPaletteRequest){.mainColor = YES} completion:^(SGRPalette *palette) { colour = palette.fieldColor; }];
+    [SGRPalette paletteForImage:photo request:(SGRPaletteRequest){.artistPhoto = YES} completion:^(SGRPalette *palette) { colour = palette.fieldColor; }];
     HARNESS_AWAIT(colour != nil);
     return colour;
 }
@@ -307,66 +316,8 @@ static NSURL *writeSquareMotionMovie(NSURL *url) {
     return url;
 }
 
-// Check the actual mask across the full portrait, including both joins with the solid regions.
-static void checkPortraitBlend(SGRStretchHero *hero) {
-    [hero layoutIfNeeded];
-    CALayer *mask = hero.content.layer.mask;
-    NSInteger height = lround(hero.restHeight);
-    HARNESS_CHECK(mask && height > 0 && CGRectEqualToRect(mask.frame, hero.restBounds));
-    HARNESS_CHECK(mask.sublayers.count == 1);
-    NSData *column = pixels(1, height, 1, ^(CGContextRef c) { [mask renderInContext:c]; });
-    const uint8_t *rgba = column.bytes;
-    CGFloat span = round((height - hero.topOverhang) * kDissolveShare);
-    for (NSInteger y = 0; y < height; y++) {
-        CGFloat t = MIN(1, (height - y - 0.5) / span);
-        CGFloat expected = t * t * (3 - 2 * t);
-        CGFloat actual = rgba[y * 4 + 3] / 255.0;
-        if (fabs(actual - expected) > 0.03)
-            HARNESS_FAIL(@"portrait alpha at %ld/%ld is %.3f, expected %.3f", (long)y, (long)height, actual, expected);
-    }
-}
-
-// Catalyst may lack the compositor filter. When available, its mask must soften the bottom
-// progressively while leaving the face clear. The filter belongs outside the shared stage.
-static void checkPortraitBlur(SGRStretchHero *hero) {
-    UIView *portrait = [hero valueForKey:@"portrait"];
-    UIView *stage = [hero valueForKey:@"stage"];
-    HARNESS_CHECK(portrait.superview == hero.content && stage.superview == portrait);
-    HARNESS_CHECK(CGRectEqualToRect(portrait.frame, hero.restBounds));
-    id filter = portrait.layer.filters.firstObject;
-    if (!filter) return;
-    HARNESS_CHECK(portrait.layer.filters.count == 1 && [[filter valueForKey:@"inputRadius"] doubleValue] == 10);
-    CGImageRef ramp = (__bridge CGImageRef)[filter valueForKey:@"inputMaskImage"];
-    HARNESS_CHECK(ramp && CGImageGetHeight(ramp) >= 256);
-    CFDataRef data = CGDataProviderCopyData(CGImageGetDataProvider(ramp));
-    HARNESS_CHECK(data);
-    const uint8_t *alpha = CFDataGetBytePtr(data) + 3;
-    size_t rows = CGImageGetHeight(ramp), stride = CGImageGetBytesPerRow(ramp);
-    // A clear face, under half a point at 60%, half strength at 71%, then a gentle finish.
-    HARNESS_CHECK(alpha[(size_t)(0.54 * rows) * stride] == 0);
-    HARNESS_CHECK(alpha[(size_t)(0.60 * rows) * stride] < 13);
-    HARNESS_CHECK(abs(alpha[(size_t)(0.71 * rows) * stride] - 128) <= 1);
-    HARNESS_CHECK(alpha[(size_t)(0.82 * rows) * stride] > 242);
-    HARNESS_CHECK(alpha[(size_t)(0.88 * rows) * stride] == 255);
-    for (size_t y = 1; y < rows; y++) {
-        int step = alpha[y * stride] - alpha[(y - 1) * stride];
-        HARNESS_CHECK(step >= 0 && step <= 1);
-    }
-    CFRelease(data);
-    [hero setNeedsLayout];
-    [hero layoutIfNeeded];
-    HARNESS_CHECK(portrait.layer.filters.firstObject == filter);
-}
-
-// Check for cropping or lost detail in both media sources before the shared mask lowers contrast.
-static NSData *artworkPixels(SGRStretchHero *hero, CGFloat width, CGFloat heroH) {
-    UIView *stage = [hero valueForKey:@"stage"];
-    HARNESS_CHECK([stage isDescendantOfView:hero.content]);
-    return pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [stage.layer renderInContext:c]; });
-}
-
 static void checkLowerBandChannelAt(SGRStretchHero *hero, CGFloat width, CGFloat heroH, NSInteger sampleX, NSInteger sampleY, int channel, NSString *label) {
-    NSData *band = artworkPixels(hero, width, heroH);
+    NSData *band = pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
     const uint8_t *px = (const uint8_t *)band.bytes + ((size_t)lround(width) * (size_t)sampleY + (size_t)sampleX) * 4;
     int primary = px[channel], o1 = px[(channel + 1) % 3], o2 = px[(channel + 2) % 3];
     if (!(primary > o1 + 50 && primary > o2 + 50))
@@ -377,21 +328,26 @@ static void checkLowerBandChannel(SGRStretchHero *hero, CGFloat width, CGFloat h
     checkLowerBandChannelAt(hero, width, heroH, 40, sampleY, channel, label);
 }
 
-static void checkLowerStrokesSharpIn(SGRStretchHero *hero, CGFloat width, CGFloat heroH, int startX, int endX, NSInteger sampleY, int minContrast, NSString *label) {
-    NSData *band = artworkPixels(hero, width, heroH);
-    const uint8_t *row = (const uint8_t *)band.bytes + ((size_t)lround(width) * (size_t)sampleY) * 4;
-    int minR = 255, maxR = 0, minG = 255, maxG = 0;
-    for (int x = startX; x < endX; x++) {
-        minR = MIN(minR, row[x * 4 + 0]); maxR = MAX(maxR, row[x * 4 + 0]);
-        minG = MIN(minG, row[x * 4 + 1]); maxG = MAX(maxG, row[x * 4 + 1]);
-    }
-    if (maxR - minR < minContrast || maxG - minG < minContrast)
-        HARNESS_FAIL(@"%@: lower strokes at y=%ld/%.0fpt lost contrast (r=%d..%d, g=%d..%d, min=%d)",
-                     label, (long)sampleY, heroH, minR, maxR, minG, maxG, minContrast);
+static void checkFade(SGRStretchHero *hero, CGFloat width, CGFloat heroH) {
+    NSData *band = pixels((size_t)lround(width), (size_t)lround(heroH), 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
+    const uint8_t *px = band.bytes;
+    size_t stride = (size_t)width * 4;
+    size_t center = stride / 2 + 3;
+    int upper = px[stride * (size_t)(heroH * 0.75) + center];
+    int lower = px[stride * (size_t)(heroH * 0.9) + center];
+    HARNESS_CHECK(upper < 255 && upper > lower && lower > 0 && px[band.length - stride + center] < 10);
 }
 
-static void checkLowerStrokesSharp(SGRStretchHero *hero, CGFloat width, CGFloat heroH, NSInteger sampleY, int minContrast, NSString *label) {
-    checkLowerStrokesSharpIn(hero, width, heroH, 124, 264, sampleY, minContrast, label);
+static void checkArc(SGRStretchHero *hero) {
+    UIView *photo = [hero valueForKey:@"picture"];
+    id blur = photo.superview.superview.layer.filters.firstObject;
+    HARNESS_CHECK([[blur valueForKey:@"inputRadius"] doubleValue] > 0);
+    UIImage *gradient = [UIImage imageWithCGImage:(__bridge CGImageRef)[blur valueForKey:@"inputMaskImage"]];
+    NSData *mask = pixels(390, 446, 1, ^(CGContextRef c) { [gradient drawInRect:hero.bounds]; });
+    const uint8_t *alpha = (const uint8_t *)mask.bytes + 3;
+    int left = alpha[(300*390+10)*4], middle = alpha[(300*390+195)*4], right = alpha[(300*390+379)*4];
+    HARNESS_CHECK(left > middle && right > middle && middle > 0);
+    HARNESS_CHECK(alpha[(330*390+195)*4] > middle && alpha[(410*390+195)*4] == 255);
 }
 
 static NSData *renderRegionIn(UIView *view, CGRect rect) {
@@ -453,6 +409,7 @@ static void pinHeaderInElement(UIView *header, UIView *element) {
     ]];
 }
 
+extern __weak UIView *HarnessArtistGestureHost;
 static void checkLayout(void) {
     // Realistic 9.2.2 artist hierarchy: TemplateView -> overlayScrollView + containerScrollView -> vertical UIStackView
     // holding HeaderContainer (W390/H432, JAY-Z baseline) with bottom-pinned ElementView + ImageHeaderView,
@@ -463,11 +420,11 @@ static void checkLayout(void) {
     page.accessibilityIdentifier = @"creator-page";
     UIScrollView *overlay = [[UIScrollView alloc] initWithFrame:page.bounds];
     overlay.accessibilityIdentifier = @"PCFFTabLayoutViewController.overlayScrollView";
-    [page addSubview:overlay];
     UIScrollView *containerScroll = [[UIScrollView alloc] initWithFrame:page.bounds];
     containerScroll.accessibilityIdentifier = @"PCFFTabLayoutViewController.containerScrollView";
     UIView *tab = [[UIView alloc] initWithFrame:page.bounds];
     [page addSubview:tab];
+    [tab addSubview:overlay];
     [tab addSubview:containerScroll];
 
     UIView *container = [MockTemplateKitHeaderContainer new];
@@ -556,13 +513,11 @@ static void checkLayout(void) {
     HARNESS_CHECK(info.superview == stack);
     [info layoutIfNeeded];
 
-    // 1. JAY-Z W390/H432 rest geometry: full-width hero, proportional dissolve, title/actions below hero, list below info.
-    CGFloat contentH = [info contentHeightForWidth:W]; // 132
-    CGFloat expectedTotal = 390 + 8 + contentH + SGRHeaderInfoBottom; // 544
-    CGFloat expectedExtra = expectedTotal - nativeH; // 112
-    HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390);
-    checkPortraitBlend(hero);
-    checkPortraitBlur(hero);
+    // 1. JAY-Z W390/H432: title over the photo and space for initial tracks below the actions.
+    CGFloat expectedTotal = 480;
+    CGFloat expectedExtra = expectedTotal - nativeH;
+    HARNESS_CHECK(hero.restHeight == 446 && CGRectGetMaxY(hero.frame) == 446);
+    checkPhotoDissolve(hero);
     HARNESS_CHECK(CGAffineTransformIsIdentity(info.transform));
     HARNESS_CHECK(CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
@@ -576,11 +531,12 @@ static void checkLayout(void) {
 
     // 2. Repeated relayout passes at rest never accumulate offsets or mutate geometry.
     for (int i = 0; i < 5; i++) relayout(0);
-    HARNESS_CHECK(hero.restHeight == 390 && CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
+    HARNESS_CHECK(hero.restHeight == 446 && CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
 
     checkLowerBandChannel(hero, W, 390, 310, 2, @"artist square still");
-    checkFade(hero, W, 390);
+    checkFade(hero, W, 446);
+    checkArc(hero);
 
     // 4. Advancing square motion video: fills 390x390 without stretch, advances frames, and keeps lower red band visible
     // over the blue still underneath.
@@ -608,10 +564,9 @@ static void checkLayout(void) {
     clip.layer.opacity = 1;
     [clip updateVisible:NO active:YES mayPlay:YES];
     HARNESS_CHECK(clip.layer.contents != nil && clip.layer.opacity == 1);
-    checkPortraitBlend(hero);
-    checkPortraitBlur(hero);
-    checkLowerBandChannel(hero, W, 390, 350, 0, @"artist square motion 89%");
-    checkLowerBandChannel(hero, W, 390, 370, 0, @"artist square motion 95%");
+    checkLowerBandChannel(hero, W, 390, 310, 0, @"artist square motion");
+    checkFade(hero, W, 446);
+    checkArc(hero);
     [motion showFile:nil];
     [NSFileManager.defaultManager removeItemAtURL:movieURL error:nil];
 
@@ -643,6 +598,11 @@ static void checkLayout(void) {
         HARNESS_CHECK([tab hitTest:titlePoint withEvent:nil] == titleMark);
         UIView *blank = [tab hitTest:CGPointMake(195, 220) withEvent:nil];
         HARNESS_CHECK(blank == stack || blank == containerScroll);
+        HARNESS_CHECK(SGRStretchHeroScrollAbove(container) == overlay);
+        for (NSValue *value in @[[NSValue valueWithCGPoint:CGPointMake(113, 174)], [NSValue valueWithCGPoint:CGPointMake(195, 135)]]) {
+            UIView *photoHit = [tab hitTest:value.CGPointValue withEvent:nil];
+            HARNESS_CHECK(photoHit == stack && [photoHit isDescendantOfView:HarnessArtistGestureHost]);
+        }
     }
     [shuffle removeFromSuperview];
     [follow removeFromSuperview];
@@ -650,8 +610,6 @@ static void checkLayout(void) {
     relayout(0);
     NSLog(@"[harness] PASS artist forwarded touches at rest and 60pt scroll");
     container.layer.zPosition = 1;
-    UIView *portrait = [hero valueForKey:@"portrait"];
-    id portraitFilter = portrait.layer.filters.firstObject;
     for (NSNumber *modeContentH in @[@118, @151]) {
         info.tag = modeContentH.integerValue;
         CGFloat modeTotal = 334 + modeContentH.doubleValue + SGRHeaderInfoBottom;
@@ -667,7 +625,6 @@ static void checkLayout(void) {
                 CGFloat scrollY = step.doubleValue;
                 relayout(scrollY);
                 [info layoutIfNeeded];
-                HARNESS_CHECK(portrait.layer.filters.firstObject == portraitFilter);
                 HARNESS_CHECK(fabs(element.frame.origin.y - scrollY) < 0.5 &&
                               fabs(element.bounds.size.height - (nativeH - scrollY)) < 0.5);
                 CGFloat expectedMidShift = round(modeExtra * (1.0 - scrollY / (nativeH - 100.0)));
@@ -702,16 +659,15 @@ static void checkLayout(void) {
     // 6. Taller logo/content, Dynamic Type nativeH change, width resize, and landscape 844x390 lower detail + usability.
     info.tag = 164; // +32pt content height (e.g. tall logo)
     relayout(0);
-    HARNESS_CHECK(hero.restHeight == 390 && fabs(tabs.transform.ty - (expectedExtra + 32)) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 446 && fabs(tabs.transform.ty - (expectedExtra + 32)) < 0.5);
     info.tag = 132;
     currentNativeH = 472; // Dynamic Type grows native full height
     relayout(0);
-    HARNESS_CHECK(hero.restHeight == 390 && fabs(tabs.transform.ty - (expectedTotal - 472)) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 446 && fabs(tabs.transform.ty - (expectedTotal - 472)) < 0.5);
     currentNativeH = 432;
     currentW = 430; // wider phone
     relayout(0);
-    HARNESS_CHECK(hero.restHeight == 430 && fabs(tabs.transform.ty - (430 + 8 + 132 + 14 - 432)) < 0.5);
-    checkPortraitBlend(hero);
+    HARNESS_CHECK(hero.restHeight == 486 && fabs(tabs.transform.ty - 88) < 0.5);
 
     // Landscape 844x390 (compact height): hero stays capped at 234pt so controls & list remain reachable,
     // while 1:1 square still and advancing motion fit to hero height (centered 234x234) so lower quarter is visible.
@@ -724,15 +680,13 @@ static void checkLayout(void) {
     CGFloat landExtra = landTotal - currentNativeH;
     CGRect expectedLandMedia = CGRectMake(round((844 - landArt) / 2), 0, landArt, landArt); // (305, 0, 234, 234)
     UIImageView *heroPicture = [hero valueForKey:@"picture"];
-    HARNESS_CHECK(hero.restHeight == landArt && CGRectGetMaxY(hero.frame) == landArt);
-    checkPortraitBlend(hero);
-    checkPortraitBlur(hero);
+    HARNESS_CHECK(hero.restHeight == 290 && CGRectGetMaxY(hero.frame) == 290);
     HARNESS_CHECK(CGRectEqualToRect(heroPicture.frame, expectedLandMedia) && CGRectEqualToRect(motion.frame, expectedLandMedia));
     HARNESS_CHECK(fabs(tabs.transform.ty - landExtra) < 0.5);
     CGPoint landPlayPoint = [stack convertPoint:CGPointMake(CGRectGetMidX(playHit.frame), CGRectGetMidY(playHit.frame)) fromView:info];
     HARNESS_CHECK(landPlayPoint.y > landArt && landPlayPoint.y < currentPageH && [stack hitTest:landPlayPoint withEvent:nil] == playHit);
     checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 185, 2, @"landscape square still");
-    checkFade(hero, 844, landArt);
+    checkFade(hero, 844, 290);
     NSURL *landMovie = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
         [NSString stringWithFormat:@"artist-land-%@.mp4", NSUUID.UUID.UUIDString]]];
     writeSquareMotionMovie(landMovie);
@@ -761,7 +715,7 @@ static void checkLayout(void) {
     currentW = 390; currentPageH = 844; currentNativeH = 432;
     relayout(0);
     [hero layoutIfNeeded];
-    HARNESS_CHECK(hero.restHeight == 390 && fabs(tabs.transform.ty - expectedExtra) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 446 && fabs(tabs.transform.ty - expectedExtra) < 0.5);
     HARNESS_CHECK(CGRectEqualToRect(heroPicture.frame, CGRectMake(0, 0, 390, 390)) && CGRectEqualToRect(motion.frame, CGRectMake(0, 0, 390, 390)));
 
     // 7. Detach unmounts info & restores tabs immediately; a detached header reused elsewhere never tears down its replacement.
@@ -821,7 +775,6 @@ static void checkLayout(void) {
     [tabs removeFromSuperview];
     relayout(0);
     HARNESS_CHECK(info.superview == container && hero.restHeight > 0);
-    checkPortraitBlend(hero);
     [info layoutIfNeeded];
     HARNESS_CHECK(container.userInteractionEnabled);
     CGPoint fallbackPoint = [info convertPoint:playHit.center toView:tab];
@@ -844,7 +797,7 @@ int main(int argc, char *argv[]) {
             HARNESS_CHECK(argc > 3);
             Page p = makePage(fixtureNamed(@(argv[2])));
             // The field's own colour from the photo, then time for anything else to land.
-            HARNESS_AWAIT(![fieldOf(p).fieldColor isEqual:SGRNeutralField()]);
+            HARNESS_AWAIT(fieldOf(p).paletteColor != nil);
             HARNESS_CHECK(visionPasses == 0);
 #ifdef PHOTO_READ
             HARNESS_CHECK(fieldOf(p).overrideColor == nil);
@@ -897,9 +850,10 @@ int main(int argc, char *argv[]) {
             NSLog(@"[harness] PASS stale completion: the replaced photo's read and colour never reached the page");
             return 0;
         }
-        if ([mode isEqualToString:@"source"]) {
+        if ([mode isEqualToString:@"source"] || [mode isEqualToString:@"motion"]) {
             UIImage *spotify = noFacePhoto(), *apple = largeFacePhoto();
-            UIColor *appleColour = SGRPhotoPageColor(readingOf(apple), paletteColour(apple));
+            BOOL motionOnly = [mode isEqualToString:@"motion"];
+            UIColor *appleColour = motionOnly ? nil : SGRPhotoPageColor(readingOf(apple), paletteColour(apple));
             NSUInteger passes = visionPasses;
             NSMutableArray<UIColor *> *shown = [NSMutableArray array];
             [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorDidChangeNotification object:nil queue:nil
@@ -908,7 +862,7 @@ int main(int argc, char *argv[]) {
             UIView *header = [UIView new], *more = [UIView new];
             [p.page addSubview:header];
             [header addSubview:more];
-            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-first";
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk1";
             for (NSString *title in @[@"After Hours", @"Starboy"]) {
                 UIView *row = [UIView new];
                 row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI_Loaded";
@@ -923,10 +877,54 @@ int main(int argc, char *argv[]) {
             }
             [p.hero updateAppleArtwork:header name:@"Fixture Artist"];
             if (!appleDone) HARNESS_FAIL(@"source: Apple Music's photo was never asked for");
+            if (motionOnly) {
+                HARNESS_CHECK(requestedMotion && !requestedPhoto);
+                CGFloat r, g, b, a;
+                HARNESS_AWAIT(fieldOf(p).paletteColor != nil);
+                [fieldOf(p).resolvedColor getRed:&r green:&g blue:&b alpha:&a];
+                HARNESS_CHECK(g > 1.5 * r && g > 1.5 * b);
+                UIImage *frame = darkPhoto();
+                UIColor *movieColor = paletteColour(frame);
+                appleDone(nil, [NSURL fileURLWithPath:@"/fixture/motion.mp4"], SGMotionArtistArtworkFinished);
+                SGRHeaderClip *clip = [p.hero valueForKeyPath:@"motion.clip"];
+                [clip showOpeningFrame:frame];
+                HARNESS_CHECK(ArtistPosterReply);
+                ArtistPosterReply(frame);
+                HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, movieColor));
+                HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], movieColor));
+                HARNESS_CHECK(pictureOf(p).image == spotify && !visionPasses);
+                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk2";
+                [p.hero updateAppleArtwork:header name:@"Next Artist"];
+                UIColor *base = paletteColour(spotify);
+                HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, base));
+                UIImage *portrait = photo(^(CGContextRef c, CGFloat side) {
+                    paint(c, CGRectMake(0, 0, side, side), 0.45, 0.20, 0.25);
+                    paint(c, CGRectMake(side * 0.2, side * 0.65, side * 0.6, side * 0.35), 0.055, 0.04, 0.07);
+                });
+                Page shadow = makePage(portrait);
+                HARNESS_AWAIT(fieldOf(shadow).paletteColor != nil);
+                [fieldOf(shadow).resolvedColor getRed:&r green:&g blue:&b alpha:&a];
+                HARNESS_CHECK(MAX(r, MAX(g, b)) < 0.12 && fabs(r - g) < 0.02 && fabs(g - b) < 0.02);
+                NSLog(@"[harness] PASS dark subject on burgundy dissolves to graphite; grass stays green");
+                ArtistOpeningPoster = frame;
+                Page warm = makePage(spotify);
+                [warm.page addSubview:header];
+                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk1";
+                [warm.hero updateAppleArtwork:header name:@"Fixture Artist"];
+                HARNESS_CHECK(fieldOf(warm).awaitingArtwork);
+                appleDone(nil, [NSURL fileURLWithPath:@"/fixture/motion.mp4"], SGMotionArtistArtworkFinished);
+                SGRHeaderClip *opening = [warm.hero valueForKeyPath:@"motion.clip"];
+                HARNESS_CHECK(opening.layer.contents == (__bridge id)frame.CGImage && opening.layer.opacity == 1);
+                HARNESS_AWAIT(fieldOf(warm).sgr_readyForPageZoom);
+                HARNESS_CHECK(sameColour(fieldOf(warm).fieldColor, movieColor) && !fieldOf(warm).awaitingArtwork);
+                NSLog(@"[harness] PASS cached opening frame and color without rows or decoder readiness");
+                NSLog(@"[harness] PASS motion only: late frame colors the page without adaptive reads, then resets");
+                return 0;
+            }
             // Apple Music's photo lands, and before its read is in the page is another artist's: back to Spotify's photo.
             appleDone(apple, nil, SGMotionArtistArtworkFinished);
             HARNESS_CHECK(pictureOf(p).image == apple);
-            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-second";
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk2";
             [p.hero updateAppleArtwork:header name:@"Another Artist"];
             HARNESS_CHECK(pictureOf(p).image == spotify);
             HARNESS_AWAIT(settled(p));
@@ -937,6 +935,26 @@ int main(int argc, char *argv[]) {
             // Spotify's photo read once though shown twice; Apple's read before the harness asked (its own read).
             if (visionPasses != passes + 1) HARNESS_FAIL(@"source: %lu Vision passes for Spotify's photo shown twice", (unsigned long)(visionPasses - passes));
             NSLog(@"[harness] PASS source change: Apple Music's photo replaced mid read by Spotify's; only Spotify's reached the page");
+            HARNESS_CHECK(requestedPhoto && requestedMotion);
+            appleDone(apple, nil, SGMotionArtistArtworkPartial);
+            HARNESS_AWAIT(settled(p));
+            checkColour(p, apple, @"static hero");
+            HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], appleColour));
+            UIImage *poster = darkPhoto();
+            appleDone(apple, [NSURL fileURLWithPath:@"/fixture/hero.mp4"], SGMotionArtistArtworkFinished);
+            HARNESS_CHECK(ArtistPosterReply);
+            ArtistPosterReply(poster);
+            SGRHeaderClip *clip = [p.hero valueForKeyPath:@"motion.clip"];
+            HARNESS_CHECK(clip.layer.contents == (__bridge id)poster.CGImage);
+            HARNESS_AWAIT(settled(p));
+            checkColour(p, poster, @"video hero");
+            HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], fieldOf(p).fieldColor));
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk3";
+            [p.hero updateAppleArtwork:header name:@"Next Artist"];
+            ArtistPosterReply(poster);
+            HARNESS_AWAIT(settled(p));
+            checkColour(p, spotify, @"video reset");
+            NSLog(@"[harness] PASS static hero, visible motion poster, veil color and navigation reset");
             return 0;
         }
 #endif

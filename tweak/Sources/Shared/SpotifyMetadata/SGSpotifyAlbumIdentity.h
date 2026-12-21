@@ -2,7 +2,7 @@
 
 static NSString *const SGSpotifyBase62 = @"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-static inline NSString *SGSpotifyTrackURIFromGID(id hex) {
+static inline NSString *SGSpotifyURIFromGID(id hex, NSString *kind) {
     if (![hex isKindOfClass:NSString.class] || [hex length] != 32 ||
         [hex rangeOfString:@"^[0-9A-Fa-f]{32}$" options:NSRegularExpressionSearch].location == NSNotFound) return nil;
     uint8_t bytes[16];
@@ -21,7 +21,11 @@ static inline NSString *SGSpotifyTrackURIFromGID(id hex) {
         }
         identifier[digit] = [SGSpotifyBase62 characterAtIndex:remainder];
     }
-    return [@"spotify:track:" stringByAppendingString:[NSString stringWithCharacters:identifier length:22]];
+    return [NSString stringWithFormat:@"spotify:%@:%@", kind, [NSString stringWithCharacters:identifier length:22]];
+}
+
+static inline NSString *SGSpotifyTrackURIFromGID(id hex) {
+    return SGSpotifyURIFromGID(hex, @"track");
 }
 
 static inline BOOL SGSpotifyValidURI(NSString *uri, NSString *kind) {

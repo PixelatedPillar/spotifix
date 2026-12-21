@@ -79,6 +79,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SpeedPitch.h"
+#import "Shared/CustomVideo/CustomVideo.h"
 #import "Player.h"
 #import "PlayerCoverSlot.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
@@ -210,18 +211,16 @@ static const BOOL kSeamBlur = NO;
 static const CGFloat kSoftFrom = 0.81, kSoftWhole = 1, kSoftRadius = 50, kSoftScale = 0.25;
 // Where the blurs come in is not a straight line on the Music app's player but a curve that dips in the middle: over A Sky
 // Full of Stars' animated cover its blur starts about 5% of the screen higher at the sides than in the middle, under the
-// title. Each copy's mask is a circle's edge through its start in the middle and kBlurArc higher at the screen's sides
+// title. Each copy's mask is a circle's edge through its start in the middle and higher at the screen's sides
 // (a radial gradient whose center lies above), not a horizontal band; below where it is whole it is whole all across.
-static const CGFloat kBlurArc = 44;
 // Below such a cover, as on the Music app's player, the playing clip itself is drawn mirrored at the cover's bottom edge
-// and stretched kMirrorStretch times down, live, so a flash in the clip's foot runs on down to the bottom of the screen,
+// and stretched down by SGRHeroMirror, live, so a flash in the clip's foot runs on down to the bottom of the screen,
 // under a blur of radius kSoftRadius. The mirror is whole from the cover's edge to the bottom and stands over the
 // still veil, which shows only until the clip draws. The stretch keeps the mirror to the clip's last rows: under a
 // 3:4 cover (533 of 874 pt) twice reached up a third of the cover, and Photograph's X legs and Rich Man's pick tip
 // stood upside down under the controls (134 and 79 of 255 from side to side at the foot), where the Music app's lower
 // part is one color across (within 5). Five times reads only the last 13% of the cover down to the foot, so a flash
 // there still runs down as light, not as a shape.
-static const CGFloat kMirrorStretch = 5;
 // Over it a color adjustment chosen to match the Music app's: a gradient whose alpha takes each color toward kAdjustKeep
 // of itself plus kAdjustLift of white,
 // from none at kAdjustFrom of the screen to whole at its foot, along x^kAdjustEase (x the share of the way from there
@@ -319,6 +318,7 @@ static BOOL seen(UIView *view) {
 #import "Redesigned/Player/PlayerMotionView.inc"
 
 static SGRPlayerMotionView *sg_coverClip;   // a square clip, in the cover rather than behind the player
+static __weak UIView *sg_customVideo;
 static NSString *sg_track;   // the track playing
 static NSString *sg_shown;   // the track sg_motion is the clip of
 static NSUInteger sg_begun;   // counts the walks begun, so a poster read for an earlier one is dropped
@@ -339,8 +339,15 @@ static BOOL sg_covering;
 // and the mask, told from any other.
 static __weak CALayer *sg_maskedCovers, *sg_coverMask;
 
+static void updateFieldCoverage(void) {
+    SGRArtworkField *field = SGRPlayerField();
+    BOOL covered = sg_covering;
+    field.covered = covered;
+}
+
 // The clip from the top of the field, as wide as it is, its foot down to the bottom of the field's bleed.
 static void layOut(void) {
+    updateFieldCoverage();
     SGRArtworkField *field = SGRPlayerField();
     if (!sg_motion || !field) return;
     if (sg_motion.superview != field) [field addSubview:sg_motion];
@@ -349,13 +356,11 @@ static void layOut(void) {
     CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + field.bleed.bottom);
     if (!CGRectEqualToRect(sg_motion.frame, frame)) sg_motion.frame = frame;
     sg_motion.screenHeight = screen;
-    // A field Spotify built again is covered too.
-    field.covered = sg_covering;
 }
 
 static void cover(BOOL covering) {
     sg_covering = covering;
-    SGRPlayerField().covered = covering;
+    updateFieldCoverage();
 }
 
 // The mask's opacity to `opacity`, from where it is drawn now, over the clip's own fade. The frame reaches a
@@ -418,10 +423,11 @@ static void setCoverShown(BOOL shown, BOOL animated) {
     fadeCoverMask(covers, mask, 0, animated, nil);
 }
 
+static BOOL stillWanted(void);
+
 // The Visualizer's Poster or Cut is showing a line, whose type then owns the cover's place (PlayerVisualiser.m).
 static BOOL sg_stageTakesCover;
 
-// The cover shows unless a clip behind the player or a lyric stage's line takes its place.
 static BOOL coverWanted(void) {
     return sg_motion == nil && !sg_stageTakesCover;
 }
@@ -431,12 +437,13 @@ BOOL SGRPlayerCoverHidden(void) {
 }
 
 BOOL SGRPlayerMotionOwnsSlot(UIView *slot) {
-    return !coverWanted() || (sg_coverClip && sg_coverClip.superview == slot);
+    return !coverWanted() || (sg_coverClip && sg_coverClip.superview == slot) || (sg_customVideo && sg_customVideo.superview == slot);
 }
 
 void SGRPlayerLyricStageTakesCover(BOOL takes) {
     if (takes == sg_stageTakesCover) return;
     sg_stageTakesCover = takes;
+    [SGCustomVideos() refresh];
     SGRPlayerCoverRolesChanged();
     setCoverShown(coverWanted(), SGRPlayerBackgroundFromArtwork(SGRPlayerBackground()));
 }
@@ -453,6 +460,7 @@ static void attachCoverClip(void);
 void SGRPlayerMotionCoverLaidOut(void) {
     setCoverShown(coverWanted(), NO);
     attachCoverClip();
+    [SGCustomVideos() refresh];
 }
 
 // The square clip goes into the cover on screen when it has none to be in: Spotify is still laying out
@@ -494,6 +502,7 @@ void SGRPlayerMotionHeaderChanged(void) { [sg_motion setNeedsLayout]; }
 
 static SGMotionFollower *sg_follower;
 
+
 static BOOL consumerVisible(void) {
     return seen(SGRPlayerField()) && SGRPlayerIsVisible();
 }
@@ -509,7 +518,7 @@ static BOOL brieflyUnseen(void) {
 // Spotify's units that are showing its music video, held weakly: one that goes without saying so lets go.
 static NSHashTable *sg_videos;
 
-static BOOL videoShowing(void) {
+BOOL SGRPlayerNativeVideoShowing(void) {
     return sg_videos.allObjects.count > 0;
 }
 
@@ -521,7 +530,7 @@ static BOOL motionAllowed(void) {
 // What Animated artwork is shown under: Animated chosen and Spotify's video not showing.
 // Video clips additionally require motionAllowed(); static full-screen stills do not.
 static BOOL animatedBackground(void) {
-    return SGRPlayerRenderedBackground() == SGRPlayerBackgroundAnimated && !videoShowing();
+    return SGRPlayerRenderedBackground() == SGRPlayerBackgroundAnimated && !SGRPlayerNativeVideoShowing() && !sg_customVideo;
 }
 
 static BOOL clipWanted(void) {
@@ -563,6 +572,9 @@ static void clear(BOOL animated) {
 }
 
 static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
+    if (sg_motion) clear(YES);
+    SGRPlayerMotionView *previous = sg_coverClip;
+    [previous stop];
     SGRPlayerMotionView *clip = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
     clip.inCover = YES;
     sg_coverClip = clip;
@@ -577,7 +589,8 @@ static void showInCover(NSString *track, NSURL *file, UIImage *poster) {
     sg_motionFile = file;
     sg_motionPoster = poster;
     attachCoverClip();
-    [clip appear:seen(clip) then:^{}];
+    if (previous && previous.superview != clip.superview) SGRPlayerCoverRolesChanged();
+    [clip appear:seen(clip) then:^{ [previous removeFromSuperview]; }];
     SGLog(@"redesign player: animated artwork %@ in the cover, %.0fx%.0f", file.lastPathComponent, poster.size.width, poster.size.height);
 }
 
@@ -642,7 +655,6 @@ static void show(NSString *track, NSURL *file) {
         if ([sg_handoverTimedOut isEqualToString:track]) sg_handoverTimedOut = nil;
         sg_shownChoice = SGAlbumCoverChoice(SGPlayerState().track.metadata[@"album_uri"], nil);
         if (inCover) {
-            clear(YES);
             showInCover(track, file, poster);
             return;
         }
@@ -731,7 +743,6 @@ void SGRPlayerStillChanged(void) {
             NSString *track = sg_shown;
             NSURL *file = sg_motionFile;
             UIImage *poster = sg_motionPoster;
-            clear(YES);
             showInCover(track, file, poster);
         }
     }
@@ -760,10 +771,13 @@ void SGRPlayerReconcileFallbackSwitches(void) {
 BOOL SGRPlayerVisualiserFallbackWanted(void) {
     // This stand-in has its own heat switch. It needs a confirmed miss, not a decoder.
     return SGRPlayerAnimatedVisualiserOn() && !SGRPlayerStillOn() && [sg_noClip isEqualToString:sg_track]
-        && consumerVisible() && animatedBackground() && !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
+        && consumerVisible() && animatedBackground()
+        && SGRResolveMotion(SGRMotionPreference(), UIAccessibilityIsReduceMotionEnabled(),
+                            NSProcessInfo.processInfo.lowPowerModeEnabled) != SGRMotionReduced;
 }
 
 void SGRPlayerMotionLyricsChanged(void) {
+    [SGCustomVideos() refresh];
     [sg_motion setBlurred:SGRPlayerPageOpen() animated:sg_motion.window != nil];
     SGRPlayerBackdropLyricsChanged();
     SGRPlayerRefreshControlsBlur();
@@ -771,13 +785,16 @@ void SGRPlayerMotionLyricsChanged(void) {
 
 static void videoSurface(id unit, BOOL attached) {
     dispatch_block_t update = ^{
-        BOOL was = videoShowing();
+        BOOL was = SGRPlayerNativeVideoShowing();
         if (attached) [sg_videos addObject:unit];
         else [sg_videos removeObject:unit];
-        if (videoShowing() == was) return;
+        if (SGRPlayerNativeVideoShowing() == was) return;
         SGLog(@"redesign player: Spotify's video %@", was ? @"gone, the clip looked up again" : @"showing, the clip away");
         // Track the surface now, but never take a clip view down inside Spotify's callback.
-        dispatch_async(dispatch_get_main_queue(), ^{ [sg_follower restart]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [SGCustomVideos() refresh];
+            [sg_follower restart];
+        });
     };
     if (NSThread.isMainThread) update(); else dispatch_async(dispatch_get_main_queue(), update);
 }
@@ -947,6 +964,20 @@ static void lifecycleChanged(NSNotificationName name) {
     if (!SGRedesignedUI()) return;
     SGRPlayerReconcileFallbackSwitches();
     sg_videos = [NSHashTable weakObjectsHashTable];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGCustomVideo *videos = SGCustomVideos();
+        [videos useCover:^UIView *{
+            if (!seen(SGRPlayerField()) || !SGRPlayerIsVisible() || SGRPlayerNativeVideoShowing() || sg_stageTakesCover || SGRPlayerPageOpen()) return nil;
+            return SGRPlayerShowingCover();
+        } motionChanged:^(UIView *video) {
+            sg_customVideo = video;
+            if (video && (sg_motion || sg_coverClip)) clear(NO);
+            SGRPlayerCoverRolesChanged();
+            [sg_follower restart];
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerVisibilityDidChangeNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) { [videos refresh]; }];
+    });
     // Here rather than on the clip's view, which is gone while they hold it off: the track is walked again
     // as these conditions change. Power and thermal state can be reported off the main thread, which must not wait for main
     // (AGENTS.md), so the observer takes it where it is posted and hops.

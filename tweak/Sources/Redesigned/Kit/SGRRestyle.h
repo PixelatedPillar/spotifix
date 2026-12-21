@@ -19,7 +19,9 @@ NSString *SGRFirstLabelText(UIView *root);
 // First image-bearing image view at least 80pt wide, depth first; otherwise the first empty one that wide.
 UIImageView *SGRHeaderArtworkIn(UIView *root);
 // A page's large-title label, retained under key and reattached when needed. Text and layout stay local.
+static NSString *const SGRLargeTitleIdentifier = @"SGR.LargeTitle";
 UILabel *SGRLargeTitleIn(UIView *host, const void *key);
+void SGRRefreshLargeTitles(void);
 // Empty-mask suppression, without changing UIView.hidden or Spotify's layout. Conceal additionally hides
 // the layer; blank keeps collection views laying out and creating their cells.
 void SGRBlankView(UIView *view);
@@ -52,6 +54,7 @@ void SGRMonospacedDigits(UILabel *label);
 // (12 pt, it follows the text size), a dim translucent white as the Music app's times are, with a real minus sign in
 // place of the hyphen before the time left. Kept through Spotify's own setters as the digits are. Idempotent.
 void SGRTimeLabelStyle(UILabel *label, BOOL brighter);
+void SGRRefreshBackdropInk(void);
 // While `lit` is YES the label's ink is left to the caller (a scrub turns the times white); NO takes it back at the
 // next pass of Spotify's setters. Only for a label SGRTimeLabelStyle was given.
 void SGRTimeLabelLit(UILabel *label, BOOL lit);

@@ -2,9 +2,12 @@
 // for its bottom to sit SGRHeaderInfoBottom above the view's.
 #import "Core/SGCore.h"
 #import "SGRHeaderInfo.h"
+#import "SGRHeroVeil.h"
 #import "SGRActionRow.h"
 #import "SGRRestyle.h"
+#import "SGRStretchHero.h"
 #import "SGRTokens.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 
 const CGFloat SGRHeaderInfoBottom = 14;
@@ -51,8 +54,8 @@ static BOOL accentPlay(void) {
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
-// Round Play: the row as tall as the circle, and the round buttons either side this far off it.
-static const CGFloat kRoundRow = 64, kRoundSpacing = 20;
+// Round Play: the row as tall as the circle, the Music app's artist Play, and the round buttons either side this far off it.
+static const CGFloat kRoundRow = 72, kRoundSpacing = 20;
 // The pinned top bar under the top safe area, how far past its line the content goes before it is clipped, and how
 // far under the line the clip fades in, clear at the line and opaque from there.
 static const CGFloat kTopBar = 44, kUnderBar = 0.5, kBarFade = 14;
@@ -141,14 +144,15 @@ static BOOL setText(UILabel *label, NSString *text) {
     return YES;
 }
 
-// The most a title picture takes: a share of the text's width, and a height near three lines of the title.
-static const CGFloat kLogoWidthShare = 0.8, kLogoMaxHeight = 64;
+// The most a title picture takes: a share of the text's width, and a height near two and a half lines of the artist's
+// Large Title, the wordmark's weight on the Music app's hero.
+static const CGFloat kLogoWidthShare = 0.9, kLogoMaxHeight = 100;
 static const NSUInteger kMeasuredWidths = 3;
 typedef struct { CGSize slot; CGRect pixels, visible; } LogoLayout;
 static LogoLayout logoLayout(CGSize master, CGRect ink, SGArtistLogoAdjustments a, CGFloat text) {
     CGRect crop = a.trim ? ink : CGRectMake(0, 0, 1, 1);
     CGFloat w = master.width * crop.size.width, h = master.height * crop.size.height;
-    CGFloat cap = text * kLogoWidthShare;
+    CGFloat cap = floor(text * kLogoWidthShare);
     if (w <= 0 || h <= 0 || cap <= 0) return (LogoLayout){};
     CGFloat fit = MIN(cap / w, kLogoMaxHeight / h) * a.scale;
     CGSize slot = CGSizeMake(MIN(cap, ceil(w * fit)), MIN(kLogoMaxHeight, ceil(h * fit + 2 * fabs(a.offsetY))));
@@ -158,6 +162,31 @@ static LogoLayout logoLayout(CGSize master, CGRect ink, SGArtistLogoAdjustments 
     CGRect marked = CGRectMake(pixels.origin.x + ink.origin.x * pixels.size.width,
         pixels.origin.y + ink.origin.y * pixels.size.height, ink.size.width * pixels.size.width, ink.size.height * pixels.size.height);
     return (LogoLayout){slot, pixels, CGRectIntersection((CGRect){CGPointZero,slot}, marked)};
+}
+
+// Normalization gives even an opaque JPEG an alpha channel. Compare premultiplied ink with its own alpha.
+static BOOL whiteCutout(UIImage *image) {
+    if (!image.CGImage) return NO;
+    enum { side = 64, fringeAlpha = 32 };
+    const CGFloat whiteFloor = 0.90, neutralSpread = 0.05;
+    uint8_t pixels[side * side][4] = {};
+    CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(pixels, side, side, 8, side * 4, rgb,
+        kCGBitmapByteOrder32Big | (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(rgb);
+    if (!ctx) return NO;
+    CGContextDrawImage(ctx, CGRectMake(0, 0, side, side), image.CGImage);
+    CGContextRelease(ctx);
+    BOOL clear = NO, ink = NO;
+    for (NSUInteger i = 0; i < side * side; i++) {
+        const uint8_t *p = pixels[i];
+        if (!p[3]) clear = YES;
+        if (p[3] < fringeAlpha) continue;
+        int low = MIN(p[0], MIN(p[1], p[2])), high = MAX(p[0], MAX(p[1], p[2]));
+        if (low < p[3] * whiteFloor || high - low > p[3] * neutralSpread) return NO;
+        ink = YES;
+    }
+    return clear && ink;
 }
 
 static BOOL visibleInk(UIImage *image, LogoLayout layout, CGFloat scale) {
@@ -277,6 +306,39 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     }];
 }
 
+@interface SGRPlaylistHero : UIView
+@property (nonatomic, readonly) BOOL squareOnly;
+@property (nonatomic, readonly) CGFloat dissolveHeight;
+@end
+
+static BOOL fullBleed(UIView *hero) {
+    if ([hero isKindOfClass:objc_lookUpClass("SGRPlaylistHero")]) return !((SGRPlaylistHero *)hero).squareOnly;
+    return [hero isKindOfClass:objc_lookUpClass("SGRStretchHero")] && ((SGRStretchHero *)hero).dissolves;
+}
+
+BOOL SGRHeroCoversStatusBar(UIView *hero) {
+    UIWindow *window = hero.window;
+    if (!window || hero.hidden || hero.alpha <= 0 || !fullBleed(hero)) return NO;
+    CGRect frame = [hero convertRect:hero.bounds toView:window];
+    // Converting through the playlist's fractional header offsets can leave a positive residue at y=0.
+    CGFloat scale = hero.traitCollection.displayScale;
+    return !CGRectIsEmpty(frame) && round(CGRectGetMinY(frame) * scale) <= 0 &&
+        CGRectGetMaxY(frame) >= window.safeAreaInsets.top;
+}
+
+static UIView *fullBleedBehind(UIView *info) {
+    for (UIView *host = info.superview; host && host != info.window; host = host.superview) {
+        if ([host isKindOfClass:UIImageView.class] && ((UIImageView *)host).image) return host;
+        for (UIView *child in host.subviews) {
+            UIView *hero = child;
+            if ([child.accessibilityIdentifier isEqual:@"_backgroundViewContainer"])
+                hero = child.subviews.firstObject.subviews.firstObject;
+            if (fullBleed(hero)) return hero;
+        }
+    }
+    return nil;
+}
+
 @interface SGRHeaderInfo () <UIGestureRecognizerDelegate>
 @end
 
@@ -305,7 +367,10 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     BOOL _placedRTL;
     NSUInteger _placedCount;
     UIImage *_titleImage;   // what the title's place is laid out for; the logo keeps its picture while it fades out
+    NSNumber *_whiteCutout;
     SGRMirrorButton *_shuffle, *_trailing;
+    // Shuffle's place holds the page's own button (-showLeadingSymbol:label:action:).
+    BOOL _leadingOwn;
     SGRPlayCapsule *_play;
     __weak UIView *_creatorLink;
     // The lines measured at each text width a pass asks at (-sgr_linesAt:). Emptied when what they are measured from
@@ -316,7 +381,12 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     CAGradientLayer *_barClip;
     BOOL _clipsUnderBar;
     __weak UIScrollView *_clipScroll;
+    __weak UIView *_clipPage;
+    __weak UIView *_clipHero;
+    BOOL _coversStatusBar;
+    CGFloat _collapsed;
     BOOL _beside, _besideFonts;
+    BOOL _themed;
     // Laid out once at a size: until then every pass runs outside any animation (-layoutSubviews).
     BOOL _laidOut;
     __weak UIView *_besideMore, *_besideDownload;
@@ -328,11 +398,11 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _lines = [NSMutableDictionary dictionary];
-    _title = infoLabel(self, SGRInfoTitle, SGRPrimary(), 2, NSTextAlignmentCenter);
+    _title = infoLabel(self, SGRInfoTitle, UIColor.whiteColor, 2, NSTextAlignmentCenter);
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
-    _creator = infoLabel(self, SGRInfoCreator, SGRSecondary(), 1, NSTextAlignmentCenter);
-    _length = infoLabel(self, SGRInfoLength, SGRSecondary(), 1, NSTextAlignmentCenter);
-    _about = infoLabel(self, SGRInfoAbout, SGRSecondary(), 2, NSTextAlignmentNatural);
+    _creator = infoLabel(self, SGRInfoCreator, SGRStockSecondary(), 1, NSTextAlignmentCenter);
+    _length = infoLabel(self, SGRInfoLength, SGRStockSecondary(), 1, NSTextAlignmentCenter);
+    _about = infoLabel(self, SGRInfoAbout, SGRStockSecondary(), 2, NSTextAlignmentNatural);
     _picture = [UIImageView new];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
@@ -348,11 +418,76 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     _play = [[SGRPlayCapsule alloc] initWithFrame:CGRectZero];
     [self sgr_fillPlay];
     _trailing = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_refreshButtons:)
+                                              name:SGRHeaderButtonsDidChangeNotification object:nil];
+    [self sgr_refreshButtons:nil];
     for (UIView *button in @[_shuffle, _play, _trailing]) {
         button.hidden = YES;
         [self addSubview:button];
     }
     return self;
+}
+
+- (void)sgr_refreshButtons:(NSNotification *)note {
+    BOOL flat = SGFlag(SGRKeyFlatHeaderButtons, NO);
+    [_shuffle setFlat:flat];
+    [_trailing setFlat:flat];
+}
+
+- (void)sgr_styleLogo:(SGRThemePalette *)palette {
+    if (!_titleImage) return;
+    BOOL original = _adjustments.tint == SGArtistLogoTintOriginal;
+    BOOL adapt = original && palette.style == UIUserInterfaceStyleLight;
+    if (adapt && !_whiteCutout) _whiteCutout = @(whiteCutout(_titleImage));
+    BOOL darkInk = adapt && _whiteCutout.boolValue;
+    UIImageRenderingMode mode = original && !darkInk
+        ? UIImageRenderingModeAlwaysOriginal : UIImageRenderingModeAlwaysTemplate;
+    UIColor *ink = _adjustments.tint == SGArtistLogoTintAccent ? (palette.accent ?: SGRAccent())
+                                                             : (darkInk ? palette.primary : UIColor.whiteColor);
+    if (SGRThemeStyle && self.window) SGRThemeStyle(_logoPixels, mode == UIImageRenderingModeAlwaysTemplate ? ink : nil, nil);
+    if (![_logoPixels.tintColor isEqual:ink]) _logoPixels.tintColor = ink;
+    if (_logoPixels.image.renderingMode != mode || _logoPixels.image.CGImage != _titleImage.CGImage)
+        _logoPixels.image = [_titleImage imageWithRenderingMode:mode];
+}
+
+- (void)sgr_refreshTheme {
+    if (!self.window) return;
+    SGRThemePalette *palette = SGRThemeForPage(@"detail");
+    if (palette) {
+        UIView *hero = _beside || self.artistControls ? nil : fullBleedBehind(self);
+        CGRect cover = hero && !hero.hidden && hero.alpha > 0 ? [hero convertRect:hero.bounds toView:self] : CGRectNull;
+        if (palette.style == UIUserInterfaceStyleLight && !CGRectIsNull(cover) && fullBleed(hero)) {
+            // The page field dominates below the midpoint of the playlist's symmetric dissolve.
+            CGFloat fade = [hero isKindOfClass:objc_lookUpClass("SGRPlaylistHero")]
+                ? MIN(cover.size.height, ((SGRPlaylistHero *)hero).dissolveHeight) / 2 : SGRHeaderInfoTitleRise;
+            cover.size.height = MAX(0, cover.size.height - fade);
+        }
+        for (UILabel *line in @[_title, _creator, _length, _about]) {
+            BOOL overArt = CGRectContainsPoint(cover, line.center);
+            UIColor *ink = line == _title ? (overArt ? UIColor.whiteColor : palette.primary)
+                                         : (overArt ? SGRStockSecondary() : palette.secondary);
+            SGRThemeStyle(line, ink, nil);
+        }
+    } else if (_themed) {
+        _title.textColor = UIColor.whiteColor;
+        _creator.textColor = _length.textColor = _about.textColor = SGRStockSecondary();
+    }
+    if (!_themed && palette) [self sgr_updateHeroStatus];
+    _themed = palette != nil;
+    [self sgr_styleLogo:palette];
+    if (self.artistControls) {
+        _trailing.onGlyphColor = palette.accent;
+        [_trailing refreshSymbolTint];
+        if (_leadingOwn) [_shuffle refreshSymbolTint];
+        return;
+    }
+    UIColor *primary = palette.primary ?: SGRPrimary();
+    UIColor *accent = palette.accent ?: SGRAccent();
+    if (![_shuffle.glyphColor isEqual:primary] || ![_shuffle.onGlyphColor isEqual:accent]) {
+        _shuffle.glyphColor = primary;
+        _shuffle.onGlyphColor = accent;
+        if (_shuffle.source) [_shuffle feedFrom:_shuffle.source];
+    }
 }
 
 - (BOOL)sgr_coverBeside { return _beside; }
@@ -623,6 +758,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
         _inkAtWidth = [NSMutableDictionary dictionary];
         [self addSubview:_logo];
     }
+    if (_titleImage != image) _whiteCutout = nil;
     _titleImage = image;
     _ink = rect;
     _adjustments = a;
@@ -630,8 +766,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     [_inkAtWidth removeAllObjects];
     if (image) {
         if (!_logoPixels.image) [UIView performWithoutAnimation:^{ self->_logo.frame = self->_title.frame; }];
-        _logoPixels.tintColor = a.tint == SGArtistLogoTintWhite ? UIColor.whiteColor : SGRAccent();
-        _logoPixels.image = [image imageWithRenderingMode:a.tint == SGArtistLogoTintOriginal ? UIImageRenderingModeAlwaysOriginal : UIImageRenderingModeAlwaysTemplate];
+        [self sgr_styleLogo:SGRThemeForPage(@"detail")];
     } else if (!_showingLogo) _logoPixels.image = nil;
     [self setNeedsLayout];
     if (_titleGeometryChanged) _titleGeometryChanged();
@@ -649,8 +784,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     [self sgr_logoActions];
     if (show) _logo.hidden = NO;
     void (^fade)(void) = ^{
-        self->_logo.alpha = show ? 1 : 0;
-        self->_title.alpha = show ? 0 : 1;
+        self->_logo.alpha = show ? 1 - self->_collapsed : 0;
+        self->_title.alpha = show ? 0 : 1 - self->_collapsed;
     };
     void (^faded)(BOOL) = ^(BOOL finished) {
         if (self->_showingLogo) return;
@@ -919,6 +1054,21 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     [self setNeedsLayout];
 }
 
+- (void)showLeadingSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action {
+    BOOL own = action != nil;
+    [_shuffle showSymbol:symbol label:label action:action];
+    if (own == _leadingOwn) return;
+    _leadingOwn = own;
+    if (_shuffle.hidden == own) _shuffle.hidden = !own;
+    [self setNeedsLayout];
+}
+
+- (void)setArtistControls:(BOOL)artistControls {
+    _artistControls = artistControls;
+    _shuffle.muted = _trailing.muted = artistControls;
+    _play.systemGlyph = artistControls;
+}
+
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor {
     _trailing.fallbackGlyph = trailingFallback;
@@ -927,7 +1077,8 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
         _trailing.stateOffSymbol = self.trailingOffSymbol;
         _trailing.stateOnSymbol = self.trailingOnSymbol;
     }
-    if (shuffle) [_shuffle feedFrom:shuffle];
+    if (_leadingOwn) shuffle = nil;
+    else if (shuffle) [_shuffle feedFrom:shuffle];
     if (play) {
         if (playColor && playInPageColour()) _play.contentColor = playColor;
         // The accent as it is now: Automatic moves it with the page.
@@ -944,7 +1095,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 
     BOOL changed = NO;
     NSArray<UIView *> *buttons = @[_shuffle, _play, _trailing];
-    NSArray<NSNumber *> *shown = @[@(shuffle != nil), @(play != nil), @(trailing != nil)];
+    NSArray<NSNumber *> *shown = @[@(_leadingOwn || shuffle != nil), @(play != nil), @(trailing != nil)];
     for (NSUInteger i = 0; i < buttons.count; i++) {
         BOOL hide = !shown[i].boolValue;
         if (buttons[i].hidden != hide) {
@@ -990,15 +1141,31 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
     return _roundPlay ? kRoundRow : SGRActionHeight;
 }
 
-- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll {
+- (void)sgr_updateHeroStatus {
+    if (!SGRThemeHeaderCoverageChanged || !self.window) return;
+    BOOL covered = SGRHeroCoversStatusBar(_clipHero);
+    if (_coversStatusBar == covered) return;
+    _coversStatusBar = covered;
+    SGRThemeHeaderCoverageChanged(_clipPage);
+}
+
+- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll onPage:(UIView *)page hero:(UIView *)hero {
+    if (_clipHero != hero) {
+        Class stretch = objc_lookUpClass("SGRStretchHero");
+        SGRStretchHero *old = [_clipHero isKindOfClass:stretch] ? (id)_clipHero : nil;
+        if (old.statusInfo == self) old.statusInfo = nil;
+        _clipHero = hero;
+        if ([hero isKindOfClass:stretch]) ((SGRStretchHero *)hero).statusInfo = self;
+    }
+    if (_clipPage != page) _coversStatusBar = NO;
+    _clipPage = page;
     if (scroll != _clipScroll) {
         [_clipScroll removeObserver:self forKeyPath:@"contentOffset" context:kClipScrollContext];
         _clipScroll = scroll;
         [scroll addObserver:self forKeyPath:@"contentOffset" options:0 context:kClipScrollContext];
     }
     _clipsUnderBar = scroll != nil;
-    if (_clipsUnderBar) [self clipUnderTopBar];
-    else if (_barClip && self.layer.mask == _barClip) self.layer.mask = nil;
+    [self clipUnderTopBar];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -1010,13 +1177,39 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root) {
 }
 
 - (void)clipUnderTopBar {
+    [self sgr_updateHeroStatus];
     CALayer *mask = self.layer.mask;
     if (mask && mask != _barClip) return;
     UIWindow *window = self.window;
-    CGFloat line = [self convertPoint:CGPointMake(0, window.safeAreaInsets.top + kTopBar) fromView:nil].y;
-    BOOL under = window && line - _contentTop >= kUnderBar;
+    UILabel *compact = _compactTitle;
+    CGFloat bottom = compact ? [compact convertPoint:CGPointMake(0, CGRectGetMaxY(compact.bounds)) toView:nil].y
+                             : window.safeAreaInsets.top + kTopBar;
+    CGFloat line = [self convertPoint:CGPointMake(0, bottom) fromView:nil].y;
+    BOOL active = window && _clipsUnderBar && _laidOut;
+    CGFloat remaining = _contentTop - line;
+    BOOL enabled = !compact || SGEnabled(SGRKeyPageTitleWhenScrolled);
+    BOOL under = active && (enabled ? -remaining >= kUnderBar : remaining < kBarFade);
+    CGFloat collapsed = 0;
+    if (active && enabled) {
+        CGFloat scrolled = _clipScroll.contentOffset.y + _clipScroll.adjustedContentInset.top - _reservedTopInset;
+        // A short header has less than a bar's height to travel before its title reaches the clip.
+        CGFloat span = compact ? MIN(kTopBar, remaining + scrolled) : kTopBar;
+        if (!compact || scrolled > 0) collapsed = remaining <= 0 ? 1 : SGRHeroVeilRamp(1 - remaining / span);
+    }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    if (_collapsed != collapsed || (compact && compact.alpha != collapsed)) {
+        _collapsed = collapsed;
+        [UIView performWithoutAnimation:^{
+            self->_title.alpha = self->_showingLogo ? 0 : 1 - collapsed;
+            self->_logo.alpha = self->_showingLogo ? 1 - collapsed : 0;
+            compact.alpha = collapsed;
+            compact.accessibilityElementsHidden = collapsed == 0;
+            compact.isAccessibilityElement = collapsed > 0;
+            self->_titleTarget.userInteractionEnabled = collapsed < 1;
+        }];
+    }
+    SGRSetPinnedTitleProgress(_clipPage, collapsed);
     if (!under) {
         if (mask) self.layer.mask = nil;
     } else {
@@ -1094,6 +1287,11 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    if (self.window) [self sgr_updateHeroStatus];
+    else _coversStatusBar = NO;
+    if (SGRThemeEnabled() || _themed) [self sgr_refreshTheme];
+    UIView *page = _compactTitle.superview;
+    if (page && ![self isDescendantOfView:page]) SGRDetachCompactTitle(page, self);
     if (_titleOwnerMoved) _titleOwnerMoved();
 }
 - (void)didMoveToSuperview {
@@ -1213,7 +1411,7 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
     if (narrow) playWidth = row;
     if (_roundPlay) {
         // The circle the row's height; the round buttons level with its middle.
-        CGFloat side = SGRGlassCircleSize, level = y + round((row - side) / 2);
+        CGFloat side = SGRActionHeight, level = y + round((row - side) / 2);
         CGRect play = CGRectMake(round((width - row) / 2), y, row, row);
         _play.frame = play;
         _shuffle.frame = CGRectMake(CGRectGetMinX(play) - kRoundSpacing - side, level, side, side);
@@ -1255,6 +1453,7 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
         _about.frame = CGRectMake(inset, y, text, ceil([self sgr_sizeOf:_about width:text].height));
     }
     if (_clipsUnderBar) [self clipUnderTopBar];
+    if (SGRThemeEnabled() || _themed) [self sgr_refreshTheme];
 }
 
 @end

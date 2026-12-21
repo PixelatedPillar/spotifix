@@ -10,7 +10,10 @@
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "Shared/Haptics/Haptics.h"
 #import <objc/runtime.h>
+static uint64_t tickNS;
+#define clock_gettime_nsec_np(clock) (tickNS += NSEC_PER_MSEC)
 #import "player-state.inc"
+#undef clock_gettime_nsec_np
 
 #define CHECK(value) do { if (!(value)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #value); exit(1); } } while (0)
 
@@ -40,6 +43,216 @@ static NSUInteger countedMetadataReads;
 @dynamic sleepTimer, position, positionAsOfTimestamp;
 @dynamic timestamp, playbackSpeed, duration, reverse;
 @end
+
+@interface SPTPlayerOptions ()
+@property (nonatomic, readwrite) BOOL shufflingContext;
+@end
+@implementation SPTPlayerOptions
+@dynamic repeatingContext, repeatingTrack;
+@end
+
+@interface RatedState : SPTPlayerState
+@property (nonatomic) double rate, seconds;
+@end
+@implementation RatedState
+- (double)playbackSpeed { return self.rate; }
+- (double)position { return self.seconds; }
+@end
+
+@interface ReportOnly : NSObject
+@property (nonatomic) NSUInteger reports;
+@end
+@implementation ReportOnly
+- (void)playerStateDidReport:(SPTPlayerState *)value { self.reports++; }
+@end
+
+@interface NextOnly : NSObject
+@property (nonatomic) NSUInteger updates;
+@end
+@implementation NextOnly
+- (void)playerUpNextDidChange:(SPTPlayerState *)value { self.updates++; }
+@end
+
+@interface ChangeOnly : NSObject <SGPlayerStateObserver>
+@property (nonatomic) NSUInteger changes;
+@end
+@implementation ChangeOnly
+- (void)playerStateDidChange:(SPTPlayerState *)value { self.changes++; }
+@end
+
+@interface PublicationProbe : NSObject <SGPlayerStateObserver>
+@property (nonatomic, copy) void (^record)(NSString *, SPTPlayerState *);
+@property (nonatomic) NSUInteger queries;
+@end
+@implementation PublicationProbe
+- (BOOL)respondsToSelector:(SEL)selector {
+    if (selector == @selector(playerStateDidReport:) || selector == @selector(playerUpNextDidChange:) ||
+        selector == @selector(playerStateDidChange:)) _queries++;
+    return [super respondsToSelector:selector];
+}
+- (void)playerStateDidReport:(SPTPlayerState *)value { self.record(@"R", value); }
+- (void)playerUpNextDidChange:(SPTPlayerState *)value { self.record(@"N", value); }
+- (void)playerStateDidChange:(SPTPlayerState *)value { self.record(@"C", value); }
+@end
+
+static void checkPublications(void) {
+    // Observer dispatch itself allocates; audit only the identity/recording path.
+    NSString *source = [NSString stringWithContentsOfFile:@"../../tweak/Sources/Shared/Player/PlayerState.x"
+                                                encoding:NSUTF8StringEncoding error:nil];
+    NSString *identity = [[source componentsSeparatedByString:@"static BOOL updateStateIdentity("].lastObject
+        componentsSeparatedByString:@"\n}"].firstObject;
+    CHECK(identity.length);
+    for (NSString *operation in @[@" alloc]", @" new]", @"Format:", @"@\"", @"@(", @"malloc(", @"calloc("])
+        CHECK(![identity containsString:operation]);
+    NSMutableString *events = [NSMutableString string];
+    __weak PublicationProbe *released;
+    RatedState *value = [RatedState new];
+    value.rate = 1.;
+    @autoreleasepool {
+        PublicationProbe *probe = [PublicationProbe new];
+        released = probe;
+        probe.record = ^(NSString *event, SPTPlayerState *snapshot) { [events appendString:event]; };
+        SGAddPlayerStateObserver(nil);
+        SGAddPlayerStateObserver(probe);
+        SGAddPlayerStateObserver(probe);
+        publish([SPTPlayerState new]);
+        CHECK([events isEqual:@"RC"]);
+        NSString *(^deliver)(void) = ^{
+            [events setString:@""];
+            publish(value);
+            return events;
+        };
+        CHECK([deliver() isEqual:@"R"]);
+        ReportOnly *reports = [ReportOnly new];
+        NextOnly *next = [NextOnly new];
+        ChangeOnly *changes = [ChangeOnly new];
+        probe.record = ^(NSString *event, SPTPlayerState *snapshot) {
+            [events appendString:event];
+            if ([event isEqual:@"R"]) {
+                SGAddPlayerStateObserver((id)reports);
+                SGAddPlayerStateObserver((id)next);
+                SGAddPlayerStateObserver(changes);
+            }
+        };
+        value.track = [SPTPlayerTrack new];
+        value.track.URI = [NSURL URLWithString:@"spotify:track:a"];
+        CHECK([deliver() isEqual:@"RNC"]);
+        CHECK(reports.reports == 0 && next.updates == 1 && changes.changes == 1);
+        probe.record = ^(NSString *event, SPTPlayerState *snapshot) { [events appendString:event]; };
+        NSMutableString *uri = [@"spotify:track:a" mutableCopy];
+        value.track.URI = uri;
+        CHECK([deliver() isEqual:@"R"]);
+        CHECK(reports.reports == 1 && next.updates == 1 && changes.changes == 1);
+        [uri appendString:@"b"];
+        CHECK([deliver() isEqual:@"RNC"]);
+        [uri appendString:@"c"];
+        CHECK([deliver() isEqual:@"RNC"]);
+        value.track.URI = nil;
+        CHECK([deliver() isEqual:@"RNC"]);
+        SPTPlayerTrack *future = [SPTPlayerTrack new];
+        future.URI = [NSURL URLWithString:@"spotify:track:b"];
+        value.future = @[future];
+        CHECK([deliver() isEqual:@"RN"]);
+        future.URI = @"spotify:track:b";
+        CHECK([deliver() isEqual:@"R"]);
+        future.URI = @"spotify:track:c";
+        CHECK([deliver() isEqual:@"RN"]);
+        value.contextURI = [NSURL URLWithString:@"spotify:album:a"];
+        CHECK([deliver() isEqual:@"RC"]);
+        value.contextURI = @"spotify:album:a";
+        CHECK([deliver() isEqual:@"R"]);
+        value.contextURI = nil;
+        CHECK([deliver() isEqual:@"RC"]);
+        CHECK([SGPlaybackTransitionDiagnostics() isEqual:@"(none)\n"]);
+        value.isPaused = YES;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.isPlaying = YES;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.isLoading = YES;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.options = [SPTPlayerOptions new];
+        CHECK([deliver() isEqual:@"R"]);
+        value.options.shufflingContext = YES;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.rate = 1.25;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.rate = nextafter(1.25, 2.);
+        CHECK([deliver() isEqual:@"RC"]);
+        value.rate = -0.;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.rate = 0.;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.rate = NAN;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.rate = -NAN;
+        CHECK([deliver() isEqual:@"R"]);
+        value.rate = 1.;
+        CHECK([deliver() isEqual:@"RC"]);
+        value.track.metadata = @{@"title": @"updated"};
+        CHECK([deliver() isEqual:@"R"]);
+        probe.queries = 0;
+        for (int i = 1; i <= 100; i++) {
+            value.seconds = i;
+            CHECK([deliver() isEqual:@"R"]);
+        }
+        CHECK(probe.queries == 0);
+        CHECK(tickNS == 10 * NSEC_PER_MSEC);
+        CHECK([SGPlaybackTransitionDiagnostics() isEqual:
+            @"+0ms paused=1 playing=0 loading=0 shuffling=0 speed=1\n"
+             "+1ms paused=1 playing=1 loading=0 shuffling=0 speed=1\n"
+             "+2ms paused=1 playing=1 loading=1 shuffling=0 speed=1\n"
+             "+3ms paused=1 playing=1 loading=1 shuffling=1 speed=1\n"
+             "+4ms paused=1 playing=1 loading=1 shuffling=1 speed=1.25\n"
+             "+5ms paused=1 playing=1 loading=1 shuffling=1 speed=1.2500000000000002\n"
+             "+6ms paused=1 playing=1 loading=1 shuffling=1 speed=-0\n"
+             "+7ms paused=1 playing=1 loading=1 shuffling=1 speed=0\n"
+             "+8ms paused=1 playing=1 loading=1 shuffling=1 speed=nan\n"
+             "+9ms paused=1 playing=1 loading=1 shuffling=1 speed=1\n"]);
+        for (int rate = 2; rate <= 70; rate++) {
+            value.rate = rate;
+            CHECK([deliver() isEqual:@"RC"]);
+        }
+        NSArray *rows = [SGPlaybackTransitionDiagnostics() componentsSeparatedByString:@"\n"];
+        CHECK(rows.count == 65 && [rows.lastObject isEqual:@""]);
+        for (int i = 0; i < 64; i++) {
+            NSString *expected = [NSString stringWithFormat:@"+%dms paused=1 playing=1 loading=1 shuffling=1 speed=%d", i, i + 7];
+            CHECK([rows[i] isEqual:expected]);
+        }
+    }
+    CHECK(!released);
+    [events setString:@""];
+    publish([SPTPlayerState new]);
+    CHECK(!events.length);
+}
+
+static void checkSupersession(NSString *stage, NSString *expected) {
+    publishFrom(nil, [SPTPlayerState new]);
+    uint64_t before = tickNS;
+    SPTPlayerState *outer = [SPTPlayerState new], *inner = [SPTPlayerState new];
+    outer.isPaused = YES;
+    inner.isPlaying = YES;
+    outer.track = [SPTPlayerTrack new];
+    outer.track.URI = @"spotify:track:outer";
+    inner.track = [SPTPlayerTrack new];
+    inner.track.URI = [@"spotify:track:inner" stringByAppendingString:stage];
+    NSMutableString *events = [NSMutableString string];
+    __attribute__((objc_precise_lifetime)) NSArray *probes = @[[PublicationProbe new], [PublicationProbe new]];
+    __block BOOL nested = NO;
+    for (PublicationProbe *probe in probes) {
+        probe.record = ^(NSString *event, SPTPlayerState *snapshot) {
+            [events appendString:snapshot == outer ? event : event.lowercaseString];
+            if (!nested && [event isEqual:stage]) {
+                nested = YES;
+                publishFrom(nil, inner);
+            }
+        };
+        SGAddPlayerStateObserver(probe);
+    }
+    publishFrom(nil, outer);
+    CHECK([events isEqual:expected] && SGPlayerState() == inner);
+    CHECK(tickNS - before == ([stage isEqual:@"C"] ? 2 : 1) * NSEC_PER_MSEC);
+    CHECK([SGPlaybackTransitionDiagnostics() hasSuffix:@" paused=0 playing=1 loading=0 shuffling=0 speed=1\n"]);
+}
 
 static SPTPlayerState *state;
 static __weak id<SGPlayerStateObserver> observer;
@@ -756,7 +969,7 @@ static void checkArtistReleases(BOOL seed) {
         @"url":@"https://fixture.invalid/portrait.png", @"width":@30, @"height":@40}}}];
     artistReleases = seed ? @[@{@"attributes":@{@"name":@"First"}}, @{@"attributes":@{@"name":@"Second"}}] : nil;
     __block BOOL finished = NO;
-    SGMotionArtistArtwork(@"Fixture Artist", @[@"First", @"Second"], 720, YES, NO,
+    SGMotionArtistArtwork(nil, @"Fixture Artist", @[@"First", @"Second"], NO, 720, YES, NO,
         ^(UIImage *image, NSURL *file, SGMotionArtistArtworkOutcome outcome) {
             CHECK(image && outcome == SGMotionArtistArtworkFinished);
             finished = YES;
@@ -1502,6 +1715,7 @@ static BOOL isBlue(UIImage *image) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
+        if (argc != 3) checkPublications();
         method_exchangeImplementations(class_getClassMethod(NSLocale.class, @selector(currentLocale)),
                                        class_getClassMethod(NSLocale.class, @selector(fixtureCurrentLocale)));
         __block BOOL visible = YES;
@@ -1823,6 +2037,9 @@ int main(int argc, char **argv) {
         if (prior) [defaults setObject:prior forKey:tokenKey]; else [defaults removeObjectForKey:tokenKey];
         CHECK([NSFileManager.defaultManager removeItemAtURL:root error:nil]);
         puts("motion state: late Canvas, bounded catalog/album store and logo pixel budget passed");
-        return 0;
     }
+    @autoreleasepool { checkSupersession(@"R", @"Rrrnncc"); }
+    @autoreleasepool { checkSupersession(@"N", @"RRNrrnncc"); }
+    @autoreleasepool { checkSupersession(@"C", @"RRNNCrrnncc"); }
+    return 0;
 }

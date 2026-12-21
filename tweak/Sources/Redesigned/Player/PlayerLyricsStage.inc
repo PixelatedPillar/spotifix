@@ -42,7 +42,6 @@ static void abandonStageTurn(void);
 
 // The stage's fade outs still running, whichever turn began them, and what they fade: on screen until they end, though
 // its alpha already reads 0. Once the last one ends, what the latest turn waits for them to hide goes on.
-static NSUInteger sg_fadesOut;
 static NSCountedSet<UIView *> *sg_fadingOut;
 static void (^sg_afterFadesOut)(void);
 
@@ -52,13 +51,14 @@ static BOOL onScreen(UIView *view) {
 
 static void fadeOut(NSArray<UIView *> *views) {
     if (!sg_fadingOut) sg_fadingOut = [NSCountedSet set];
-    for (UIView *view in views) [sg_fadingOut addObject:view];
-    sg_fadesOut++;
+    NSCountedSet *batch = sg_fadingOut;
+    for (UIView *view in views) [batch addObject:view];
     SGRAnimate(SGRMotionFade, ^{
         for (UIView *view in views) view.alpha = 0;
     }, ^(BOOL finished) {
-        for (UIView *view in views) [sg_fadingOut removeObject:view];
-        if (--sg_fadesOut) return;
+        if (batch != sg_fadingOut) return;
+        for (UIView *view in views) [batch removeObject:view];
+        if (batch.count) return;
         void (^next)(void) = sg_afterFadesOut;
         sg_afterFadesOut = nil;
         if (next) next();
@@ -68,6 +68,15 @@ static void fadeOut(NSArray<UIView *> *views) {
 static void abandonStageTurn(void) {
     sg_stageTurn++;
     sg_afterFadesOut = nil;
+    sg_fadingOut = nil;
+}
+
+static void clearStage(UIView *stage) {
+    for (UIView *page in stage.subviews) {
+        [page.layer removeAnimationForKey:@"opacity"];
+        [page removeFromSuperview];
+        page.alpha = 1;
+    }
 }
 
 // One turn of the stage from `going` to `coming`.
@@ -259,8 +268,12 @@ static void switchPage(BOOL queue) {
 
 static void finishClose(UIView *host, SGRPlayerLyricsOverlay *overlay) {
     replaceCoverList(NO);
-    UIViewController *queuePage = objc_getAssociatedObject(overlay, &kQueuePageKey);
-    if (queuePage.viewIfLoaded.superview == overlay.stage) [queuePage.view removeFromSuperview];
+    clearStage(overlay.stage);
+    [overlay.thumb.layer removeAllAnimations];
+    [overlay.cover.layer removeAnimationForKey:@"cornerRadius"];
+    [overlay.stage.layer removeAllAnimations];
+    overlay.thumb.transform = overlay.stage.transform = CGAffineTransformIdentity;
+    overlay.thumb.alpha = overlay.stage.alpha = 1;
     sg_queuePage = NO;
     [overlay removeFromSuperview];
     [host setNeedsLayout];
@@ -279,7 +292,9 @@ static void setOpen(BOOL open, BOOL animated) {
         return;
     }
     NSUInteger generation = ++sg_openGeneration;
+    SGRPlayerCancelTrackMotion();
     abandonStageTurn();
+    BOOL reversing = sg_moving;
     if (!open) setAlone(NO, NO);
     // Closing from a scrolled queue page, the thumbnail flies home from where the list carried it.
     CGFloat riding = pageShift();
@@ -295,8 +310,6 @@ static void setOpen(BOOL open, BOOL animated) {
         if (!animated || !l.ok) {
             SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
             [UIView performWithoutAnimation:^{
-                [overlay.thumb.layer removeAllAnimations];
-                [overlay.stage.layer removeAllAnimations];
                 sg_preparingFade = NO;
                 placeTitleRow((SGRLyricsLayout){0});
                 fadeFloating(NO);
@@ -314,18 +327,24 @@ static void setOpen(BOOL open, BOOL animated) {
     // to or from an empty slot.
     BOOL fades = SGRPlayerMotionShowing();
     // The state it starts from, so the animation has both ends of every value and nothing jumps into it.
-    overlay.thumb.transform = open && !fades ? CGAffineTransformIdentity
-                            : CGAffineTransformConcat(away, CGAffineTransformMakeTranslation(0, open ? 0 : -riding));
-    overlay.thumb.alpha = open && fades ? 0 : 1;
-    overlay.cover.layer.cornerRadius = thumbRadius(l, fades || !open);
+    if (!reversing) {
+        overlay.thumb.transform = open && !fades ? CGAffineTransformIdentity
+                                : CGAffineTransformConcat(away, CGAffineTransformMakeTranslation(0, open ? 0 : -riding));
+        overlay.thumb.alpha = open && fades ? 0 : 1;
+        overlay.cover.layer.cornerRadius = thumbRadius(l, fades || !open);
+    }
     // Under Reduce Motion the lines only fade, without growing.
     CGAffineTransform entering = SGRReduceMotion() ? CGAffineTransformIdentity : CGAffineTransformMakeScale(kLyricsEnterScale, kLyricsEnterScale);
     if (open) {
         // Spotify's cover goes as the thumbnail appears: the same picture, whether the Kit's has been read or not.
         overlay.cover.image = thumbPicture(YES);
         SGRPlayerRefreshFieldArtwork();
-        overlay.stage.alpha = 0;
-        overlay.stage.transform = entering;
+        if (!reversing) {
+            overlay.stage.alpha = 0;
+            overlay.stage.transform = entering;
+        } else {
+            for (UIView *page in overlay.stage.subviews) [page.layer removeAnimationForKey:@"opacity"];
+        }
         fillStage(overlay, sg_queuePage, l, (SGRStageTurn){.animated = NO});
         // Spotify's cover goes the moment the redesign's own takes its place: the same picture at the
         // same size with the same corners, so there is nothing to see in the swap. Coming back it waits
@@ -356,6 +375,7 @@ static void setOpen(BOOL open, BOOL animated) {
         if (sg_open && !sg_queuePage) [overlay.madeLyrics refreshGlass];
         if (sg_open) {
             fadeFloating(!sg_wide);
+            [host setNeedsLayout];
             return;   // opened again while it was going away
         }
         finishClose(host, overlay);
@@ -367,18 +387,18 @@ static void setOpen(BOOL open, BOOL animated) {
         show();
         settled(YES);
     } else {
-        // Settled once both the layout transition and the fade are done.
-        __block NSInteger running = 2;
+        __block NSInteger running = 3;
         void (^done)(BOOL) = ^(BOOL finished) {
             if (--running == 0) settled(finished);
         };
-        SGRAnimateLayout(host, move, done);
+        SGRAnimate(SGRMotionLayout, move, done);
         SGRAnimate(SGRMotionFade, fade, done);
         sg_preparingFade = NO;
         // The lines come in behind the cover leaving, and go before it comes back.
-        [UIView animateWithDuration:open ? kLyricsIn : kLyricsOut delay:open ? kLyricsInDelay : 0
-                            options:UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionBeginFromCurrentState
-                         animations:show completion:nil];
+        [UIView animateWithDuration:open ? kLyricsIn : kLyricsOut delay:open && !reversing ? kLyricsInDelay : 0
+                            options:UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionBeginFromCurrentState |
+                                    UIViewAnimationOptionAllowUserInteraction
+                         animations:show completion:done];
     }
     if (open) restartRest();
     SGLog(@"redesign player: %@ %@, thumbnail %.0fx%.0f at %.0f,%.0f, title row up %.0f and right %.0f, stage %.0fx%.0f",
@@ -419,14 +439,16 @@ static UIViewController *queueListOf(SGRPlayerLyricsOverlay *overlay) {
 // The side column shows the lines or the queue, crossfading when animated; the one going leaves the column, so the
 // lines' display link stops while the queue shows.
 static void showSide(SGRPlayerLyricsOverlay *overlay, BOOL lyrics, BOOL animated) {
-    abandonStageTurn();
     UIView *queue = queueListOf(overlay).view;
-    UIView *showing = lyrics ? overlay.lyrics : queue, *going = lyrics ? queue : overlay.madeLyrics;
+    UIView *showing = lyrics ? overlay.lines : queue, *going = lyrics ? queue : overlay.madeLyrics;
+    showing.frame = overlay.stage.bounds;
+    if (sg_open == lyrics && showing.superview == overlay.stage) return;
+    abandonStageTurn();
+    NSUInteger turn = sg_stageTurn;
     if (showing.superview != overlay.stage) {
         showing.alpha = animated ? 0 : 1;
         [overlay.stage addSubview:showing];
     }
-    showing.frame = overlay.stage.bounds;
     showing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     BOOL changed = sg_open != lyrics;
     sg_open = lyrics;
@@ -435,9 +457,8 @@ static void showSide(SGRPlayerLyricsOverlay *overlay, BOOL lyrics, BOOL animated
         going.alpha = 0;
     };
     void (^gone)(BOOL) = ^(BOOL finished) {
-        if (animated && lyrics && sg_open) [overlay.madeLyrics refreshGlass];
-        // Shown again before the fade ended: it stays.
-        if (sg_wide && (going == queue ? !sg_open : sg_open)) return;
+        if (turn != sg_stageTurn) return;
+        if (animated && lyrics) [overlay.madeLyrics refreshGlass];
         [going removeFromSuperview];
         going.alpha = 1;
     };
@@ -493,10 +514,7 @@ static void leaveWide(UIView *host) {
     sg_wide = NO;
     sg_open = NO;
     SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
-    UIView *queue = queueListOf(overlay).view, *lines = overlay.madeLyrics;
-    [queue removeFromSuperview];
-    [lines removeFromSuperview];
-    queue.alpha = lines.alpha = 1;
+    clearStage(overlay.stage);
     [overlay removeFromSuperview];
     overlay.thumb.isAccessibilityElement = YES;
     placeColumn(host, NO);
@@ -526,6 +544,7 @@ static BOOL placeWide(UIView *host) {
     if (!sg_wide && sg_open) setOpen(NO, NO);
     placeColumn(host, YES);
     BOOL entering = !sg_wide;
+    if (entering) SGRPlayerCancelTrackMotion();
     sg_wide = YES;
     SGRPlayerLyricsOverlay *overlay = overlayIn(host);
     // The cover stands where the column wants it, untransformed, with the player's own corners.

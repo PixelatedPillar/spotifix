@@ -1,12 +1,12 @@
 // The redesign's Home page of Mod Settings: Top picks and where its cards come from, what stays on Home, and
-// one switch per shelf Home has shown lately (HomeShelves.m). Every switch is read as Home lays out, so a
-// change needs a restart (SGRestartNote). It leads with a preview of Home (Kit/SGRPagePreview.h) that follows them.
+// one switch per shelf Home has shown lately (HomeShelves.m). Startup options still need a restart.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Home.h"
+#import "SGRPageAmbientSettings.inc"
 
 #define kFirstShelf SGL(@"settings.home.shelf.first", @"First shelf")
 
@@ -216,6 +216,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         NSMutableDictionary *state = [NSMutableDictionary dictionary];
         state[SGRKeyHomeLook] = @(SGEnabled(SGRKeyHomeLook));
         state[SGRKeyHomeLayout] = @(SGInt(SGRKeyHomeLayout, SGRLayoutClassic));
+        state[SGRKeyPageAmbient] = @(SGHidden(SGRKeyPageAmbient));
         state[SGRKeyHomeShortcutGlass] = @(SGRHomeShortcutGlassStored());
         state[SGRKeyHomeTopPicks] = @(SGEnabled(SGRKeyHomeTopPicks));
         state[SGRKeyHomeTopPicksColour] = @(SGEnabled(SGRKeyHomeTopPicksColour));
@@ -277,6 +278,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         // with the cards' colors, as HomeTopPicks.x clears both.
         UIColor *wash = topShown && colour ? SGRFieldColorFor(SGRPreviewColor(topFirstCover)) : nil;
         preview.topTint = compact ? [wash colorWithAlphaComponent:0.50] : wash;
+        preview.fieldColor = on(SGRKeyPageAmbient) ? SGRFieldColorFor(SGRPreviewColor(kDJColor)) : UIColor.blackColor;
         [preview setPart:shortcuts shown:!on(SGRKeyHomeHideShortcuts)];
         [preview setPart:dj shown:!on(SGRKeyHomeHideDJ)];
         [preview setPart:suggestions shown:on(SGRKeyHomeSongSuggestions)];
@@ -292,8 +294,7 @@ UIViewController *SGRHomeSettingsPage(void) {
     NSArray<NSString *> *shelves = SGRHomeShelvesSeen();
     NSArray<NSString *> *sources = [@[kFirstShelf] arrayByAddingObjectsFromArray:shelves];
     SGModRow *from = SGMenuRow(SGL(@"settings.home.cards_from.title", @"Cards from"), sources, ^NSString *{ return SGRHomeTopPicksFrom() ?: kFirstShelf; }, ^(NSInteger index) {
-        if (index == 0) [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
-        else [NSUserDefaults.standardUserDefaults setObject:sources[(NSUInteger)index] forKey:SGRKeyHomeTopPicksFrom];
+        SGRHomeSelectShelf(index ? sources[(NSUInteger)index] : nil);
     });
     SGModRow *look = SGSwitchRow(SGL(@"settings.home.look.title", @"Home look"), SGL(@"settings.home.look.subtitle", @"Top picks and its color, and the title's glass pill; off, Home as the redesign had it"), SGRKeyHomeLook);
     SGModRow *glass = SGSwitchRow(SGL(@"settings.home.shortcut_glass.title", @"Glass shortcuts"), SGL(@"settings.home.shortcut_glass.subtitle", @"The shortcuts as tinted glass pills with bold names"), SGRKeyHomeShortcutGlass);
@@ -312,8 +313,20 @@ UIViewController *SGRHomeSettingsPage(void) {
     playing.waitsOn = SGRKeyHomeLook;
 
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
-    for (NSString *identity in shelves) [rows addObject:SGShownRow(identity, nil, SGRHomeShelfHideKey(identity))];
+    for (NSString *identity in shelves) {
+        SGModRow *row = SGShownRow(identity, nil, SGRHomeShelfHideKey(identity));
+        row.storeSwitch = ^(BOOL on) { SGRHomeSetShelfShown(identity, on); };
+        [rows addObject:row];
+    }
     if (!rows.count) [rows addObject:SGStatRow(SGL(@"settings.home.shelves.none", @"None seen yet"), ^NSString *{ return @""; })];
+    __block __weak SGModPage *owner;
+    SGModRow *restore = SGActionRow(SGL(@"settings.home.shelf.restore", @"Restore hidden shelves"), nil, ^{
+        SGRHomeSetShelfShown(nil, YES);
+        [owner.tableView reloadData];
+        [owner refreshVisibility];
+    });
+    restore.visible = ^BOOL { return SGRHomeHiddenShelves().count != 0; };
+    [rows insertObject:restore atIndex:0];
 
     NSArray<SGModRow *> *onHome = @[
         playing,
@@ -332,11 +345,13 @@ UIViewController *SGRHomeSettingsPage(void) {
     // The card's own drawing of it says what Spotify's says, not the row's longer title.
     names[SGRKeyHomeHideDJ] = SGL(@"settings.home.dj.title", @"DJ");
 
-    return SGRPagePreviewPage(SGL(@"settings.home.title", @"Home"), homePreview(shelves, names), SGRestartNote, @[
+    UIViewController *page = SGRPagePreviewPage(SGL(@"settings.home.title", @"Home"), homePreview(shelves, names), SGRestartNote, @[
         SGNotedSection(nil, @[look, glass, topPicks, from, colour, heading],
                        SGL(@"settings.home.top_picks_missing.note", @"A shelf Home does not show today leaves Top picks off until it is back.")),
-        SGSection(SGL(@"settings.home.on_home.header", @"On Home"), onHome),
+        SGSection(SGL(@"settings.home.on_home.header", @"On Home"), [onHome arrayByAddingObjectsFromArray:SGRPageAmbientRows()]),
         SGNotedSection(SGL(@"settings.home.shelves.header", @"Shelves"), rows, SGL(@"settings.home.shelves.note", @"The shelves Home has shown in the last 30 days. A shelf is known by its heading, so one "
                                          @"Spotify names differently in another language is listed again.")),
     ]);
+    owner = (SGModPage *)page;
+    return page;
 }

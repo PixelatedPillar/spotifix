@@ -13,6 +13,7 @@
 // Threading: main thread only; Spotify delivers fetches on main.
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/DJQueue.h"
@@ -24,6 +25,8 @@
 #import "Redesigned/Kit/SGRFocus.h"
 #import "PlayerMix.h"
 #import "PlayerQueue.h"
+#import "PlayerElements.h"
+#import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import <UIKit/UIGestureRecognizerSubclass.h>
@@ -37,8 +40,14 @@ static NSString *sleepDeadline(NSDate *end) {
 
 UIMenu *SGRPlayerSleepMenu(void) {
     SGSleepTimerMode mode = SGSleepTimerCurrentMode();
+    NSUInteger revision = SGSleepTimerRevision();
     NSDate *end = SGSleepTimerEnd();
     BOOL timed = mode == SGSleepTimerAtTime && end.timeIntervalSinceNow > 0;
+    // Other controls can replace a timer, and the deadline can pass while this menu is open.
+    BOOL (^current)(void) = ^BOOL {
+        if (revision != SGSleepTimerRevision() || mode != SGSleepTimerCurrentMode()) return NO;
+        return mode != SGSleepTimerAtTime || ([end isEqualToDate:SGSleepTimerEnd()] && end.timeIntervalSinceNow > 0);
+    };
     NSString *song = SGL(@"settings.player.queue.sleep.track", @"End of Song");
     NSString *album = SGL(@"settings.player.queue.sleep.album", @"End of Album or Playlist");
     NSString *status = timed ? sleepDeadline(end) : mode == SGSleepTimerEndOfTrack ? song : mode == SGSleepTimerEndOfAlbum ? album : nil;
@@ -51,15 +60,14 @@ UIMenu *SGRPlayerSleepMenu(void) {
         if (timed) {
             UIAction *extend = [UIAction actionWithTitle:SGL(@"settings.player.queue.sleep.extend", @"Add 15 minutes")
                 image:[UIImage systemImageNamed:@"plus"] identifier:@"sleep.extend" handler:^(UIAction *action) {
-                    // Control Center can change the timer while the menu is open.
-                    if ([end isEqualToDate:SGSleepTimerEnd()] && end.timeIntervalSinceNow > 0) SGSleepTimerAdd(15 * 60);
+                    if (current()) SGSleepTimerAdd(15 * 60);
                 }];
+            extend.subtitle = status;
             [active addObject:extend];
         }
         UIAction *cancel = [UIAction actionWithTitle:SGL(@"settings.player.queue.sleep.cancel", @"Cancel timer")
             image:[UIImage systemImageNamed:@"xmark"] identifier:@"sleep.cancel" handler:^(UIAction *action) {
-                if (mode == SGSleepTimerCurrentMode() && (!end || [end isEqualToDate:SGSleepTimerEnd()]))
-                    SGSetSleepTimer(SGSleepTimerOff, 0);
+                if (current()) SGSetSleepTimer(SGSleepTimerOff, 0);
             }];
         cancel.subtitle = status;
         cancel.attributes = UIMenuElementAttributesDestructive;
@@ -69,7 +77,7 @@ UIMenu *SGRPlayerSleepMenu(void) {
     BOOL playable = SGPlayerState().track != nil;
     UIAction *(^finish)(NSString *, SGSleepTimerMode) = ^UIAction *(NSString *title, SGSleepTimerMode target) {
         UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *sender) {
-            if (SGPlayerState().track) SGSetSleepTimer(target, 0);
+            if (current() && SGPlayerState().track) SGSetSleepTimer(target, 0);
         }];
         if (!playable) action.attributes = UIMenuElementAttributesDisabled;
         if (mode == target) action.state = UIMenuElementStateOn;
@@ -80,7 +88,7 @@ UIMenu *SGRPlayerSleepMenu(void) {
     for (NSNumber *minutes in @[@5, @10, @15, @30, @45, @60]) {
         NSString *title = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.minutes", @"%ld min"), (long)minutes.integerValue];
         [times addObject:[UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *action) {
-            SGSetSleepTimer(SGSleepTimerAtTime, minutes.integerValue * 60);
+            if (current()) SGSetSleepTimer(SGSleepTimerAtTime, minutes.integerValue * 60);
         }]];
     }
     section(times);
@@ -117,7 +125,17 @@ static const NSUInteger kHistoryRows = 10;
 static char kCellArtwork;
 // How long after a move a read of its revision may still be the queue before it: the post-drop read's second and
 // refreshQueue's four second deadline. Past it the move is taken as rejected.
-static const CFTimeInterval kSubmittedWait = 5;
+static const CFTimeInterval kPostMoveDelay = 1, kFetchTimeout = 4;
+static const CFTimeInterval kSubmittedWait = kPostMoveDelay + kFetchTimeout;
+#ifdef SGR_QUEUE_TEST_CLOCK
+extern CFTimeInterval queueNow(void);
+extern void queueAfter(CFTimeInterval seconds, dispatch_block_t callback);
+#else
+static inline CFTimeInterval queueNow(void) { return CACurrentMediaTime(); }
+static inline void queueAfter(CFTimeInterval seconds, dispatch_block_t callback) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), callback);
+}
+#endif
 static const CGFloat kBlendPadding = 8, kBlendGap = 6;
 // A row's cover, the Music app's list thumbnail (iOS 26, design/applemusic-gap item 22).
 static const CGFloat kCoverSide = 44;
@@ -177,11 +195,11 @@ static SGRExplicitBadgeStyle shownBadge(SPTPlayerTrack *track) {
     return style == SGRExplicitBadgeSpotify ? source : style;
 }
 
-static NSAttributedString *markedTitle(SPTPlayerTrack *track, UIFont *font, SGRExplicitBadgeStyle shown) {
+static NSAttributedString *markedTitle(SPTPlayerTrack *track, UIFont *font, SGRExplicitBadgeStyle shown, UIColor *ink) {
     if (!track.trackTitle.length || shown == SGRExplicitBadgeHidden) return nil;
     CGFloat side = ceil(font.capHeight * 1.1);
     NSTextAttachment *attachment = [NSTextAttachment new];
-    attachment.image = SGRExplicitBadgeImage(shown, side, SGRSecondary());
+    attachment.image = SGRExplicitBadgeImage(shown, side, ink);
     attachment.bounds = CGRectMake(0, (font.capHeight - side) / 2, side, side);
     NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:[track.trackTitle stringByAppendingString:@" "]];
     [title appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
@@ -203,6 +221,7 @@ static SGRQueueSource sourceOf(SPTPlayerTrack *track) {
 @interface SGRQueueGroup : NSObject
 @property (nonatomic, copy) NSString *title, *subtitle;
 @property (nonatomic, copy) NSArray<SPTPlayerTrack *> *tracks;
+@property (nonatomic, copy) NSArray<NSNumber *> *positions;
 @property (nonatomic) BOOL upcoming;
 @property (nonatomic) BOOL nowPlaying;
 // The sheet's Up Next, with its heading and the blend under it (SGRQueueUpNextHeader).
@@ -321,6 +340,7 @@ static NSString *blendInto(SPTPlayerTrack *next) {
 // they reach its top and stay there, the heading pushed out by the next one as its section ends, and the rows go out of
 // sight under them. Both are drawn over the rows in the list's scroll view.
 @property (nonatomic, strong) UIView *controls;
+@property (nonatomic, readonly) UIView *searchBar;
 @property (nonatomic, copy) void (^scrolled)(CGFloat shift);
 // Back to rest at once, unless a finger is on the list.
 - (void)goToRest;
@@ -338,7 +358,7 @@ static NSArray *reportKey(SPTPlayerState *state) {
     id revision = queueValue(state, @"queueRevision");
     if (!revision || ![SGPublishedPlayer() respondsToSelector:@selector(fetchQueue:on:)]) return nil;
     NSArray *queueKey = @[queueValue(state, @"playbackId") ?: NSNull.null, revision];
-    return @[queueKey, trackIdentity(state.track) ?: SGURIString(state.track.URI) ?: @""];
+    return @[queueKey, trackIdentity(state.track) ?: SGURIString(state.track.URI) ?: @"", SGURIString(state.contextURI) ?: @""];
 }
 
 #import "Redesigned/Player/PlayerQueueTrackCell.inc"
@@ -373,16 +393,19 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     BOOL _needsSync, _disappeared;
     BOOL _badgeRefreshPending;
     UILabel *_empty;
+    UISearchTextField *_search;
+    UITextBorderStyle _searchBorderStyle;
+    BOOL _bareSearch;
+    UIVisualEffectView *_searchMaterial;
+    UIButton *_jump;
+    NSString *_query;
     SGRQueueUpNextHeader *_upNext;
     // The sections as shown, and the blend into the first song to come.
     NSArray<SGRQueueGroup *> *_groups;
     NSString *_blendText;
-    // The Music app's list opens on the songs to come, History above them: placed so once for the song playing, and
-    // again for the next one while nobody is scrolling it.
-    NSString *_placedFor;
+    BOOL _placed;
     // The Music app's snapping between rest and History: where a drag started, and its tick.
     CGFloat _dragStart;
-    UIImpactFeedbackGenerator *_feedback;
     BOOL _hapticArmed;
     // The heading held under the toggles at the top and the section it was last set for (NSNotFound once the list
     // changed, so it is set again), the section held now (NSNotFound for none), and the line in the list's visible frame
@@ -425,6 +448,9 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     // A finger is moving a row: the list is not reloaded under it, and the queue Spotify reported meanwhile is shown once
     // it lets go.
     BOOL _reordering;
+    BOOL _collectingDrop;
+    dispatch_block_t _heldRead;
+    NSArray *(^_pendingMove)(id<SGRQueueSnapshot>);
     BOOL _movedRow, _finishingDrop, _optimisticMove;
     id _dragSnapshot;
     NSIndexPath *_dragSource, *_dragDestination;
@@ -503,10 +529,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
                                                                                              target:self action:@selector(close)];
     }
-    // From iOS 26 a sheet short of full height is Liquid Glass the system draws; a fill here would cover it. In the
-    // player's column the player's background shows through.
-    if (self.embedded) self.tableView.backgroundColor = UIColor.clearColor;
-    else if (@available(iOS 26.0, *)) self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.backgroundColor = UIColor.clearColor;
     if (_musicStyle) {
         UITableView *table = self.tableView;
         table.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -524,18 +547,19 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         table.allowsSelectionDuringEditing = YES;
         table.editing = YES;
     }
+    [self installSearch];
     _empty = [UILabel new];
-    _empty.text = SGL(@"settings.player.queue.empty", @"Nothing is playing next.");
     _empty.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
-    _empty.textColor = SGRSecondary();
+    _empty.textColor = self.embedded ? SGRSecondary() : SGRStockSecondary();
     _empty.textAlignment = NSTextAlignmentCenter;
     _empty.numberOfLines = 0;
     if (_musicStyle) {
         // With nothing to come, a message as the Music app's queue shows one: in white at 0.45, under the toggles rather than over the middle of the list (placeEmpty).
-        _empty.text = SGL(@"settings.player.queue.empty_music", @"No songs are in the queue.");
         _empty.textColor = [UIColor colorWithWhite:1 alpha:kMusicEmptyAlpha];
     }
     _upNext = [[SGRQueueUpNextHeader alloc] initWithReuseIdentifier:nil];
+    if (!self.embedded) _upNext.title.textColor = SGRStockSecondary();
+    [_upNext.blend setInk:_upNext.title.textColor];
     _covers = [NSCache new];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coversChanged:) name:SGAlbumCoverChanged object:nil];
     _coming = [NSMutableDictionary dictionary];
@@ -561,8 +585,8 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         [self suspendQueue];
         return;
     }
-    if (_reordering) return;
-    NSString *text = blendInto(_tracks.firstObject);
+    if (_reordering || _collectingDrop) return;
+    NSString *text = _query.length ? nil : blendInto(_tracks.firstObject);
     if (_musicStyle) {
         if (_blendText == text || [_blendText isEqualToString:text]) return;
         _blendText = text;
@@ -607,6 +631,13 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 }
 
 - (void)suspendQueue {
+    if (_reordering) {
+        [self finishReordering:SGRQueueDragDisappear];
+        return;
+    }
+    _heldRead = nil;
+    _pendingMove = nil;
+    [_search resignFirstResponder];
     [SGRExtraCovers() changed];
     _needsSync = YES;
     _fetchGeneration++;
@@ -615,7 +646,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     // A move still within its wait stays submitted, so a quick hide and show (a cancelled swipe, Notification Center)
     // cannot take the old queue for Spotify's or send the move twice; the read on the way back waits out the rest
     // (refreshQueue). One past its wait, whose deadline went with the fetch, is let go.
-    if (_submittedKey && CACurrentMediaTime() >= _submittedUntil) [self releaseSubmission];
+    if (_submittedKey && queueNow() >= _submittedUntil) [self releaseSubmission];
     _completedKey = nil;
     _returnGeneration++;
     _returning = NO;
@@ -681,11 +712,8 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 
 #import "Redesigned/Player/PlayerQueueHistory.inc"
 
-// Before the list changes: whether it rests, and when `current` is a song that was to come (a pick, a skip, the song
-// ending), where the song after it stands on screen. Read from the list as it still is.
-- (void)noteStandingAtRest:(BOOL *)atRest anchorKey:(NSString **)anchorKey anchorY:(CGFloat *)anchorY current:(SPTPlayerTrack *)current {
+- (void)noteAdvanceAtRest:(SPTPlayerTrack *)current {
     UITableView *table = self.tableView;
-    *atRest = fabs(table.contentOffset.y - [self restOffset]) < 1.5;
     NSString *currentKey = historyKey(current);
     if (!currentKey || [currentKey isEqualToString:historyKey(_current) ?: @""]) return;
     NSUInteger at = NSNotFound, byURI = NSNotFound;
@@ -699,9 +727,9 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     }
     // Diagnostic (docs/tweaks.md, Queue): what the list knew when the playing song changed, so a pick that jumps instead
     // of rising can be read from `make log`.
-    SGLog(@"redesign queue: playing song changed to %@ (uid %@), found by uid pair at %ld, by URI alone at %ld of %lu to come; offset %.0f, rest %.0f, at rest %d",
+    SGLog(@"redesign queue: playing song changed to %@ (uid %@), found by uid pair at %ld, by URI alone at %ld of %lu to come; offset %.0f, rest %.0f",
           uri, queueValue(current, @"UID"), at == NSNotFound ? -1L : (long)at, byURI == NSNotFound ? -1L : (long)byURI,
-          (unsigned long)_tracks.count, table.contentOffset.y, [self restOffset], (int)*atRest);
+          (unsigned long)_tracks.count, table.contentOffset.y, [self restOffset]);
     // The song that began playing is its row by URI when the queue's uid for it is not the one the row carries.
     if (at == NSNotFound) at = byURI;
     _pickedSnap = nil;
@@ -713,7 +741,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         NSMutableArray<NSValue *> *frames = [NSMutableArray array];
         for (NSUInteger i = 0; i < at; i++) {
             NSString *skippedKey = historyKey(_tracks[i]);
-            NSIndexPath *path = skippedKey ? [self pathOfKey:skippedKey] : nil;
+            NSIndexPath *path = skippedKey ? [self pathOfKey:skippedKey history:NO] : nil;
             if (!path || path.section >= table.numberOfSections || path.row >= [table numberOfRowsInSection:path.section]) continue;
             UITableViewCell *cell = [table cellForRowAtIndexPath:path];
             if (!cell || cell.hidden || cell.alpha <= 0.01) continue;
@@ -731,7 +759,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         }
     }
     NSString *pickedKey = at == NSNotFound ? nil : historyKey(_tracks[at]);
-    NSIndexPath *picked = pickedKey ? [self pathOfKey:pickedKey] : nil;
+    NSIndexPath *picked = pickedKey ? [self pathOfKey:pickedKey history:NO] : nil;
     UITableViewCell *pickedCell = picked && picked.section < table.numberOfSections && picked.row < [table numberOfRowsInSection:picked.section]
         ? [table cellForRowAtIndexPath:picked] : nil;
     if (pickedCell && !pickedCell.hidden && pickedCell.alpha > 0.01) {
@@ -744,22 +772,21 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     }
     if (at == NSNotFound || at + 1 >= _tracks.count) return;
     NSString *key = historyKey(_tracks[at + 1]);
-    NSIndexPath *path = key ? [self pathOfKey:key] : nil;
+    NSIndexPath *path = key ? [self pathOfKey:key history:NO] : nil;
     if (!path || path.section >= table.numberOfSections || path.row >= [table numberOfRowsInSection:path.section]) return;
     CGRect row = [table rectForRowAtIndexPath:path];
     CGFloat y = CGRectGetMinY(row) - table.contentOffset.y;
     BOOL shown = y > -row.size.height && y < table.bounds.size.height;
     SGLog(@"redesign queue: anchor row is %@ at %.0f", shown ? @"on screen" : @"off screen", y);
     if (shown) {
-        *anchorKey = key;
-        *anchorY = y;
+        _anchorKey = key;
+        _anchorY = y;
     }
 }
 
-// The row of a song to come, by historyKey.
-- (NSIndexPath *)pathOfKey:(NSString *)key {
+- (NSIndexPath *)pathOfKey:(NSString *)key history:(BOOL)history {
     for (NSUInteger s = 0; s < _groups.count; s++) {
-        if (!_groups[s].upcoming) continue;
+        if (!(history ? _groups[s].history : _groups[s].upcoming)) continue;
         NSArray<SPTPlayerTrack *> *tracks = _groups[s].tracks;
         for (NSUInteger r = 0; r < tracks.count; r++) {
             if ([historyKey(tracks[r]) isEqualToString:key]) return [NSIndexPath indexPathForRow:(NSInteger)r inSection:(NSInteger)s];
@@ -769,30 +796,22 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
 }
 
 - (void)showTracks:(NSArray *)next past:(NSArray *)past current:(SPTPlayerTrack *)current dj:(SGDJPlayableSnapshot *)snapshot {
-    if (_reordering || _returning) {
+    if (_reordering || _returning || _collectingDrop) {
         _heldShow = @[next ?: NSNull.null, past ?: NSNull.null, current ?: NSNull.null, snapshot ?: NSNull.null];
         return;
     }
-    BOOL atRest = NO;
-    CGFloat oldRest = 0, oldOffset = 0;
-    BOOL preserveOffset = NO;
-    NSString *anchorKey = nil;
-    CGFloat anchorY = 0;
-    if (_musicStyle && self.isViewLoaded && self.tableView.window) {
-        [self noteStandingAtRest:&atRest anchorKey:&anchorKey anchorY:&anchorY current:current];
-        preserveOffset = !atRest && [_placedFor isEqualToString:[self placementKey:current]];
-        if (preserveOffset) {
-            oldRest = [self restOffset];
-            oldOffset = self.tableView.contentOffset.y;
-        }
-    }
+    dispatch_block_t restore = [self readingPositionFor:current];
+    if (_musicStyle && !_query.length && !restore && self.isViewLoaded && self.tableView.window) [self noteAdvanceAtRest:current];
     _displayedDJ = snapshot;
     _tracks = snapshot ? snapshot.tracks : queueTracks(next, kMaxRows, NO);
     _past = past;
-    NSArray *history = queueTracks(past, NSUIntegerMax, YES);
+    // An empty reverse before the queue answers isn't authoritative. Keep the rows being read,
+    // not a pending offset: the fetch then anchors wherever the user has moved in the meantime.
+    BOOL holdHistory = restore && !past.count && _reportedKey && !_completedKey && self.tableView.contentOffset.y < [self restOffset];
+    NSArray *history = holdHistory ? _history : queueTracks(past, NSUIntegerMax, YES);
     // Carried on from a pick (see _carry): what the page showed, then what Spotify has recorded since the song picked
     // played (nothing before), each song once, at its latest place, never the song playing.
-    BOOL carried = _musicStyle && _carry;
+    BOOL carried = _musicStyle && _carry && !holdHistory;
     if (carried) history = _carryPhase < 2 ? @[] : [self carriedOn:history];
     _history = history.count > kHistoryRows ? [history subarrayWithRange:NSMakeRange(history.count - kHistoryRows, kHistoryRows)] : history;
     if (_musicStyle && _hiddenHistory.count) {
@@ -815,32 +834,31 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     }
     _current = current;
     _showsHistory = SGFlag(SGRKeyPlayerQueueHistory, YES);
+    [self presentGroupsRestoring:restore];
+}
+
+- (void)presentGroupsRestoring:(dispatch_block_t)restore {
     NSArray *signature = [self signature];
     // Rebuilt every time, so the rows hold the very objects Spotify reported last (a move hands them back).
     _groups = _musicStyle ? [self musicGroups] : [self sheetGroups];
+    if (_query.length) [self filterGroups];
     [self reconcileArtwork:SGPlayerState() repaint:[_signature isEqual:signature]];
     if (![_signature isEqual:signature]) {
         _signature = signature;
+        _empty.text = _query.length ? SGL(@"settings.player.queue.no_matches", @"No matching tracks.")
+            : _musicStyle ? SGL(@"settings.player.queue.empty_music", @"No songs are in the queue.")
+                          : SGL(@"settings.player.queue.empty", @"Nothing is playing next.");
         if (_musicStyle) [self placeEmpty];
-        else self.tableView.backgroundView = _tracks.count || (_showsHistory && _history.count) || current ? nil : _empty;
+        else self.tableView.backgroundView = (_query.length ? _groups.count : _tracks.count || (_showsHistory && _history.count) || _current) ? nil : _empty;
         _pinnedSection = NSNotFound;
-        if (_musicStyle) {
-            // The list was at rest and its content changed: History's length does, so the rest moves, and the list goes
-            // to the new one. The state's report and the queue's that follows it differ in History, which left the list
-            // off rest, the toggles held at the top and the thumbnail carried away.
-            if (atRest) _placedFor = nil;
-            if (anchorKey) {
-                _anchorKey = anchorKey;
-                _anchorY = anchorY;
-            }
+        if (_musicStyle && !restore) {
+            _placed = NO;
+            _slideRemaining = [self slideOnScreen];
         }
-        if (_musicStyle) _slideRemaining = [self slideOnScreen];
-        [self.tableView reloadData];
-        [self placeAtUpcomingForcingLayout:YES];
+        [self reloadRestoring:restore];
         // Taken by a slide placing started, or left unused where placing stopped early (not at rest, a finger on the
         // list, gliding back): never left for a later placing to slide by.
         _slideRemaining = 0;
-        if (preserveOffset) [self restoreOffsetY:oldOffset + [self restOffset] - oldRest];
     }
     [self showBlend];
 }
@@ -867,14 +885,14 @@ static char kCellBadgeKey;
 }
 
 - (void)setTitleIn:(UIListContentConfiguration *)content cell:(UITableViewCell *)cell track:(SPTPlayerTrack *)track shown:(SGRExplicitBadgeStyle)shown {
-    NSAttributedString *marked = markedTitle(track, content.textProperties.font, shown);
+    NSAttributedString *marked = markedTitle(track, content.textProperties.font, shown, content.secondaryTextProperties.color);
     if (marked) content.attributedText = marked;
     else content.text = track.trackTitle;
     objc_setAssociatedObject(cell, &kCellBadgeKey, @(shown), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 - (NSArray *)signature {
-    return @[@(SGRExplicitBadgeStyleNow()), @(_showsHistory), _showsHistory ? signatureOf(_history) : @[], signatureOf(_current ? @[_current] : @[]),
+    return @[_query ?: @"", @(SGRExplicitBadgeStyleNow()), @(_showsHistory), _showsHistory ? signatureOf(_history) : @[], signatureOf(_current ? @[_current] : @[]),
              signatureOf(_tracks), _musicStyle ? [self sourcesOf:_tracks] : @[], @(_musicStyle && (_optimisticMove || queueEditable(_snapshot, _reportPlayer)))];
 }
 
@@ -965,6 +983,7 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
     return NSNotFound;
 }
 
+#import "Redesigned/Player/PlayerQueueSearch.inc"
 #import "Redesigned/Player/PlayerQueueLayout.inc"
 
 // A move given up on: the next read of its revision is Spotify's word on the queue and a write base again.
@@ -978,6 +997,12 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
 // another move; the deadline (`retry` YES) gives the move up, rejected within its revision or never answered, and reads
 // the queue again, which then gives the grips their write base back.
 - (void)restorePlayerStateRetrying:(BOOL)retry {
+    if (_reordering) {
+        __weak typeof(self) weakSelf = self;
+        _heldRead = ^{ [weakSelf restorePlayerStateRetrying:retry]; };
+        return;
+    }
+    _pendingMove = nil;
     _optimisticMove = NO;
     _snapshot = nil;
     SPTPlayerState *state = SGPlayerState();
@@ -1002,7 +1027,7 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
     _fetching = YES;
     NSArray *reported = _reportedKey;
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    queueAfter(kFetchTimeout, ^{
         typeof(self) self = weakSelf;
         if (!self || generation != self->_fetchGeneration) return;
         if (![self queueIsVisible]) { [self suspendQueue]; return; }
@@ -1012,12 +1037,12 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
         self->_fetching = NO;
         [self restorePlayerStateRetrying:retry];
     });
-    CFTimeInterval asked = CACurrentMediaTime();
+    CFTimeInterval asked = queueNow();
     [player fetchQueue:^(id<SGRQueueSnapshot> queue) {
         typeof(self) self = weakSelf;
         if (!self) return;
         void (^logRead)(NSString *) = ^(NSString *disposition) {
-            SGLog(@"redesign queue: read %tu after %.0f ms: %@", generation, (CACurrentMediaTime() - asked) * 1000, disposition);
+            SGLog(@"redesign queue: read %tu after %.0f ms: %@", generation, (queueNow() - asked) * 1000, disposition);
         };
         if (generation != self->_fetchGeneration || !self->_fetching) { logRead(@"stale generation"); return; }
         if ((id)player != SGPublishedPlayer()) { [self takeState:SGPlayerState()]; return; }
@@ -1044,12 +1069,12 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
         // rows and leave the deadline armed until a new revision, even if this read looks editable.
         self->_completedKey = reported;
         if ([self->_submittedKey isEqual:reported.firstObject]) {
-            CFTimeInterval left = self->_submittedUntil - CACurrentMediaTime();
+            CFTimeInterval left = self->_submittedUntil - queueNow();
             if (left > 0) {
                 logRead(@"same-revision wait");
                 // Still within the move's wait. Its own deadline may have gone with a suspension: the move is given up
                 // once the wait is out, whichever of this and refreshQueue's deadline comes first.
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(0.05, left) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                queueAfter(MAX(0.05, left), ^{
                     typeof(self) self = weakSelf;
                     if (!self || generation != self->_fetchGeneration || ![self->_submittedKey isEqual:reported.firstObject]) return;
                     if (![self queueIsVisible]) { [self suspendQueue]; return; }
@@ -1064,16 +1089,28 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
         }
         logRead(@"accepted");
         self->_fetchGeneration++;
-        if (self->_musicStyle) {
-            self->_snapshot = queue;
-            self->_submittedKey = nil;
-            self->_submittedUntil = 0;
-            self->_optimisticMove = NO;
-        }
-        [self noteHistory:queue.prevTracks current:queue.track];
-        [self showTracks:queue.nextTracks past:queue.prevTracks current:queue.track dj:nil];
-        [self takeState:SGPlayerState()];
+        if (self->_reordering) {
+            self->_heldRead = ^{ [weakSelf acceptQueue:queue]; };
+        } else [self acceptQueue:queue];
     } on:dispatch_get_main_queue()];
+}
+
+- (void)acceptQueue:(id<SGRQueueSnapshot>)queue {
+    NSArray *(^move)(id<SGRQueueSnapshot>) = _pendingMove;
+    _pendingMove = nil;
+    if (_musicStyle) {
+        _snapshot = queue;
+        [self releaseSubmission];
+    }
+    [self noteHistory:queue.prevTracks current:queue.track];
+    NSArray *submitted = nil;
+    if (move && _reportPlayer == SGPublishedPlayer() && [_reportedKey isEqual:reportKey(SGPlayerState())] &&
+        queueEditable(queue, _reportPlayer)) {
+        submitted = move(queue);
+        if (submitted) [self submitTracks:submitted snapshot:queue];
+    }
+    [self showTracks:submitted ?: queue.nextTracks past:queue.prevTracks current:queue.track dj:nil];
+    [self takeState:SGPlayerState()];
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
@@ -1109,18 +1146,22 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
     NSArray<SPTPlayerTrack *> *past = queueTracks(_past, NSUIntegerMax, YES);
     NSUInteger at = [past indexOfObjectIdenticalTo:track];
     if (at == NSNotFound) at = lastIndexOf(past, track);
+    NSString *key = historyKey(track), *uri = SGURIString(track.URI);
+    if (at != NSNotFound && (past[at] == track || [historyKey(past[at]) isEqual:key])) {
+        if (back) *back = YES;
+        return past[at];
+    }
+    BOOL canSkip = [SGPlayerInstance() respondsToSelector:@selector(skipToNextTrackWithOptions:track:)];
+    NSUInteger byURI = NSNotFound;
+    for (NSUInteger i = 0; i < _tracks.count; i++) {
+        if (_tracks[i] == track || (key && [historyKey(_tracks[i]) isEqualToString:key])) return canSkip ? _tracks[i] : nil;
+        if (byURI == NSNotFound && uri.length && [SGURIString(_tracks[i].URI) isEqualToString:uri]) byURI = i;
+    }
     if (at != NSNotFound) {
         if (back) *back = YES;
         return past[at];
     }
-    if (![SGPlayerInstance() respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) return nil;
-    NSString *key = historyKey(track), *uri = SGURIString(track.URI);
-    NSUInteger byURI = NSNotFound;
-    for (NSUInteger i = 0; i < _tracks.count; i++) {
-        if (_tracks[i] == track || (key && [historyKey(_tracks[i]) isEqualToString:key])) return _tracks[i];
-        if (byURI == NSNotFound && uri.length && [SGURIString(_tracks[i].URI) isEqualToString:uri]) byURI = i;
-    }
-    return byURI == NSNotFound ? nil : _tracks[byURI];
+    return canSkip && byURI != NSNotFound ? _tracks[byURI] : nil;
 }
 
 - (void)hideFromHistory:(NSArray<SPTPlayerTrack *> *)tracks {
@@ -1159,8 +1200,8 @@ static NSString *playingFrom(NSArray<SPTPlayerTrack *> *run) {
     }
     if (!group.upcoming) return;
     SGDJPlayableSnapshot *snapshot = _displayedDJ;
-    NSUInteger at = (NSUInteger)path.row;
-    for (NSInteger i = 0; i < path.section; ++i) {
+    NSUInteger at = group.positions ? group.positions[path.row].unsignedIntegerValue : (NSUInteger)path.row;
+    for (NSInteger i = 0; !group.positions && i < path.section; ++i) {
         SGRQueueGroup *before = [self groupAt:i];
         if (before.upcoming) at += before.tracks.count;
     }
@@ -1249,6 +1290,15 @@ NSNotificationName const SGRQueueSheetPlacedNotification = @"SGRQueueSheetPlaced
 @interface SGRQueueSheet : UINavigationController
 @end
 @implementation SGRQueueSheet
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    // Partial-height glass sheets can show through a table's system background, even between rows.
+    UIView *backing = [[UIView alloc] initWithFrame:self.view.bounds];
+    backing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    backing.backgroundColor = UIColor.blackColor;
+    backing.userInteractionEnabled = NO;
+    [self.view insertSubview:backing atIndex:0];
+}
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     if (!self.isBeingDismissed)

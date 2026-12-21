@@ -1,5 +1,6 @@
 #import "SGRKaraokeInternal.h"
 #import "LyricsText.h"
+#import <NaturalLanguage/NaturalLanguage.h>
 
 static const CGFloat kRowTighten = 2;
 // The (oh, aye) hanging under a line: smaller, a little dimmer, and just clear of it.
@@ -34,6 +35,7 @@ BOOL SGRKaraokeReadsRightToLeft(NSString *text) {
 
 // The second and third place's sizes, as shares of the first: Apple Music's 20 and 16 under its 30.
 static const CGFloat kSecondShare = 0.67, kThirdShare = 0.54;
+static const CGFloat kSoloTranslationShare = 0.62, kSoloTranslationDim = 0.4, kSoloTranslationLit = 0.7;
 
 // A size times the Text sizes page's share of it, the usual size left exactly as it was at 100%.
 static CGFloat scaledPoints(CGFloat points, NSInteger scale) {
@@ -64,10 +66,12 @@ static UIFontWeight lighterWeight(NSInteger weight) {
     _spokenDim = brightened(kDimAlpha, looks[SGRLyricsTextPronunciation].brightness);
     _spokenLit = brightened(kTranslationLit, looks[SGRLyricsTextPronunciation].brightness);
     _spokenSung = brightened(1, looks[SGRLyricsTextPronunciation].brightness);
-    _translationDim = brightened(kDimAlpha, looks[SGRLyricsTextTranslation].brightness);
-    _translationLit = brightened(kTranslationLit, looks[SGRLyricsTextTranslation].brightness);
+    BOOL solo = translation && !pronunciation && !romanised &&
+        [order indexOfObject:@(SGRLyricsTextLyrics)] < [order indexOfObject:@(SGRLyricsTextTranslation)];
+    _translationDim = brightened(solo ? kSoloTranslationDim : kDimAlpha, looks[SGRLyricsTextTranslation].brightness);
+    _translationLit = brightened(solo ? kSoloTranslationLit : kTranslationLit, looks[SGRLyricsTextTranslation].brightness);
     _noteDim = brightened(kNoteDim, looks[SGRLyricsTextTranslation].brightness);
-    _noteLit = _translationLit;
+    _noteLit = brightened(kTranslationLit, looks[SGRLyricsTextTranslation].brightness);
     CGFloat sizes[3] = {size, round(size * kSecondShare), round(size * kThirdShare)};
     _generatesReading = romanised;
     NSMutableArray<NSNumber *> *shown = [NSMutableArray array];
@@ -75,7 +79,9 @@ static UIFontWeight lighterWeight(NSInteger weight) {
         SGRLyricsText text = order[place].integerValue;
         if (text < SGRLyricsTextLyrics || text > SGRLyricsTextTranslation) continue;
         if ((text == SGRLyricsTextPronunciation && !pronunciation && !romanised) || (text == SGRLyricsTextTranslation && !translation)) continue;
-        CGFloat points = scaledPoints(shown.count ? sizes[place] : size, looks[text].scale);
+        CGFloat base = shown.count ? sizes[place] : size;
+        if (solo && text == SGRLyricsTextTranslation) base = MAX(base, round(size * kSoloTranslationShare));
+        CGFloat points = scaledPoints(base, looks[text].scale);
         UIFont *font = [UIFont systemFontOfSize:points weight:SGRLyricsTextFontWeight(looks[text].weight)];
         if (text == SGRLyricsTextLyrics) _lyrics = font;
         else if (text == SGRLyricsTextPronunciation) _pronunciation = font;
@@ -103,6 +109,7 @@ static UIFontWeight lighterWeight(NSInteger weight) {
 
 - (SGRKaraokeStyle *)backing {
     SGRKaraokeStyle *backing = [SGRKaraokeStyle new];
+    backing.playerPalette = _playerPalette;
     backing.drawingStyle = _drawingStyle;
     backing->_lyricsWeight = _lyricsWeight;
     backing->_spokenWeight = _spokenWeight;
@@ -544,7 +551,8 @@ BOOL SGRKaraokeTranslationsDiffer(NSArray<SGKaraokeLine *> *before, NSArray<SGKa
 static BOOL sameLineContent(SGKaraokeLine *a, SGKaraokeLine *b, BOOL includeExtras) {
     if (a == b) return YES;
     if (!a || !b || a.start != b.start || a.end != b.end || a.timing != b.timing ||
-        a.align != b.align || a.words.count != b.words.count) return NO;
+        a.align != b.align || a.voiceIndex != b.voiceIndex || a.groupNumber != b.groupNumber ||
+        a.words.count != b.words.count) return NO;
     if (includeExtras && (a.translationMade != b.translationMade || a.pronunciationMade != b.pronunciationMade ||
         ![(a.translation ?: @"") isEqualToString:b.translation ?: @""] ||
         ![(a.translationLanguage ?: @"") isEqualToString:b.translationLanguage ?: @""] ||
@@ -570,6 +578,81 @@ BOOL SGRKaraokeSameSourceLines(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraokeLin
     return YES;
 }
 
+// Match the final vowel and coda, folding common English spelling variants.
+static NSString *rhymeEnding(NSString *text, NSRange *range) {
+    static NSRegularExpression *last, *ending, *foreign;
+    static NSSet *skip;
+    static NSDictionary *sounds;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        last = [NSRegularExpression regularExpressionWithPattern:@"\\b[a-z]{3,}\\b(?=[\\p{P}\\s]*$)" options:0 error:nil];
+        foreign = [NSRegularExpression regularExpressionWithPattern:@"[\\p{L}&&[^a-z]]" options:0 error:nil];
+        ending = [NSRegularExpression regularExpressionWithPattern:@"[aeiouy]+[^aeiouy]+e?$|[aeiouy]{2,}$" options:0 error:nil];
+        skip = [NSSet setWithArray:[@"the and you your her our their they for with that this are was were have has had can will would could should from but not just yeah ooh hmm" componentsSeparatedByString:@" "]];
+        sounds = @{@"love": @"uv", @"above": @"uv", @"glove": @"uv", @"dove": @"uv",
+                   @"move": @"oov", @"prove": @"oov", @"through": @"oo", @"blue": @"oo", @"true": @"oo",
+                   @"knew": @"oo", @"new": @"oo", @"too": @"oo", @"heart": @"art", @"break": @"ake",
+                   @"great": @"ate", @"eight": @"ate", @"weight": @"ate", @"wait": @"ate",
+                   @"sea": @"ee", @"free": @"ee", @"see": @"ee", @"sun": @"un", @"one": @"un", @"done": @"un",
+                   @"gone": @"on", @"come": @"um", @"some": @"um", @"said": @"ed", @"dead": @"ed", @"head": @"ed"};
+    });
+    NSString *lower = text.lowercaseString;
+    NSRange full = NSMakeRange(0, lower.length);
+    *range = [last rangeOfFirstMatchInString:lower options:0 range:full];
+    if (!range->length || [foreign firstMatchInString:lower options:0 range:full] || text.length != lower.length) return nil;
+    NSString *word = [lower substringWithRange:*range];
+    if ([skip containsObject:word]) return nil;
+    NSString *sound = sounds[word];
+    if (!sound) {
+        NSRange tail = [ending rangeOfFirstMatchInString:word options:0 range:NSMakeRange(0, word.length)];
+        if (!tail.length) return nil;
+        sound = [word substringWithRange:tail];
+        if ([sound isEqual:@"ing"] && word.length > 5) return nil;
+        if ([sound isEqual:@"ane"]) sound = @"ain";
+        if ([sound isEqual:@"ite"]) sound = @"ight";
+    }
+    return sound;
+}
+
+static NSDictionary *rhymeRanges(NSArray<SGKaraokeLine *> *lines) {
+    const NSUInteger nearby = 3;
+    NSMutableDictionary *matches = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSNumber *> *previous = [NSMutableDictionary dictionary];
+    NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSNumber *> *english = [NSMutableDictionary dictionary];
+    NLLanguageRecognizer *recognizer = [NLLanguageRecognizer new];
+    // Only candidate pairs need line-level evidence, even on an English song.
+    BOOL (^isEnglish)(NSString *) = ^BOOL(NSString *text) {
+        if (!english[text]) {
+            [recognizer reset];
+            [recognizer processString:text];
+            english[text] = @([recognizer languageHypothesesWithMaximum:1][NLLanguageEnglish].doubleValue >= 0.6);
+        }
+        return english[text].boolValue;
+    };
+    for (NSUInteger i = 0; i < lines.count; ++i) {
+        NSString *text = SGKaraokeLineText(lines[i]);
+        NSRange range;
+        NSString *sound = rhymeEnding(text, &range);
+        [ranges addObject:[NSValue valueWithRange:range]];
+        if (!sound) continue;
+        NSNumber *prior = previous[sound];
+        if (!prior || i - prior.unsignedIntegerValue > nearby) {
+            previous[sound] = @(i);
+            continue;
+        }
+        NSUInteger j = prior.unsignedIntegerValue;
+        if (!isEnglish(text)) continue;
+        previous[sound] = @(i);
+        NSString *other = SGKaraokeLineText(lines[j]);
+        if ([[other substringWithRange:ranges[j].rangeValue] caseInsensitiveCompare:[text substringWithRange:range]] == NSOrderedSame ||
+            !isEnglish(other)) continue;
+        matches[lines[j].words] = ranges[j];
+        matches[lines[i].words] = ranges[i];
+    }
+    return matches;
+}
+
 // Where each line starts in the stack, from the heights alone. Measuring text is safe off the main
 // thread, and a song's worth of it is kept off it: the first card of a track lays out while the
 // player is opening, and a frame that measured every line then was a frame the animation lost.
@@ -578,25 +661,31 @@ NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat
                                        BOOL progressive, NSArray<NSNumber *> **backingRooms) {
     NSMutableDictionary *extras = [NSMutableDictionary dictionary];
     for (SGKaraokeLine *line in lines) {
+        if (line.align == SGKaraokeAlignTrailing) style.duet = YES;
         for (SGKaraokeLine *run in line.backing ? @[line, line.backing] : @[line]) {
             if (!run.words.count) continue;
             extras[run.words] = SGLyricsPrepareExtras(run, style.japanese, style.hangul, style.hiragana,
-                style.generatesReading && !run.pronunciation, style.furigana != nil);
+                (style.generatesReading || (style.study && run == line)) && !run.pronunciation, style.furigana != nil);
         }
     }
     style.extras = extras;
+    if (style.highlightRhymes) style.rhymeRanges = rhymeRanges(lines);
     NSMutableArray<NSNumber *> *tops = [NSMutableArray arrayWithCapacity:lines.count + 1];
+    NSMutableArray<NSNumber *> *baselines = [NSMutableArray arrayWithCapacity:lines.count];
     NSMutableArray<NSNumber *> *rooms = progressive ? [NSMutableArray arrayWithCapacity:lines.count] : nil;
     CGFloat top = 0;
     for (SGKaraokeLine *line in lines) {
         [tops addObject:@(top)];
         SGRKaraokeLayout *layout = SGRKaraokeLayoutForLine(line, width, style, -1);
+        CGFloat origin = CGRectGetMinY(layout.lyricFrames.firstObject.CGRectValue);
+        [baselines addObject:@(origin + style.lyrics.ascender)];
         SGKaraokeLine *child = line.backing;
         CGFloat room = progressive && (child.end > child.start || child.start > 0) ? layout.backingRoom : 0;
         if (rooms) [rooms addObject:@(room)];
         top += layout.height - room + gap;
     }
     [tops addObject:@(top)];
+    style.lyricBaselines = baselines;
     *backingRooms = rooms;
     return tops;
 }

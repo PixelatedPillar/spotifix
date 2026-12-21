@@ -52,26 +52,26 @@ static void submitTracks(SGAlbumQueueRequest *request, NSArray<NSString *> *uris
     NSMutableArray *tracks = [NSMutableArray arrayWithCapacity:uris.count];
     for (NSString *uri in uris) {
         SPTPlayerTrack *item = [[track alloc] initWithURI:[NSURL URLWithString:uri] albumURI:album artistURI:nil andUID:nil];
-        if (!item) { [request finish:0 error:@"Spotify could not prepare the album."]; return; }
+        if (!item) { [request finish:0 error:SGL(@"album.queue.prepare_failed", @"Spotify could not prepare the album.")]; return; }
         [tracks addObject:item];
     }
     request.wrapper = [[wrapper alloc] initWithPlayer:request.player];
     SPTask *task = [request.wrapper queueMultipleTracks:tracks loggingParams:nil];
     if (![task respondsToSelector:@selector(addCallback:on:)] || ![task respondsToSelector:@selector(addErrorCallback:on:)]) {
-        [request finish:0 error:@"Spotify did not return a queue result."]; return;
+        [request finish:0 error:SGL(@"album.queue.no_result", @"Spotify did not return a queue result.")]; return;
     }
     request.submitted = YES;
     request.task = task;
     // A task that never answers would otherwise hold sg_request and refuse every later album.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        [request finish:0 error:@"Spotify did not confirm the album was queued. Check the queue before trying again."];
+        [request finish:0 error:SGL(@"album.queue.unconfirmed", @"Spotify did not confirm the album was queued. Check the queue before trying again.")];
     });
     [task addCallback:^(id value) {
         if (album) SGLog(@"album queue: %lu tracks added", (unsigned long)uris.count);
         [request finish:uris.count error:nil];
     } on:dispatch_get_main_queue()];
     [task addErrorCallback:^(NSError *failure) {
-        [request finish:0 error:@"Spotify could not add the album to the queue."];
+        [request finish:0 error:SGL(@"album.queue.add_failed", @"Spotify could not add the album to the queue.")];
     } on:dispatch_get_main_queue()];
 }
 
@@ -85,10 +85,10 @@ void SGQueueTrackURIs(NSArray<NSString *> *uris, void (^done)(BOOL)) {
 
 void SGAlbumQueueAdd(NSString *uri, void (^done)(NSUInteger, NSString *)) {
     NSCAssert(NSThread.isMainThread, @"album queue runs on main");
-    if (!SGAlbumQueueIsAlbumURI(uri)) { done(0, @"This is not a Spotify album."); return; }
-    if (sg_request) { done(0, @"An album is already being added to the queue."); return; }
+    if (!SGAlbumQueueIsAlbumURI(uri)) { done(0, SGL(@"album.queue.invalid", @"This is not a Spotify album.")); return; }
+    if (sg_request) { done(0, SGL(@"album.queue.busy", @"An album is already being added to the queue.")); return; }
     id player = SGPlayer();
-    if (!queueAvailable(player)) { done(0, @"Spotify's queue is not ready."); return; }
+    if (!queueAvailable(player)) { done(0, SGL(@"album.queue.not_ready", @"Spotify's queue is not ready.")); return; }
     SGAlbumQueueRequest *request = [SGAlbumQueueRequest new];
     request.player = player;
     request.done = done;
@@ -96,7 +96,7 @@ void SGAlbumQueueAdd(NSString *uri, void (^done)(NSUInteger, NSString *)) {
     // SGSpclientHeaders can wait for Spotify's next request. A late header or metadata answer must
     // never queue an album after the user has already been told that loading failed.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        if (!request.submitted) [request finish:0 error:@"Spotify took too long to load the album. Try again."];
+        if (!request.submitted) [request finish:0 error:SGL(@"album.queue.timeout", @"Spotify took too long to load the album. Try again.")];
     });
     __weak SGAlbumQueueRequest *weakRequest = request;
     SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
@@ -116,7 +116,7 @@ void SGAlbumQueueAdd(NSString *uri, void (^done)(NSUInteger, NSString *)) {
                 if (request.finished) return;
                 if (!uris) { 
                     if (error || status != 200) SGLog(@"album queue: context-resolve status %ld, %@", (long)status, error);
-                    [request finish:0 error:error || status != 200 ? @"Spotify could not load the album. Try again." : reason];
+                    [request finish:0 error:error || status != 200 ? SGL(@"album.queue.load_failed", @"Spotify could not load the album. Try again.") : reason];
                     return;
                 }
                 submitTracks(request, uris, [NSURL URLWithString:uri]);

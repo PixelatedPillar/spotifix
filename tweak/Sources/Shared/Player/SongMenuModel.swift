@@ -21,7 +21,7 @@ final class SGSongMenuModel: NSObject {
         }
     }
 
-    private static func object(_ owner: NSObject, _ getter: String) -> NSObject? {
+    static func object(_ owner: NSObject, _ getter: String) -> NSObject? {
         let selector = NSSelectorFromString(getter)
         guard owner.responds(to: selector) else { return nil }
         return owner.perform(selector)?.takeUnretainedValue() as? NSObject
@@ -53,20 +53,28 @@ final class SGSongMenuModel: NSObject {
         return SGSongMenuModel(uri.absoluteString)
     }
 
-    @objc static func model(_ sheet: AnyObject) -> SGSongMenuModel? {
+    static func actions(_ sheet: AnyObject) -> [NSObject] {
         guard let coordinator = SGStoredField.child(sheet, "viewCoordinator"),
               let stored = SGStoredField.child(coordinator, "tableBinder"),
-              let binder = Mirror(reflecting: stored).children.first?.value else { return nil }
-        var result: SGSongMenuModel?
+              let binder = Mirror(reflecting: stored).children.first?.value else { return [] }
+        var actions = [NSObject]()
         for field in ["priorityItems", "listItems"] {
             guard let rows = SGStoredField.child(binder, field) as? [Any] else { continue }
             for row in rows {
                 guard let item = Mirror(reflecting: row).children.first, item.label == "action",
-                      let data = SGStoredField.child(item.value, "data") as? NSObject,
-                      let candidate = song(data) else { continue }
-                if let result, result.uri != candidate.uri { return nil }
-                if result == nil || candidate.album?.isEmpty == false { result = candidate }
+                      let data = SGStoredField.child(item.value, "data") as? NSObject else { continue }
+                actions.append(data)
             }
+        }
+        return actions
+    }
+
+    @objc static func model(_ sheet: AnyObject) -> SGSongMenuModel? {
+        var result: SGSongMenuModel?
+        for data in actions(sheet) {
+            guard let candidate = song(data) else { continue }
+            if let result, result.uri != candidate.uri { return nil }
+            if result == nil || candidate.album?.isEmpty == false { result = candidate }
         }
         return result
     }

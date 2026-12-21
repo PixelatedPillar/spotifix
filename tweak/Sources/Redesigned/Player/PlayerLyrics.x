@@ -37,6 +37,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "Redesigned/Lyrics/LyricsSourceControl.h"
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Sing/Sing.h"
@@ -446,7 +447,7 @@ static BOOL keepsTitle(void) {
 
 - (void)sgr_thumbTapped {
     // The kept title's cover doesn't close the lyrics while the controls are hidden. In two columns the player is already visible.
-    if (sg_open && !sg_moving && !sg_alone && !sg_wide) {
+    if (sg_open && !sg_alone && !sg_wide) {
         forgetPreview();
         setOpen(NO, YES);
     }
@@ -466,6 +467,7 @@ static BOOL keepsTitle(void) {
 // directly, the row answers for where it is drawn. Not while the lines are alone, unless the title is kept: the
 // row is faded then, and a tap where its add button was is the player's, which brings everything back.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (self.hidden || !self.userInteractionEnabled || (!sg_open && !sg_wide)) return nil;
     // The queue page's list reaches up behind the title row it carries: the row's buttons (add, ⋯) keep their taps, and
     // anywhere else there scrolls the list.
     UIView *carried = sg_open && sg_queuePage ? sg_info.viewIfLoaded : nil;
@@ -711,7 +713,8 @@ static void placeTitleRow(SGRLyricsLayout l) {
 BOOL SGRPlayerLyricsAvailable(void) {
     if ([SGURIString(SGPlayerState().track.URI) hasPrefix:@"spotify:media:"]) return NO;
     NSString *track = SGKaraokePlayingTrack();
-    return track != nil && (SGKaraokeLinesForTrack(track) != nil || SGLyricsLoadFailed(track));
+    return track != nil && (SGKaraokeLinesForTrack(track) != nil || SGLyricsLoadFailed(track) ||
+                            [SGRLyricsSourcesControlClass() missing:track]);
 }
 
 BOOL SGRPlayerLyricsOpen(void) {
@@ -720,6 +723,10 @@ BOOL SGRPlayerLyricsOpen(void) {
 
 BOOL SGRPlayerPageOpen(void) {
     return sg_open;
+}
+
+UIView *SGRPlayerTrackMetadata(void) {
+    return sg_open || sg_moving || sg_wide ? nil : sg_titleElement;
 }
 
 BOOL SGRPlayerQueueShown(void) {
@@ -747,8 +754,8 @@ static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout
 // shadow and the corners travel with it that way, instead of a shadow redrawn on every frame.
 static CGAffineTransform thumbTransform(SGRLyricsLayout l) {
     CGFloat scale = l.cover.size.width > 0 ? l.thumb.size.width / l.cover.size.width : 1;
-    CGAffineTransform move = CGAffineTransformMakeTranslation(round(CGRectGetMidX(l.thumb) - CGRectGetMidX(l.cover)),
-                                                             round(CGRectGetMidY(l.thumb) - CGRectGetMidY(l.cover)));
+    CGAffineTransform move = CGAffineTransformMakeTranslation(CGRectGetMidX(l.thumb) - CGRectGetMidX(l.cover),
+                                                             CGRectGetMidY(l.thumb) - CGRectGetMidY(l.cover));
     return CGAffineTransformConcat(CGAffineTransformMakeScale(scale, scale), move);
 }
 
@@ -772,10 +779,9 @@ static CGFloat pageRideAlpha(SGRLyricsLayout l) {
     return MAX(0, MIN(1, 1 - (-shift - room) / kQueueRideFade));
 }
 
-// The corners as they will be drawn: a radius under a scale is drawn scaled, so the thumbnail asks for
-// the radius it wants divided by the shrink, and the two ends of the animation are 12pt and 8pt corners.
+// The starting bounds already include the sleeve's paused shrink, but the layer radius doesn't.
 static CGFloat thumbRadius(SGRLyricsLayout l, BOOL open) {
-    if (!open) return (SGRFocus() ? 8.0 : SGRRadiusArtwork);
+    if (!open) return (SGRFocus() ? 8.0 : SGRRadiusArtwork) * SGRPlayerCoverScale();
     CGFloat scale = l.cover.size.width > 0 ? l.thumb.size.width / l.cover.size.width : 1;
     return scale > 0 ? SGRRadiusCover / scale : (SGRFocus() ? 8.0 : SGRRadiusArtwork);
 }
@@ -1081,6 +1087,7 @@ static void setAlone(BOOL alone, BOOL animated) {
     if (alone && !l.ok) return;
     static NSUInteger fadeGeneration;
     NSUInteger generation = ++fadeGeneration;
+    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     sg_alone = alone;
     // Keeping the title, the header itself moves as the lines go alone (layoutIn), so it is measured again.
     if (keepsTitle()) {
@@ -1093,7 +1100,6 @@ static void setAlone(BOOL alone, BOOL animated) {
         sg_rest = nil;
         l.stage = aloneStage(host, l);
     }
-    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     // Layout and opacity have their own timing; Reduce Motion dissolves the layout in place.
     void (^move)(void) = ^{
         if (!overlay.superview || !l.ok) return;
@@ -1116,10 +1122,12 @@ static void setAlone(BOOL alone, BOOL animated) {
     };
     sg_wake.enabled = alone;
     if (animated) {
-        SGRAnimateLayout(host, move, nil);
+        void (^stageFinished)(BOOL) = nil;
+        SGRAnimateLayout(host, move, stageFinished);
         // Going, the controls take their time, since nobody waits on them; coming back at a touch, they answer at
         // once, from wherever the fade out has got to.
         SGRAnimate(alone ? SGRMotionFade : SGRMotionRespond, fade, ^(BOOL finished) {
+            if (stageFinished) stageFinished(finished);
             if (alone && finished && generation == fadeGeneration) controlsFaded(YES);
         });
     } else {
@@ -1736,6 +1744,8 @@ static void syncFadedFloating(void) {
 
 #pragma mark - the track changing under them
 
+extern BOOL SGKaraokeLookupEnded(NSString *trackID);
+
 @interface SGRPlayerLyricsWatcher : NSObject <SGPlayerStateObserver>
 @end
 
@@ -1752,6 +1762,7 @@ static void syncFadedFloating(void) {
     // An edit of a local file's names gives it a new lyrics key, and the sources search again under it.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(editsChanged:) name:SGLocalFileEditsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linesKept:) name:SGKaraokeLinesKeptNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(requestsIdle:) name:SGLyricsPlaybackRequestsDidIdleNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sceneActivityChanged:) name:SGSceneActivityDidChangeNotification object:nil];
     return self;
 }
@@ -1792,9 +1803,18 @@ static void syncFadedFloating(void) {
 }
 
 - (BOOL)none {
-    return SGViewForegroundActive(sg_host)
-        && ([_track hasPrefix:@"spotify:media:"] ||
-            (_graceOver && !SGRPlayerLyricsAvailable() && !SGKaraokeLooking(SGKaraokePlayingTrack())));
+    if (!SGViewForegroundActive(sg_host)) return NO;
+    if ([_track hasPrefix:@"spotify:media:"]) return YES;
+    if (!_graceOver || SGRPlayerLyricsAvailable()) return NO;
+    NSString *track = SGKaraokePlayingTrack();
+    // A source walk serving Spotify's own request isn't counted by SGKaraokeLooking.
+    return !track || SGKaraokeLookupEnded(track) || (!SGKaraokeLooking(track) && !SGLyricsPlaybackRequestsActive());
+}
+
+- (void)requestsIdle:(NSNotification *)note {
+    if (!SGRPlayerLyricsOpen() || ![self none]) return;
+    [self closeIfNone];
+    SGRPlayerLandscapeLinesChanged();
 }
 
 // The lines go once the grace is over and nothing is looking for the track's own any more.

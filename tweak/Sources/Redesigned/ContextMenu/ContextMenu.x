@@ -33,10 +33,18 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SongMenu.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/ArtistProfile/SGArtistProfileMenu.h"
 #import "ContextMenu.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/ContextMenu/SGRContextMenuRows.h"
 #import "SGRDropdownController.h"
+
+extern NSArray<NSString *> *SGRPlayerMenuIdentity(void);
+
+@interface SGSongMenuModel : NSObject
+@property(nonatomic, readonly) NSString *uri;
++ (instancetype)model:(UIViewController *)sheet;
+@end
 
 // Allow delayed pushes (Sleep timer) before retiring the hidden backing sheet.
 static const NSTimeInterval kSettle = 1;
@@ -49,7 +57,7 @@ static const NSTimeInterval kQuickWait = 4;
 // How long the player's menu waits for Spotify's sheet to be up in the mod's window once its ⋯ action has been run
 // for it.
 static const NSTimeInterval kRequestWindow = 3;
-// Allow one panel transition after dismissal: a local action may present before the outstanding sheet.
+// A title opened before the header mounted has no dispatched sheet to drain.
 static const NSTimeInterval kCancelledRequestWindow = 0.5;
 
 static NSString *const kSheetClass = @"_TtC24ContextMenu_InternalImpl25ContextMenuViewController";
@@ -65,7 +73,7 @@ static NSString *const kMoreMenu = @"com.retrine.systemmenu.more";
 static NSString *const kUserMore = @"com.retrine.systemmenu.userMore";
 
 static char kAnchorKey, kFrontKey, kSessionKey, kDismissedFocus, kSuccessorWatchKey, kLaidOutInWindow;
-static char kCreateCache, kDimmerMask;
+static char kCreateCache, kDimmerMask, kRowCheck;
 static void noteCreateSource(UIView *source);
 static UIView *takeCreateSource(void);
 
@@ -107,8 +115,9 @@ static NSArray<NSArray<NSString *> *> *quickItems(void) {
              @[SGL(@"settings.album.queue.add", @"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", @"add to queue", @"11"]];
 }
 
-// Which quick items (their rows' titles) the last sheet of each kind had.
-static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_quickSeen;
+static NSDictionary<NSString *, SGRSheetRow *> *sg_cachedQuick;
+static NSArray<NSString *> *sg_quickPlayer;
+static NSArray<NSString *> *sg_cachedPlayer;
 
 #pragma mark - the sheet
 
@@ -271,6 +280,8 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 @property (nonatomic, copy) SGRMenuItems lead, items;
 @property (nonatomic, copy) NSString *kind;
 @property (nonatomic, copy) NSString *playlistTrackURI;
+@property (nonatomic, copy) NSArray<NSString *> *playerIdentity;
+- (BOOL)playerCurrent;
 @property (nonatomic) BOOL displayed, revealed, ended, opened;
 @property (nonatomic, copy) void (^pick)(void);
 // When the ⋯ was touched (0 for a pinned ⋯, whose touch is the Kit's) and when the sheet was taken over, for
@@ -285,6 +296,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 - (void)menuEnded;
 - (UIView *)container;
 - (void)requestSheet;
+- (void)releaseRequest;
 - (void)bindPlayerButton:(UIControl *)button;
 - (UIViewController *)playerSheetOwnerFrom:(UIViewController *)presenter;
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion;
@@ -372,6 +384,7 @@ static BOOL playlistPickerPending(void) {
     session.libraryCreate = self.libraryCreate;
     session.lead = self.lead;
     session.items = self.items;
+    if (session.items) session.playerIdentity = SGRPlayerMenuIdentity();
     session.kind = self.libraryCreate ? createKind(self.spotify) : self.kind ? self.kind() : nil;
     self.session = session;
 }
@@ -398,9 +411,13 @@ static BOOL playlistPickerPending(void) {
 
 - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)location {
     if (playlistPickerPending()) return nil;
-    [self beginSession];
-    self.menu = [self.session menu];
-    return [super contextMenuInteraction:interaction configurationForMenuAtLocation:location];
+    if (!self.session) {
+        [self beginSession];
+        self.menu = [self.session menu];
+    }
+    UIContextMenuConfiguration *configuration = [super contextMenuInteraction:interaction configurationForMenuAtLocation:location];
+    if (!configuration && !self.session.displayed) [self.session menuEnded];
+    return configuration;
 }
 
 // Touch-down diagnostics show the button's state and placement without doing a window hit test on every layout.
@@ -498,6 +515,7 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
     // Only this presentation owns these actions and their table paths.
     NSArray<UIMenuElement *> *_pageElements;
     __weak UITableView *_table;
+    UIControl *_artworkSelection;
     // Run once the rows are read: More's items, a quick pick waiting for its row.
     NSMutableArray<dispatch_block_t> *_deferred, *_whenRead;
     // A quick pick is waiting for the rows, which keeps the poll going after the menu has gone.
@@ -505,6 +523,9 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
     SGRMenuLayout *_layout;
     NSString *_songHeader;
     NSArray<UIMenuElement *> *_leadItems, *_modItems;
+    NSArray *_storedItems;
+    NSMutableSet<NSString *> *_liveChecks;
+    BOOL _stalePlayer;
     NSTimer *_poll;
     BOOL _rowsActive, _rowsRequested, _rowsExhausted, _readingRows;
     NSUInteger _rowAttempts;
@@ -515,9 +536,10 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
     // Direct: Spotify's sheet asked for, and when; it is up in the mod's window; it did not come or come up; the menu
     // closed with nothing for it to do, so it goes as it comes; a row picked on it presented something of Spotify's.
     BOOL _dispatched, _adopting, _arrived, _failed, _dropOnArrival;
+    SGRMenuSession *_nextPlayer;
     __weak UIWindow *_requestWindow;
     __weak UIViewController *_requestSource, *_requestMenu, *_menuOwner;
-    CFTimeInterval _cancelledAt;
+    BOOL _cancelled;
     NSMapTable<UIView *, NSArray *> *_dimmers;
     CFTimeInterval _requestedAt;
 }
@@ -559,11 +581,33 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
     NSArray<dispatch_block_t> *waiting = _whenRead;
     _whenRead = nil;
     [self completeDeferredRows];
-    for (dispatch_block_t block in waiting) block();
+    for (dispatch_block_t block in waiting) if ([self acceptPlayerSheet]) block();
+}
+
+- (BOOL)playerCurrent {
+    if (!self.playerIdentity) return YES;
+    if (![self.playerIdentity isEqual:SGRPlayerMenuIdentity()]) _stalePlayer = YES;
+    return !_stalePlayer;
+}
+
+- (BOOL)acceptPlayerSheet {
+    if (!self.playerIdentity) return YES;
+    UIViewController *sheet = self.sheet;
+    NSString *uri = sheet ? [SGSongMenuModel model:sheet].uri : nil;
+    if (uri.length && ![uri isEqual:SGSongMenuCanonicalURI(self.playerIdentity.firstObject)]) _stalePlayer = YES;
+    if ([self playerCurrent]) return YES;
+    self.pick = nil;
+    _waiting = _rowsRequested = NO;
+    _whenRead = nil;
+    [_poll invalidate];
+    _poll = nil;
+    [self completeDeferredRows];
+    if (!_adopting) [self settleRowPresentation];
+    return NO;
 }
 
 - (void)rowsChanged {
-    if (!_groups) {
+    if (!_groups || (self.playerIdentity && !self.revealed)) {
         if (!(self.ended && !_waiting)) [self readRows];
         return;
     }
@@ -712,7 +756,6 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
 - (UIViewController *)playerSheetOwnerFrom:(UIViewController *)presenter {
     UIWindow *window = _requestWindow;
     if (!window || self.spotify.window != window) return nil;
-    if (_cancelledAt && CACurrentMediaTime() - _cancelledAt > kCancelledRequestWindow) return nil;
     // A late pick can outlive both the anchor's session and UIKit's presenting relationship.
     UIWindow *in = presenter.viewIfLoaded.window;
     if (_requestMenu) {
@@ -732,8 +775,23 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
     return SGClassEndsWith(presenter.class, @"NowPlayingOverlayContainer") ? presenter : nil;
 }
 
+- (void)releaseRequest {
+    if (sg_requesting != self) return;
+    sg_requesting = nil;
+    SGRMenuSession *next = _nextPlayer;
+    _nextPlayer = nil;
+    if (next) dispatch_async(dispatch_get_main_queue(), ^{ [next requestSheet]; });
+}
+
 - (void)requestSheet {
     if (!self.direct || self.presented || _requestedAt || (self.ended && !_waiting && !self.pick)) return;
+    if (![self acceptPlayerSheet]) return;
+    // A lazy wrapper can arrive with no model. Don't let it answer a different occurrence's request.
+    SGRMenuSession *pending = sg_requesting;
+    if (self.playerIdentity && pending.playerIdentity && pending->_dispatched) {
+        pending->_nextPlayer = self;
+        return;
+    }
     _requestedAt = CACurrentMediaTime();
     sg_requesting = self;
     sg_requestedAt = _requestedAt;
@@ -742,8 +800,8 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
         SGRMenuSession *session = weakSelf;
         // The sheet up in the mod's window, or a newer request, ended this one; its old timeout must do nothing.
         if (!session || session->_arrived || (!session.libraryCreate && sg_requesting && sg_requesting != session)) return;
-        if (session->_cancelledAt || session->_groups) {
-            if (sg_requesting == session) sg_requesting = nil;
+        if (session->_cancelled || session->_groups) {
+            [session releaseRequest];
             return;
         }
         // Taken and being presented there (UIKit gave it a presenting controller), only not done yet: what waits goes
@@ -757,7 +815,7 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
         // Taken but never presented (UIKit dropped it) is no more use than a sheet that never came: the rows are
         // waited for from its arrival on (pollRows), and nothing else would end the wait.
         BOOL came = sg_requesting != session;
-        if (sg_requesting == session) sg_requesting = nil;
+        [session releaseRequest];
         session->_failed = YES;
         SGLog(came ? @"system menu: Spotify's sheet came but was not up in the mod's window %.0f s after it was asked for"
                    : @"system menu: Spotify's sheet did not come %.0f s after it was asked for", kRequestWindow);
@@ -775,7 +833,8 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
 // The title can open before the header mounts. Keep the original deadline, and pin the
 // presenter to the control that actually fired, not a later replacement.
 - (void)bindPlayerButton:(UIControl *)button {
-    if (self.libraryCreate || _dispatched || _cancelledAt) return;
+    if (self.libraryCreate || _dispatched || _cancelled || ![self playerCurrent]) return;
+    if (self.spotify.window && self.spotify.window == self.anchor.window) return;
     self.spotify = button;
     if (sg_requesting == self && button.window && button.window == self.anchor.window) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self dispatchRequestedSheet]; });
@@ -784,6 +843,10 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
 
 - (void)dispatchRequestedSheet {
     if (_dispatched || sg_requesting != self || (self.ended && !_waiting && !self.pick)) return;
+    if (![self acceptPlayerSheet]) {
+        [self releaseRequest];
+        return;
+    }
     if (!self.libraryCreate) {
         if (!self.spotify || (self.anchor && self.spotify.window != self.anchor.window)) return;
         _requestWindow = self.spotify.window;
@@ -854,6 +917,7 @@ static NSArray<NSArray<NSDictionary *> *> *storedGroups(NSArray<NSArray<NSDictio
 - (void)sheetArrived {
     _adopting = NO;
     _arrived = YES;
+    if (![self acceptPlayerSheet]) return;
     if (self.ended && self.pick) {
         dispatch_block_t pick = self.pick;
         self.pick = nil;
@@ -1017,7 +1081,7 @@ static UIMenu *focusSection(NSString *title, NSString *symbol, NSString *key, NS
         __weak SGRMenuSession *weak = self;
         _modItems = @[[UIAction actionWithTitle:SGL(@"bulk.title", @"Translate Lyrics in Bulk")
             image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"character.book.closed"] : nil
-            identifier:SGRMenuBulkTranslate handler:^(UIAction *action) { weak.bulkSelected = YES; }]];
+            identifier:SGRMenuBulkTranslate handler:^(UIAction *action) { if (!weak.ended) weak.bulkSelected = YES; }]];
     }
     if (self.pageLayoutKey && defaultLayout) return [UIMenu menuWithChildren:_modItems.count ?
         [rows arrayByAddingObject:inlineGroup(_modItems)] : rows];
@@ -1058,6 +1122,8 @@ static UIMenu *focusSection(NSString *title, NSString *symbol, NSString *key, NS
     if (self.pageLayoutKey && _groups) return [self menuWithRows:[self rowElements]];
     if (SGBelowiOS26() && !self.items && _groups) return [UIMenu menuWithChildren:[self rowElements]];
     if (!self.items) return [UIMenu menuWithChildren:@[[self deferredRows]]];
+    if (![self playerCurrent]) return [UIMenu menuWithChildren:[self unavailable]];
+    if (_modItems) return [self menuWithRows:_groups ? [self rowElements] : _storedItems];
     if (SGHidden(SGKeySongMenuAlbum)) {
         SPTPlayerTrack *track = SGPlayerState().track;
         if (SGSongMenuTrack(SGURIString(track.URI))) {
@@ -1075,8 +1141,11 @@ static UIMenu *focusSection(NSString *title, NSString *symbol, NSString *key, NS
         _modItems = plain;
         for (UIAction *action in _leadItems) action.image = nil;
     }
-    NSArray *stored = [self storedElements];
-    return [self menuWithRows:_groups ? [self rowElements] : stored.count ? stored : nil];
+    if (!_groups && (!self.playerIdentity || [self.playerIdentity isEqual:sg_cachedPlayer])) {
+        NSArray *stored = [self storedElements];
+        if (stored.count) _storedItems = stored;
+    }
+    return [self menuWithRows:_groups ? [self rowElements] : _storedItems];
 }
 
 static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
@@ -1088,15 +1157,49 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
     return nil;
 }
 
+static void collectChecks(UIMenu *menu, NSMutableDictionary *checks) {
+    for (UIAction *action in menu.children) {
+        if ([action isKindOfClass:UIMenu.class]) collectChecks((UIMenu *)action, checks);
+        else if ([action isKindOfClass:UIAction.class] && action.state != UIMenuElementStateOff)
+            checks[action.identifier] = action;
+    }
+}
+
+static UIMenu *keepingChecks(UIMenu *menu, NSDictionary *checks) {
+    if (!checks.count) return menu;
+    NSMutableArray *children = [NSMutableArray array];
+    for (UIAction *action in menu.children) {
+        if ([action isKindOfClass:UIMenu.class]) {
+            [children addObject:keepingChecks((UIMenu *)action, checks)];
+            continue;
+        }
+        UIAction *prior = [action isKindOfClass:UIAction.class] ? checks[action.identifier] : nil;
+        if ([prior.title isEqual:action.title] && prior.state != action.state) {
+            UIAction *checked = [action copy];
+            checked.state = prior.state;
+            [children addObject:checked];
+            continue;
+        }
+        [children addObject:action];
+    }
+    return [menu menuByReplacingChildren:children];
+}
+
 - (UIMenu *)visibleMenu:(UIMenu *)visible withRows:(NSArray *)rows {
+    if (self.ended || self.revealed || ![self playerCurrent]) return visible;
     if (!self.layoutKey) return [visible menuByReplacingChildren:rows];
     UIMenu *root = [self menuWithRows:rows];
     UIMenu *replacement = self.pageLayoutKey && ![visible.identifier isEqual:kUserMore] ? root : findMenu(root, visible.identifier);
     if (!replacement && [visible.identifier isEqual:kUserMore]) return [visible menuByReplacingChildren:@[]];
-    return replacement ? [visible menuByReplacingChildren:replacement.children] : visible;
+    if (!replacement) return visible;
+    NSMutableDictionary *checks = [NSMutableDictionary dictionary];
+    collectChecks(visible, checks);
+    for (NSString *key in _liveChecks) [checks removeObjectForKey:key];
+    return [visible menuByReplacingChildren:keepingChecks(replacement, checks).children];
 }
 
 - (NSArray *)deferredChildren {
+    if (![self playerCurrent]) return @[];
     if (!_groups) return [self unavailable];
     NSArray *rows = [self rowElements];
     if (self.pageLayoutKey) return [self menuWithRows:rows].children;
@@ -1108,7 +1211,7 @@ static UIMenu *findMenu(UIMenu *menu, NSString *identifier) {
     __weak SGRMenuSession *weakSelf = self;
     return [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
         SGRMenuSession *session = weakSelf;
-        if (!session || session.ended || session.revealed || session->_groups || session->_failed || session->_rowsExhausted) {
+        if (![session playerCurrent] || session.ended || session.revealed || session->_groups || session->_failed || session->_rowsExhausted) {
             completion([session deferredChildren] ?: @[]);
             return;
         }
@@ -1294,6 +1397,7 @@ static NSString *storedKey(NSString *kind) {
             NSString *stableKey = counts && [identifier hasPrefix:SGRSpotifyIDPrefix] ? identifier : nil;
             BOOL sharedTitle = [titles countForObject:[title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]] > 1;
             UIAction *action = [UIAction actionWithTitle:title image:SGRShowMenuIcons() ? SGRContextMenuStoredGlyph(row) : nil identifier:identifier handler:^(UIAction *picked) {
+                if (weakSelf.ended || ![weakSelf playerCurrent]) return;
                 weakSelf.pick = ^{ [weakSelf fireTitle:title stableKey:stableKey sharedTitle:sharedTitle]; };
             }];
             NSString *subtitle = row[@"subtitle"];
@@ -1311,6 +1415,7 @@ static NSString *storedKey(NSString *kind) {
 // menu came up, only to be found the same as the one stored. The rows' words and glyphs are taken here; the archiving,
 // the comparison and the write go to a queue of their own.
 - (void)storeRows {
+    if (![self playerCurrent]) return;
     NSMutableArray<NSArray<NSDictionary *> *> *taken = [NSMutableArray array];
     for (NSArray<SGRSheetRow *> *group in _groups) {
         NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
@@ -1336,6 +1441,7 @@ static NSString *storedKey(NSString *kind) {
         _layout = SGRMenuLayoutForKey(self.layoutKey);
         if (self.pageLayoutKey) return;
     }
+    if (self.playerIdentity) sg_cachedPlayer = taken.count ? self.playerIdentity : nil;
     if (!taken.count) return;
     NSString *key = storedKey(self.kind);
     static dispatch_queue_t queue;
@@ -1353,24 +1459,77 @@ static NSString *storedKey(NSString *kind) {
 
 // The live rows came while the player's menu shows the stored ones or the loading row: they are put right in place.
 - (void)refreshPlayerMenu {
-    if (!self.direct || !self.displayed || self.ended) return;
+    if (!self.direct || !self.displayed || self.ended || self.anchor.session != self || ![self playerCurrent]) return;
     if (self.libraryCreate) {
         if (_failed) SGRDropdownUpdate(self.anchor, [UIMenu menuWithChildren:[self unavailable]]);
         return;
     }
     // The original flat menu keeps cached options on timeout, but its title controls come back.
     NSArray<UIMenuElement *> *live = _groups ? [self rowElements]
-        : SGRMenuLayoutIsDefault(self.layoutKey, _layout) ? [self storedElements] : nil;
+        : SGRMenuLayoutIsDefault(self.layoutKey, _layout) ? _storedItems : nil;
     if (!_groups && !live.count) live = [self unavailable];
     if (SGBelowiOS26()) { SGRDropdownUpdate(self.anchor, [self menuWithRows:live]); return; }
+    NSArray *snapshot = _groups;
     [self.anchor.contextMenuInteraction updateVisibleMenuWithBlock:^UIMenu *(UIMenu *visible) {
+        if (snapshot != self->_groups) return visible;
         return [self visibleMenu:visible withRows:live];
     }];
 }
 
+static NSNumber *rowCheck(SGRSheetRow *row) {
+    return objc_getAssociatedObject(row, &kRowCheck);
+}
+
+static NSNumber *cellCheck(UITableViewCell *cell) {
+    if (!cell) return nil;
+    return @(cell.accessoryType == UITableViewCellAccessoryCheckmark || (cell.accessibilityTraits & UIAccessibilityTraitSelected));
+}
+
+static BOOL sameRow(SGRSheetRow *a, SGRSheetRow *b) {
+    return a && b && a.control == b.control && (a.path == b.path || [a.path isEqual:b.path]) &&
+        [a.title isEqual:b.title] && (a.identifier == b.identifier || [a.identifier isEqual:b.identifier]);
+}
+
+static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<NSArray<SGRSheetRow *> *> *after) {
+    if (before.count != after.count) return NO;
+    for (NSUInteger g = 0; g < before.count; g++) {
+        if (before[g].count != after[g].count) return NO;
+        for (NSUInteger i = 0; i < before[g].count; i++) {
+            SGRSheetRow *a = before[g][i], *b = after[g][i];
+            if (!sameRow(a, b) || a.enabled != b.enabled || (rowCheck(a) != rowCheck(b) && ![rowCheck(a) isEqual:rowCheck(b)]) ||
+                (a.subtitle != b.subtitle && ![a.subtitle isEqual:b.subtitle])) return NO;
+        }
+    }
+    return YES;
+}
+
+- (BOOL)playerRowCurrent:(SGRSheetRow *)row {
+    if (!self.playerIdentity) return YES;
+    if (!row.enabled) return NO;
+    NSIndexPath *path = row.path;
+    if (!path) return row.control.enabled && row.control.selected == rowCheck(row).boolValue;
+    if (path.section >= _table.numberOfSections || path.row >= [_table numberOfRowsInSection:path.section]) return NO;
+    SGRSheetRow *live = SGRContextMenuReadRow(_table, path, YES);
+    NSNumber *check = cellCheck([_table cellForRowAtIndexPath:path]);
+    return live.enabled && sameRow(row, live) && (!rowCheck(row) || !check || [check isEqual:rowCheck(row)]);
+}
+
+- (void)applyRow:(SGRSheetRow *)row toAction:(UIAction *)action {
+    if (!row) return;
+    if (!row.enabled) action.attributes = UIMenuElementAttributesDisabled;
+    NSNumber *check = self.playerIdentity ? rowCheck(row) : row.path ? cellCheck([_table cellForRowAtIndexPath:row.path]) : nil;
+    if (_groups && check) [_liveChecks addObject:action.identifier];
+    if (check.boolValue || (!self.playerIdentity && row.control.selected)) action.state = UIMenuElementStateOn;
+}
+
 - (UIAction *)actionFor:(SGRSheetRow *)row identifier:(NSString *)identifier {
     __weak SGRMenuSession *weakSelf = self;
+    NSString *controlID = row.control.accessibilityIdentifier;
+    UIControl *artwork = [controlID isEqual:SGArtistProfileRowIdentifier] || [controlID isEqual:SGFolderRowIdentifier] ? row.control : nil;
     UIAction *action = [UIAction actionWithTitle:row.title image:SGRShowMenuIcons() ? row.image : nil identifier:identifier handler:^(UIAction *picked) {
+        SGRMenuSession *owner = weakSelf;
+        if (!owner || owner.ended || ![owner playerCurrent] || ![owner playerRowCurrent:row]) return;
+        owner->_artworkSelection = artwork;
         weakSelf.pick = ^{
             SGRMenuSession *session = weakSelf;
             if (session.pageLayoutKey && !row.path) {
@@ -1386,7 +1545,7 @@ static NSString *storedKey(NSString *kind) {
         };
     }];
     action.subtitle = row.subtitle;
-    if (!row.enabled) action.attributes = UIMenuElementAttributesDisabled;
+    [self applyRow:row toAction:action];
     return action;
 }
 
@@ -1398,19 +1557,22 @@ static NSString *storedKey(NSString *kind) {
 }
 
 // Share, Add to playlist and Add to queue as a row of three, those this sheet has: once it has its rows, the
-// ones found in them; before, the ones the last sheet of this kind had, or all three.
+// ones found in them; before, the last ones for this occurrence, or all three.
 - (UIMenu *)quickRow {
-    NSArray<NSString *> *seen = sg_quickSeen[self.kind ?: @""];
+    NSDictionary *cached = [self.playerIdentity isEqual:sg_quickPlayer] ? sg_cachedQuick : nil;
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
     __weak SGRMenuSession *weakSelf = self;
     for (NSArray<NSString *> *item in quickItems()) {
         NSString *quick = item[2];
         SGRSheetRow *row = [self rowForQuick:quick];
-        if (_groups ? !row : (seen && ![seen containsObject:quick])) continue;
-        UIAction *action = [UIAction actionWithTitle:item[0] image:[UIImage systemImageNamed:item[1]] identifier:nil handler:^(UIAction *picked) {
-            weakSelf.pick = ^{ [weakSelf fireQuick:quick]; };
+        if (_groups ? !row : (cached && !cached[quick])) continue;
+        UIAction *action = [UIAction actionWithTitle:item[0] image:[UIImage systemImageNamed:item[1]] identifier:quick handler:^(UIAction *picked) {
+            if (weakSelf.ended || ![weakSelf playerCurrent] || (picked.attributes & UIMenuElementAttributesDisabled)) return;
+            SGRSheetRow *live = row ?: [weakSelf rowForQuick:quick];
+            if (live && ![weakSelf playerRowCurrent:live]) return;
+            weakSelf.pick = ^{ if (live) [weakSelf fire:live]; else [weakSelf fireQuick:quick]; };
         }];
-        if (row && !row.enabled) action.attributes = UIMenuElementAttributesDisabled;
+        [self applyRow:row ?: cached[quick] toAction:action];
         [actions addObject:action];
     }
     if (!actions.count) return nil;
@@ -1457,7 +1619,8 @@ static NSString *storedKey(NSString *kind) {
     // A direct playlist pick must wait for UIKit to finish presenting before firing a row.
     if (self.playlistTrackURI && !_arrived) return NO;
     if (_readingRows || !_rowsActive || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
-    if (_groups) return YES;
+    if ((self.ended && !_waiting) || ![self acceptPlayerSheet]) return YES;
+    if (_groups && !self.playerIdentity) return YES;
     UIViewController *sheet = self.sheet;
     CFTimeInterval started = CACurrentMediaTime();
     NSUInteger read = 0, mod = 0;
@@ -1473,8 +1636,9 @@ static NSString *storedKey(NSString *kind) {
         if (!table || rowCount(table) == 0) return NO;
         _readingRows = YES;
         SGAlbumQueueInstall(sheet);
+        SGArtistProfileInstall(sheet);
+        SGFolderMenuInstall(sheet);
         [table layoutIfNeeded];
-        _table = table;
         NSMutableArray<NSArray<SGRSheetRow *> *> *groups = [NSMutableArray array];
         NSArray<SGRSheetRow *> *header = [self modRows:modRowsIn(table.tableHeaderView)];
         if (header.count || self.pageLayoutKey) [groups addObject:header];
@@ -1482,6 +1646,10 @@ static NSString *storedKey(NSString *kind) {
             NSMutableArray<SGRSheetRow *> *rows = [NSMutableArray array];
             for (NSInteger index = 0; index < [table numberOfRowsInSection:section]; index++) {
                 SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:index inSection:section], YES);
+                if (row && self.playerIdentity) {
+                    NSNumber *check = cellCheck([table cellForRowAtIndexPath:row.path]);
+                    objc_setAssociatedObject(row, &kRowCheck, check, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
                 if (row) [rows addObject:row];
             }
             read += rows.count;
@@ -1490,8 +1658,15 @@ static NSString *storedKey(NSString *kind) {
         NSArray<SGRSheetRow *> *footer = [self modRows:modRowsIn(table.tableFooterView)];
         if (footer.count || self.pageLayoutKey) [groups addObject:footer];
         mod = header.count + footer.count;
-        _groups = groups;
         _readingRows = NO;
+        if (self.items && !read) return NO;
+        if (![self acceptPlayerSheet]) return YES;
+        if (self.playerIdentity) {
+            if (_table == table && samePlayerGroups(_groups, groups)) return YES;
+            _liveChecks = [NSMutableSet set];
+        }
+        _table = table;
+        _groups = groups;
     }
     _rowsRequested = _rowsExhausted = NO;
     [_poll invalidate];
@@ -1536,7 +1711,8 @@ static NSString *storedKey(NSString *kind) {
         if (self.pageLayoutKey) row.identifier = control.accessibilityIdentifier;
         row.title = control.accessibilityLabel;
         row.image = SGRContextMenuGlyph(control, row.title);
-        row.enabled = !self.pageLayoutKey || control.enabled;
+        row.enabled = (!self.pageLayoutKey && !self.playerIdentity) || control.enabled;
+        if (self.playerIdentity) objc_setAssociatedObject(row, &kRowCheck, @(control.selected), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [rows addObject:row];
     }
     return rows;
@@ -1546,7 +1722,7 @@ static NSString *storedKey(NSString *kind) {
 // once a kind.
 - (void)matchQuick {
     NSString *kind = self.kind ?: @"";
-    NSMutableArray<NSString *> *found = [NSMutableArray array];
+    NSMutableDictionary<NSString *, SGRSheetRow *> *found = [NSMutableDictionary dictionary];
     NSMutableArray<NSString *> *every = [NSMutableArray array];
     for (NSArray<SGRSheetRow *> *group in _groups) {
         for (SGRSheetRow *row in group) {
@@ -1554,20 +1730,21 @@ static NSString *storedKey(NSString *kind) {
             [every addObject:[NSString stringWithFormat:@"%@ (%@)", row.title, row.identifier ?: @"no id"]];
             NSString *title = [row.title.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             for (NSArray<NSString *> *item in quickItems()) {
-                if (!([row.identifier isEqualToString:item[3]] || [title isEqualToString:item[2]]) || [found containsObject:item[2]]) continue;
+                if (!([row.identifier isEqualToString:item[3]] || [title isEqualToString:item[2]]) || found[item[2]]) continue;
                 row.quick = item[2];
-                [found addObject:item[2]];
+                found[item[2]] = row;
+                break;
             }
         }
     }
-    if (!sg_quickSeen) sg_quickSeen = [NSMutableDictionary dictionary];
-    sg_quickSeen[kind] = found;
+    sg_quickPlayer = self.playerIdentity;
+    sg_cachedQuick = found;
     static NSMutableSet<NSString *> *logged;
     if (!logged) logged = [NSMutableSet set];
     if ([logged containsObject:kind] || logged.count >= 4) return;
     [logged addObject:kind];
     SGLog(@"system menu: the rows of a %@ sheet: %@", kind.length ? kind : @"player", [every componentsJoinedByString:@", "]);
-    SGLog(@"system menu: quick items matched by number or title: %@", found.count ? [found componentsJoinedByString:@", "] : @"none");
+    SGLog(@"system menu: quick items matched by number or title: %@", found.count ? [found.allKeys componentsJoinedByString:@", "] : @"none");
 }
 
 #pragma mark the pick
@@ -1602,6 +1779,7 @@ static NSString *storedKey(NSString *kind) {
 // A quick item picked: its row fired, after the rows come in if they are not in yet, for up to kQuickWait;
 // with no such row, or none in time, Spotify's sheet is shown, so the pick is never lost.
 - (void)fireQuick:(NSString *)quick {
+    if (![self acceptPlayerSheet]) return;
     if (_groups) {
         [self fireQuickNow:quick];
         return;
@@ -1618,7 +1796,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 }
 
 - (void)fireTitle:(NSString *)title stableKey:(NSString *)stableKey sharedTitle:(BOOL)sharedTitle {
-    if (_failed) return;
+    if (_failed || ![self acceptPlayerSheet]) return;
     if (!_groups) {
         SGLog(@"system menu: %@ picked from the stored rows, waiting up to %.0f s for Spotify's", title, kQuickWait);
         __weak SGRMenuSession *weakSelf = self;
@@ -1681,10 +1859,11 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 
 // A row of the sheet's fired, on the sheet still hidden under where the menu was.
 - (void)fire:(SGRSheetRow *)row {
+    if (![self acceptPlayerSheet]) return;
     UIViewController *presented = self.presented;
     if (!presented.presentingViewController || self.revealed) return;
     // A stored action can have been enabled for the previous track but disabled in this sheet.
-    if (!row.enabled) {
+    if (!row.enabled || ![self playerRowCurrent:row]) {
         [self reveal];
         return;
     }
@@ -1719,14 +1898,23 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
         for (NSArray *group in _groups)
             for (SGRSheetRow *row in group) [row discardPendingImage];
     }
-    void (^pick)(void) = self.pick;
+    if (self.anchor.session == self) self.anchor.session = nil;
+    void (^pick)(void) = [self playerCurrent] ? self.pick : nil;
     self.pick = nil;
     if (!pick && sg_requesting == self && !self.libraryCreate) {
-        _cancelledAt = CACurrentMediaTime();
-        __weak SGRMenuSession *weak = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCancelledRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (sg_requesting == weak) sg_requesting = nil;
-        });
+        _cancelled = YES;
+        // A dispatched sheet still belongs to this request until it arrives or the original deadline expires.
+        if (!_dispatched) {
+            __weak SGRMenuSession *weak = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCancelledRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [weak releaseRequest];
+            });
+        }
+    }
+    if (!pick && !_waiting) {
+        [_poll invalidate];
+        _poll = nil;
+        _rowsRequested = NO;
     }
     [self completeDeferredRows];
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1735,6 +1923,11 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
         if (self->_adopting) {
             self.pick = pick;
             self->_dropOnArrival = !pick;
+            return;
+        }
+        if (pick && self->_artworkSelection && !presented.presentingViewController) {
+            [self restorePresenterDimmers];
+            [self->_artworkSelection sendActionsForControlEvents:UIControlEventTouchUpInside];
             return;
         }
         // The player's menu with no sheet yet: a pick asks for it and waits for its rows; with no pick, a sheet
@@ -1821,7 +2014,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 }
 
 - (void)reveal {
-    if (self.revealed) return;
+    if (self.revealed || ![self acceptPlayerSheet]) return;
     self.revealed = YES;
     [self completeDeferredRows];
     if (!self.presented) return;
@@ -2023,7 +2216,7 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     // The previous takeover consumed its tap. A row's successor has no claim, but a new tap
     // can have one while sg_firing still watches the previous sheet for a delayed push.
     BOOL create = isCreateSheet(sheet);
-    UIView *button = create ? takeCreateSource() : SGRPinnedMoreRecentButton();
+    UIView *button = create ? takeCreateSource() : SGRFolderMenuButton(sheet) ?: SGRPinnedMoreRecentButton();
     CFTimeInterval touchedAt = 0;
     if (!button) {
         whyNot(via, recent, create ? @"the Library's + was not touched" : @"no page's ⋯ was touched");
@@ -2136,7 +2329,7 @@ static void passCreateSheet(UIViewController *sheet);
     UIViewController *player = pending && !requesting.libraryCreate && !isCreateSheet(candidate) &&
         (candidate || (wrapper && !presented.childViewControllers.count)) && !claimRecent() ? [requesting playerSheetOwnerFrom:self] : nil;
     if (player || (create && (isCreateSheet(candidate) || (!candidate && wrapper && sg_dispatchingCreate == requesting)))) {
-        sg_requesting = nil;
+        [requesting releaseRequest];
         if (requesting.libraryCreate) takeCreateSource();
         [requesting adoptSheet:presented from:player ?: self completion:completion];
         return;

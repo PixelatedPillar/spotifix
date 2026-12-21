@@ -45,7 +45,19 @@ a_cover = artwork[artwork.index("static Class imageProxyClass;"):artwork.index("
 a_watch = artwork[artwork.index("@interface SGRCoverLiftWatch : NSObject"):artwork.index("void SGRPlayerCoverUnderRow(")]
 a_hook_start = artwork.index("@interface SGRPlaceholderStyle : NSObject")
 a_hook_end = artwork.index("%end", artwork.index("%hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView")) + len("%end")
-a_hook = artwork[a_hook_start:a_hook_end]
+report = artwork.index("- (void)playerStateDidReport:", artwork.index("@implementation SGRPlayerArtworkWatcher"))
+a_hook = "\n".join([
+    artwork[artwork.index("static const CGFloat kPausedScale"):artwork.index("// The bar's 40pt cover")],
+    artwork[artwork.index("static void scaleCover("):artwork.index("#pragma mark - where the cover is")],
+    artwork[artwork.index("CGFloat SGRPlayerCoverScale("):artwork.index("CGRect SGRPlayerArtworkAreaIn(")],
+    artwork[artwork.index("static void setNativeAlpha("):artwork.index("static void concealMorphTilt(")],
+    artwork[artwork.index("static CGFloat restingAlpha("):artwork.index("void SGRPlayerSetCoverHidden(")],
+    artwork[artwork.index("#pragma mark - the paused shrink"):artwork.index("#pragma mark - hold to play faster")],
+    "@implementation SGRPlayerArtworkWatcher",
+    artwork[report:artwork.index("- (void)playerStateDidChange:", report)],
+    "@end",
+    artwork[a_hook_start:a_hook_end],
+])
 (out / "vp-artwork.x").write_text(a_cover + "\n" + a_watch + "\n" + a_hook + "\n%ctor { imageProxyClass = NSClassFromString(@\"VPFakeImageProxy\"); sg_tilts = [NSHashTable weakObjectsHashTable]; sg_placeholderTilts = [NSHashTable weakObjectsHashTable]; sg_covers = [NSMapTable weakToWeakObjectsMapTable]; %init; }\n")
 PY
 
@@ -102,6 +114,7 @@ static inline void watchSlider(UIView *host) {}
 static inline UILabel *monospaced(UIView *host, NSString *identifier, const void *key) { return nil; }
 static inline void keepScrubLook(UIView *host) {}
 static inline void placeBadge(UIView *host) {}
+static inline UIView *SGAudioQualityShownBadge(UIView *host) { return nil; }
 #define SGLog(...) ((void)0)
 @interface UIView (VPLayoutWindow)
 - (UIWindow *)vpLayoutWindow;
@@ -131,6 +144,7 @@ static NSMapTable<UIView *, NSNumber *> *sg_morphAlphas;
 static __weak UIImageView *settledHost;
 @interface SGRShadowPlate : UIView @end
 @interface SGRPlayerCoverCDView : UIView
+@property(nonatomic, readonly) CGPoint groupCenter;
 - (void)placeBehindSleeve:(UIView *)sleeve inSlot:(CGRect)slot;
 @end
 @interface SGRPageGeometry : NSObject
@@ -152,11 +166,17 @@ static inline void watchHold(UIView *tilt) {}
 static inline UIView *coverPagerOf(UIView *tilt) { return nil; }
 static inline UIView *showingTilt(void) { return nil; }
 static inline UIImageView *nativeHostIn(UIView *tilt) { return nil; }
+static inline BOOL SGRPlayerPageOpen(void) { return NO; }
+static inline BOOL SGRPlayerCoverHidden(void) { return NO; }
+BOOL SGRPlayerNativeVideoShowing(void);
+static inline BOOL SGRPlayerMotionOwnsSlot(UIView *slot) { return NO; }
+static inline UIImage *SGRCurrentTrackArtwork(NSString **identity) { return nil; }
+static inline void SGAlbumCoverMarkOwnedImageView(UIImageView *image) {}
 static inline void SGRPlayerRefreshCoverSlot(UIView *cover, UIView *removing) {}
 static inline void SGAlbumCoverBindHost(UIImageView *host, id a, id b) {}
 static inline void bindPlayerHost(void) {}
 static inline void SGRPlayerMixStageLostCover(void) {}
-static inline void setNativeAlpha(UIView *view, CGFloat alpha) {}
+static inline void SGRPlayerRefreshCoverSpin(void) {}
 static inline void followPrint(SGRPlayerCoverCDView *cd, UIImageView *native) {}
 static inline void SGRPlayerMotionCoverLaidOut(void) {}
 static inline SGRShadowPlate *SGRShadowPlateIn(UIView *host, const void *key) {
@@ -168,9 +188,18 @@ static inline SGRShadowPlate *SGRShadowPlateIn(UIView *host, const void *key) {
     }
     return plate;
 }
-static inline CGFloat SGRPlayerCoverScale(void) { return 1.0; }
-static inline void applyCoverAppearance(UIView *tilt, CGFloat scale) {}
-static inline void scaleCover(UIView *tilt, CGFloat scale) {}
+@interface SPTPlayerState : NSObject
+@property(nonatomic) BOOL isPaused;
+@end
+@implementation SPTPlayerState @end
+static SPTPlayerState *vp_state;
+static SPTPlayerState *SGPlayerState(void) { return vp_state; }
+extern BOOL vp_reduceMotion;
+static BOOL SGRReduceMotion(void) { return vp_reduceMotion; }
+#define SGRAnimate(kind, apply, completion) apply()
+@interface SGRPlayerArtworkWatcher : NSObject
+- (void)playerStateDidReport:(SPTPlayerState *)state;
+@end
 static inline void concealMorphTilt(UIView *tilt) {}
 static inline void conceal(SGRArtworkLease *lease, UIView *view) {}
 static inline void placeLease(SGRArtworkLease *lease, id cell, SGRPageGeometry *geometry) {}
@@ -186,6 +215,13 @@ HDR
 # Expose coverCellOf check for the regression test to verify coverCellOf was NOT broadened.
 cat >> "$OUT/vp-artwork.m" <<'EOF'
 BOOL vp_testCoverCellIsNil(UIView *tilt) { return coverCellOf(tilt) == nil; }
+void vp_reportPaused(BOOL paused) {
+    static SGRPlayerArtworkWatcher *watcher;
+    if (!watcher) watcher = [SGRPlayerArtworkWatcher new];
+    vp_state = [SPTPlayerState new];
+    vp_state.isPaused = paused;
+    [watcher playerStateDidReport:vp_state];
+}
 EOF
 
 SDK=$(xcrun --sdk macosx --show-sdk-path)

@@ -29,9 +29,12 @@ says, before, as each arrives or leaves and a second later, where the logo and t
 fading and moving: the two cross over, the logo grows out of the name's place, and gone, the logo is hidden.
 
 `veil` / `veil-off` check the scroll veil as on the album (`../album/README.md`, `../album/hero-veil-check.h`).
-`verify-play` checks the row's Play: unset, the white capsule 48pt tall in the page's color with 48pt buttons 16pt
-off it; with `-spotifyglass.redesign.artist.roundPlay YES` a 64pt white circle centered on the page with its glyph
-alone and "Play" as its VoiceOver name, 44pt buttons 20pt off and level with it; with
+`verify-play` checks [Info] [Play] [Star] and the top bar's [Share] [⋯]: Info a 48pt muted circle
+named About and opening the artist's About; Spotify's concealed shuffle still bound to Play's hold and its
+VoiceOver Shuffle action; Share the inner half of the capsule with ⋯, opening a sheet anchored on itself. Play unset,
+the white capsule 48pt tall in the page's color with 48pt buttons 16pt off it; with
+`-spotifyglass.redesign.artist.roundPlay YES` a 72pt white circle centered on the page with its enlarged system glyph alone and
+"Play" as its VoiceOver name, 48pt buttons 20pt off and level with it; with
 `-spotifyglass.redesign.playInPageColour NO` the glyph in the accent (Spotify's green here) instead; round with
 `-spotifyglass.redesign.artist.cutOutPlay YES` too, the glyph unpainted and cut out of the circle by its mask, white or
 with `-spotifyglass.redesign.accentPlay YES` the accent. It logs a PASS line and a SHOT for a screenshot, or a FAIL and

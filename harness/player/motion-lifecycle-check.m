@@ -143,7 +143,8 @@ static void (^pendingPoster)(UIImage *);
 static UIImage *harnessArtwork;
 static NSString *harnessArtworkURI, *harnessArtworkIdentity;
 static BOOL motionAllowed(void) { return harnessMotionAllowed; }
-static BOOL videoShowing(void) { return NO; }
+static __weak UIView *sg_customVideo;
+BOOL SGRPlayerNativeVideoShowing(void) { return NO; }
 static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = harnessArtworkURI;
     if (identity) *identity = harnessArtworkIdentity;

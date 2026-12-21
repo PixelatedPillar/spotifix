@@ -2,6 +2,8 @@
 // Never change Spotify's image, item model or menu. Add an uninteractive photo and one edit control.
 #import "Core/SGCore.h"
 #import "Shared/FolderPhoto/FolderPhoto.h"
+#import "Shared/ArtworkManager/SGLibraryArtwork.h"
+#import "Shared/ContextMenu/SGFolderMenu.h"
 
 static char kBinding, kFolder;
 
@@ -105,7 +107,10 @@ static void bindFolder(UICollectionViewCell *cell);
     NSString *original = self.key;
     if (!self.cell || !original) return;
     bindFolder(self.cell);
-    if (self.window && [self.key isEqual:original]) SGEditFolderPhoto(self, original, self.folderTitle);
+    if (!self.window || ![self.key isEqual:original]) return;
+    NSString *uri = [SGRLibraryItem folderURIIn:self.cell];
+    if (uri && !self.photo.image) SGEditFolderCover(uri, self.folderTitle);
+    else SGEditFolderPhoto(self, original, self.folderTitle);
 }
 - (void)detach {
     [self.photo removeFromSuperview];
@@ -191,7 +196,7 @@ static void bindFolder(UICollectionViewCell *cell) {
         button.folderTitle = title;
         button.accessibilityValue = title;
     }
-    UIImage *image = SGFolderPhoto(key);
+    UIImage *image = SGFolderCoverDisplayed(cell) ? nil : SGFolderPhoto(key);
     UIImageView *photo = button.photo;
     if (photo.image != image) photo.image = image;
     if (image) {

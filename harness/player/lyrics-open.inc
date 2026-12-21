@@ -203,6 +203,24 @@ static BOOL selectedLine(UIView *view, NSString *text) {
     [player viewWillDisappear:YES];
     dismissal.finish((id)dismissal);
     HARNESS_CHECK(!SGRPlayerLyricsOpen() && !lines.window && lyricsRelayout(info, NO));
+    player.dismissal = nil;
+    [player viewWillAppear:YES];
+    for (NSNumber *reduced in @[@NO, @YES]) {
+        harnessMotion = reduced.boolValue ? reduceMotion : allowMotion;
+        commitLyricsToggle();
+        SGRPlayerToggleQueuePage();
+        HARNESS_CHECK(SGRPlayerQueueShown() && !SGRPlayerLyricsOpen());
+        SGRPlayerToggleQueuePage();
+        commitLyricsToggle();
+        HARNESS_AWAIT(stage.subviews.count == 1 && lines.window && lines.alpha == 1 &&
+                      !thumb.layer.animationKeys.count && !stage.layer.animationKeys.count);
+        HARNESS_CHECK(SGRPlayerLyricsOpen() && !SGRPlayerQueueShown() && overlay.userInteractionEnabled);
+        SGRPlayerToggleQueuePage();
+        SGRPlayerToggleQueuePage();
+        HARNESS_AWAIT(!overlay.superview && self->_covers.alpha == 1);
+        HARNESS_CHECK(!SGRPlayerPageOpen() && !stage.subviews.count && row.alpha == 1 && row.userInteractionEnabled &&
+                      CGAffineTransformIsIdentity(row.transform) && CGAffineTransformIsIdentity(thumb.transform));
+    }
     NSLog(@"[harness] lyrics-open checks: 1 of 1 right -- PASS");
     exit(0);
 }

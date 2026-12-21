@@ -9,7 +9,7 @@
 
 - (BOOL)tableView:(UITableView *)table canMoveRowAtIndexPath:(NSIndexPath *)path {
     SGRQueueGroup *group = [self groupAt:path.section];
-    return _musicStyle && !_returning && group.upcoming && group.tracks.count > 1 && (_optimisticMove || queueEditable(_snapshot, _reportPlayer));
+    return _musicStyle && !_query.length && !_returning && group.upcoming && group.tracks.count > 1 && (_optimisticMove || queueEditable(_snapshot, _reportPlayer));
 }
 
 // Only rows that move take the table's editing mode: their grip, no indent and no delete button.
@@ -40,11 +40,12 @@
 // UIKit's own calls around a drag (the ones Spotify's queue screen answers), so a report coming in meanwhile does not
 // reload the list under the finger.
 - (void)tableView:(UITableView *)table willBeginReorderingRowAtIndexPath:(NSIndexPath *)path {
-    if (!_musicStyle) return;
+    if (!_musicStyle || _query.length) return;
     if (_reordering) [self finishReordering:SGRQueueDragReplaced];
     _dragGeneration++;
     SGLog(@"redesign queue: drag %tu begin %ld:%ld", _dragGeneration, (long)path.section, (long)path.row);
     _reordering = YES;
+    _searchBar.userInteractionEnabled = NO;
     _dragSource = path;
     _dragSnapshot = _snapshot;
     _dragPlayer = _reportPlayer;
@@ -115,6 +116,7 @@
     if (!_reordering) return;
     NSString *event = @[@"finish end", @"finish cancel", @"finish new lift", @"finish disappearance"][reason];
     _reordering = NO;
+    _searchBar.userInteractionEnabled = YES;
     _dragSource = _dragDestination = nil;
     _dragSnapshot = nil;
     _dragPlayer = nil;
@@ -138,8 +140,18 @@
     }
     NSArray *before = _signature;
     _finishingDrop = YES;
-    [self applyHeldTracks];
+    _collectingDrop = YES;
+    if (reason == SGRQueueDragCancel) _pendingMove = nil;
+    dispatch_block_t read = _heldRead;
+    _heldRead = nil;
+    if (_reportPlayer == SGPublishedPlayer() && [_reportedKey isEqual:reportKey(SGPlayerState())]) {
+        if (read) read();
+        else if (_pendingMove && _snapshot) [self acceptQueue:_snapshot];
+    }
     [self takeState:SGPlayerState()];
+    _collectingDrop = NO;
+    [self applyHeldTracks];
+    [self searchChanged];
     if (!_signature) [self showTracks:_tracks past:_past current:_current dj:_displayedDJ];
     if (_badgeRefreshPending) [self refreshBadgeStyle];
     if (moved && before == _signature) {
@@ -163,8 +175,6 @@
 - (void)tableView:(UITableView *)table moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
     SGLog(@"redesign queue: drag %tu move %ld:%ld to %ld:%ld (active %d)", _dragGeneration, (long)from.section,
           (long)from.row, (long)to.section, (long)to.row, _reordering);
-    // The frozen rows belong to the snapshot at lift. A report, a state-only fallback, or a fetch since
-    // then cancels the move; endReordering shows Spotify's authoritative order after UIKit lets go.
     if (!_reordering) {
         // No matching lift (e.g. an accessibility move): no known base for this drop.
         if (![self queueIsVisible]) {
@@ -181,56 +191,78 @@
     }
     if (![_dragSource isEqual:from]) return;
     _dragDestination = to;
-    if (!_dragSnapshot || _snapshot != _dragSnapshot || _heldShow ||
-        _dragPlayer != SGPublishedPlayer() || _dragPlayer != _reportPlayer ||
-        ![_reportedKey isEqual:reportKey(SGPlayerState())] || !queueEditable(_snapshot, _dragPlayer)) return;
+    if (!_dragSnapshot || _snapshot != _dragSnapshot || _query.length ||
+        _dragPlayer != SGPublishedPlayer() || _dragPlayer != _reportPlayer || !queueEditable(_snapshot, _dragPlayer)) return;
     if ([from isEqual:to] || from.section != to.section) return;
     SGRQueueGroup *group = [self groupAt:from.section];
-    NSMutableArray<SPTPlayerTrack *> *tracks = [group.tracks mutableCopy];
-    if (from.row >= (NSInteger)tracks.count || to.row >= (NSInteger)tracks.count) return;
-    SPTPlayerTrack *moving = tracks[(NSUInteger)from.row];
-    [tracks removeObjectAtIndex:(NSUInteger)from.row];
-    [tracks insertObject:moving atIndex:(NSUInteger)to.row];
-    // Spotify's whole list, the song taken out and put back before the song now after it in its section (or after the
-    // one now before it, at the section's end). Songs past the 50 shown keep their places.
-    id<SGRQueueSnapshot> snapshot = _snapshot;
-    NSMutableArray *next = [snapshot.nextTracks mutableCopy];
-    NSUInteger at = [next indexOfObjectIdenticalTo:moving];
-    SPTPlayerTrack *after = to.row + 1 < (NSInteger)tracks.count ? tracks[(NSUInteger)to.row + 1] : nil;
-    SPTPlayerTrack *before = to.row > 0 ? tracks[(NSUInteger)to.row - 1] : nil;
-    NSUInteger place = NSNotFound;
-    if (at != NSNotFound) {
-        [next removeObjectAtIndex:at];
-        if (after) place = [next indexOfObjectIdenticalTo:after];
-        else if (before) {
-            place = [next indexOfObjectIdenticalTo:before];
-            if (place != NSNotFound) place++;
+    SPTPlayerTrack *moving = [self trackAt:from], *neighbor = [self trackAt:to];
+    if (!group.upcoming || !moving || !neighbor) return;
+    BOOL after = from.row < to.row;
+    NSArray *key = _reportedKey;
+    if ([key isEqual:reportKey(SGPlayerState())] && !_heldRead && !_heldShow) {
+        NSArray *next = movedTracks([_snapshot nextTracks], moving, neighbor, after);
+        if (next) {
+            [self submitTracks:next snapshot:_snapshot];
+            _movedRow = YES;
+            _tracks = queueTracks(next, kMaxRows, NO);
+            _groups = [self musicGroups];
+            _signature = [self signature];
         }
+        return;
     }
-    if (place == NSNotFound || place > next.count) return;
+    NSString *current = historyKey(_current);
+    _pendingMove = ^NSArray *(id<SGRQueueSnapshot> queue) {
+        if (![current isEqual:historyKey(queue.track)]) return nil;
+        SPTPlayerTrack *row = uniqueOccurrence(queue.nextTracks, moving);
+        SPTPlayerTrack *anchor = uniqueOccurrence(queue.nextTracks, neighbor);
+        if (!row || !anchor) return nil;
+        return movedTracks(queue.nextTracks, row, anchor, after);
+    };
+}
+
+static SPTPlayerTrack *uniqueOccurrence(NSArray *next, SPTPlayerTrack *track) {
+    NSArray *identity = trackIdentity(track);
+    SPTPlayerTrack *match = nil;
+    for (SPTPlayerTrack *candidate in next) {
+        if (candidate != track && ![identity isEqual:trackIdentity(candidate)]) continue;
+        if (match || sourceOf(candidate) != sourceOf(track)) return nil;
+        match = candidate;
+    }
+    return match;
+}
+
+static NSArray *movedTracks(NSArray *tracks, SPTPlayerTrack *moving, SPTPlayerTrack *neighbor, BOOL after) {
+    NSMutableArray *next = [tracks mutableCopy];
+    NSUInteger at = [next indexOfObjectIdenticalTo:moving];
+    if (at == NSNotFound) return nil;
+    [next removeObjectAtIndex:at];
+    NSUInteger place = [next indexOfObjectIdenticalTo:neighbor];
+    if (place == NSNotFound) return nil;
+    if (after) place++;
+    if (place == at) return nil;
     [next insertObject:moving atIndex:place];
-    _tracks = queueTracks(next, kMaxRows, NO);
-    _groups = [self musicGroups];
-    _movedRow = YES;
+    return next;
+}
+
+- (void)submitTracks:(NSArray *)next snapshot:(id<SGRQueueSnapshot>)snapshot {
     _submittedKey = _reportedKey.firstObject;
-    _submittedUntil = CACurrentMediaTime() + kSubmittedWait;
+    _submittedUntil = queueNow() + kSubmittedWait;
     _optimisticMove = YES;
     _snapshot = nil;
-    _signature = [self signature];
     NSArray *submitted = _reportedKey;
     NSUInteger generation = _fetchGeneration;
-    CFTimeInterval sendStart = CACurrentMediaTime();
+    CFTimeInterval sendStart = queueNow();
     NSUInteger drag = _dragGeneration;
-    sendMove(_dragPlayer, snapshot, next);
+    sendMove(_reportPlayer, snapshot, next);
     SGLog(@"redesign queue: drag %tu sent %lu songs to come, setQueue took %.0f ms", drag, (unsigned long)next.count,
-          (CACurrentMediaTime() - sendStart) * 1000);
+          (queueNow() - sendStart) * 1000);
     // A queue command can be rejected without changing the reported revision. Reconcile from a fresh
     // Spotify snapshot in that case too. Until it arrives the grips stay drawn but no lift has a write base.
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    queueAfter(kPostMoveDelay, ^{
         [weakSelf logDrag:drag event:@"post-move sample"];
     });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    queueAfter(kPostMoveDelay, ^{
         typeof(self) self = weakSelf;
         if (self && self->_fetchGeneration == generation && !self->_fetching &&
             self->_submittedKey == submitted.firstObject && self->_reportedKey == submitted) [self refreshQueue];

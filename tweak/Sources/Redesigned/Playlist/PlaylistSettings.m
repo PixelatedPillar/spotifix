@@ -8,6 +8,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Playlist.h"
 #import "PlaylistFocus.h"
+#import "Shared/SongStats/SongStats.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 
 // The mock playlist's cover, whose color the page's field takes, and its tracks.
@@ -20,7 +21,7 @@ static const CGFloat kPill = 24, kPillPad = 9, kPillGlyph = 11, kPillWord = 18, 
 // its menu, Sort and Mix at its top while they are on it.
 static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName, NSString *sortMixName) {
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.playlist.preview.a11y", @"Preview of a playlist")];
-    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"arrow.up.left.and.arrow.down.right", @"plus");
+    SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"arrow.up.left.and.arrow.down.right", @"shuffle", @"plus");
 
     // Add, Sort, Edit and Mix over the first track.
     NSArray<NSString *> *pillGlyphs = @[@"plus", @"arrow.up.arrow.down", @"pencil", @"wand.and.stars"];
@@ -83,11 +84,17 @@ UIViewController *SGRPlaylistSettingsPage(void) {
                 SGRPlaylistFullCover()),
             SGSwitchRow(coverName, SGL(@"settings.playlist.full_screen_cover.subtitle", @"Tap the picture at the top of a playlist to zoom in or share it"),
                         SGRKeyPlaylistCoverViewer),
+            SGSwitchRow(SGL(@"settings.playlist.motion", @"Animated covers"),
+                        SGL(@"settings.playlist.motion.subtitle", @"Touch and hold a playlist cover to choose a video or photo"),
+                        SGRKeyPlaylistMotion),
         ]),
         SGSection(SGL(@"settings.playlist.header_details", @"Playlist details"), @[
             SGSwitchRow(SGL(@"settings.playlist.creator_line", @"Creator and length"), nil, SGRKeyPlaylistCreatorLine),
             SGSwitchRow(SGL(@"settings.playlist.creator_picture", @"Creator picture"), nil, SGRKeyPlaylistCreatorPicture),
             SGSwitchRow(SGL(@"settings.playlist.description", @"Description"), nil, SGRKeyPlaylistDescription),
+        ]),
+        SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[
+            SGOptionRow(SGL(@"settings.streams.show", @"Show Spotify stream counts"), nil, SGKeyPlaylistStreams),
         ]),
         SGSection(SGL(@"settings.playlist.hide_on_page.header", @"Hide on a playlist's page"), @[
             SGSwitchRow(pillsName, SGL(@"settings.playlist.hide.pills.subtitle", @"Add, Mix, Sort and the rest, over the first track"),

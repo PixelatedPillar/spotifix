@@ -591,20 +591,16 @@ static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSlide
     if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
     self.selectionStyle = UITableViewCellSelectionStyleNone;
     _title = [UILabel new];
-    _title.textColor = UIColor.whiteColor;
     _title.isAccessibilityElement = NO;
     _subtitle = [UILabel new];
-    _subtitle.textColor = SGGrey();
     _subtitle.isAccessibilityElement = NO;
     _value = [UILabel new];
-    _value.textColor = SGGrey();
     _value.textAlignment = NSTextAlignmentRight;
     _value.isAccessibilityElement = NO;
     _tile = [UIImageView new];
     _tile.isAccessibilityElement = NO;
     [self.contentView addSubview:_tile];
     _slider = [SGModSlider new];
-    _slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.16];
     [_slider addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
     [_slider addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     for (UIView *view in @[_title, _subtitle, _value, _slider]) [self.contentView addSubview:view];
@@ -615,6 +611,9 @@ static const CGFloat kSliderTop = 13, kSliderGap = 2, kSliderHeight = 44, kSlide
     _row = row;
     _tile.image = tiled ? (row.tint ? SGTileImageTinted(row.symbol, row.tint) : SGTileImage(row.symbol)) : nil;
     self.separatorInset = UIEdgeInsetsMake(0, tiled ? SGTileRowInset : 16, 0, 0);
+    _title.textColor = SGPagePrimary();
+    _subtitle.textColor = _value.textColor = SGGrey();
+    _slider.maximumTrackTintColor = SGPageTrack();
     _slider.enabled = YES;   // a row waiting on a switch turns it off again (showWaiting)
     _slider.userInteractionEnabled = YES;
     NSInteger count = row.step > 0 ? (NSInteger)lround((row.maximum - row.minimum) / row.step) : 0;
@@ -772,15 +771,25 @@ static NSArray<SGModSection *> *groupedSections(NSArray<SGModSection *> *section
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = title;
+    _footer = footer ? SGNote(footer) : nil;
+    [self updateIntro:intro sections:sections];
+    return self;
+}
+
+- (void)updateIntro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections {
     _sections = groupedSections(sections);
     _shown = [self rowsToShow];
     _intro = intro ? SGNote(intro) : nil;
-    _footer = footer ? SGNote(footer) : nil;
     // Any row with a value, a test of when it shows, a number or a menu keeps a ticker running: a page row's
     // value can move while the page shows (a download's percentage beside the chevron), a row can come or go
     // by itself (a download that finished brings its Remove row), and a Reset row can move a slider.
+    _live = NO;
     for (SGModSection *s in _sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number;
-    return self;
+    if (self.isViewLoaded) {
+        if (!self.searchable) self.tableView.tableHeaderView = _intro;
+        self.refreshSelector = _live ? @selector(tick) : NULL;
+        [self.tableView reloadData];
+    }
 }
 
 - (NSArray<NSArray<SGModRow *> *> *)rowsToShow {

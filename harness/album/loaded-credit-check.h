@@ -27,6 +27,7 @@ CREDIT_VIEW(_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI34
 
 static void checkTruncatedBadge(UICollectionViewCell *cell, UIView *row, UILabel *title, UIView *badge) {
     title.text = @"Sympathy is a knife featuring a very long list of guest artists";
+    title.lineBreakMode = NSLineBreakByClipping;
     UIView *owner = title.superview;
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.duration = 1;
@@ -37,6 +38,8 @@ static void checkTruncatedBadge(UICollectionViewCell *cell, UIView *row, UILabel
     UIImageView *picture = nil;
     for (UIView *v in row.subviews) if ([v isKindOfClass:UIImageView.class]) picture = (id)v;
     HARNESS_CHECK(picture.image && badge.alpha == 0);
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail);
+    HARNESS_CHECK(CGColorEqualToColor(hairlineIn(row).backgroundColor, SGRHairline().CGColor));
     title.bounds = owner.bounds;
     title.center = CGPointMake(CGRectGetMidX(owner.bounds), CGRectGetMidY(owner.bounds));
     [owner setNeedsLayout];
@@ -58,7 +61,29 @@ static void checkTruncatedBadge(UICollectionViewCell *cell, UIView *row, UILabel
     HARNESS_CHECK(title.bounds.size.width > width);
 }
 
+#import "detail-style-check.h"
+static void checkDetailStyle(UIWindow *window) {
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 300)];
+    info.traitOverrides.displayScale = 3;
+    checkActions(info);
+    SGRAlbumNoteView *note = [SGRAlbumNoteView new];
+    note.traitOverrides.displayScale = 3;
+    note.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
+    [window addSubview:note];
+    [note updateTraitsIfNeeded];
+    note.notes = @{@"short":@"An editorial paragraph.\nA second line.", @"standard":@"Full note"};
+    checkEditorial(note.subviews.firstObject);
+    HARNESS_CHECK(note.userInteractionEnabled && note.accessibilityHint.length && (note.accessibilityTraits & UIAccessibilityTraitButton));
+    CGFloat original = [note heightForWidth:200];
+    note.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
+    [note updateTraitsIfNeeded];
+    HARNESS_CHECK([note.traitCollection.preferredContentSizeCategory isEqual:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge]);
+    HARNESS_CHECK([note heightForWidth:200] > original);
+    [note removeFromSuperview];
+}
+
 static void verifyLoadedCredit(UICollectionViewCell *cell) {
+    checkDetailStyle(cell.window);
     UIView *row = cell.contentView.subviews.firstObject.subviews.firstObject;
     [cell layoutIfNeeded];
     [byIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title") removeFromSuperview];
@@ -285,6 +310,148 @@ static void verifyLoadedCredit(UICollectionViewCell *cell) {
     exit(0);
 }
 
+@interface AlbumDensityRows : NSObject <UICollectionViewDataSource>
+@property (nonatomic) UIViewAutoresizing originalMask;
+@property (nonatomic) BOOL originalClip;
+@end
+
+@implementation AlbumDensityRows
+- (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section { return 5; }
+- (UICollectionViewCell *)collectionView:(UICollectionView *)list cellForItemAtIndexPath:(NSIndexPath *)path {
+    _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"cell" forIndexPath:path];
+    cell.rowHeight = 64;
+    if (!path.item) {
+        self.originalMask = cell.contentView.autoresizingMask;
+        self.originalClip = cell.clipsToBounds;
+    }
+    for (UIView *old in cell.contentView.subviews) [old removeFromSuperview];
+    UIView *content = box(cell.contentView, MockRetrievalListStructuredDataView.class, CGRectMake(0, 0, 390, 64), nil);
+    UIView *row = box(content, _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow.class, content.bounds, @"Components.UI.RetrievalRowElementUI_Loaded");
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [content.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
+        [content.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor],
+        [content.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
+        [content.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+        [content.heightAnchor constraintEqualToConstant:64],
+    ]];
+    UIView *top = box(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView.class, CGRectMake(16, 10, 230, 18), nil);
+    UILabel *title = label(top, top.bounds, @"After Hours", 13, UIColor.whiteColor, @"density.title");
+    if (path.item == 3) {
+        title.numberOfLines = 2;
+        title.text = @"A title\non two lines";
+    }
+    UIView *sub = box(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI12SubtitleView.class, CGRectMake(16, 34, 240, 16), nil);
+    label(sub, CGRectMake(18, 0, 220, 16), path.item == 1 ? @"Artist, Guest" : @"Artist", 11, UIColor.whiteColor, @"RetrievalRowElementUI.Subtitle.Label");
+    if (!path.item) box(sub, UIView.class, CGRectMake(0, 0, 14, 14), @"Components.UI.ExplicitIcon");
+    if (path.item == 2) box(sub, UIView.class, CGRectMake(0, 0, 14, 14), @"Components.UI.DownloadIcon");
+    if (path.item == 4) {
+        UIView *metadata = box(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI34SubtitlePlacementMetadataStripView.class,
+                               CGRectMake(16, 34, 16, 16), nil);
+        label(metadata, metadata.bounds, @"HD", 11, UIColor.whiteColor, nil);
+    }
+    box(row, UIControl.class, CGRectMake(326, 8, 48, 48), @"Components.UI.ContextMenuButton-5673WA8EEUSPx1ir26lhGW");
+    return cell;
+}
+@end
+
+static void checkTrackDensity(UIWindow *window) {
+    UIView *page = box(window.rootViewController.view, UIView.class, CGRectMake(0, 0, 390, 400), @"CreativeWorkPlatform.CreativeWorkTemplateView");
+    page.traitOverrides.displayScale = 3;
+    page.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
+    UIView *wrapper = box(page, _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class, page.bounds, nil);
+    UICollectionView *list = scrollList(wrapper, 64);
+    AlbumDensityRows *source = [AlbumDensityRows new];
+    list.dataSource = source;
+    [list layoutIfNeeded];
+    scrollExpect(list, 0, @[@64, @64, @64, @64, @64], YES);
+    NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:0];
+    _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:path];
+    UIView *row = cell.contentView.subviews.firstObject.subviews.firstObject;
+    UILabel *title = (id)byIdentifier(row, @"density.title-internal");
+    UIView *artist = byIdentifier(row, @"RetrievalRowElementUI.Subtitle.Label");
+    HARNESS_CHECK(artist.alpha == 1);
+    SGRAlbumSetTitle(page, @"After Hours");
+    SGRAlbumSetArtist(page, @"Artist");
+    layoutWhen(@"album metadata ordinal", ^BOOL {
+        [list layoutIfNeeded];
+        return numberShown(row) != nil;
+    }, ^{
+        scrollExpect(list, 0, @[@52, @64, @64, @64, @64], YES);
+        HARNESS_CHECK(artist.alpha == 0 && cell.contentView.bounds.size.height == 64);
+        UIView *menu = byIdentifier(row, @"Components.UI.ContextMenuButton-5673WA8EEUSPx1ir26lhGW");
+        UIView *badge = nil;
+        for (UIView *v in row.subviews) if ([v isKindOfClass:UIImageView.class]) badge = v;
+        HARNESS_CHECK(badge && menu && title);
+        void (^centered)(UIView *) = ^(UIView *v) {
+            CGRect frame = [v convertRect:v.bounds toView:cell];
+            HARNESS_CHECK(CGRectContainsRect(cell.bounds, frame) && fabs(CGRectGetMidY(frame) - 26) < .5);
+        };
+        for (UIView *v in @[title, badge, menu, numberShown(row)]) centered(v);
+        HARNESS_CHECK(CGRectGetMaxY([row convertRect:hairlineIn(row).frame toView:cell]) == 52);
+        barsSignal(row, YES);
+        SGRFixturePlayingTrack(@"spotify:track:5673WA8EEUSPx1ir26lhGW");
+        barsToggle(YES);
+        [cell setNeedsLayout];
+        [list layoutIfNeeded];
+        HARNESS_CHECK(barsIn(cell));
+        centered(barsIn(cell));
+        barsToggle(NO);
+        [list layoutIfNeeded];
+        UICollectionViewLayoutAttributes *attrs = [[list layoutAttributesForItemAtIndexPath:path] copy];
+        HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 52);
+        HARNESS_CHECK(!cell.layer.needsLayout);
+        title.numberOfLines = 2;
+        title.text = @"A title\non two lines";
+        [cell setNeedsLayout];
+        layoutWhen(@"restored two-line height", ^BOOL {
+            [list layoutIfNeeded];
+            return cell.bounds.size.height == 64;
+        }, ^{
+            HARNESS_CHECK(cell.contentView.autoresizingMask == source.originalMask && cell.clipsToBounds == source.originalClip);
+            title.numberOfLines = 1;
+            title.text = @"After Hours";
+            [cell setNeedsLayout];
+            layoutWhen(@"compact again", ^BOOL {
+                [list layoutIfNeeded];
+                HARNESS_CHECK([list cellForItemAtIndexPath:path] == cell);
+                return cell.bounds.size.height == 52;
+            }, ^{
+                UICollectionViewLayoutAttributes *narrow = [attrs copy];
+                narrow.size = CGSizeMake(320, 52);
+                HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:narrow].size.height == 64);
+                HARNESS_CHECK(cell.contentView.autoresizingMask == source.originalMask && cell.clipsToBounds == source.originalClip);
+                cell.frame = CGRectMake(0, 0, 390, 64);
+                [cell setNeedsLayout];
+                [cell layoutIfNeeded];
+                HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 52);
+                [cell sg_setTextSize:UIContentSizeCategoryAccessibilityLarge];
+                HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 64);
+                [cell sg_setTextSize:nil];
+                [cell setNeedsLayout];
+                [cell layoutIfNeeded];
+                HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 52);
+                [cell prepareForReuse];
+                HARNESS_CHECK(cell.contentView.autoresizingMask == source.originalMask && cell.clipsToBounds == source.originalClip);
+                HARNESS_CHECK(artist.alpha == 1 && CGAffineTransformIsIdentity(title.transform));
+                [cell.contentView.subviews.firstObject removeFromSuperview];
+                cell.rowHeight = 47;
+                UIView *footer = box(cell.contentView, MockAlbum_PageImpl20FooterStructuredDataView.class, cell.bounds, nil);
+                box(footer, UIView.class, footer.bounds, @"Album.Copyright");
+                HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 63);
+                [cell prepareForReuse];
+                [footer removeFromSuperview];
+                box(cell.contentView, UIView.class, cell.bounds, nil);
+                attrs.size = CGSizeMake(320, 52);
+                HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 47);
+                HARNESS_CHECK(!cell.contentView.hidden && !cell.clipsToBounds);
+                NSLog(@"[harness] PASS loaded album credit hidden ordinals, late credit, compact pitch and reuse");
+                exit(0);
+            });
+        });
+    });
+}
+
 // B5: with track numbers enabled at launch, Hidden badges, and repeated album artist,
 // settling the row must leave unchanged child layouts from re-dirtying cell layout.
 static void verifyLoadedCreditHiddenOrdinals(UICollectionViewCell *cell) {
@@ -339,6 +506,5 @@ static void verifyLoadedCreditHiddenOrdinals(UICollectionViewCell *cell) {
     e.layer.mask = age.layer.mask = nil;
     [e removeFromSuperview];
     checkTruncatedBadge(cell, row, title, age);
-    NSLog(@"[harness] PASS loaded album credit hidden ordinals");
-    exit(0);
+    checkTrackDensity(cell.window);
 }

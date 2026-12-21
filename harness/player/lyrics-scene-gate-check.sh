@@ -18,6 +18,15 @@ cat > "$OUT/KaraokeGate.m" <<'OBJC'
 extern void sg_gate_karaokeAsync(dispatch_queue_t queue, dispatch_block_t block);
 #define dispatch_async sg_gate_karaokeAsync
 #import "Redesigned/Lyrics/SGRKaraokeView.m"
+#if __has_include("Redesigned/Lyrics/SGRKaraokeViewPrivate.h")
+#import "Redesigned/Lyrics/SGRKaraokeView+Actions.m"
+#import "Redesigned/Lyrics/SGRKaraokeView+Browsing.m"
+#import "Redesigned/Lyrics/SGRKaraokeView+Layout.m"
+#import "Redesigned/Lyrics/SGRKaraokeView+Menu.m"
+#import "Redesigned/Lyrics/SGRKaraokeView+Playback.m"
+#import "Redesigned/Lyrics/SGRKaraokeView+Translations.m"
+#import "Redesigned/Lyrics/SGRKaraokeView+Viewport.m"
+#endif
 #undef dispatch_async
 OBJC
 
@@ -30,6 +39,7 @@ cat <<'OBJC'
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
@@ -192,6 +202,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$HERE/lyrics-scene-gate-check.m" \
     $( [ -f "$SRC/Redesigned/Lyrics/SGRKaraokeLayout.m" ] && echo "$SRC/Redesigned/Lyrics/SGRKaraokeLayout.m" ) \
     $( [ -f "$SRC/Redesigned/Lyrics/SGRKaraokeRows.m" ] && echo "$SRC/Redesigned/Lyrics/SGRKaraokeRows.m" ) \
+    $( [ -f "$SRC/Redesigned/Lyrics/WordStudy.m" ] && echo "$SRC/Redesigned/Lyrics/WordStudy.m" "$HERE/../lyrics/study-stubs.m" ) \
     "$SRC/Redesigned/Lyrics/LyricsText.m" "$SRC/Redesigned/Lyrics/LyricsLook.m" \
     "$SRC/Redesigned/Lyrics/LyricsStyle.m" "$SRC/Redesigned/Lyrics/SGRSingButton.m" \
     "$SRC/Redesigned/Lyrics/MeaningSheet.m" "$SRC/Redesigned/Lyrics/AutoTranslatorName.m" \
@@ -216,6 +227,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
+sh "$HERE/../catalyst-scene.sh" "$APP" SceneGateApp
 codesign -f -s - "$APP" >/dev/null 2>&1
 "$APP/Contents/MacOS/SceneGate"
 SG_GATE_LINE_OFF=1 "$APP/Contents/MacOS/SceneGate"

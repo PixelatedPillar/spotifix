@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #ifdef EXTRA_COVERS_FIXTURE
+#import <objc/runtime.h>
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 static NSString *SGFixtureAlbum;
 static NSURL *SGFixtureStill;
@@ -7,7 +8,6 @@ void SGFixtureTag(UIImage *, NSString *);
 #else
 #import "../album-covers/automatic-stills.h"
 #endif
-#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/DJQueue.h"
@@ -15,6 +15,8 @@ void SGFixtureTag(UIImage *, NSString *);
 #import "Redesigned/Player/PlayerMix.h"
 #import "Redesigned/Player/PlayerQueue.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerElements.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "../harness-fail.h"
@@ -73,6 +75,10 @@ static NSUInteger historyReads;
 @end
 @implementation SPTCommandOptions
 @end
+@interface SPTSkipPrevOptions : SPTCommandOptions
+@end
+@implementation SPTSkipPrevOptions
+@end
 @interface QueueSnapshot : NSObject <NSCopying>
 @property SPTPlayerTrack *track;
 @property NSArray *prevTracks;
@@ -92,6 +98,7 @@ static NSUInteger historyReads;
 @property BOOL withoutQueueAPI;
 @property NSArray<SPTPlayerTrack *> *sentNextTracks;
 @property BOOL sentOverrideRestrictions;
+@property SPTPlayerTrack *skippedTo, *rewoundTo;
 @property NSUInteger moves;
 @property NSUInteger fetches;
 @property (copy) NSString *fetchedRevision;
@@ -116,9 +123,11 @@ static NSUInteger historyReads;
     return nil;
 }
 - (id)skipToNextTrackWithOptions:(id)options track:(SPTPlayerTrack *)track {
+    self.skippedTo = track;
     self.currentQueue.track = track; return nil;
 }
 - (id)skipToPreviousTrackWithOptions:(id)options track:(SPTPlayerTrack *)track {
+    self.rewoundTo = track;
     self.currentQueue.track = track; return nil;
 }
 @end
@@ -152,6 +161,7 @@ static BOOL stubTransitionKnown;
 static SGTransitionSettings stubTransitionSettings;
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
+BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 BOOL SGFlag(NSString *key, BOOL fallback) {
 #ifdef EXTRA_COVERS_FIXTURE
     if ([key isEqual:SGRKeyAnimatedCoversEverywhere]) return extras;
@@ -162,7 +172,10 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     return fallback;
 }
 static NSInteger badgeStyle = -1;
+static NSInteger searchStyle;
+UIVisualEffect *SGRGlassEffect(void) { return [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]; }
 NSInteger SGInt(NSString *key, NSInteger fallback) {
+    if ([key isEqual:SGRKeyQueueSearchStyle]) return searchStyle;
 #ifdef EXTRA_COVERS_FIXTURE
     if ([key isEqual:SGRKeyBarArtworkShape]) return shape;
 #endif
@@ -173,12 +186,26 @@ void SGSetEnabled(NSString *key, BOOL on) {
 }
 void SGPresentDark(UIViewController *controller) { controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 UIViewController *SGTopController(void) { return window.rootViewController; }
-UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
+static BOOL lightPlayer;
+@interface QueuePlayerPalette : NSObject
+@property (nonatomic) UIUserInterfaceStyle style;
+@property (nonatomic, strong) UIColor *primary, *secondary;
+@end
+@implementation QueuePlayerPalette
+@end
+static QueuePlayerPalette *playerPalette;
+#ifndef EXTRA_COVERS_FIXTURE
+SGRThemePalette *SGRThemeForPage(NSString *page) {
+    return [page isEqual:@"player"] ? (id)playerPalette : nil;
+}
+#endif
+UIColor *SGRPrimary(void) { return lightPlayer ? UIColor.blackColor : UIColor.whiteColor; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"FixturePlayerVisibility";
 NSNotificationName const SGRAccentDidChangeNotification = @"FixtureAccentChange";
-UIColor *SGRSecondary(void) { return UIColor.grayColor; }
+UIColor *SGRStockSecondary(void) { return [UIColor colorWithWhite:1 alpha:0.65]; }
+UIColor *SGRSecondary(void) { return lightPlayer ? UIColor.darkGrayColor : SGRStockSecondary(); }
 const CGFloat SGRGrid = 8;
 const NSTimeInterval SGRCrossfade = 0;
 BOOL SGRIncreaseContrast(void) { return NO; }
@@ -200,15 +227,20 @@ void SGAutoMixApply(BOOL on) {
 }
 static SGSleepTimerMode sleepMode;
 static NSDate *sleepEnd;
+static NSUInteger sleepRevision;
 SGSleepTimerMode SGSleepTimerCurrentMode(void) { return sleepMode; }
 NSDate *SGSleepTimerEnd(void) { return sleepEnd; }
+NSUInteger SGSleepTimerRevision(void) { return sleepRevision; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
+    sleepRevision++;
     sleepMode = mode;
     sleepEnd = mode == SGSleepTimerAtTime ? [NSDate dateWithTimeIntervalSinceNow:seconds] : nil;
     [NSNotificationCenter.defaultCenter postNotificationName:SGSleepTimerChangedNotification object:nil];
 }
 void SGSleepTimerAdd(NSTimeInterval seconds) {
-    SGSetSleepTimer(SGSleepTimerAtTime, sleepEnd.timeIntervalSinceNow + seconds);
+    NSDate *start = sleepEnd.timeIntervalSinceNow > 0 ? sleepEnd : NSDate.date;
+    SGSetSleepTimer(SGSleepTimerAtTime, seconds);
+    sleepEnd = [start dateByAddingTimeInterval:seconds];
 }
 BOOL SGRMixShowsQueue(void) { return NO; }
 BOOL SGRMixTrackIs(SPTPlayerTrack *track, NSString *uri, NSString *uid) { return NO; }
@@ -322,7 +354,10 @@ static UIView *findReorderControl(UIView *view) {
 - (void)tableView:(UITableView *)table didCancelReorderingRowAtIndexPath:(NSIndexPath *)path;
 - (SPTPlayerTrack *)trackAt:(NSIndexPath *)path;
 - (CGFloat)restOffset;
+- (void)goToRest;
+- (void)setHeadHeight:(CGFloat)height;
 - (void)playerStateDidReport:(SPTPlayerState *)state;
+- (void)refreshQueue;
 @end
 
 // Hand the data source a known, previously clipped cell on its next dequeue.
@@ -373,13 +408,41 @@ static void drainMainQueue(void) {
     until(@"queued callbacks drained", ^BOOL { return drained; });
 }
 
+static CFTimeInterval clockSeconds;
+static NSMutableDictionary<NSNumber *, NSMutableArray<dispatch_block_t> *> *deadlines;
+
+CFTimeInterval queueNow(void) { return clockSeconds; }
+
+void queueAfter(CFTimeInterval seconds, dispatch_block_t callback) {
+    HARNESS_CHECK(NSThread.isMainThread);
+    if (!deadlines) deadlines = [NSMutableDictionary dictionary];
+    NSNumber *due = @(clockSeconds + seconds);
+    if (!deadlines[due]) deadlines[due] = [NSMutableArray array];
+    [deadlines[due] addObject:[callback copy]];
+}
+
+static void advanceQueueClock(CFTimeInterval seconds) {
+    HARNESS_CHECK(NSThread.isMainThread);
+    CFTimeInterval target = clockSeconds + seconds;
+    while (deadlines.count) {
+        NSNumber *due = [deadlines.allKeys valueForKeyPath:@"@min.self"];
+        if (due.doubleValue > target) break;
+        clockSeconds = due.doubleValue;
+        NSArray *callbacks = deadlines[due];
+        [deadlines removeObjectForKey:due];
+        for (dispatch_block_t callback in callbacks) callback();
+    }
+    clockSeconds = target;
+}
+
 static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from, NSIndexPath *to) {
     SPTPlayerTrack *original = [list trackAt:from];
     NSUInteger moves = player.moves;
     NSInteger history = [list tableView:list.tableView numberOfRowsInSection:0];
     player.delayFetch = YES;
     dropRow(list, from, to);
-    until(@"rejected move's fetch", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     player.reply(nil);
     player.reply = nil;
     check(player.moves == moves + 1 && [list trackAt:from] == original &&
@@ -392,7 +455,7 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     dropRow(list, from, to);
     check(player.moves == moves + 1 && [list trackAt:from] == original,
           @"a failed read restores the display without releasing the submitted revision for another move");
-    until(@"failed read's move given up at its deadline", ^BOOL { return [list valueForKey:@"snapshot"] != nil; });
+    advanceQueueClock(4);
     check(player.moves == moves + 1 && [list trackAt:from] == original && ![list valueForKey:@"submittedKey"] &&
           [list valueForKey:@"snapshot"] == player.currentQueue && [list tableView:list.tableView canMoveRowAtIndexPath:from],
           @"after a failed read the deadline reads the queue again and gives the grips back");
@@ -400,14 +463,16 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     [list playerStateDidReport:state];
     dropRow(list, from, to);
     player.delayFetch = YES;
-    until(@"post-drop fetch to withhold", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     void (^expired)(id) = player.reply;
     player.reply = nil;
     QueueSnapshot *late = [player.currentQueue copy];
     late.nextTracks = @[];
     state.queueRevision = @"304";
     [list playerStateDidReport:state];
-    until(@"new fetch after missing response expires", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(4);
+    HARNESS_CHECK(player.reply);
     expired(late);
     check(player.moves == moves + 2 && [list trackAt:from] == original &&
           ![list tableView:list.tableView canMoveRowAtIndexPath:from],
@@ -419,9 +484,11 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     check(player.moves == moves + 3 && [list trackAt:to] == original,
           @"editing works again after the retry supplies a fresh snapshot");
     player.delayFetch = YES;
-    until(@"read on unchanged revision", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     player.reply = nil; // The read expires with both the revision and the queue still unchanged.
-    until(@"retry on unchanged revision", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(4);
+    HARNESS_CHECK(player.reply);
     player.delayFetch = NO;
     player.reply(player.currentQueue);
     player.reply = nil;
@@ -433,12 +500,14 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     dropRow(list, from, to);
     check(player.moves == moves + 4 && [list valueForKey:@"submittedKey"] && [list trackAt:to] == original,
           @"the rejected move is shown optimistically until its deadline");
-    until(@"rejected move's deadline restores an editable snapshot", ^BOOL { return [list valueForKey:@"snapshot"] != nil; });
+    advanceQueueClock(4.5);
+    HARNESS_CHECK(![list valueForKey:@"snapshot"]);
+    advanceQueueClock(.5);
     check(player.moves == moves + 4 && [list trackAt:from] == original && ![list valueForKey:@"submittedKey"] &&
           [list valueForKey:@"snapshot"] == player.currentQueue && [list tableView:list.tableView canMoveRowAtIndexPath:from],
           @"a move rejected within its revision gets Spotify's order and its grips back after the deadline");
 
-    // Hidden and shown again at once while the move waits (its deadline gone with the suspension): the old queue read
+    // Hidden and shown again while the move waits (its deadline gone with the suspension): the old queue read
     // on the way back is not taken and allows no second move, and the move is given up once its wait is out.
     dropRow(list, from, to);
     UITableView *table = list.tableView;
@@ -447,12 +516,13 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     check(player.moves == moves + 5 && [[list valueForKey:@"submittedKey"] isEqual:waiting] &&
           [[list valueForKey:@"optimisticMove"] boolValue], @"a quick suspension keeps the move waiting");
     NSUInteger fetches = player.fetches;
+    advanceQueueClock(3);
     table.hidden = NO;
     dropRow(list, to, from);
     check(player.fetches == fetches + 1 && player.moves == moves + 5 && [list trackAt:to] == original &&
           [[list valueForKey:@"submittedKey"] isEqual:waiting] && [list valueForKey:@"snapshot"] == nil,
           @"shown again within the wait, the old queue is not taken and a second move is not sent");
-    until(@"suspended move given up after its wait", ^BOOL { return [list valueForKey:@"snapshot"] != nil; });
+    advanceQueueClock(2);
     check(player.moves == moves + 5 && [list trackAt:from] == original && ![list valueForKey:@"submittedKey"] &&
           [list valueForKey:@"snapshot"] == player.currentQueue && [list tableView:table canMoveRowAtIndexPath:from],
           @"once the wait is out the same revision's queue is taken and the grips come back");
@@ -460,8 +530,7 @@ static void checkFetchRecovery(SGRPlayerQueueController *list, NSIndexPath *from
     // Hidden past the wait: shown again, the same revision's queue is taken at once.
     dropRow(list, from, to);
     table.hidden = YES;
-    NSDate *past = [NSDate dateWithTimeIntervalSinceNow:5.2];
-    while (past.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+    advanceQueueClock(5.2);
     check(player.moves == moves + 6 && [list valueForKey:@"submittedKey"] && [list valueForKey:@"snapshot"] == nil,
           @"while hidden the move's wait runs out with nothing read");
     fetches = player.fetches;
@@ -515,7 +584,128 @@ static CGFloat visibleSongY(UITableView *table, NSString *title) {
         if ([((UIListContentConfiguration *)cell.contentConfiguration).text isEqual:title])
             return CGRectGetMinY([cell convertRect:cell.bounds toView:table.window]);
     }
-    HARNESS_FAIL(@"expected visible Upcoming song: %@", title);
+    HARNESS_FAIL(@"expected visible queue song: %@", title);
+}
+
+static void checkReadingPosition(SGRPlayerQueueController *list) {
+    UITableView *table = list.tableView;
+    QueueState *previousState = state;
+    QueuePlayer *previousPlayer = player;
+    state = [QueueState new];
+    state.playbackId = @"reading";
+    player = [QueuePlayer new];
+    player.currentQueue = [QueueSnapshot new];
+    NSMutableArray<QueueTrack *> *songs = [NSMutableArray array];
+    for (NSInteger i = 0; i < 40; i++) {
+        NSString *name = [NSString stringWithFormat:@"Song %ld", (long)i];
+        [songs addObject:song(name, name)];
+    }
+    [songs[9] setValue:@"spotify:track:nine" forKey:@"URI"];
+    void (^play)(NSUInteger, BOOL) = ^(NSUInteger i, BOOL omitHistory) {
+        NSArray *past = [songs subarrayWithRange:NSMakeRange(0, i)];
+        NSArray *future = [songs subarrayWithRange:NSMakeRange(i + 1, songs.count - i - 1)];
+        [state setValue:songs[i] forKey:@"track"];
+        [state setValue:omitHistory ? @[] : past.reverseObjectEnumerator.allObjects forKey:@"reverse"];
+        [state setValue:future forKey:@"future"];
+        player.currentQueue.track = songs[i];
+        player.currentQueue.prevTracks = past;
+        player.currentQueue.nextTracks = future;
+        state.queueRevision = songs[i].UID;
+        [list playerStateDidReport:state];
+        [table layoutIfNeeded];
+    };
+    void (^finishFetch)(void) = ^{
+        player.delayFetch = NO;
+        HARNESS_CHECK(player.reply);
+        player.reply(player.currentQueue);
+        player.reply = nil;
+        [table layoutIfNeeded];
+    };
+    play(7, NO);
+    [list goToRest];
+    table.contentOffset = CGPointMake(0, [list restOffset] + queueHeadHeight + 10);
+    [table layoutIfNeeded];
+    check(!table.tracking && !table.dragging && !table.decelerating &&
+          [renderedTitle(table, row(2, 0)) isEqual:@"Song 8"], @"the first Upcoming song is visible off rest");
+    CGFloat y = visibleSongY(table, @"Song 9");
+    play(8, NO);
+    check(fabs(visibleSongY(table, @"Song 9") - y) < 1,
+          @"when the first visible song starts, the next visible Upcoming song stays in place");
+    [list goToRest];
+    CGFloat rest = [list restOffset];
+    play(9, NO);
+    check([list restOffset] > rest && fabs(table.contentOffset.y - [list restOffset]) < 1,
+          @"advance at rest follows the new end of History");
+    table.contentOffset = CGPointMake(0, [list restOffset] + 520);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 20");
+    check(!table.tracking && !table.dragging && !table.decelerating, @"Upcoming scroll has settled");
+    player.delayFetch = YES;
+    play(10, NO);
+    check(fabs(visibleSongY(table, @"Song 20") - y) < 1, @"advance preserves the visible Upcoming occurrence");
+    player.currentQueue.nextTracks = [songs subarrayWithRange:NSMakeRange(12, 28)];
+    finishFetch();
+    check(fabs(visibleSongY(table, @"Song 20") - y) < 1, @"the fetched queue can lose another earlier occurrence without moving the reader");
+    [list setHeadHeight:queueHeadHeight + 30];
+    [table layoutIfNeeded];
+    check(fabs(visibleSongY(table, @"Song 20") - y) < 1, @"a header resize keeps the same Upcoming song in place");
+    [list setHeadHeight:queueHeadHeight];
+    [list goToRest];
+    check(fabs(table.contentOffset.y - [list restOffset]) < 1, @"opening the page explicitly returns to rest");
+
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 5");
+    check(!table.tracking && !table.dragging && !table.decelerating, @"History scroll has settled");
+    play(11, NO);
+    check(fabs(visibleSongY(table, @"Song 5") - y) < 1, @"eviction of the oldest History song keeps the visible occurrence in place");
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 6");
+    player.delayFetch = YES;
+    play(12, YES);
+    finishFetch();
+    check(fabs(visibleSongY(table, @"Song 6") - y) < 1,
+          @"an empty intermediate reverse does not lose the History reading position before the fetch");
+
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    y = visibleSongY(table, @"Song 6");
+    player.delayFetch = YES;
+    play(13, YES);
+    NSMutableArray *revised = [player.currentQueue.prevTracks mutableCopy];
+    [revised removeObject:songs[4]];
+    player.currentQueue.prevTracks = revised;
+    finishFetch();
+    check(fabs(visibleSongY(table, @"Song 6") - y) < 1,
+          @"losing the first visible History song keeps the next surviving rows in place");
+
+    player.delayFetch = YES;
+    play(14, YES);
+    [list goToRest];
+    finishFetch();
+    check(fabs(table.contentOffset.y - [list restOffset]) < 1,
+          @"an explicit return to rest wins over a delayed History fetch");
+    UIEdgeInsets inset = table.contentInset;
+    UIEdgeInsets padded = inset;
+    padded.top += CGRectGetHeight([table rectForRowAtIndexPath:row(0, 0)]);
+    table.contentInset = padded;
+    table.contentOffset = CGPointMake(0, 30);
+    [table layoutIfNeeded];
+    check([renderedTitle(table, row(0, 0)) isEqual:@"Song 4"], @"the oldest History row is still visible before eviction");
+    y = visibleSongY(table, @"Song 5");
+    play(15, NO);
+    check(fabs(visibleSongY(table, @"Song 5") - y) < 1,
+          @"evicting the visible oldest History song preserves the second row when the top inset allows it");
+    table.contentInset = inset;
+    table.contentOffset = CGPointMake(0, 140);
+    [table layoutIfNeeded];
+    play(0, NO);
+    check(table.numberOfSections == 2 && fabs(table.contentOffset.y + table.adjustedContentInset.top) < 1,
+          @"losing the entire History anchor clamps to the new top");
+    state = previousState;
+    player = previousPlayer;
+    [list playerStateDidReport:state];
 }
 
 static void checkSubmittedReports(SGRPlayerQueueController *list, NSIndexPath *from, NSIndexPath *to) {
@@ -560,10 +750,13 @@ static void checkSubmittedReports(SGRPlayerQueueController *list, NSIndexPath *f
     report(state.queueRevision);
     check(queueReloads == loads, @"the new playing song waits for the deferred end");
     drainMainQueue();
+    check(fabs(controlsYInViewport(list)) < 1 && player.moves == moves + 3,
+          @"the deferred track change keeps the scrolled list off rest without another write");
+    [list goToRest];
+    [table layoutIfNeeded];
     check([renderedTitle(table, row(upcoming, 0)) isEqual:@"Upcoming 49"] &&
-          [renderedTitle(table, row(upcoming, 1)) isEqual:@"Upcoming 48"] &&
-          fabs(controlsYInViewport(list) - table.adjustedContentInset.top - queueHeadHeight) < 1 && player.moves == moves + 3,
-          @"the new playing song places its state-reported Upcoming rows at rest");
+          [renderedTitle(table, row(upcoming, 1)) isEqual:@"Upcoming 48"],
+          @"the new playing song renders its state-reported Upcoming order");
     dropRow(list, row(upcoming, 0), row(upcoming, 1));
     check(player.moves == moves + 3, @"a new playing song cannot authorize a second write on the submitted revision");
 
@@ -694,12 +887,383 @@ static void checkDropHandoff(SGRPlayerQueueController *list, NSIndexPath *from, 
     object_setClass(table, original);
 }
 
+static void searchQueue(SGRPlayerQueueController *list, NSString *text) {
+    UISearchTextField *field = [list valueForKey:@"search"];
+    HARNESS_CHECK(field.window);
+    field.text = text;
+    [field sendActionsForControlEvents:UIControlEventEditingChanged];
+    [list.tableView layoutIfNeeded];
+}
+
+static void checkFilteredReplay(SGRPlayerQueueController *list) {
+    QueueState *savedState = state;
+    QueuePlayer *savedPlayer = player;
+    BOOL savedMotion = reduceMotion;
+    reduceMotion = YES;
+    state = [QueueState new];
+    player = [QueuePlayer new];
+    player.currentQueue = [QueueSnapshot new];
+    QueueTrack *older = song(@"a1", @"Earlier copy"), *carried = song(@"a2", @"Carried copy");
+    QueueTrack *now = song(@"other", @"Different song");
+    [now setValue:@"spotify:track:other" forKey:@"URI"];
+    player.currentQueue.track = carried;
+    player.currentQueue.nextTracks = @[now];
+    [state setValue:carried forKey:@"track"];
+    state.queueRevision = @"before-replay";
+    [list playerStateDidReport:state];
+    [list tableView:list.tableView didSelectRowAtIndexPath:row(list.tableView.numberOfSections - 1, 0)];
+    QueueTrack *forward = song(@"a2", @"Carried copy");
+    player.currentQueue.prevTracks = @[older];
+    player.currentQueue.nextTracks = @[forward];
+    [state setValue:now forKey:@"track"];
+    state.queueRevision = @"replay";
+    [list playerStateDidReport:state];
+    searchQueue(list, @"carried");
+    HARNESS_CHECK([list trackAt:row(0, 0)] == carried);
+    [list tableView:list.tableView didSelectRowAtIndexPath:row(0, 0)];
+    check(player.skippedTo == forward && !player.rewoundTo,
+          @"filtered carried History skips to its exact future UID before an earlier duplicate URI");
+    state = savedState;
+    player = savedPlayer;
+    reduceMotion = savedMotion;
+}
+
+static UIAction *sleepChoice(UIMenu *menu, NSString *title) {
+    for (UIMenuElement *item in menu.children) {
+        if ([item isKindOfClass:UIMenu.class]) {
+            UIAction *found = sleepChoice((UIMenu *)item, title);
+            if (found) return found;
+        } else if ([item.title isEqual:title]) return (UIAction *)item;
+    }
+    return nil;
+}
+
+static void checkSleepMenu(UIControl *toggle) {
+    UIMenu *(^menu)(void) = [toggle valueForKey:@"menu"];
+    check(!sleepChoice(menu(), @"Add 15 minutes"), @"Off has no extension");
+    [toggle sendAction:sleepChoice(menu(), @"30 min")];
+    UIMenu *timed = menu();
+    UIAction *extend = sleepChoice(timed, @"Add 15 minutes");
+    NSDate *original = sleepEnd;
+    NSDateFormatter *clock = [NSDateFormatter new];
+    clock.timeStyle = NSDateFormatterShortStyle;
+    check(extend && [timed.title hasSuffix:@" left"] &&
+          [extend.subtitle isEqual:[@"Stops at " stringByAppendingString:[clock stringFromDate:original]]],
+          @"Timed menu shows remaining time and the local stop time");
+    [toggle sendAction:extend];
+    check([sleepEnd timeIntervalSinceDate:original] == 900 && [toggle.accessibilityValue isEqual:@"On"],
+          @"Extend adds 15 minutes to the existing deadline");
+    UIMenu *extended = menu();
+    [toggle sendAction:sleepChoice(extended, @"Cancel timer")];
+    check(sleepMode == SGSleepTimerOff && [toggle.accessibilityValue isEqual:@"Off"], @"Off cancels and refreshes the toggle");
+    [toggle sendAction:sleepChoice(extended, @"Add 15 minutes")];
+    check(sleepMode == SGSleepTimerOff, @"Canceled timer cannot be restarted by extension");
+
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    timed = menu();
+    sleepEnd = NSDate.distantPast;
+    NSUInteger revision = sleepRevision;
+    [toggle sendAction:sleepChoice(timed, @"Add 15 minutes")];
+    [toggle sendAction:sleepChoice(timed, @"30 min")];
+    check(sleepRevision == revision, @"Past deadline refuses both extension and preset before expiry callback");
+
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    timed = menu();
+    SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);
+    [toggle sendAction:sleepChoice(timed, @"Add 15 minutes")];
+    check(sleepMode == SGSleepTimerEndOfTrack && !sleepChoice(menu(), @"Add 15 minutes") && [toggle.accessibilityValue isEqual:@"On"],
+          @"Stale extension refreshes the toggle without converting End of Song");
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    timed = menu();
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    revision = sleepRevision;
+    [toggle sendAction:sleepChoice(timed, @"Add 15 minutes")];
+    [toggle sendAction:sleepChoice(timed, @"End of Album or Playlist")];
+    [toggle sendAction:sleepChoice(timed, @"Cancel timer")];
+    check(sleepRevision == revision, @"Old menu cannot extend, replace or cancel a replacement timed run");
+    [toggle sendAction:sleepChoice(menu(), @"Cancel timer")];
+}
+
+static void checkSearch(UIView *host) {
+    UIViewController *page = SGRPlayerQueuePage();
+    page.view.frame = host.bounds;
+    [host addSubview:page.view];
+    SGRPlayerQueuePageConfigure(page, queueHeadHeight, nil);
+    [page.view layoutIfNeeded];
+    SGRPlayerQueueController *music = (id)page.childViewControllers.firstObject;
+    music.traitOverrides.displayScale = 2;
+    UIView *bar = [music valueForKey:@"searchBar"];
+    CGFloat fullHeight = CGRectGetHeight(page.view.bounds);
+    check(CGRectGetMaxY(bar.frame) == fullHeight && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame),
+          @"the list reaches the search bar before any keyboard frame is available");
+    CGRect keyboard = [page.view convertRect:CGRectMake(0, fullHeight - 120, page.view.bounds.size.width, 120)
+                           toCoordinateSpace:page.view.window.screen.coordinateSpace];
+    [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillChangeFrameNotification object:page.view.window.screen
+        userInfo:@{UIKeyboardFrameEndUserInfoKey:[NSValue valueWithCGRect:keyboard]}];
+    check(fabs(CGRectGetMaxY(bar.frame) - (fullHeight - 120)) < 1 && CGRectGetHeight(music.tableView.bounds) == CGRectGetMinY(bar.frame),
+          @"a keyboard frame in screen coordinates leaves the search bar above it and the list above the bar");
+    [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillHideNotification object:page.view.window.screen];
+    check(CGRectGetMaxY(bar.frame) == fullHeight, @"keyboard dismissal restores the full page");
+    SGRPlayerQueueController *side = (id)SGRPlayerQueueList();
+    side.view.frame = CGRectMake(0, 0, 320, 360);
+    side.traitOverrides.displayScale = 2;
+    [host addSubview:side.view];
+    check(CGColorGetAlpha(side.tableView.backgroundColor.CGColor) == 0 && !side.tableView.backgroundView,
+          @"the embedded queue keeps the player background");
+    QueueSnapshot *original = player.currentQueue;
+    player.currentQueue = [original copy];
+    QueueTrack *match = song(@"match", @"Café 밤하늘 🌙");
+    [match setValue:@"Björk 서울" forKey:@"artistName"];
+    NSMutableArray *songs = [original.nextTracks mutableCopy];
+    songs[12] = match;
+    player.currentQueue.nextTracks = songs;
+    report(@"search");
+    void (^style)(NSInteger) = ^(NSInteger value) {
+        searchStyle = value;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerElementChanged object:SGRKeyQueueSearchStyle];
+        [page.view layoutIfNeeded];
+        [side.view layoutIfNeeded];
+    };
+    UIView *strip = [side valueForKey:@"searchBar"];
+    UITextBorderStyle initialBorder = ((UISearchTextField *)[music valueForKey:@"search"]).borderStyle;
+    for (UIView *search in @[bar, strip]) {
+        check([search.subviews.firstObject isKindOfClass:UIVisualEffectView.class] == !UIAccessibilityIsReduceTransparencyEnabled(),
+              @"default search material respects Reduce Transparency");
+    }
+    void (^checkInk)(UIUserInterfaceStyle, UIColor *, UIColor *) = ^(UIUserInterfaceStyle appearance, UIColor *primary, UIColor *secondary) {
+        for (SGRPlayerQueueController *list in @[side, music]) {
+            UISearchTextField *field = [list valueForKey:@"search"];
+            UIButton *jump = [list valueForKey:@"jump"];
+            UIColor *placeholder = [field.attributedPlaceholder attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:nil];
+            check(field.traitCollection.userInterfaceStyle == appearance, @"search clear button follows its surface appearance");
+            check([field.textColor isEqual:primary] &&
+                  [field.tintColor isEqual:primary] && [jump.tintColor isEqual:primary] &&
+                  [placeholder isEqual:secondary] && [field.leftView.tintColor isEqual:secondary],
+                  @"queue search text, cursor, controls and placeholder contrast with their surface");
+        }
+    };
+    playerPalette = [QueuePlayerPalette new];
+    playerPalette.style = UIUserInterfaceStyleLight;
+    playerPalette.primary = UIColor.blackColor;
+    playerPalette.secondary = UIColor.darkGrayColor;
+    style(1);
+    checkInk(UIUserInterfaceStyleLight, UIColor.blackColor, UIColor.darkGrayColor);
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        UIView *search = field.superview;
+        check(![search.subviews.firstObject isKindOfClass:UIVisualEffectView.class] && CGColorGetAlpha(search.backgroundColor.CGColor) == 0 &&
+              CGColorGetAlpha(field.backgroundColor.CGColor) == 0 && field.borderStyle == UITextBorderStyleNone &&
+              field.placeholder.length && field.leftView && field.clearButtonMode == UITextFieldViewModeAlways,
+              @"No Glass leaves only the search controls without a strip or field border");
+        [field layoutIfNeeded];
+        HARNESS_CHECK(!CGRectIsEmpty(field.bounds));
+        uint8_t alpha = 0;
+        CGContextRef sample = CGBitmapContextCreate(&alpha, 1, 1, 8, 1, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+        CGContextTranslateCTM(sample, -CGRectGetMidX(field.bounds), -2);
+        [field.layer renderInContext:sample];
+        CGContextRelease(sample);
+        check(!alpha, @"UIKit draws no search pill above the placeholder");
+        UITableView *table = list.tableView;
+        [table layoutIfNeeded];
+        UIButton *jump = [list valueForKey:@"jump"];
+        HARNESS_CHECK(jump.window);
+        for (NSNumber *history in @[@YES, @NO]) {
+            table.contentOffset = CGPointMake(0, history.boolValue ? -table.adjustedContentInset.top : table.contentSize.height - table.bounds.size.height);
+            [table layoutIfNeeded];
+            check(!jump.hidden, @"the jump button is available in History and deep in Up Next");
+            if (list == side && !history.boolValue) {
+                UIView *strip = jump.superview;
+                strip.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+                table.contentOffset = CGPointMake(0, table.contentOffset.y - 100);
+                [table layoutIfNeeded];
+                check(CGRectGetMaxX(jump.frame) <= CGRectGetMinX(field.frame), @"RTL places jump left of search");
+                BOOL clipped = NO;
+                for (UITableViewCell *cell in table.visibleCells) {
+                    if (CGRectIntersectsRect(strip.frame, [cell convertRect:cell.bounds toView:table])) {
+                        clipped = cell.layer.mask != nil;
+                        break;
+                    }
+                }
+                check(clipped, @"scrolled queue rows are clipped behind bare search");
+                for (UIView *control in @[field, jump]) {
+                    CGPoint center = [strip convertPoint:control.center toView:table];
+                    UIView *hit = [table hitTest:center withEvent:nil];
+                    check([hit isDescendantOfView:control], @"scrolled rows cannot take taps from search or jump");
+                }
+            }
+            [jump sendActionsForControlEvents:UIControlEventTouchUpInside];
+            [table layoutIfNeeded];
+            check(jump.hidden && (list == music ? fabs(table.contentOffset.y - [list restOffset]) < 1 :
+                  [table cellForRowAtIndexPath:row(1,0)] != nil), @"jump restores the active queue position");
+        }
+        searchQueue(list, @"upCOMING");
+        NSIndexPath *first = row(table.numberOfSections - 1, 0);
+        check([table numberOfRowsInSection:first.section] == 49 && ![list tableView:table canMoveRowAtIndexPath:first],
+              @"case-insensitive results never expose a movable subset");
+        for (NSString *text in @[@"CAFE", @"bjOrK", @"서울", @"밤하늘 🌙"]) {
+            searchQueue(list, text);
+            check([table numberOfRowsInSection:first.section] == 1 && [list trackAt:first] == match,
+                  @"title and artist searches preserve Unicode and match without accents");
+        }
+        [list tableView:table didSelectRowAtIndexPath:first];
+        check(player.currentQueue.track == match, @"a filtered tap skips to the exact duplicate URI occurrence");
+        player.currentQueue.track = original.track;
+        searchQueue(list, @"unmatched");
+        check(labelIn(list == music ? table.tableFooterView : table.backgroundView, @"No matching tracks.") != nil,
+              @"a search miss shows a specific empty message");
+        searchQueue(list, @"");
+        NSIndexPath *restored = row(2, 12);
+        check([list trackAt:restored] == match && jump.hidden &&
+              [list tableView:table canMoveRowAtIndexPath:restored] == (list == music),
+              @"clearing search returns to current and restores the original grips");
+    }
+    for (SGRPlayerQueueController *list in @[side, music]) searchQueue(list, @"unmatched");
+    UISearchTextField *editor = [music valueForKey:@"search"];
+    HARNESS_CHECK(editor.window && [editor becomeFirstResponder] && editor.isFirstResponder);
+    playerPalette.style = UIUserInterfaceStyleDark;
+    playerPalette.primary = UIColor.yellowColor;
+    playerPalette.secondary = UIColor.lightGrayColor;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+    [page.view layoutIfNeeded];
+    [side.view layoutIfNeeded];
+    checkInk(UIUserInterfaceStyleDark, UIColor.yellowColor, UIColor.lightGrayColor);
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        check([field.text isEqual:@"unmatched"] &&
+              [[field.attributedText attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:nil] isEqual:UIColor.yellowColor],
+              @"live player theme recolors existing search text without clearing the query");
+    }
+    check(editor.isFirstResponder, @"live theme changes preserve search focus");
+    style(0);
+    checkInk(UIUserInterfaceStyleDark, UIColor.whiteColor, SGRStockSecondary());
+    style(1);
+    checkInk(UIUserInterfaceStyleDark, UIColor.yellowColor, UIColor.lightGrayColor);
+    style(2);
+    playerPalette = nil;
+    check(!editor.isFirstResponder && !editor.isEditing, @"hiding an active queue search closes editing");
+    check(bar.hidden && strip.hidden && CGRectGetHeight(music.tableView.bounds) == fullHeight &&
+          !side.tableView.contentInset.top && !side.tableView.verticalScrollIndicatorInsets.top,
+          @"hidden search releases both list reservations");
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        check(!field.text.length && !field.isFirstResponder && [list trackAt:row(2, 12)] == match &&
+              field.superview.accessibilityElementsHidden, @"hidden search exits filtering and VoiceOver");
+        check(![field becomeFirstResponder] && !field.isFirstResponder, @"hidden search rejects focus restoration");
+    }
+    style(-1);
+    check(!bar.hidden && !strip.hidden && side.tableView.contentInset.top == 48 &&
+          CGRectGetHeight(music.tableView.bounds) == fullHeight - 48, @"invalid style restores default search layout");
+    style(0);
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        BOOL reduced = UIAccessibilityIsReduceTransparencyEnabled();
+        check(field.borderStyle == initialBorder && CGColorGetAlpha(field.backgroundColor.CGColor) > 0 &&
+              [field.superview.subviews.firstObject isKindOfClass:UIVisualEffectView.class] == !reduced &&
+              CGColorGetAlpha(field.superview.backgroundColor.CGColor) == (reduced ? 1 : 0),
+              @"restoring Glass brings back search chrome and the appropriate material");
+    }
+    check([editor becomeFirstResponder] && editor.isFirstResponder && !editor.text.length,
+          @"restored search accepts focus with a clean field");
+    [editor insertText:@"Café"];
+    check([music trackAt:row(music.tableView.numberOfSections - 1, 0)] == match,
+          @"typing filters the queue after restoring search");
+    [[music valueForKey:@"jump"] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(!editor.isFirstResponder && !editor.text.length && [music trackAt:row(2, 12)] == match,
+          @"jump ends restored editing and removes the filter");
+    [side.view removeFromSuperview];
+    checkFilteredReplay(music);
+    [page.view removeFromSuperview];
+    player.currentQueue = original;
+    report(@"search-end");
+}
+
+static void checkDragReports(SGRPlayerQueueController *list, NSIndexPath *from, NSIndexPath *to) {
+    UITableView *table = list.tableView;
+    Class originalClass = object_setClass(table, CountedQueueTable.class);
+    QueueSnapshot *original = player.currentQueue;
+    NSArray *next = original.nextTracks;
+    CGFloat y = table.contentOffset.y;
+    NSUInteger loads = queueReloads, moves = player.moves;
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    player.currentQueue = [original copy];
+    player.currentQueue.nextTracks = @[];
+    report(@"drag-intermediate");
+    QueueTrack *fresh = song(@"Upcoming 6", @"Updated");
+    NSMutableArray *updated = [next mutableCopy];
+    updated[6] = fresh;
+    [updated insertObject:song(@"inserted", @"Inserted") atIndex:0];
+    player.currentQueue.nextTracks = updated;
+    report(@"drag-latest");
+    check(queueReloads == loads && table.contentOffset.y == y && [list trackAt:from] == next[6] &&
+          [list valueForKey:@"snapshot"] == original, @"reports freeze the lifted occurrence, viewport and write base");
+    [list tableView:table moveRowAtIndexPath:from toIndexPath:to];
+    [list tableView:table didEndReorderingRowAtIndexPath:to];
+    drainMainQueue();
+    [updated exchangeObjectAtIndex:7 withObjectAtIndex:8];
+    check(player.moves == moves + 1 && [player.sentNextTracks isEqual:updated] &&
+          [list trackAt:row(from.section, 8)] == fresh && queueReloads == loads + 1,
+          @"drop moves the refreshed occurrence against the latest neighbor without losing the new head or unseen tail");
+    player.currentQueue = original;
+    report(@"drag-restored");
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    report(@"pending-read");
+    player.delayFetch = YES;
+    [list tableView:table moveRowAtIndexPath:from toIndexPath:to];
+    [list tableView:table didEndReorderingRowAtIndexPath:to];
+    drainMainQueue();
+    HARNESS_CHECK(player.reply);
+    check([renderedTitle(table, from) isEqual:@"Upcoming 7"] && [renderedTitle(table, to) isEqual:@"Upcoming 6"] &&
+          player.moves == moves + 1, @"the dropped destination stays rendered while waiting for the new write base");
+    player.delayFetch = NO;
+    player.reply(original);
+    player.reply = nil;
+    check(player.moves == moves + 2 && [list trackAt:to] == next[6] &&
+          [renderedTitle(table, to) isEqual:@"Upcoming 6"],
+          @"a compatible delayed authoritative read still applies the completed drag");
+    report(@"drag-confirmed");
+    player.delayFetch = YES;
+    [list refreshQueue];
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    loads = queueReloads;
+    QueueSnapshot *during = [original copy];
+    during.nextTracks = updated;
+    HARNESS_CHECK(player.reply);
+    player.reply(during);
+    player.reply = nil;
+    player.delayFetch = NO;
+    check([list trackAt:from] == next[6] && queueReloads == loads && [list valueForKey:@"snapshot"] == original,
+          @"a read completing during a lift leaves the write base and rows untouched");
+    [list tableView:table didCancelReorderingRowAtIndexPath:from];
+    drainMainQueue();
+    check(player.moves == moves + 2 && [list trackAt:row(from.section, 0)] == updated.firstObject &&
+          [list valueForKey:@"snapshot"] == during, @"cancellation accepts the held snapshot without sending a move");
+    report(@"drag-after-cancel");
+    [list tableView:table willBeginReorderingRowAtIndexPath:from];
+    id context = state.contextURI;
+    [state setValue:@"spotify:album:other" forKey:@"contextURI"];
+    report(@"changed-context");
+    player.currentQueue = [original copy];
+    player.currentQueue.nextTracks = updated;
+    report(@"changed-latest");
+    [list tableView:table moveRowAtIndexPath:from toIndexPath:to];
+    [list tableView:table didEndReorderingRowAtIndexPath:to];
+    drainMainQueue();
+    check(player.moves == moves + 2 && [list trackAt:row(from.section, 0)] == updated.firstObject &&
+          ![[list valueForKey:@"reordering"] boolValue], @"another context wins even when both dragged occurrences remain");
+    [state setValue:context forKey:@"contextURI"];
+    player.currentQueue = original;
+    report(@"drag-reset");
+    table.contentOffset = CGPointMake(0, y);
+    object_setClass(table, originalClass);
+}
+
 static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *page, UIScrollView *outer, NSArray *past) {
     UITableView *table = list.tableView;
     until(@"previous drop finished", ^BOOL { return ![[list valueForKey:@"reordering"] boolValue]; });
     outer.frame = CGRectMake(0, 0, 320, 460);
     page.view.frame = outer.bounds;
     [page.view layoutIfNeeded];
+    checkReadingPosition(list);
     NSMutableArray *next = [NSMutableArray array];
     for (NSInteger i = 0; i < 50; i++) {
         NSString *title = [NSString stringWithFormat:@"Upcoming %ld", (long)i];
@@ -716,11 +1280,13 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     player.currentQueue.nextTracks = next;
     player.currentQueue.prevTracks = past;
     report(@"300");
+    checkSearch(outer);
     NSInteger section = table.numberOfSections - 1;
     CGFloat rest = [list restOffset], shift = 320;
     table.contentOffset = CGPointMake(0, rest + shift);
     [table layoutIfNeeded];
     NSIndexPath *from = row(section, 6), *to = row(section, 7);
+    checkDragReports(list, from, to);
     checkDropHandoff(list, from, to);
     report(@"300");
     [table layoutIfNeeded];
@@ -850,7 +1416,8 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
           @"the scrolled queue keeps its dropped order, viewport and History before Spotify acknowledges the move");
 
     player.delayFetch = YES;
-    until(@"post-drop fetch before acknowledgement", ^BOOL { return player.reply != nil; });
+    advanceQueueClock(1);
+    HARNESS_CHECK(player.reply);
     player.reply(player.currentQueue);
     player.reply = nil;
     dropRow(list, from, to);
@@ -950,28 +1517,24 @@ static void checkQueueDrag(SGRPlayerQueueController *list, UIViewController *pag
     [host removeGestureRecognizer:disabled];
 }
 
-static const NSNotificationName kQueueTestResign = @"queue.check.resign";
-static const NSNotificationName kQueueTestActivate = @"queue.check.activate";
-
-static void loadQueuePageWithTestLifecycle(UIViewController *page) {
-    // Catalyst's scene machinery also consumes UIKit's real lifecycle notifications. Reposting activation
-    // while it is already active raises an exception. Redirect only the list's registrations to test names.
-    SEL selector = @selector(addObserver:selector:name:object:);
-    Method method = class_getInstanceMethod(NSNotificationCenter.class, selector);
-    IMP original = method_getImplementation(method);
-    Class listClass = NSClassFromString(@"SGRPlayerQueueController");
-    IMP replacement = imp_implementationWithBlock(^(NSNotificationCenter *center, id observer, SEL action, NSString *name, id object) {
-        if ([observer isKindOfClass:listClass]) {
-            if ([name isEqual:UIApplicationWillResignActiveNotification]) name = kQueueTestResign;
-            if ([name isEqual:UIApplicationDidBecomeActiveNotification]) name = kQueueTestActivate;
-        }
-        ((void (*)(id, SEL, id, SEL, NSString *, id))original)(center, selector, observer, action, name, object);
-    });
-    method_setImplementation(method, replacement);
-    [page loadViewIfNeeded];
-    method_setImplementation(method, original);
-    imp_removeBlock(replacement);
+static UIApplicationState appState = UIApplicationStateActive;
+#ifndef EXTRA_COVERS_FIXTURE
+#undef applicationState
+#undef activationState
+#undef isKeyWindow
+@implementation UIApplication (QueueFixture)
+- (UIApplicationState)queueApplicationState { return appState; }
+@end
+@implementation UIScene (QueueFixture)
+- (UISceneActivationState)queueActivationState {
+    return self.activationState == UISceneActivationStateUnattached ?
+        UISceneActivationStateUnattached : UISceneActivationStateForegroundActive;
 }
+@end
+@implementation UIWindow (QueueFixture)
+- (BOOL)queueIsKeyWindow { return self == window && self.windowScene && !self.hidden; }
+@end
+#endif
 
 static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewController *page, UIScrollView *outer) {
     screen.view.hidden = YES;
@@ -994,19 +1557,15 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
           [[list valueForKey:@"submittedKey"] isEqual:submitted] && [list valueForKey:@"snapshot"] == nil,
           @"unhiding fetches the current revision once without allowing a duplicate move");
 
-    UIApplication *app = UIApplication.sharedApplication;
-    Method method = class_getInstanceMethod(app.class, @selector(applicationState));
-    __block UIApplicationState appState = UIApplicationStateInactive;
-    IMP replacement = imp_implementationWithBlock(^UIApplicationState(id owner) { return appState; });
-    IMP original = method_setImplementation(method, replacement);
+    appState = UIApplicationStateInactive;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center postNotificationName:kQueueTestResign object:nil];
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
     report(@"inactive-1");
     report(@"inactive-2");
     check(player.fetches == fetches && [[list valueForKey:@"submittedKey"] isEqual:submitted],
           @"inactive reports defer RPC and keep the submitted revision");
     appState = UIApplicationStateActive;
-    [center postNotificationName:kQueueTestActivate object:nil];
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     check(player.fetches == ++fetches && [player.fetchedRevision isEqual:@"inactive-2"] &&
           [list valueForKey:@"snapshot"] != nil, @"activation fetches only the latest inactive revision");
     player.delayFetch = YES;
@@ -1015,11 +1574,11 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
     player.reply = nil;
     check(firstReply && player.fetches == ++fetches, @"first same-revision RPC is in flight");
     appState = UIApplicationStateInactive;
-    [center postNotificationName:kQueueTestResign object:nil];
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
     check(![[list valueForKey:@"fetching"] boolValue] && [list valueForKey:@"snapshot"] == nil,
           @"the registered resign observer invalidates the in-flight request");
     appState = UIApplicationStateActive;
-    [center postNotificationName:kQueueTestActivate object:nil];
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     void (^freshReply)(id) = player.reply;
     player.reply = nil;
     check(freshReply && player.fetches == ++fetches && [player.fetchedRevision isEqual:@"in-flight"],
@@ -1034,8 +1593,6 @@ static void checkQueueVisibility(SGRPlayerQueueController *list, UIViewControlle
     check([list valueForKey:@"snapshot"] == player.currentQueue && player.fetches == fetches,
           @"the late old callback leaves the fresh editable snapshot intact");
     player.delayFetch = NO;
-    method_setImplementation(method, original);
-    imp_removeBlock(replacement);
 
     UIControl *mix = [page valueForKey:@"mix"];
     check([[mix valueForKey:@"on"] boolValue], @"parent visibility fixture starts with AutoMix on");
@@ -1150,38 +1707,7 @@ static NSData *badgePixels(UIImage *image) {
     }];
 }
 
-static void tapSleepAction(UIMenuElement *element) {
-    UIButton *sender = [UIButton buttonWithType:UIButtonTypeSystem];
-    [sender addAction:(UIAction *)element forControlEvents:UIControlEventTouchUpInside];
-    [sender sendActionsForControlEvents:UIControlEventTouchUpInside];
-}
-
-static void checkSleepMenu(void) {
-    UIMenu *menu = SGRPlayerSleepMenu();
-    HARNESS_CHECK(menu.children.count == 2 && !menu.subtitle.length);
-    UIMenu *times = (UIMenu *)menu.children.lastObject;
-    HARNESS_CHECK(times.children.count == 6);
-    tapSleepAction(times.children.firstObject);
-    HARNESS_CHECK(sleepMode == SGSleepTimerAtTime && fabs(sleepEnd.timeIntervalSinceNow - 300) < 2);
-    menu = SGRPlayerSleepMenu();
-    UIMenu *active = (UIMenu *)menu.children.firstObject;
-    HARNESS_CHECK(menu.subtitle.length && active.children.count == 2);
-    tapSleepAction(active.children.firstObject);
-    HARNESS_CHECK(fabs(sleepEnd.timeIntervalSinceNow - 1200) < 2);
-    // An action left open before an extension must not cancel the new timer.
-    tapSleepAction(active.children.lastObject);
-    HARNESS_CHECK(sleepMode == SGSleepTimerAtTime);
-    active = (UIMenu *)SGRPlayerSleepMenu().children.firstObject;
-    tapSleepAction(active.children.lastObject);
-    HARNESS_CHECK(sleepMode == SGSleepTimerOff);
-    SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);
-    active = (UIMenu *)SGRPlayerSleepMenu().children.firstObject;
-    HARNESS_CHECK(active.children.count == 1);
-    SGSetSleepTimer(SGSleepTimerOff, 0);
-}
-
-static void run(void) {
-    checkSleepMenu();
+static void prepareQueue(void) {
     fetchedCover = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {}];
     player = [QueuePlayer new];
     player.currentQueue = [QueueSnapshot new];
@@ -1191,16 +1717,46 @@ static void run(void) {
     player.currentQueue.nextTracks = @[song(@"one", @"First occurrence"), song(@"two", @"Second occurrence")];
     state = [QueueState new]; state.playbackId = @"playback"; state.queueRevision = @"100";
     [state setValue:player.currentQueue.track forKey:@"track"];
+    lightPlayer = YES;
     screen = [NSClassFromString(@"SGRPlayerQueueController") new];
-    window.rootViewController = [[UINavigationController alloc] initWithRootViewController:screen];
-    [screen loadViewIfNeeded];
+    window.rootViewController = [[NSClassFromString(@"SGRQueueSheet") alloc] initWithRootViewController:screen];
+    SGPresentDark(window.rootViewController);
+}
+
+static BOOL opaqueQueueMargin(UIView *sheet) {
+    // Render the inset margin from the navigation bar through the rows, without a window behind it.
+    size_t height = CGRectGetHeight(sheet.bounds);
+    if (!height) return NO;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(NULL, 1, height, 8, 4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(rgb);
+    [sheet.layer renderInContext:context];
+    const uint8_t *pixels = CGBitmapContextGetData(context);
+    BOOL opaque = YES;
+    for (size_t y = 0; y < height; ++y)
+        if (pixels[4 * y + 3] != 255) { opaque = NO; break; }
+    CGContextRelease(context);
+    return opaque;
+}
+
+static void run(void) {
     until(@"attached queue receives its first snapshot", ^BOOL { return titles(2).count == 2; });
     check([titles(0) isEqual:@[@"Earlier", @"Recent"]] && [titles(1) isEqual:@[@"Current"]] &&
           [titles(2) isEqual:@[@"First occurrence", @"Second occurrence"]], @"Spotify History appears chronologically above current and Up Next");
     UITableView *table = screen.tableView;
     [table layoutIfNeeded];
+    // Model the partial-height sheet without UIKit's container and table paint.
+    screen.navigationController.view.backgroundColor = UIColor.clearColor;
+    table.backgroundColor = UIColor.clearColor;
+    check(opaqueQueueMargin(screen.navigationController.view),
+          @"the queue sheet obscures the player from the navigation bar to the bottom inset");
     until(@"Up Next section mounted", ^BOOL { return [table headerViewForSection:2].window != nil; });
     UITableViewCell *currentCell = [table cellForRowAtIndexPath:row(1,0)];
+    UIListContentConfiguration *currentInk = (id)currentCell.contentConfiguration;
+    check([currentInk.textProperties.color isEqual:UIColor.whiteColor] &&
+          [currentInk.secondaryTextProperties.color isEqual:[UIColor colorWithWhite:1 alpha:0.65]],
+          @"light player keeps white track and artist ink on its black queue sheet");
+    lightPlayer = NO;
     SGRPlayingBarsView *(^indicator)(UIView *) = ^SGRPlayingBarsView *(UIView *parent) {
         for (UIView *view in parent.subviews) if ([view isKindOfClass:SGRPlayingBarsView.class]) return (id)view;
         return nil;
@@ -1245,19 +1801,21 @@ static void run(void) {
     CALayer *bar = mark.layer.sublayers.firstObject;
     [CATransaction flush];
     until(@"foreground playback starts", ^BOOL { return bar.animationKeys.count > 0; });
-    CGFloat sample = bar.presentationLayer.transform.m22;
-    until(@"bar height changes with the clock", ^BOOL { return fabs(bar.presentationLayer.transform.m22 - sample) > .05; });
+    CGFloat sample = bar.presentationLayer.bounds.size.height;
+    until(@"bar height changes with the clock", ^BOOL { return fabs(bar.presentationLayer.bounds.size.height - sample) > 1; });
     currentCell.transform = CGAffineTransformMakeTranslation(0, -CGRectGetHeight(window.bounds) * 2);
     HARNESS_CHECK(!bar.animationKeys.count);
     currentCell.transform = CGAffineTransformIdentity;
     [currentCell layoutIfNeeded];
     HARNESS_CHECK(bar.animationKeys.count);
-    CFTimeInterval phase = [bar animationForKey:@"transform.scale.y"].beginTime;
+    CFTimeInterval phase = [bar animationForKey:@"bounds.size.height"].beginTime;
     [currentCell setNeedsLayout]; [currentCell layoutIfNeeded];
-    check([bar animationForKey:@"transform.scale.y"].beginTime == phase, @"row layout preserves the bar phase");
+    check([bar animationForKey:@"bounds.size.height"].beginTime == phase, @"row layout preserves the bar phase");
     [state setValue:@YES forKey:@"isPaused"];
     for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:state];
-    check(!bar.animationKeys.count && bar.transform.m22 > 0 && bar.transform.m22 < .5, @"pause exposes a low nonblank static bar");
+    CALayer *peak = mark.layer.sublayers[mark.layer.sublayers.count / 2];
+    check(!bar.animationKeys.count && bar.bounds.size.height >= bar.bounds.size.width && bar.bounds.size.height * 2 < peak.bounds.size.height,
+          @"pause exposes a low nonblank static bar");
     [state setValue:@NO forKey:@"isPaused"];
     reduceMotion = YES;
     [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
@@ -1265,12 +1823,14 @@ static void run(void) {
     check(!bar.animationKeys.count, @"Reduce Motion keeps playing bars static");
     reduceMotion = NO;
     [currentCell setNeedsLayout]; [currentCell layoutIfNeeded];
+    appState = UIApplicationStateBackground;
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
     until(@"background removes animations", ^BOOL { return !bar.animationKeys.count; });
     SPTPlayerTrack *beforeSkip = state.track;
     QueueTrack *duplicate = song(@"other-uid", @"Current");
     [duplicate setValue:beforeSkip.URI forKey:@"URI"];
     [state setValue:duplicate forKey:@"track"];
+    appState = UIApplicationStateActive;
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     until(@"foreground rejects a stale UID", ^BOOL { return !mark.superview; });
     [state setValue:beforeSkip forKey:@"track"];
@@ -1338,12 +1898,14 @@ static void run(void) {
         [table layoutIfNeeded];
         return (id)[table cellForRowAtIndexPath:row(2, 0)].contentConfiguration;
     };
-    for (NSString *key in @[@"is_explicit", @"is_19_plus"]) {
+    for (NSDictionary *metadata in @[@{@"is_explicit":@"true"}, @{@"is_19_plus":@"true"},
+                                      @{@"is_explicit":@"true", @"is_19_plus":@"true"}]) {
+        NSString *key = [metadata.allKeys componentsJoinedByString:@"+"];
         // State still reports the old object. The fetch for the new revision supplies the same
         // occurrence with updated metadata, as it would for other track details.
         [state setValue:player.currentQueue.nextTracks forKey:@"future"];
         QueueTrack *first = song(original.UID, original.trackTitle);
-        [first setValue:@{key: @"true"} forKey:@"metadata"];
+        [first setValue:metadata forKey:@"metadata"];
         player.currentQueue.nextTracks = @[first, player.currentQueue.nextTracks.lastObject];
         report([key stringByAppendingString:@"-marked"]);
         check(firstContent().attributedText.length && [player.fetchedRevision isEqual:state.queueRevision],
@@ -1359,7 +1921,7 @@ static void run(void) {
             NSAttributedString *title = content.attributedText;
             NSTextAttachment *attachment = title.length ? [title attribute:NSAttachmentAttributeName atIndex:title.length - 1 effectiveRange:nil] : nil;
             SGRExplicitBadgeStyle expected = (SGRExplicitBadgeStyle)badgeStyle;
-            if (expected == SGRExplicitBadgeSpotify) expected = [key isEqual:@"is_19_plus"] ? SGRExplicitBadge19 : SGRExplicitBadgeE;
+            if (expected == SGRExplicitBadgeSpotify) expected = metadata[@"is_19_plus"] ? SGRExplicitBadge19 : SGRExplicitBadgeE;
             UIImage *reference = SGRExplicitBadgeImage(expected, attachment.bounds.size.height, SGRSecondary());
             check([title.string hasPrefix:first.trackTitle] && [badgePixels(attachment.image) isEqual:badgePixels(reference)],
                   [NSString stringWithFormat:@"queue style %@ draws the expected glyph for %@", choice, key]);
@@ -1475,6 +2037,8 @@ static void run(void) {
     player.currentQueue.nextTracks = @[];
     [state setValue:@[] forKey:@"future"];
     UITableView *closedTable = music.tableView;
+    check(CGColorGetAlpha(closedTable.backgroundColor.CGColor) == 0 && !closedTable.backgroundView,
+          @"the Music queue keeps the player background");
     closedTable.frame = CGRectMake(0, 0, 402, 446);
     do {
         [closedTable layoutIfNeeded];
@@ -1503,13 +2067,14 @@ static void run(void) {
     outer.delaysContentTouches = YES;
     [window.rootViewController.view addSubview:outer];
     [window.rootViewController addChildViewController:musicPage];
-    loadQueuePageWithTestLifecycle(musicPage);
+    [musicPage loadViewIfNeeded];
     musicPage.view.frame = outer.bounds;
     [outer addSubview:musicPage.view];
     [musicPage didMoveToParentViewController:window.rootViewController];
     SGRPlayerQueuePageConfigure(musicPage, queueHeadHeight, nil);
     [musicPage.view layoutIfNeeded];
     SGRPlayerQueueController *musicList = (SGRPlayerQueueController *)musicPage.childViewControllers.firstObject;
+    musicList.traitOverrides.displayScale = 2;
     UITableView *musicTable = musicList.tableView;
     toggleBars(YES);
     [musicTable layoutIfNeeded];
@@ -1520,6 +2085,7 @@ static void run(void) {
     [firstCell layoutIfNeeded];
     UIView *reorderGrip = findReorderControl(firstCell);
     UIControl *mixToggle = [musicPage valueForKey:@"mix"];
+    checkSleepMenu([musicPage valueForKey:@"sleep"]);
     UIButton *clearButton = [UIButton new];
     BOOL canMove = [musicList tableView:musicTable canMoveRowAtIndexPath:row(upcomingSection, 0)];
     check(canMove && reorderGrip != nil &&
@@ -1583,6 +2149,11 @@ static void run(void) {
     [musicList tableView:musicTable didSelectRowAtIndexPath:second];
     check(selectedSet == djSet && selectedIndex == 1 && [musicList trackAt:second] == djSecond &&
           player.currentQueue.track == playingBeforePick, @"reordered DJ occurrence is picked through its new snapshot only");
+    searchQueue(musicList, @"second");
+    selectedSet = nil;
+    [musicList tableView:musicTable didSelectRowAtIndexPath:row(musicTable.numberOfSections - 1, 0)];
+    check(selectedSet == djSet && selectedIndex == 1, @"filtered DJ selection uses the full projection index");
+    searchQueue(musicList, @"");
     djSet = nil;
     [musicList playerStateDidReport:state];
     check([musicList trackAt:first] == djFirst && [musicList trackAt:second] == djSecond,
@@ -1626,18 +2197,29 @@ static void run(void) {
 #import "../animated-covers/fixtures.inc"
 #endif
 @implementation QueueApp
-#ifdef EXTRA_COVERS_FIXTURE
 - (UIWindow *)window { return window; }
+- (void)startQueueChecks:(NSNotification *)note {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:note.name object:nil];
+    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
+#ifdef EXTRA_COVERS_FIXTURE
+        checkExtraCovers();
+#else
+        run();
 #endif
+    }];
+}
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    window.rootViewController = [UIViewController new];
-    [window makeKeyAndVisible];
 #ifdef EXTRA_COVERS_FIXTURE
-    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { checkExtraCovers(); }];
+    window.rootViewController = [UIViewController new];
+    NSNotificationName ready = UIApplicationDidBecomeActiveNotification;
 #else
-    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { run(); }];
+    window.traitOverrides.displayScale = 2;
+    prepareQueue();
+    NSNotificationName ready = UISceneWillConnectNotification;
 #endif
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(startQueueChecks:)
+        name:ready object:nil];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         HARNESS_FAIL(@"queue checks did not finish");
     });
@@ -1646,8 +2228,9 @@ static void run(void) {
 @end
 int main(int argc, char **argv) {
     @autoreleasepool {
-        // A previous failed check must not leave AppKit asking to reopen its windows.
+#ifdef EXTRA_COVERS_FIXTURE
         [NSUserDefaults.standardUserDefaults registerDefaults:@{@"ApplePersistenceIgnoreState": @YES}];
+#endif
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(QueueApp.class));
     }
 }

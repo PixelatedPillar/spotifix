@@ -137,6 +137,19 @@ UIImage *SGArtistLogoFromFanart(NSData *png) {
     return logo;
 }
 
+CGRect SGArtistLogoMeasureInk(UIImage *image) {
+    if (!image.CGImage) return CGRectZero;
+    size_t w = CGImageGetWidth(image.CGImage), h = CGImageGetHeight(image.CGImage);
+    CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(NULL, w, h, 8, w * 4, rgb, kCGBitmapByteOrder32Big | (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(rgb);
+    if (!ctx) return CGRectZero;
+    CGContextDrawImage(ctx, CGRectMake(0,0,w,h), image.CGImage);
+    CGRect ink = inkBounds(ctx);
+    CGContextRelease(ctx);
+    return ink;
+}
+
 static NSData *normalize(NSURL *file, NSProgress *progress, CGRect *trim, NSError **error) {
     CGSize size;
     struct stat st;

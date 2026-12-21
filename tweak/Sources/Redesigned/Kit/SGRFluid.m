@@ -675,14 +675,19 @@ static void runFluidOnMain(dispatch_block_t work) {
     }
 }
 
+- (void)retireArtwork {
+    ++_generation;
+    _preparing = _deferredPrepare = _awaitingCoveredBlur = _reblurPending = NO;
+    _source = _presentedSource;
+}
+
 - (void)setArtwork:(UIImage *)image animated:(BOOL)animated {
     if (image == _source) return;
     _source = image;
     _gpuFailed = NO;
     if (!image) {
-        ++_generation;
-        _preparing = _deferredPrepare = _awaitingCoveredBlur = _reblurPending = NO;
         _presentedSource = nil;
+        [self retireArtwork];
         [self retireGPU];
         [self show:nil small:nil lowerLight:0 animated:NO];
         [self showCopies];

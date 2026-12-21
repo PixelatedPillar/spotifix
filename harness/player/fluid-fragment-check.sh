@@ -26,5 +26,6 @@ xcrun clang -DSGR_FLUID_FRAME_PROBE -fobjc-arc -target "$(uname -m)-apple-ios17.
     "$src/Core/SGLog.m" "$src/Core/SGLocalize.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Metal \
     -o "$app/Contents/MacOS/FluidInk"
+sh "$here/../catalyst-scene.sh" "$app" FluidInkApp
 codesign -f -s - "$app" >/dev/null
 "$app/Contents/MacOS/FluidInk"

@@ -20,7 +20,30 @@ static void checkAlert(NSString *title, NSString *message) {
     shown = nil;
 }
 
-void SGCheckInformationAlerts(void) {
+static void checkIcons(UITableView *table, NSArray<NSString *> *labels, NSString *selected) {
+    [table layoutIfNeeded];
+    HARNESS_CHECK([table numberOfRowsInSection:0] == (NSInteger)labels.count);
+    [labels enumerateObjectsUsingBlock:^(NSString *label, NSUInteger index, BOOL *stop) {
+        UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:index inSection:0]];
+        UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+        if (![content.text isEqualToString:label]) HARNESS_FAIL(@"icon %lu: expected %@, got %@", (unsigned long)index, label, content.text);
+        HARNESS_CHECK(content.image && [cell.accessibilityLabel isEqualToString:label]);
+        BOOL active = [label isEqualToString:selected];
+        HARNESS_CHECK((cell.accessoryView != nil) == active);
+        HARNESS_CHECK(cell.accessibilityTraits == (UIAccessibilityTraitButton | (active ? UIAccessibilityTraitSelected : 0)));
+    }];
+}
+
+static void searchIcons(UISearchBar *bar, NSString *query) {
+    bar.text = query;
+    [bar.delegate searchBar:bar textDidChange:query];
+}
+
+static void selectIcon(UITableViewController *page, NSInteger row) {
+    [page tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
+}
+
+static void checkInformationAlerts(void) {
     Method presentation = class_getInstanceMethod(UIViewController.class, @selector(presentViewController:animated:completion:));
     IMP originalPresentation = method_setImplementation(presentation, imp_implementationWithBlock(
         ^(UIViewController *presenter, UIViewController *controller, BOOL animated, void (^completion)(void)) {
@@ -40,6 +63,7 @@ void SGCheckInformationAlerts(void) {
     checkAlert(@"Nothing playing", @"Play a track by the artist first, then come back here.");
 
     expectedPresenter = SGTopController();
+    HARNESS_CHECK(expectedPresenter != nil);
     SGLockScreenArtworkNeedsRow().action();
     checkAlert(@"Needs iOS 26", [NSString stringWithFormat:
         @"This iPhone has iOS %@. The lock screen takes moving artwork from apps from iOS 26 on, so the Canvas and Apple Music's animated covers can show there once the iPhone is updated.",
@@ -49,13 +73,23 @@ void SGCheckInformationAlerts(void) {
     IMP originalSupports = method_setImplementation(supports, imp_implementationWithBlock(^BOOL(id application) { return YES; }));
     Method change = class_getInstanceMethod(UIApplication.class, @selector(setAlternateIconName:completionHandler:));
     IMP originalChange = method_getImplementation(change);
+    __block NSString *active = @"Moon_Café";
+    __block BOOL refuse = NO;
+    Method current = class_getInstanceMethod(UIApplication.class, @selector(alternateIconName));
+    IMP originalCurrent = method_setImplementation(current, imp_implementationWithBlock(^NSString *(id application) { return active; }));
     method_setImplementation(change, imp_implementationWithBlock(^(id application, NSString *name, void (^completion)(NSError *)) {
+        if (!refuse) {
+            active = name;
+            completion(nil);
+            return;
+        }
         HARNESS_CHECK([name isEqualToString:@"Fixture"]);
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
             completion([NSError errorWithDomain:@"Harness" code:1 userInfo:@{NSLocalizedDescriptionKey: @"Icon change refused"}]);
             // The product queues presentation on main before this assertion is queued.
             dispatch_async(dispatch_get_main_queue(), ^{
                 checkAlert(@"The icon did not change", @"Icon change refused");
+                method_setImplementation(current, originalCurrent);
                 method_setImplementation(change, originalChange);
                 method_setImplementation(supports, originalSupports);
                 method_setImplementation(presentation, originalPresentation);

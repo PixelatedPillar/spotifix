@@ -3,6 +3,8 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Settings/SGSourcesPage.h"
+#import "Settings/SGModPage.h"
+#import "LyricsHosts.h"
 
 // What the switches were called while Musixmatch was the only source; read once, to carry an
 // existing install's settings over to the order.
@@ -158,15 +160,44 @@ void SGLyricsMigrateLegacyKeys(void) {
     SGLog(@"lyrics: carried the Musixmatch switches over as %@", [order componentsJoinedByString:@", "]);
 }
 
+static NSString *hostStatus(NSString *key) {
+    NSMutableArray *states = [NSMutableArray array];
+    for (NSString *host in SGLyricsHostsForProvider(key)) {
+        NSString *label;
+        switch (SGLyricsHostHealth(host)) {
+            case SGLyricsHostHealthy: continue;
+            case SGLyricsHostDegraded: label = SGL(@"settings.lyricssources.health.degraded", @"Slow or unstable"); break;
+            case SGLyricsHostCooling: label = SGL(@"settings.lyricssources.health.cooling", @"Cooling down"); break;
+            case SGLyricsHostDisabled: label = SGL(@"settings.lyricssources.health.disabled", @"Temporarily disabled"); break;
+        }
+        [states addObject:[NSString stringWithFormat:@"%@ · %@", label, host]];
+    }
+    return [states componentsJoinedByString:@"\n"];
+}
+
 UIViewController *SGLyricsSourcesPage(void) {
     NSMutableArray<SGSource *> *all = [NSMutableArray array];
     for (SGLyricsProvider *provider in SGLyricsAllProviders()) {
         // The page is made on every open, so a key refused since the last one says so here.
         NSString *detail = [provider.key isEqualToString:SGSpicyLyricsKey] ? SGSpicyLyricsStatus() ?: provider.detail : provider.detail;
-        [all addObject:[SGSource sourceWithKey:provider.key name:provider.name detail:detail]];
+        SGSource *source = [SGSource sourceWithKey:provider.key name:provider.name detail:detail];
+        source.status = ^{ return hostStatus(provider.key); };
+        [all addObject:source];
     }
+    dispatch_block_t resetServers = ^{
+        SGLyricsResetHostRateLimits();
+        SGSpicyLyricsResetCooldown();
+    };
+    SGModRow *retry = SGActionRow(SGL(@"settings.lyricssources.health.retry", @"Re-enable servers and clear cooldowns"), nil, resetServers);
+    retry.symbol = @"arrow.clockwise";
+    SGModRow *reset = SGActionRow(SGL(@"settings.lyricssources.reset", @"Reset to default"),
+        SGL(@"settings.lyricssources.reset.subtitle", @"Restore the recommended sources and order, and clear server cooldowns."), ^{
+            resetServers();
+            SGLyricsSetOrder(defaultOrder());
+        });
+    reset.symbol = @"arrow.counterclockwise";
     return SGSourcesPageMake(SGL(@"settings.lyricssources.title", @"Lyrics sources"), SGL(@"settings.lyricssources.intro", @"Drag to set source priority. Choose how sources are asked in Request mode & lyric types. In All at once mode, the first word-timed answer wins regardless of order. Deezer uses your own login cookie when you add it."),
-                             all, ^NSArray<NSString *> * { return SGLyricsOrder(); }, ^(NSArray<NSString *> *keys) { SGLyricsSetOrder(keys); });
+                             all, ^NSArray<NSString *> * { return SGLyricsOrder(); }, ^(NSArray<NSString *> *keys) { SGLyricsSetOrder(keys); }, @[retry, reset]);
 }
 
 SGLyricsTypes SGLyricsSourceTypes(NSString *key) {
